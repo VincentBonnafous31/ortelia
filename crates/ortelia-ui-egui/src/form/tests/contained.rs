@@ -9,7 +9,7 @@ use egui_kittest::{Harness, Node};
 use ortelia_presentation::{ContentCell, FormCell, FormRef, ViewRef};
 use serde_json::{Value as Json, json};
 
-use super::detail::items_with;
+use super::row_form::items_with;
 use super::{is_enabled, take_intents, widget};
 use crate::tests::Recorder;
 

@@ -1,5 +1,5 @@
-//! Tests of the drawing of the detail of a content in a table (specification `form-contents`,
-//! requirement « Affichage du détail »): what the row selected holds, under the table.
+//! Tests of the drawing of the form of the row selected of a content in a table (specification
+//! `form-contents`, requirement « Place de la fiche »): under the table, or on its right.
 
 use egui::Role;
 use egui_kittest::Harness;
@@ -10,6 +10,8 @@ use serde_json::{Value as Json, json};
 use super::content::{fields, type_at, view, wide_driver};
 use super::form;
 use crate::tests::Recorder;
+
+const INVITE: &str = "Sélectionnez une ligne pour voir ses propriétés";
 
 const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 },
@@ -50,14 +52,15 @@ pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<
         json!({ "_type_": "ElementLabel", "element": element,
             "texts": [ { "lang": "fr", "text": text } ] })
     });
-    let mut app = json!({ "formatVersion": "0.46", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.47", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/" } ],
         "presentations": { "items": [ { "class": "Root", "form": { "elements": [
             { "_type_": "Field", "path": "items",
-              "widget": { "_type_": "ContentTable" } } ] } } ] },
+              "widget": { "_type_": "ContentWithForm",
+                  "viewer": { "_type_": "ContentTable" } } } ] } } ] },
         "channels": [ { "id": "sel" } ],
         "window": { "content": { "_type_": "Split", "id": "sp", "direction": "horizontal",
             "children": [
@@ -85,18 +88,16 @@ pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<
     wide_driver(state)
 }
 
-/// Scenarios "Longue table avec un détail" and "Place laissée libre sous une table": the table
-/// fills the view and scrolls alone, and gives way to the detail of the row selected, both in
-/// sight.
+/// Scenarios "Longue table au-dessus d'une fiche" and "Place laissée libre": the table fills the view
+/// and scrolls alone, and gives way to the form of the row selected, both in sight.
 #[test]
-fn detail_of_a_long_table_in_sight() {
+fn form_under_a_long_table_in_sight() {
     let mut harness = items(100);
     let view = view(&harness, Role::Label);
     let table = form(&harness).get_by_role(Role::Table).rect();
     let gap = view.bottom() - table.bottom();
     assert!((0.0..60.0).contains(&gap), "{table:?} {view:?}");
-    let invite = "Sélectionnez une ligne pour voir : parts";
-    assert!(form(&harness).get_by_label(invite).rect().top() >= table.bottom());
+    assert!(form(&harness).get_by_label(INVITE).rect().top() >= table.bottom());
     assert!(fields(&harness, "code").is_empty());
 
     let first = fields(&harness, "name")[0].1;
@@ -109,15 +110,15 @@ fn detail_of_a_long_table_in_sight() {
     // The form did not scroll.
     let top = form(&harness).get_by_role(Role::Table).rect().top();
     assert_eq!(top, table.top());
-    assert!(form(&harness).query_by_label(invite).is_none());
+    assert!(form(&harness).query_by_label(INVITE).is_none());
 
     let second = fields(&harness, "name")[1].1;
     type_at(&mut harness, second, "");
     assert_eq!(fields(&harness, "code")[0].0, "P001");
 }
 
-/// Scenario "Place laissée libre sous une table": a click in the last row wholly in sight, which
-/// the detail then covers, starts the typing there, and the row stays in sight.
+/// Scenario "Place laissée libre": a click in the last row wholly in sight, which the form then
+/// covers, starts the typing there, and the row stays in sight.
 #[test]
 fn last_row_in_sight_selected() {
     let mut harness = items(100);
@@ -147,9 +148,9 @@ fn last_row_in_sight_selected() {
     assert!(area.expand(1.0).contains_rect(*rect), "{area:?} {rect:?}");
 }
 
-/// A short table keeps the height of its rows, its detail right under it.
+/// A short table keeps the height of its rows, the form right under it.
 #[test]
-fn detail_right_under_a_short_table() {
+fn form_right_under_a_short_table() {
     let mut harness = items(2);
     let last = fields(&harness, "name")[1].1;
     type_at(&mut harness, last, "");
@@ -190,4 +191,45 @@ fn buttons_named_by_their_list() {
     };
     assert!(size[0].1.top() >= button("+ bolts").bottom() - 1.0);
     assert!(size[0].1.bottom() <= button("+ nuts").top() + 1.0);
+}
+
+/// Scenario "Fiche à droite": the table keeps the whole height, and the form is beside its top.
+#[test]
+fn form_on_the_right() {
+    let mut harness = items_with(100, |app| {
+        app["presentations"]["items"][0]["form"]["elements"][0]["widget"]["side"] = json!("right");
+    });
+    let view = view(&harness, Role::Label);
+    let table = form(&harness).get_by_role(Role::Table).rect();
+    assert!(
+        (view.bottom() - table.bottom()).abs() < 60.0,
+        "{table:?} {view:?}"
+    );
+    let invite = form(&harness).get_by_label(INVITE).rect();
+    assert!(invite.left() >= table.right() && invite.top() < table.center().y);
+
+    let first = fields(&harness, "name")[0].1;
+    type_at(&mut harness, first, "");
+    assert_eq!(form(&harness).get_by_role(Role::Table).rect(), table);
+    let part = fields(&harness, "code")[0].1;
+    assert!(
+        part.left() >= table.right() && view.contains_rect(part),
+        "{part:?} {table:?}"
+    );
+    assert!(part.top() - table.top() < 100.0, "{part:?} {table:?}");
+}
+
+/// Scenario "Table seule": nothing under the row selected, and the table keeps its height.
+#[test]
+fn table_without_form() {
+    let mut harness = items_with(100, |app| {
+        app["presentations"]["items"][0]["form"]["elements"][0]["widget"] =
+            json!({ "_type_": "ContentTable" });
+    });
+    let table = form(&harness).get_by_role(Role::Table).rect();
+    let first = fields(&harness, "name")[0].1;
+    type_at(&mut harness, first, "");
+    assert_eq!(form(&harness).get_by_role(Role::Table).rect(), table);
+    assert!(fields(&harness, "code").is_empty());
+    assert!(form(&harness).query_by_label(INVITE).is_none());
 }

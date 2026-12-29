@@ -729,7 +729,7 @@ fn every_icon_can_be_chosen() {
         }
     }
     assert!(missing.is_empty(), "{missing:?}");
-    assert_eq!(count, 5);
+    assert_eq!(count, 6);
 }
 
 /// Scenario « Icônes de l'annuaire refaites sans JSON » (`configuration-editor`): saved, then

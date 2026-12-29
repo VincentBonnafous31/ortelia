@@ -15,7 +15,7 @@ use ortelia_model::store::{ObjectId, Store};
 
 use super::content::contents_of;
 use super::links::designable;
-use super::table::{RowTable, designated};
+use super::table::designated;
 use super::{ContentId, ContentLine, ContentPath, FormView};
 use crate::validation::ValidationState;
 
@@ -71,26 +71,21 @@ impl FormView {
         self.reset_tables(|field| prepared.contains(&field));
     }
 
-    /// Finds the tables that show the form of their row. For those with a row per object, also
-    /// copies the contents not copied yet and gives a blank object to each target without any.
+    /// Finds the tables of the object shown with a row per object, copies their contents not copied
+    /// yet and gives a blank object to each target without any.
     pub(super) fn prepare_rows(&mut self, store: &Store, validation: &ValidationState) {
         self.per_object.clear();
-        self.row_tables.clear();
         let (shown, Some(grid)) = self.current(store) else {
             return;
         };
-        let mut row_tables: Vec<RowTable> = Vec::new();
+        let mut tables: Vec<(RefId, RefId)> = Vec::new();
         for cell in contents_of(grid) {
-            if let Some(table) = RowTable::of(cell)
-                && row_tables.iter().all(|other| other.list != table.list)
+            if let Some(by) = cell.row_per()
+                && tables.iter().all(|&(list, _)| list != cell.reference())
             {
-                row_tables.push(table);
+                tables.push((cell.reference(), by));
             }
         }
-        let tables: Vec<(RefId, RefId)> = (row_tables.iter())
-            .filter_map(|table| Some((table.list, table.by?)))
-            .collect();
-        self.row_tables = row_tables;
         let Some(shown) = shown else {
             return;
         };
@@ -194,14 +189,13 @@ impl FormView {
         }
     }
 
-    /// The object of the row selected of the table of `path`, which shows its form: its store, its
-    /// identifier there, and its name.
+    /// The object of the row selected of the table of `path`: its store, its identifier there, and
+    /// its name.
     pub(super) fn selected_row_object<'a>(
         &'a self,
         store: &'a Store,
         path: &ContentPath,
     ) -> Option<(&'a Store, ObjectId, ContentId)> {
-        self.row_table(path)?;
         let object = self.translate(path.root(), self.selected_key(path)?);
         let (held, obj) = self.row_object(store, self.object, path.root(), object)?;
         Some((held, obj, object))
@@ -292,7 +286,7 @@ impl FormView {
     }
 
     /// The objects held by the rows of the table of `path`, at any depth, that have a problem, each
-    /// with the object of its row: the rows show only their own cells, and one of them its form.
+    /// with the object of its row: the rows show only their own cells.
     /// `in_branch` tells whether an object of a content, or what it holds, has one.
     pub(super) fn faulty_in_rows(
         &self,

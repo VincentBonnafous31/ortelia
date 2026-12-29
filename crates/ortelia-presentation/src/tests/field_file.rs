@@ -195,7 +195,7 @@ const DEVICE: At<'static> = At::Row("devices", "Device", 0);
 /// An application of a site and of its devices, in `donnees/site.json`, each with the path of a
 /// document of any extension; its form shows the site. `edit` changes its `app.json`.
 fn site(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
-    let mut app = json!({ "formatVersion": "0.46", "id": "site", "name": "Site", "icons": {},
+    let mut app = json!({ "formatVersion": "0.47", "id": "site", "name": "Site", "icons": {},
         "actions": {}, "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "site.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "site", "format": "json",

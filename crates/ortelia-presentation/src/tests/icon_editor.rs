@@ -23,7 +23,7 @@ use crate::tests::label_editor::{
     selected_text, text, type_label, type_only,
 };
 use crate::tests::model_editor::{FORM, form_intent, problems, select};
-use crate::tests::table_detail::type_name;
+use crate::tests::row_form::type_name;
 use crate::tree::tests::{labels, row, select_row, tree};
 use crate::{AppState, IconImage, Intent};
 
@@ -246,7 +246,7 @@ fn icons_when(condition: Json, typed: &str) -> [Vec<String>; 2] {
           "attributes": [ { "name": "name", "type": "String", "identifier": true } ],
           "references": [ { "name": "next", "type": "Item", "containment": false } ] } ] } ] }"#;
     let icon = |id: &str| json!({ "id": id, "file": format!("{id}.svg") });
-    let app = json!({ "formatVersion": "0.46", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.47", "id": "t", "name": "T",
         "actions": {}, "icons": { "items": [ icon("x"), icon("y") ] },
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },

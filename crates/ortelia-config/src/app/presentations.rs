@@ -152,8 +152,8 @@ pub struct TreeDef {
 }
 
 /// A child of a tree: the objects reached by a path of references.
-// An object rather than a name: each child has options (`inline`, `when`), and may get others
-// later (an intermediate node, a sort) without a change of format.
+// An object rather than a name: each child has options, and may get others later (a sort) without
+// a change of format.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -163,10 +163,21 @@ pub struct TreeChildDef {
     /// last. In a tree of the window, a single containment reference of the class; a path
     /// through other references is only for the tree of a choice dialog.
     pub path: String,
+    /// `true`: the objects reached are under an intermediate node, named by the label of the
+    /// reference. For a tree view only: without effect elsewhere. `false` by default.
+    #[serde(default)]
+    pub group: bool,
+    /// The icon of the intermediate node (`group`): the `id` of a declared icon.
+    #[serde(default)]
+    pub icon: Option<String>,
     /// `true`: the objects reached are not shown, their own children take their place. For the
     /// tree of a choice dialog only. `false` by default.
     #[serde(default)]
     pub inline: bool,
+    /// The class of the objects shown, among those reached: the target of the last reference, or
+    /// a subclass. For the tree of a choice dialog only.
+    #[serde(default)]
+    pub class: Option<String>,
     /// The condition under which the child is followed, checked against the class of the
     /// presentation and evaluated on the object of the node. For the tree of a choice dialog
     /// only.

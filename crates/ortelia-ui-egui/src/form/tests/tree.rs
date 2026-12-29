@@ -11,7 +11,7 @@ use ortelia_presentation::{
 use serde_json::json;
 
 use super::content::view;
-use super::detail::items_with;
+use super::row_form::items_with;
 use super::{form, is_enabled, take_intents};
 use crate::tests::Recorder;
 
@@ -19,7 +19,7 @@ use crate::tests::Recorder;
 fn items(count: usize) -> Harness<'static, Recorder> {
     items_with(count, |app| {
         app["presentations"]["items"][0]["form"]["elements"][0]["widget"] =
-            json!({ "_type_": "ContentTree" });
+            json!({ "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree" } });
         let texts = |text: &str| json!([ { "lang": "fr", "text": text } ]);
         let labels = app["labels"]["items"].as_array_mut().expect("labels");
         labels.extend(
@@ -94,7 +94,7 @@ fn click(harness: &mut Harness<'_, Recorder>, label: &str) {
 #[test]
 fn click_on_a_row_then_on_its_triangle() {
     let mut harness = items(2);
-    form(&harness).get_by_label("Sélectionnez un élément pour voir ses réglages");
+    form(&harness).get_by_label("Sélectionnez un élément pour voir ses propriétés");
     take_intents(&mut harness);
     click(&mut harness, "I001");
     let found = actions(&mut harness);

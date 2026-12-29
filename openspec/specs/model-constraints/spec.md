@@ -55,7 +55,7 @@ Une contrainte SHALL valoir pour les objets de sa classe et de toutes ses sous-c
 - **THEN** la validation donne un problème `bornes` sur l'attribut et un sur la référence
 
 ### Requirement: Problème d'une contrainte non respectée
-Une contrainte dont la condition est fausse sur un objet SHALL donner un seul problème, avec la sévérité de la contrainte, sur cet objet et sur toutes les propriétés de la contrainte, ou sur l'objet seul si elle n'en a aucune. Une condition vraie ne donne aucun problème. Les problèmes des contraintes d'un objet SHALL suivre ceux des règles intégrées.
+Une contrainte dont la condition est fausse sur un objet SHALL donner un seul problème, avec la sévérité de la contrainte, sur cet objet et sur toutes les propriétés de la contrainte, ou sur l'objet seul si elle n'en a aucune. Une condition vraie, ou sans réponse faute d'une valeur (voir `conditions`, « Condition sans réponse »), ne donne aucun problème, dans le document comme dans la copie de travail. Les problèmes des contraintes d'un objet SHALL suivre ceux des règles intégrées.
 
 #### Scenario: Borne inférieure trop grande
 - **WHEN** dans l'éditeur, la référence `personnes` d'`Annuaire` reçoit une borne inférieure de 3 et une borne supérieure de 2, et que l'on applique
@@ -68,6 +68,14 @@ Une contrainte dont la condition est fausse sur un objet SHALL donner un seul pr
 #### Scenario: Contrainte respectée
 - **WHEN** la référence `personnes` a une borne inférieure de 0 et une borne supérieure illimitée (-1)
 - **THEN** la validation ne donne aucun problème `bornes` pour elle
+
+#### Scenario: Valeur absente
+- **WHEN** une classe a la contrainte `fin` `GT` `debut`, et que trois objets ont une fin après leur début, une fin avant, et pas de fin
+- **THEN** seul le deuxième a un problème
+
+#### Scenario: Valeur exigée
+- **WHEN** la contrainte est `And` de `IsSet` `fin` et de `fin` `GT` `debut`
+- **THEN** l'objet sans fin a aussi un problème
 
 ### Requirement: Message d'une contrainte
 Le message d'un problème de contrainte SHALL être le libellé de sa clé `message` dans la langue courante. Cette clé désigne un texte de `app.json` (voir `labels`), jamais un élément du modèle. S'il n'y a pas de libellé, le message est `#clé#`. Une contrainte sans `message` SHALL avoir pour message un texte d'Ortelia qui dit que la contrainte, citée par son nom, n'est pas respectée.

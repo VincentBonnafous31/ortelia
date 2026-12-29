@@ -13,7 +13,7 @@ use crate::AppState;
 use crate::test_support::{click, form, name_of, person};
 
 /// A click on the row `label` of the tree, with Ctrl (`toggle`) or Shift (`range`).
-fn click_tree(state: &mut AppState, label: &str, toggle: bool, range: bool) {
+pub(super) fn click_tree(state: &mut AppState, label: &str, toggle: bool, range: bool) {
     let row = row(state, label);
     tree_intent(state, TreeIntent::ClickRow { row, toggle, range });
 }
@@ -38,7 +38,7 @@ fn shown(state: &AppState) -> Option<String> {
 }
 
 /// The rows highlighted, by their label.
-fn highlighted(state: &AppState) -> Vec<String> {
+pub(super) fn highlighted(state: &AppState) -> Vec<String> {
     let tree = tree(state);
     (0..tree.row_count())
         .filter(|&row| tree.is_selected(row))

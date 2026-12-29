@@ -669,7 +669,7 @@ fn bounds_of_the_metamodel() {
     let at_default = meta.attribute(class, Some(1), None, None);
     let failing: Vec<ObjectId> = constraints_of(&meta.validate())
         .into_iter()
-        .filter(|p| p.1 == "bornes")
+        .filter(|p| p.1.starts_with("borne"))
         .map(|p| p.0)
         .collect();
     assert_eq!(failing, [beyond_default]);
@@ -934,4 +934,56 @@ fn two_data_types_of_the_same_name() {
             (second, &ProblemKind::DuplicateIdentifier),
         ]
     );
+}
+
+/// Scenarios "Valeur absente" and "Valeur exigée": a period without an end respects
+/// `fin > debut`, unless the constraint asks for the end.
+#[test]
+fn constraint_without_value() {
+    let after = r#"{ "_type_": "CompareAttributes", "path": "fin", "op": "GT", "other": "debut" }"#;
+    let required = format!(
+        r#"{{ "_type_": "And", "conditions": [ {{ "_type_": "IsSet", "path": "fin" }}, {after} ] }}"#
+    );
+    for (condition, expected) in [(after, vec![1]), (&required[..], vec![1, 2])] {
+        let text = format!(
+            r#"{{ "formatVersion": "0.10", "packages": [ {{ "name": "p", "classes": [
+            {{ "name": "Racine", "references": [
+                {{ "name": "zones", "type": "Zone", "upperBound": -1 }} ] }},
+            {{ "name": "Zone",
+              "attributes": [ {{ "name": "debut", "type": "Int" }}, {{ "name": "fin", "type": "Int" }} ],
+              "constraints": [ {{ "name": "periode", "condition": {condition} }} ] }} ] }} ] }}"#
+        );
+        let model =
+            Arc::new(Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile"));
+        let n = Names::new(&model);
+        let mut document = Document::new(model.clone(), n.class("Racine")).expect("document");
+        let root = document.root();
+        let zones = n.reference("Racine", "zones");
+        let mut edit = document.edit();
+        for (start, end) in [(1, Some(2)), (2, Some(1)), (1, None)] {
+            let zone = edit
+                .create_child(root, zones, Position::End, n.class("Zone"))
+                .expect("zone");
+            edit.set(zone, n.attr("Zone", "debut"), Value::Int(start))
+                .expect("debut");
+            if let Some(end) = end {
+                edit.set(zone, n.attr("Zone", "fin"), Value::Int(end))
+                    .expect("fin");
+            }
+        }
+        drop(edit);
+        let store = document.store();
+        let zones = store.children(root, zones);
+        let expected: Vec<ObjectId> = expected
+            .into_iter()
+            .map(|index: usize| zones[index])
+            .collect();
+        let broken: Vec<ObjectId> = validate(store).iter().map(|p| p.object).collect();
+        assert_eq!(broken, expected);
+        // The same in the working copy of a form.
+        for &zone in zones {
+            let problems = validate_object(store, zone, &Edits::default());
+            assert_eq!(problems.len(), usize::from(expected.contains(&zone)));
+        }
+    }
 }

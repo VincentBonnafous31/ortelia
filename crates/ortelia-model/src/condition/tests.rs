@@ -1709,3 +1709,47 @@ fn attribute_resolved() {
         })
     );
 }
+
+/// Scenarios "Comparaison et sa négation" and "Terme qui décide": a constraint is only violated
+/// by an answer false, and a comparison without a value has none.
+#[test]
+fn constraint_without_answer() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    let obj = meta.attribute(class, None, Some(1), None);
+    let compare = r#"{ "_type_": "CompareAttributes", "path": "lowerBound", "op": "LE", "other": "upperBound" }"#;
+    let is_set = r#"{ "_type_": "IsSet", "path": "lowerBound" }"#;
+    let not = |term: &str| format!(r#"{{ "_type_": "Not", "condition": {term} }}"#);
+    let both =
+        |kind: &str| format!(r#"{{ "_type_": "{kind}", "conditions": [ {compare}, {is_set} ] }}"#);
+    let violated = |json: &str| {
+        let condition = meta.condition("Feature", json);
+        is_violated(&condition, meta.store(), obj, &Edits::default())
+    };
+    assert!(!violated(compare));
+    assert!(!violated(&not(compare)));
+    assert!(violated(&both("And")));
+    assert!(!violated(&not(&both("And"))));
+    assert!(!violated(&both("Or")));
+    assert!(!violated(&not(&both("Or"))));
+    // The terms of one attribute, the target of a path, and the class of an object absent.
+    for json in [
+        r#"{ "_type_": "Compare", "path": "lowerBound", "op": "EQ", "value": "1" }"#,
+        r#"{ "_type_": "In", "path": "lowerBound", "values": [{ "value": "1" }] }"#,
+    ] {
+        assert!(!violated(json) && !violated(&not(json)), "{json}");
+    }
+    for json in [
+        r#"{ "_type_": "Compare", "path": "type.name", "op": "EQ", "value": "Int" }"#,
+        r#"{ "_type_": "InstanceOf", "path": "type", "class": "BaseType" }"#,
+    ] {
+        for json in [json.to_owned(), not(json)] {
+            let condition = meta.condition("Attribute", &json);
+            let edits = Edits::default();
+            assert!(
+                !is_violated(&condition, meta.store(), obj, &edits),
+                "{json}"
+            );
+        }
+    }
+}

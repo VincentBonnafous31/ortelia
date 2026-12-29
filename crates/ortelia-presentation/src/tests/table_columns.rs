@@ -34,7 +34,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 fn application(elements: Json) -> (TempDir, AppState) {
     let mut fields = vec![json!({ "_type_": "Field", "path": "name" })];
     fields.extend(elements.as_array().expect("elements").iter().cloned());
-    let app = json!({ "formatVersion": "0.46", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.47", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -210,7 +210,7 @@ fn texts_and_unresolved(state: &AppState) -> (usize, usize) {
 #[test]
 fn column_removed_from_the_tables_of_every_node() {
     let mut tree = table_of("groups");
-    tree["widget"]["_type_"] = json!("ContentTree");
+    tree["widget"] = json!({ "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree" } });
     let (_dir, mut state) = application(json!([table_of("langs"), tree]));
     let groups = content(&state, 1);
     let select = form(&state, VIEW).content_tree(&groups).select_intent(0);

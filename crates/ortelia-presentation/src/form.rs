@@ -68,10 +68,7 @@ pub(crate) use creation::CreatorEntry;
 pub use creation::{CreationField, CreatorButton};
 pub use layout::{FormLayout, FormTab, TabsCell, TabsKey, TabsLayout};
 use problems::FormValidation;
-pub use table::{
-    AddButton, DetailContent, RevealedRow, RowIcons, TableButtons, TableCell, TableColumn,
-    TableDetail,
-};
+pub use table::{AddButton, RevealedRow, RowIcons, TableButtons, TableCell, TableColumn};
 pub(crate) use table::{designated, next_number};
 pub use tree::{
     ContentTree, DropMark, DropPlace, MenuBarButton, TreeAction, TreeArrow, TreeButtons,
@@ -146,8 +143,9 @@ pub struct FormView {
     prepared: Vec<RefId>,
     /// The tables of the object shown that have a row per object, found with the layout.
     per_object: Vec<per_object::PerObject>,
-    /// Its tables that show the form of their row selected, those of `per_object` included.
-    row_tables: Vec<table::RowTable>,
+    /// The tables that show the form of their row selected, in the forms of other rows included,
+    /// found with the layout.
+    row_tables: Vec<ContentPath>,
     /// The model edited, from which Ortelia fills the objects of some contents (see `prefill`).
     edited_classes: Option<EditedClasses>,
     /// The objects of these tables, at any depth, that have a problem, each with that of its row.
@@ -590,8 +588,8 @@ impl FormView {
     }
 
     /// The form of the objects of class `class` where `place` says.
-    fn object_grid(&self, class: ClassId, place: &GridFor) -> Option<&FormGrid> {
-        let found = (self.object_grids.iter()).find(|((c, kind), _)| *c == class && kind == place);
+    fn object_grid(&self, class: ClassId, place: GridFor) -> Option<&FormGrid> {
+        let found = (self.object_grids.iter()).find(|((c, kind), _)| *c == class && *kind == place);
         found.map(|(_, grid)| grid)
     }
 

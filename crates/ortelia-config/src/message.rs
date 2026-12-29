@@ -9,9 +9,7 @@ use crate::app::{
     MIN_WINDOW_SIZE,
 };
 use crate::error::{ConfigError, ConfigWarning, DeclarationKind};
-use crate::form::{
-    ContentRefusal, FillFault, Prefill, RowPerFault, ShownColumnFault, TEXT_AREA_ROWS, ToolbarFault,
-};
+use crate::form::{ContentRefusal, FillFault, Prefill, RowPerFault, TEXT_AREA_ROWS, ToolbarFault};
 use crate::image_chooser::ImageLibrary;
 use crate::pattern::PatternError;
 
@@ -456,6 +454,16 @@ impl ToUserMessage for ConfigError {
             ConfigError::DuplicateTreeChild { class, path } => m("config-duplicate-tree-child")
                 .text("class", class)
                 .text("path", path),
+            ConfigError::TreeChildClass {
+                class,
+                path,
+                only,
+                target,
+            } => m("config-tree-child-class")
+                .text("class", class)
+                .text("path", path)
+                .text("only", only)
+                .text("target", target),
             ConfigError::WindowTreeChild { view, class, path } => m("config-window-tree-child")
                 .text("view", view)
                 .text("class", class)
@@ -589,29 +597,6 @@ impl ToUserMessage for ConfigError {
                     RowPerFault::Ordered => m("config-content-row-per-ordered"),
                     RowPerFault::Bounded => m("config-content-row-per-bounded"),
                     RowPerFault::NotOneClass => m("config-content-row-per-class"),
-                };
-                (message.text("class", class))
-                    .text("location", location)
-                    .text("path", path)
-            }
-            ConfigError::ContentShownColumn {
-                class,
-                location,
-                path,
-                fault,
-            } => {
-                let message = match fault {
-                    ShownColumnFault::Unknown { column } => {
-                        m("config-content-column-unknown").text("column", column)
-                    }
-                    ShownColumnFault::Duplicate { column } => {
-                        m("config-content-column-duplicate").text("column", column)
-                    }
-                    ShownColumnFault::NotShown { column } => {
-                        m("config-content-column-not-shown").text("column", column)
-                    }
-                    ShownColumnFault::WithRowPer => m("config-content-columns-row-per"),
-                    ShownColumnFault::ListShownTwice => m("config-content-columns-list-twice"),
                 };
                 (message.text("class", class))
                     .text("location", location)
@@ -870,12 +855,6 @@ impl ToUserMessage for PatternError {
 pub fn samples() -> Vec<UserMessage> {
     let s = |text: &str| text.to_owned();
     let (class, path, location) = (s("Personne"), s("nom"), s("form.elements[0]"));
-    let shown_column = |fault: ShownColumnFault| ConfigError::ContentShownColumn {
-        class: s("Annuaire"),
-        location: s("form.elements[0]"),
-        path: s("personnes"),
-        fault,
-    };
     let prefill_target = |prefill: Prefill| ConfigError::PrefillTarget {
         class: s("Personne"),
         location: s("form.elements[0]"),
@@ -1279,6 +1258,12 @@ pub fn samples() -> Vec<UserMessage> {
             class: s("Annuaire"),
             path: s("personnes"),
         },
+        ConfigError::TreeChildClass {
+            class: s("Labels"),
+            path: s("items"),
+            only: s("Icon"),
+            target: s("Label"),
+        },
         ConfigError::WindowTreeChild {
             view: s("arbre"),
             class: s("Class"),
@@ -1450,11 +1435,6 @@ pub fn samples() -> Vec<UserMessage> {
             path: s("personnes"),
             fault: RowPerFault::NotOneClass,
         },
-        shown_column(ShownColumnFault::Unknown { column: s("noms") }),
-        shown_column(ShownColumnFault::Duplicate { column: s("nom") }),
-        shown_column(ShownColumnFault::NotShown { column: s("nom") }),
-        shown_column(ShownColumnFault::WithRowPer),
-        shown_column(ShownColumnFault::ListShownTwice),
         ConfigError::UnknownPrefill {
             class: class.clone(),
             location: location.clone(),

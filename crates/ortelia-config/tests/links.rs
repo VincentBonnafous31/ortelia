@@ -39,7 +39,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle-attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.46", "id": "m", "name": "M", "icons": {}, "actions": {},
+    json!({ "formatVersion": "0.47", "id": "m", "name": "M", "icons": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }], "items": [
             { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
                 { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ] },
@@ -265,6 +265,72 @@ fn inherited_properties_unrolled() {
     assert!(children[0].inline);
     assert_eq!(children[1].links, [reference("attributes")]);
     assert!(!children[1].inline);
+}
+
+/// Scenarios « Classe d'un enfant » and « Classe étrangère à l'enfant »: the class of a child is
+/// that of the objects of its path, or a subclass; a tree of the window has none.
+#[test]
+fn class_of_a_tree_child() {
+    let mut app = app();
+    presentation(&mut app, "Package")["tree"] =
+        json!({ "children": [ { "path": "classes", "class": "Class" } ] });
+    let checked = check(&app).expect("check");
+    let model = model();
+    let id = |name| model.class_id(name).expect(name);
+    let children = checked.presentations()[&id("Package")].tree.as_ref();
+    assert_eq!(children.expect("tree")[0].class, Some(id("Class")));
+
+    app["window"]["content"]["widget"] = json!({ "_type_": "Tree", "data": "/" });
+    assert_eq!(
+        single_error(&app, &["`v`", "`Package`", "`classes`"]),
+        ConfigError::WindowTreeChild {
+            view: "v".into(),
+            class: "Package".into(),
+            path: "classes".into()
+        }
+    );
+
+    app["window"]["content"]["widget"] = json!({ "_type_": "Table", "data": "/classes" });
+    for only in ["Attribute", "Inconnue"] {
+        presentation(&mut app, "Package")["tree"]["children"][0]["class"] = json!(only);
+        assert_eq!(
+            single_error(&app, &["`Package`", "`classes`", only]),
+            ConfigError::TreeChildClass {
+                class: "Package".into(),
+                path: "classes".into(),
+                only: only.into(),
+                target: "Class".into()
+            }
+        );
+    }
+}
+
+/// Scenario « Icône d'un nœud intermédiaire inconnue »; and an intermediate node in a tree of
+/// the window.
+#[test]
+fn intermediate_node_of_a_tree_child() {
+    let mut app = app();
+    app["window"]["content"]["widget"] = json!({ "_type_": "Tree", "data": "/" });
+    app["icons"] = json!({ "items": [ { "id": "classe", "file": "classe.svg" } ] });
+    presentation(&mut app, "Package")["tree"] =
+        json!({ "children": [ { "path": "classes", "group": true, "icon": "classe" } ] });
+    let checked = check(&app).expect("check");
+    let package = model().class_id("Package").expect("Package");
+    let children = checked.presentations()[&package].tree.as_ref();
+    let child = &children.expect("tree")[0];
+    assert!(child.group);
+    assert_eq!(checked.icons[child.icon.expect("icon").0].id, "classe");
+
+    presentation(&mut app, "Package")["tree"]["children"][0]["icon"] = json!("gare");
+    let errors = check(&app).expect_err("unknown icon");
+    assert!(
+        errors.contains(&ConfigError::UnknownIcon {
+            class: "Package".into(),
+            location: "tree.children[0]".into(),
+            icon: "gare".into()
+        }),
+        "{errors:?}"
+    );
 }
 
 /// Scenario « Héritage déroulé dans l'arbre de la fenêtre »: the same child, in a presentation

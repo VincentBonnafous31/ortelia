@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.46",
+  "formatVersion": "0.47",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1001,15 +1001,6 @@
       { "_type_": "ElementLabel", "element": "ContentTable.filter", "texts": [
           { "lang": "fr", "text": "Filtre" },
           { "lang": "en", "text": "Filter" } ] },
-      { "_type_": "ElementLabel", "element": "ContentTable.columns", "texts": [
-          { "lang": "fr", "text": "Colonnes choisies" },
-          { "lang": "en", "text": "Chosen columns" } ] },
-      { "_type_": "ElementLabel", "element": "ShownColumn", "texts": [
-          { "lang": "fr", "text": "Colonne choisie" },
-          { "lang": "en", "text": "Chosen column" } ] },
-      { "_type_": "ElementLabel", "element": "ShownColumn.path", "texts": [
-          { "lang": "fr", "text": "Propriété" },
-          { "lang": "en", "text": "Property" } ] },
       { "_type_": "ElementLabel", "element": "ContentTable.objectIcon", "texts": [
           { "lang": "fr", "text": "Icône de l'objet" },
           { "lang": "en", "text": "Icon of the object" } ] },
@@ -1043,6 +1034,24 @@
       { "_type_": "ElementLabel", "element": "ContentTree.fill", "texts": [
           { "lang": "fr", "text": "Objets manquants" },
           { "lang": "en", "text": "Missing objects" } ] },
+      { "_type_": "ElementLabel", "element": "ContentWithForm", "texts": [
+          { "lang": "fr", "text": "Contenu et fiche" },
+          { "lang": "en", "text": "Content and form" } ] },
+      { "_type_": "ElementLabel", "element": "ContentWithForm.viewer", "texts": [
+          { "lang": "fr", "text": "Liste" },
+          { "lang": "en", "text": "List" } ] },
+      { "_type_": "ElementLabel", "element": "ContentWithForm.side", "texts": [
+          { "lang": "fr", "text": "Place de la fiche" },
+          { "lang": "en", "text": "Place of the form" } ] },
+      { "_type_": "ElementLabel", "element": "ContentViewer", "texts": [
+          { "lang": "fr", "text": "Liste" },
+          { "lang": "en", "text": "List" } ] },
+      { "_type_": "ElementLabel", "element": "FormSide.below", "texts": [
+          { "lang": "fr", "text": "En dessous" },
+          { "lang": "en", "text": "Below" } ] },
+      { "_type_": "ElementLabel", "element": "FormSide.right", "texts": [
+          { "lang": "fr", "text": "À droite" },
+          { "lang": "en", "text": "On the right" } ] },
       { "_type_": "ElementLabel", "element": "ContentFill", "texts": [
           { "lang": "fr", "text": "Objets manquants" },
           { "lang": "en", "text": "Missing objects" } ] },
@@ -1070,9 +1079,18 @@
       { "_type_": "ElementLabel", "element": "TreeChild.path", "texts": [
           { "lang": "fr", "text": "Chemin" },
           { "lang": "en", "text": "Path" } ] },
+      { "_type_": "ElementLabel", "element": "TreeChild.group", "texts": [
+          { "lang": "fr", "text": "Nœud intermédiaire" },
+          { "lang": "en", "text": "Intermediate node" } ] },
+      { "_type_": "ElementLabel", "element": "TreeChild.icon", "texts": [
+          { "lang": "fr", "text": "Icône du nœud" },
+          { "lang": "en", "text": "Icon of the node" } ] },
       { "_type_": "ElementLabel", "element": "TreeChild.inline", "texts": [
           { "lang": "fr", "text": "En ligne" },
           { "lang": "en", "text": "Inline" } ] },
+      { "_type_": "ElementLabel", "element": "TreeChild.class", "texts": [
+          { "lang": "fr", "text": "Classe" },
+          { "lang": "en", "text": "Class" } ] },
       { "_type_": "ElementLabel", "element": "TreeChild.when", "texts": [
           { "lang": "fr", "text": "Si" },
           { "lang": "en", "text": "If" } ] },
@@ -1921,7 +1939,7 @@
     {
       "class": "Constraint",
       "label": { "text": "libelle-contrainte" },
-      "features": [ { "path": "message", "creator": "nouveau-texte" } ],
+      "features": [ { "path": "message", "chooser": "texte", "creator": "nouveau-texte" } ],
       "icon": { "default": "contrainte" },
       "tree": { "children": [] },
       "form": {
@@ -2039,9 +2057,9 @@
         "elements": [
           { "_type_": "Field", "path": "languages", "widget": { "_type_": "ContentTable" } },
           { "_type_": "Field", "path": "items",
-            "widget": { "_type_": "ContentTable", "filter": true,
-              "columns": [ { "path": "element" }, { "path": "key" }, { "path": "texts" } ],
-              "toolbar": [ { "_type_": "Item", "action": "synchroniser" } ] } }
+            "widget": { "_type_": "ContentWithForm", "viewer": {
+              "_type_": "ContentTable", "filter": true,
+              "toolbar": [ { "_type_": "Item", "action": "synchroniser" } ] } } }
         ]
       }
     },
@@ -2053,6 +2071,7 @@
     {
       "class": "ElementLabel",
       "label": { "text": "libelle-config-element-label" },
+      "table": { "columns": [ { "path": "element" } ] },
       "form": {
         "elements": [
           { "_type_": "Field", "path": "element", "label": "colonne-libelle" },
@@ -2065,6 +2084,7 @@
     {
       "class": "TextLabel",
       "label": { "text": "libelle-config-text-label" },
+      "table": { "columns": [ { "path": "key" } ] },
       "form": {
         "elements": [
           { "_type_": "Field", "path": "key", "label": "colonne-libelle" },
@@ -2129,8 +2149,8 @@
       "form": {
         "elements": [
           { "_type_": "Field", "path": "items",
-            "widget": { "_type_": "ContentTable", "filter": true, "objectIcon": true,
-              "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] } }
+            "widget": { "_type_": "ContentWithForm", "viewer": {
+              "_type_": "ContentTable", "filter": true, "objectIcon": true } } }
         ]
       }
     },
@@ -2141,6 +2161,7 @@
     },
     {
       "class": "Create",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-creer" },
       "features": [
         { "path": "reference", "chooser": "contenance" },
@@ -2159,56 +2180,67 @@
     },
     {
       "class": "Delete",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-supprimer" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "NewSource",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-nouvelle-source" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "OpenSource",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-ouvrir-source" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "ReloadSource",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-recharger-source" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "SaveSource",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-enregistrer-source" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "SaveSourceAs",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-enregistrer-source-sous" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "SaveAll",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-tout-enregistrer" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "Quit",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-quitter" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "ToggleDesign",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-mode-design" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "SyncLabels",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-synchroniser" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
     {
       "class": "ImportModel",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-importer-modele" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
@@ -2238,10 +2270,12 @@
                   { "_type_": "Field", "path": "presentations" }
                 ] },
               { "label": "onglet-bandeau", "elements": [
-                  { "_type_": "Field", "path": "toolbar", "widget": { "_type_": "ContentTree" } }
+                  { "_type_": "Field", "path": "toolbar",
+                    "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree" } } }
                 ] },
               { "label": "onglet-menu-contextuel", "elements": [
-                  { "_type_": "Field", "path": "contextMenu", "widget": { "_type_": "ContentTree" } }
+                  { "_type_": "Field", "path": "contextMenu",
+                    "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree" } } }
                 ] }
             ] }
         ]
@@ -2262,7 +2296,8 @@
                   { "_type_": "Field", "path": "presentations" }
                 ] },
               { "label": "onglet-menu-contextuel", "elements": [
-                  { "_type_": "Field", "path": "contextMenu", "widget": { "_type_": "ContentTree" } }
+                  { "_type_": "Field", "path": "contextMenu",
+                    "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree" } } }
                 ] }
             ] }
         ]
@@ -2275,7 +2310,8 @@
       "form": {
         "elements": [
           { "_type_": "Field", "path": "items",
-            "widget": { "_type_": "ContentTable", "filter": true, "rowPer": "class" } }
+            "widget": { "_type_": "ContentWithForm", "viewer": {
+              "_type_": "ContentTable", "filter": true, "rowPer": "class" } } }
         ]
       }
     },
@@ -2306,7 +2342,8 @@
                     "widget": { "_type_": "ContentForm", "prefill": "ortelia:presentation" } }
                 ] },
               { "label": "onglet-comportement", "elements": [
-                  { "_type_": "Field", "path": "features", "widget": { "_type_": "ContentTable" } }
+                  { "_type_": "Field", "path": "features",
+                    "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable" } } }
                 ] }
             ] }
         ]
@@ -2322,7 +2359,8 @@
           { "_type_": "Field", "path": "name" },
           { "_type_": "Field", "path": "extends" },
           { "_type_": "Field", "path": "presentations",
-            "widget": { "_type_": "ContentTable", "filter": true, "rowPer": "class" } }
+            "widget": { "_type_": "ContentWithForm", "viewer": {
+              "_type_": "ContentTable", "filter": true, "rowPer": "class" } } }
         ]
       }
     },
@@ -2417,7 +2455,22 @@
     {
       "class": "TreeChild",
       "label": { "text": "libelle-config-tree-child" },
-      "features": [ { "path": "path", "chooser": "chemin-enfant" } ]
+      "features": [
+        { "path": "path", "chooser": "chemin-enfant" },
+        { "path": "icon", "chooser": "icone" },
+        { "path": "class", "chooser": "classe" }
+      ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "path" },
+          { "_type_": "Field", "path": "group" },
+          { "_type_": "Field", "path": "icon",
+            "visible": { "_type_": "Compare", "path": "group", "op": "EQ", "value": "true" } },
+          { "_type_": "Field", "path": "inline" },
+          { "_type_": "Field", "path": "class" },
+          { "_type_": "Field", "path": "when" }
+        ]
+      }
     },
     {
       "class": "IconRule",
@@ -2575,7 +2628,8 @@
       "class": "TableSection",
       "form": {
         "elements": [
-          { "_type_": "Field", "path": "columns", "widget": { "_type_": "ContentTable" } },
+          { "_type_": "Field", "path": "columns",
+            "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable" } } },
           { "_type_": "Field", "path": "sort", "widget": { "_type_": "ContentTable" } }
         ]
       }
@@ -2584,9 +2638,10 @@
       "class": "FormSection",
       "form": {
         "elements": [
-          { "_type_": "Field", "path": "elements", "widget": { "_type_": "ContentTree", "fill": {
+          { "_type_": "Field", "path": "elements",
+            "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree", "fill": {
               "label": "champs-manquants", "class": "Field", "attribute": "path",
-              "chooser": "propriete-montree" } } },
+              "chooser": "propriete-montree" } } } },
           { "_type_": "Field", "path": "columns", "widget": { "_type_": "ContentTable" } }
         ]
       }
@@ -2633,7 +2688,8 @@
           { "_type_": "Field", "path": "width" },
           { "_type_": "Field", "path": "height" },
           { "_type_": "Field", "path": "menu",
-            "widget": { "_type_": "ContentTree", "prefill": "ortelia:menu-bar" } }
+            "widget": { "_type_": "ContentWithForm",
+              "viewer": { "_type_": "ContentTree", "prefill": "ortelia:menu-bar" } } }
         ]
       }
     },
@@ -2703,6 +2759,13 @@
             ]
           }
         }
+      ]
+    },
+    {
+      "name": "choix-texte",
+      "presentations": [
+        { "class": "Labels",
+          "tree": { "children": [ { "path": "items", "class": "TextLabel" } ] } }
       ]
     },
     {
@@ -2776,6 +2839,8 @@
       "result": "Path" },
     { "_type_": "TreeChooser", "id": "classe", "presentations": "choix-classe", "source": "/",
       "selectable": [ { "class": "Class" } ], "result": "Objects" },
+    { "_type_": "TreeChooser", "id": "texte", "presentations": "choix-texte", "source": "/application/labels",
+      "selectable": [ { "class": "TextLabel" } ], "result": "Path" },
     { "_type_": "TreeChooser", "id": "propriete-montree", "presentations": "choix-propriete-directe",
       "origins": [ { "class": "Presentation", "path": "class" } ],
       "selectable": [

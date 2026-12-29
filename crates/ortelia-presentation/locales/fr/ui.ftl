@@ -38,14 +38,12 @@ menu-bar-default = Barre par défaut
 menu-bar-default-tip = Écrit dans la configuration les menus qu'Ortelia montre sans barre déclarée, avec leurs actions et leurs textes
 # Dans une vue formulaire sans classe, tant qu'elle ne montre aucun objet.
 form-select-object = Sélectionnez un objet pour voir ses propriétés
-# Sous un arbre du formulaire, sans élément sélectionné.
-content-select-node = Sélectionnez un élément pour voir ses réglages
-# Sous une table du formulaire dont la ligne sélectionnée est montrée par un formulaire.
-content-select-row-form = Sélectionnez une ligne pour voir ses réglages
-# Under a table that shows every setting of the row selected.
+# À côté d'un arbre du formulaire, sans élément sélectionné.
+content-select-node = Sélectionnez un élément pour voir ses propriétés
+# À côté d'une table du formulaire dont la ligne sélectionnée est montrée par un formulaire.
+content-select-row-form = Sélectionnez une ligne pour voir ses propriétés
+# Beside a table that shows every setting of the row selected.
 content-no-other-setting = Pas d'autre réglage
-# Under a table of a form without row selected: what is shown there for a row.
-content-select-row = Sélectionnez une ligne pour voir : { $fields }
 chooser-choose = Choisir
 chooser-cancel = Annuler
 chooser-open = Choisir…

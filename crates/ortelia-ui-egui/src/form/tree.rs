@@ -1,23 +1,26 @@
 //! The drawing of a content in a tree (widget `ContentTree`): its label with its buttons on a
-//! line, its nodes, then the form of the node selected.
+//! line, its nodes, then the form of the node selected if it has one (widget `ContentWithForm`),
+//! under it or on its right, as for a table.
 //!
 //! Drawing only: the nodes, the one selected, the state of the buttons and the effect of an arrow
 //! come from the presentation. The nodes are those of a tree of the window (module `crate::tree`),
-//! in a zone that scrolls alone: at most half of the visible part of the form, so that the
-//! settings of the node selected are seen under it, or more if the rest leaves room free.
+//! in a zone that scrolls alone: with a form under it, at most half of the visible part of the
+//! form, so that the settings of the node selected are seen, or more if the rest leaves room free.
 //!
 //! A node is moved with the mouse: this module measures where the pointer is among the rows, and
 //! the presentation tells the place, its mark and its intent.
 
 use egui::scroll_area::ScrollAreaOutput;
-use egui::{DragAndDrop, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind};
+use egui::{
+    Align, DragAndDrop, Layout, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind, UiBuilder,
+};
 use egui_extras::TableBuilder;
 use ortelia_presentation::{
-    ContentCell, ContentId, ContentTree, DropMark, FormLayout, MenuBarButton, Slot, TreeArrow,
-    TreeButtons, TreeDetail, TreePointer,
+    ContentCell, ContentId, ContentTree, DropMark, FormLayout, FormSide, MenuBarButton, Slot,
+    TreeArrow, TreeButtons, TreeDetail, TreePointer,
 };
 
-use super::table::{MIN_ROWS_WITH_DETAIL, draw_invitation, rows_area};
+use super::table::{MIN_ROWS, MIN_ROWS_OVER_FORM, draw_invitation, rows_area};
 use super::{Drawer, Filling, group_frame, mark_problems};
 use crate::drag;
 use crate::rows::{self, Arrows, counter_changed};
@@ -52,7 +55,14 @@ impl Drawer<'_> {
                 self.draw_tree_buttons(ui, buttons);
             }
         });
+        self.draw_with_detail(ui, cell, layout, |drawer, ui, over| {
+            drawer.draw_tree_rows(ui, cell, over);
+        });
+    }
 
+    /// Draws the nodes of the tree of `cell`, which leave room for a form under them if `over`.
+    fn draw_tree_rows(&mut self, ui: &mut egui::Ui, cell: &ContentCell, over: bool) {
+        let form = self.form;
         let id = scope::id(
             ui.ctx(),
             ("content_tree", form.id(), form.content_path(cell)),
@@ -62,8 +72,13 @@ impl Drawer<'_> {
         let pitch = ROW_HEIGHT + spacing;
         // The room of a row in an empty tree: it does not pass for a line.
         let wanted = tree.len().max(1) as f32 * pitch;
-        let room = self.room_for_rows(ui, 0.5, MIN_ROWS_WITH_DETAIL * pitch);
-        let (height, shrinks) = Filling::height(ui, &form, self.page.height, (wanted, room), false);
+        let (height, shrinks) = if over {
+            let room = self.room_for_rows(ui, 0.5, MIN_ROWS_OVER_FORM * pitch);
+            Filling::height(ui, &form, self.page.height, (wanted, room), false)
+        } else {
+            let room = self.room_for_rows(ui, 1.0, MIN_ROWS * pitch);
+            (wanted.min(room), false)
+        };
         let size = egui::vec2(ui.available_width(), height);
         let (response, mut child) = rows_area(ui, id, size, Role::Tree, cell);
         let area = response.rect;
@@ -74,15 +89,52 @@ impl Drawer<'_> {
         ui.painter()
             .rect_stroke(area, 2.0, line, egui::StrokeKind::Outside);
         mark_problems(ui, response, self.problems.tree(cell));
-
-        if let Some(detail) = form.tree_detail(cell) {
-            self.draw_object_detail(ui, cell, detail, layout);
-        }
     }
 
-    /// Draws under a tree the form of its node selected, or under a table that of its row, placed by
-    /// `layout`, or the text that invites to select one.
-    pub(super) fn draw_object_detail(
+    /// Draws the rows of a table or of a tree of `cell` by `rows`, then `detail`, the form of the
+    /// one selected placed by `layout`: under them (`rows` then receives `true`), or on their right,
+    /// each taking half of the width.
+    pub(super) fn draw_with_detail(
+        &mut self,
+        ui: &mut egui::Ui,
+        cell: &ContentCell,
+        layout: Option<&FormLayout>,
+        rows: impl FnOnce(&mut Self, &mut egui::Ui, bool),
+    ) {
+        let detail = self.form.selected_form(cell);
+        if cell.form_side() != Some(FormSide::Right) {
+            rows(self, ui, cell.form_side().is_some());
+            if let Some(detail) = detail {
+                self.draw_object_detail(ui, cell, detail, layout);
+            }
+            return;
+        }
+        let space = ui.spacing().item_spacing.x;
+        let size = egui::vec2(
+            ((ui.available_width() - space) / 2.0).floor(),
+            ui.available_height(),
+        );
+        let left = Rect::from_min_size(ui.cursor().min, size);
+        let right = left.translate(egui::vec2(size.x + space, 0.0));
+        let half = |area: Rect| {
+            UiBuilder::new()
+                .max_rect(area)
+                .layout(Layout::top_down(Align::Min))
+        };
+        let mut child = ui.new_child(half(left));
+        rows(self, &mut child, false);
+        let mut drawn = child.min_rect();
+        if let Some(detail) = detail {
+            let mut child = ui.new_child(half(right));
+            self.draw_object_detail(&mut child, cell, detail, layout);
+            drawn = drawn.union(child.min_rect());
+        }
+        ui.allocate_rect(drawn, Sense::hover());
+    }
+
+    /// Draws the form of the object selected in a tree or in a table, placed by `layout`, or the text
+    /// that invites to select one.
+    fn draw_object_detail(
         &mut self,
         ui: &mut egui::Ui,
         cell: &ContentCell,
@@ -104,7 +156,7 @@ impl Drawer<'_> {
         };
         let problems = self.problems.content_object(cell, Slot::Object(object));
         let mut drawer = self.of_object(form, &problems);
-        if cell.has_row_form() {
+        if cell.has_row_form() && cell.form_side() == Some(FormSide::Below) {
             // The table above has its own half: the contents of this form share another page, that
             // the form scrolls to.
             drawer.page.top = ui.cursor().top();

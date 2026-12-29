@@ -26,7 +26,7 @@ fn data(model: &Model, app: &CheckedApp, path: &str) -> ViewData {
 /// An application of the model `model`, of root `root`, with the sources and the content given.
 fn app(root: &str, sources: Value, content: Value) -> Value {
     json!({
-        "formatVersion": "0.46", "id": "a", "name": "A",
+        "formatVersion": "0.47", "id": "a", "name": "A",
         "presentations": {}, "icons": {}, "actions": {},
         "model": { "file": "a.model.json", "root": root },
         "sources": sources,

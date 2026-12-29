@@ -330,7 +330,7 @@ pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
                 FormCell::Content(content) if content.is_tree() || content.has_row_form() => {
                     labels.push(format!("<{}>", content.label().unwrap_or("")));
                     if let (Some(TreeDetail::Object { form: node, .. }), Some(layout)) =
-                        (object_detail(*form, content), layout.object(index))
+                        (form.selected_form(content), layout.object(index))
                     {
                         collect(&node, node.form().expect("a form"), layout, labels);
                     }
@@ -381,7 +381,7 @@ pub(crate) fn cells_of(form: FormRef<'_>) -> Vec<(FormRef<'_>, &FormCell)> {
                 }
                 FormCell::Content(content) if content.is_tree() || content.has_row_form() => {
                     if let (Some(TreeDetail::Object { form: node, .. }), Some(layout)) =
-                        (object_detail(form, content), layout.object(index))
+                        (form.selected_form(content), layout.object(index))
                     {
                         collect(*node, node.form().expect("a form"), layout, found);
                     }
@@ -397,11 +397,6 @@ pub(crate) fn cells_of(form: FormRef<'_>) -> Vec<(FormRef<'_>, &FormCell)> {
     );
     collect(form, grid, layout, &mut found);
     found
-}
-
-/// What is under a tree, or under a table with a row per object.
-fn object_detail<'a>(form: FormRef<'a>, content: &ContentCell) -> Option<TreeDetail<'a>> {
-    (form.tree_detail(content)).or_else(|| form.row_detail(content))
 }
 
 /// The problems of the cells of the form `form`; if it holds only a table with a row per object,
@@ -475,7 +470,7 @@ pub(crate) fn cell_labelled<'a>(
         let FormCell::Content(table) = cell else {
             return None;
         };
-        let columns = (form.content_columns(table)).filter(|_| form.has_row_form(table))?;
+        let columns = (form.content_columns(table)).filter(|_| table.has_row_form())?;
         let column = columns.iter().find(|column| column.label == label)?;
         let row = form.table_rows(table)[form.selected_row(table)?];
         let shown = form.table_cell(table, row, column)?;

@@ -106,6 +106,24 @@ mod tests {
         }
     }
 
+    /// The kinds that the object schemas of `schema` describe, each with its keys: the same widget may
+    /// be described in two families.
+    fn described_kinds(schema: &Value, found: &mut Vec<(String, Vec<String>)>) {
+        match schema {
+            Value::Object(object) => {
+                if let Some(kind) = schema["properties"]["_type_"]["const"].as_str() {
+                    let keys = keys(schema).into_iter().map(str::to_owned).collect();
+                    found.push((kind.to_owned(), keys));
+                }
+                (object.values()).for_each(|value| described_kinds(value, found));
+            }
+            Value::Array(values) => {
+                (values.iter()).for_each(|value| described_kinds(value, found));
+            }
+            _ => {}
+        }
+    }
+
     /// The kinds (values of `_type_`) that the object schemas of `schema` describe, in its order.
     fn kinds<'a>(schema: &'a Value, found: &mut Vec<&'a str>) {
         match schema {
@@ -130,10 +148,12 @@ mod tests {
         for kind in ["ElementLabel", "Menu", "MenuSeparator", "Separator", "View"] {
             assert!(found.contains(&kind), "{kind}: {found:?}");
         }
-        let mut sorted = found.clone();
-        sorted.sort_unstable();
-        sorted.dedup();
-        assert_eq!(sorted.len(), found.len(), "a name twice: {found:?}");
+        let mut objects = Vec::new();
+        described_kinds(&app, &mut objects);
+        objects.sort_unstable();
+        objects.dedup();
+        let twice = objects.windows(2).find(|two| two[0].0 == two[1].0);
+        assert_eq!(twice, None, "a name for two objects");
 
         let mut entries = Vec::new();
         kinds(&app["definitions"]["MenuEntryDef"], &mut entries);
@@ -601,15 +621,21 @@ mod tests {
                 "ContentTable",
                 "ContentColumns",
                 "ContentForm",
-                "ContentTree"
+                "ContentTree",
+                "ContentWithForm"
             ]
         );
         // Scenarios "Widget `ContentTable`", "Widget `ContentColumns`" and "Widget
         // `ContentForm`": the keys of each, and no other.
         let widgets = definitions["FieldWidget"]["oneOf"].as_array();
-        let [.., table, columns, form, tree] = &widgets.expect("oneOf")[..] else {
-            panic!("four widgets of a content")
+        let [.., table, columns, form, tree, both] = &widgets.expect("oneOf")[..] else {
+            panic!("five widgets of a content")
         };
+        // Scenario "Widget `ContentWithForm`": a table or a tree, and a place.
+        assert_eq!(keys(both), ["_type_", "viewer", "side"]);
+        assert_eq!(both["required"], serde_json::json!(["_type_", "viewer"]));
+        assert_eq!(both["additionalProperties"], false);
+        assert_eq!(consts("ContentViewer"), ["ContentTable", "ContentTree"]);
         assert_eq!(keys(form), ["_type_", "prefill"]);
         // Scenario "Widget `ContentTree`": its keys are optional, the four ones of `fill` are not.
         assert_eq!(keys(tree), ["_type_", "fill", "prefill"]);
@@ -624,14 +650,7 @@ mod tests {
         assert_eq!(form["additionalProperties"], false);
         assert_eq!(
             keys(table),
-            [
-                "_type_",
-                "filter",
-                "objectIcon",
-                "toolbar",
-                "rowPer",
-                "columns"
-            ]
+            ["_type_", "filter", "objectIcon", "toolbar", "rowPer"]
         );
         assert_eq!(table["required"], serde_json::json!(["_type_"]));
         assert_eq!(keys(columns), ["_type_", "by", "value"]);
@@ -723,7 +742,10 @@ mod tests {
             "#/definitions/TreeChildDef"
         );
         let child = &definitions["TreeChildDef"];
-        assert_eq!(keys(child), ["path", "inline", "when"]);
+        assert_eq!(
+            keys(child),
+            ["path", "group", "icon", "inline", "class", "when"]
+        );
         assert_eq!(child["required"], serde_json::json!(["path"]));
         assert_eq!(child["properties"]["inline"]["type"], "boolean");
         assert_eq!(

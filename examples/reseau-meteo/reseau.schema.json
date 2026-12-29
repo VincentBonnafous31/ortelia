@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Réseau de stations météo",
+  "type": "object",
+  "required": ["nom"],
+  "properties": {
+    "nom": { "type": "string", "title": "Nom" },
+    "stations": { "title": "Stations", "type": "array", "items": { "$ref": "#/$defs/Station" } },
+    "zones": { "title": "Zones d'alerte", "type": "array", "items": { "$ref": "#/$defs/ZoneAlerte" } }
+  },
+  "$defs": {
+    "Code": { "type": "string", "pattern": "^[A-Z0-9-]+$", "maxLength": 16 },
+    "Latitude": { "type": "number", "minimum": -90, "maximum": 90 },
+    "Longitude": { "type": "number", "minimum": -180, "maximum": 180 },
+    "Station": {
+      "title": "Station",
+      "type": "object",
+      "required": ["code", "nom"],
+      "properties": {
+        "code": { "title": "Code", "$ref": "#/$defs/Code" },
+        "nom": { "type": "string", "title": "Nom" },
+        "latitude": { "title": "Latitude", "$ref": "#/$defs/Latitude" },
+        "longitude": { "title": "Longitude", "$ref": "#/$defs/Longitude" },
+        "altitude": { "type": "integer", "title": "Altitude" },
+        "mise_en_service": { "type": "string", "title": "Mise en service", "format": "date" },
+        "active": { "type": "boolean", "title": "Active", "default": true },
+        "categorie": { "title": "Catégorie", "$ref": "#/$defs/CategorieStation" },
+        "description": { "type": "string", "title": "Description" },
+        "equipements": { "title": "Équipements", "type": "array", "items": { "$ref": "#/$defs/Equipement" } },
+        "interventions": { "title": "Interventions", "type": "array", "items": { "$ref": "#/$defs/Intervention" } }
+      }
+    },
+    "Equipement": {
+      "title": "Équipement",
+      "oneOf": [
+        { "$ref": "#/$defs/Thermometre" },
+        { "$ref": "#/$defs/Anemometre" },
+        { "$ref": "#/$defs/Pluviometre" },
+        { "$ref": "#/$defs/Camera" }
+      ]
+    },
+    "Capteur": {
+      "title": "Capteur",
+      "type": "object",
+      "required": ["numero_serie"],
+      "properties": {
+        "numero_serie": { "type": "string", "title": "N° de série" },
+        "modele": { "type": "string", "title": "Modèle" },
+        "installe_le": { "type": "string", "title": "Installé le", "format": "date" },
+        "frequence_s": { "type": "integer", "title": "Fréquence" },
+        "mesures": { "title": "Mesures", "type": "array", "items": { "$ref": "#/$defs/Mesure" } }
+      }
+    },
+    "Thermometre": {
+      "title": "Thermomètre",
+      "allOf": [
+        { "$ref": "#/$defs/Capteur" },
+        {
+          "type": "object",
+          "required": ["_type_"],
+          "properties": {
+            "_type_": { "const": "Thermometre" },
+            "plage_min": { "type": "number", "title": "Plage min." },
+            "plage_max": { "type": "number", "title": "Plage max." }
+          }
+        }
+      ]
+    },
+    "Anemometre": {
+      "title": "Anémomètre",
+      "allOf": [
+        { "$ref": "#/$defs/Capteur" },
+        {
+          "type": "object",
+          "required": ["_type_"],
+          "properties": {
+            "_type_": { "const": "Anemometre" },
+            "hauteur_mat": { "type": "number", "title": "Hauteur du mât" }
+          }
+        }
+      ]
+    },
+    "Pluviometre": {
+      "title": "Pluviomètre",
+      "allOf": [
+        { "$ref": "#/$defs/Capteur" },
+        {
+          "type": "object",
+          "required": ["_type_"],
+          "properties": {
+            "_type_": { "const": "Pluviometre" },
+            "surface_cm2": { "type": "number", "title": "Surface" }
+          }
+        }
+      ]
+    },
+    "Camera": {
+      "title": "Caméra",
+      "type": "object",
+      "required": ["_type_", "numero_serie"],
+      "properties": {
+        "_type_": { "const": "Camera" },
+        "numero_serie": { "type": "string", "title": "N° de série" },
+        "modele": { "type": "string", "title": "Modèle" },
+        "installe_le": { "type": "string", "title": "Installé le", "format": "date" },
+        "resolution": { "type": "string", "title": "Résolution" },
+        "orientation_deg": { "type": "number", "title": "Orientation" }
+      }
+    },
+    "Mesure": { "title": "Mesure", "oneOf": [{ "$ref": "#/$defs/Releve" }, { "$ref": "#/$defs/Lacune" }] },
+    "Releve": {
+      "title": "Relevé",
+      "type": "object",
+      "required": ["_type_", "instant"],
+      "properties": {
+        "_type_": { "const": "Releve" },
+        "instant": { "type": "string", "title": "Instant", "format": "date-time" },
+        "annotations": { "title": "Annotations", "type": "array", "items": { "$ref": "#/$defs/Annotation" } },
+        "valeur": { "type": ["number", "null"], "title": "Valeur" },
+        "qualite": { "title": "Qualité", "$ref": "#/$defs/Qualite" }
+      }
+    },
+    "Lacune": {
+      "title": "Lacune",
+      "type": "object",
+      "required": ["_type_", "instant"],
+      "properties": {
+        "_type_": { "const": "Lacune" },
+        "instant": { "type": "string", "title": "Instant", "format": "date-time" },
+        "annotations": { "title": "Annotations", "type": "array", "items": { "$ref": "#/$defs/Annotation" } },
+        "fin": { "type": "string", "title": "Fin", "format": "date-time" },
+        "cause": { "type": "string", "title": "Cause" }
+      }
+    },
+    "Annotation": {
+      "title": "Annotation",
+      "type": "object",
+      "properties": {
+        "auteur": { "type": "string", "title": "Auteur" },
+        "texte": { "type": "string", "title": "Texte" },
+        "creee_le": { "type": "string", "title": "Créée le", "format": "date-time" }
+      }
+    },
+    "Intervention": {
+      "title": "Intervention",
+      "oneOf": [{ "$ref": "#/$defs/Maintenance" }, { "$ref": "#/$defs/Panne" }, { "$ref": "#/$defs/Etalonnage" }]
+    },
+    "Maintenance": {
+      "title": "Maintenance",
+      "type": "object",
+      "required": ["_type_", "date"],
+      "properties": {
+        "_type_": { "const": "Maintenance" },
+        "date": { "type": "string", "title": "Date", "format": "date" },
+        "technicien": { "type": "string", "title": "Technicien" },
+        "compte_rendu": { "type": "string", "title": "Compte rendu" },
+        "duree_h": { "type": "number", "title": "Durée" }
+      }
+    },
+    "Panne": {
+      "title": "Panne",
+      "type": "object",
+      "required": ["_type_", "date"],
+      "properties": {
+        "_type_": { "const": "Panne" },
+        "date": { "type": "string", "title": "Date", "format": "date" },
+        "technicien": { "type": "string", "title": "Technicien" },
+        "compte_rendu": { "type": "string", "title": "Compte rendu" },
+        "gravite": { "title": "Gravité", "$ref": "#/$defs/Gravite" },
+        "resolue": { "type": "boolean", "title": "Résolue" }
+      }
+    },
+    "Etalonnage": {
+      "title": "Étalonnage",
+      "type": "object",
+      "required": ["_type_", "date"],
+      "properties": {
+        "_type_": { "const": "Etalonnage" },
+        "date": { "type": "string", "title": "Date", "format": "date" },
+        "technicien": { "type": "string", "title": "Technicien" },
+        "compte_rendu": { "type": "string", "title": "Compte rendu" },
+        "ecart": { "type": "number", "title": "Écart" }
+      }
+    },
+    "ZoneAlerte": {
+      "title": "Zone d'alerte",
+      "type": "object",
+      "required": ["code", "emprise"],
+      "properties": {
+        "code": { "title": "Code", "$ref": "#/$defs/Code" },
+        "niveau": { "title": "Niveau", "$ref": "#/$defs/NiveauAlerte" },
+        "debut": { "type": "string", "title": "Début", "format": "date-time" },
+        "fin": { "type": "string", "title": "Fin", "format": "date-time" },
+        "emprise": { "title": "Emprise", "$ref": "#/$defs/Emprise" },
+        "mailles": { "title": "Mailles", "type": "array", "items": { "$ref": "#/$defs/Maille" } }
+      }
+    },
+    "Emprise": { "title": "Emprise", "oneOf": [{ "$ref": "#/$defs/Polygone" }, { "$ref": "#/$defs/Cercle" }] },
+    "Polygone": {
+      "title": "Polygone",
+      "type": "object",
+      "required": ["_type_"],
+      "properties": {
+        "_type_": { "const": "Polygone" },
+        "sommets": { "title": "Sommets", "type": "array", "items": { "$ref": "#/$defs/Point" } }
+      }
+    },
+    "Cercle": {
+      "title": "Cercle",
+      "type": "object",
+      "required": ["_type_", "centre"],
+      "properties": {
+        "_type_": { "const": "Cercle" },
+        "rayon_km": { "type": "number", "title": "Rayon" },
+        "centre": { "title": "Centre", "$ref": "#/$defs/Point" }
+      }
+    },
+    "Maille": {
+      "title": "Maille",
+      "type": "object",
+      "required": ["numero"],
+      "properties": {
+        "numero": { "type": "integer", "title": "Numéro" },
+        "statut": { "title": "Statut", "$ref": "#/$defs/StatutMaille" },
+        "acquise_le": { "type": "string", "title": "Acquise le", "format": "date-time" },
+        "coins": { "title": "Coins", "type": "array", "items": { "$ref": "#/$defs/Point" } }
+      }
+    },
+    "Point": {
+      "title": "Point",
+      "type": "object",
+      "properties": {
+        "lat": { "title": "Latitude", "$ref": "#/$defs/Latitude" },
+        "lon": { "title": "Longitude", "$ref": "#/$defs/Longitude" }
+      }
+    },
+    "CategorieStation": {
+      "oneOf": [
+        { "const": "SYNOPTIQUE", "title": "Synoptique" },
+        { "const": "CLIMATOLOGIQUE", "title": "Climatologique" },
+        { "const": "AUTOMATIQUE", "title": "Automatique" }
+      ]
+    },
+    "Qualite": {
+      "oneOf": [
+        { "const": "BONNE", "title": "Bonne" },
+        { "const": "DOUTEUSE", "title": "Douteuse" },
+        { "const": "FAUSSE", "title": "Fausse" }
+      ]
+    },
+    "Gravite": {
+      "oneOf": [
+        { "const": "MINEURE", "title": "Mineure" },
+        { "const": "MAJEURE", "title": "Majeure" },
+        { "const": "CRITIQUE", "title": "Critique" }
+      ]
+    },
+    "NiveauAlerte": {
+      "oneOf": [
+        { "const": "VERT", "title": "Vert" },
+        { "const": "JAUNE", "title": "Jaune" },
+        { "const": "ORANGE", "title": "Orange" },
+        { "const": "ROUGE", "title": "Rouge" }
+      ]
+    },
+    "StatutMaille": {
+      "oneOf": [
+        { "const": "A_ACQUERIR", "title": "À acquérir" },
+        { "const": "PROGRAMMEE", "title": "Programmée" },
+        { "const": "ACQUISE", "title": "Acquise" },
+        { "const": "REJETEE", "title": "Rejetée" }
+      ]
+    }
+  }
+}

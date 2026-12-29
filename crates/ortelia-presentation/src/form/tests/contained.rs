@@ -76,8 +76,9 @@ fn tabs_json(tabs: &[(&str, Json)]) -> Json {
 /// The application, whose form of `Board` has the elements `elements`; the source is read-only if
 /// `read_only`.
 fn boards_app(elements: &Json, read_only: bool) -> TempDir {
-    let table = json!({ "_type_": "ContentTable", "filter": true });
-    let app = json!({ "formatVersion": "0.46", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let table = json!({ "_type_": "ContentWithForm",
+        "viewer": { "_type_": "ContentTable", "filter": true } });
+    let app = json!({ "formatVersion": "0.47", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "boards", "format": "json", "file": "boards.json",
@@ -200,16 +201,19 @@ fn select_column(state: &mut AppState, path: &[&str], place: usize) {
     run(state, intent);
 }
 
-/// The texts of the detail under the table of the content at `path`: the value of the only field
-/// of each row; `None` for the text that asks to select a row.
+/// The texts of the rules in the form of the column selected in the content at `path`: the value of
+/// the only field of each row; `None` for the text that asks to select a row.
 fn detail(state: &AppState, path: &[&str]) -> Option<Vec<String>> {
     let form = at(state, path);
     let table = content(form, "columns");
-    let TableDetail::Contents(contents) = form.table_detail(table).expect("a detail") else {
+    let TreeDetail::Object { form, .. } = form.row_detail(table).expect("a table with a form")
+    else {
         return None;
     };
-    let rows = contents[0].lines.iter().filter_map(ContentLine::row);
-    Some(rows.map(|row| row_text(form, table, row)).collect())
+    let rules = content(*form, "rules");
+    let lines = form.content_lines(rules);
+    let rows = lines.iter().filter_map(ContentLine::row);
+    Some(rows.map(|row| row_text(*form, rules, row)).collect())
 }
 
 fn row_text(form: FormRef<'_>, cell: &ContentCell, row: &RowLine) -> String {
@@ -269,7 +273,7 @@ fn box_checked() {
     let before = revision(&state);
     assert_eq!(labels(&state), ["name", "[ ] other"]);
     toggle(&mut state, &["other"]);
-    assert_eq!(labels(&state), ["name", "[x] other", "title"]);
+    assert_eq!(labels(&state), ["name", "[x] other", "title", "<columns>"]);
     assert_eq!(columns(&state, &["other"]), Vec::<String>::new());
     assert_eq!(revision(&state), before);
     assert!(form(&state, VIEW).modified());
@@ -351,11 +355,11 @@ fn box_without_object() {
     let mut state = open_dir(&dir);
     let board = object(&state, &["boards"]);
     receive(&mut state, board);
-    assert_eq!(labels(&state), ["[x] panel", "title"]);
+    assert_eq!(labels(&state), ["[x] panel", "title", "<columns>"]);
     let shown = at(&state, &["panel"]);
     assert!(!shown.content_editable() && !shown.field_editable(widget(shown, "title")));
     toggle(&mut state, &["panel"]);
-    assert_eq!(labels(&state), ["[x] panel", "title"]);
+    assert_eq!(labels(&state), ["[x] panel", "title", "<columns>"]);
 }
 
 /// Scenario "Autre classe": the list of the classes takes the place of the box.
@@ -656,7 +660,7 @@ fn tab_of_an_object_received() {
     receive(&mut state, column);
     assert_eq!(form(&state, VIEW).object(), shown_board);
     let deux = "|un|deux*|";
-    let in_b = [deux, "|a|b*|", "[x] panel", "title"];
+    let in_b = [deux, "|a|b*|", "[x] panel", "title", "<columns>", "rules"];
     assert_eq!(labels(&state), in_b);
     let panel = at(&state, &["panel"]);
     let table = content(panel, "columns");

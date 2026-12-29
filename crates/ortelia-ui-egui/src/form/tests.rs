@@ -1005,7 +1005,7 @@ fn hidden_group_of_a_data_type_not_drawn() {
 
 mod contained;
 pub(crate) mod content;
-mod detail;
+mod row_form;
 mod row_icons;
 pub(crate) mod tabs;
 mod tree;

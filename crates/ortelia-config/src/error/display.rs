@@ -10,9 +10,7 @@ use crate::app::{
     APP_FORMAT_VERSION, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH,
     MIN_WINDOW_SIZE,
 };
-use crate::form::{
-    ContentRefusal, FillFault, Prefill, RowPerFault, ShownColumnFault, TEXT_AREA_ROWS, ToolbarFault,
-};
+use crate::form::{ContentRefusal, FillFault, Prefill, RowPerFault, TEXT_AREA_ROWS, ToolbarFault};
 use crate::image_chooser::ImageLibrary;
 
 impl fmt::Display for ConfigWarning {
@@ -567,10 +565,20 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: tree child `{path}` appears twice"
             ),
+            ConfigError::TreeChildClass {
+                class,
+                path,
+                only,
+                target,
+            } => write!(
+                f,
+                "presentation of `{class}`: tree child `{path}`: `{only}` is neither `{target}` \
+                 nor one of its subclasses"
+            ),
             ConfigError::WindowTreeChild { view, class, path } => write!(
                 f,
                 "view `{view}`: tree child `{path}` of `{class}` must be a single containment \
-                 reference, without `inline` nor `when`, in a tree of the window"
+                 reference, without `inline`, `class` nor `when`, in a tree of the window"
             ),
             ConfigError::UnknownSortColumn { class, path } => write!(
                 f,
@@ -599,8 +607,8 @@ impl fmt::Display for ConfigError {
             } => write!(
                 f,
                 "presentation of `{class}`: {location}: field `{path}` shows a content and \
-                 accepts only the widgets `ContentTable`, `ContentColumns`, `ContentForm` and \
-                 `ContentTree`"
+                 accepts only the widgets `ContentTable`, `ContentColumns`, `ContentForm`, \
+                 `ContentTree` and `ContentWithForm`"
             ),
             ConfigError::OtherModelFile { file } => {
                 write!(f, "model.file: `{file}` is not the model edited")
@@ -670,7 +678,7 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: {location}: field `{path}`: in the tree of a content, \
                  tree child `{child}` must be a single containment reference, \
-                 without `inline` nor `when`"
+                 without `inline`, `class` nor `when`"
             ),
             ConfigError::ContentFill {
                 class,
@@ -728,34 +736,6 @@ impl fmt::Display for ConfigError {
                     RowPerFault::Bounded => f.write_str("the list has an upper bound"),
                     RowPerFault::NotOneClass => {
                         f.write_str("its objects are not all of one concrete class")
-                    }
-                }
-            }
-            ConfigError::ContentShownColumn {
-                class,
-                location,
-                path,
-                fault,
-            } => {
-                write!(
-                    f,
-                    "presentation of `{class}`: {location}: field `{path}`: `columns`: "
-                )?;
-                match fault {
-                    ShownColumnFault::Unknown { column } => write!(
-                        f,
-                        "`{column}` is not an attribute or a non-containment reference of its \
-                         objects"
-                    ),
-                    ShownColumnFault::Duplicate { column } => {
-                        write!(f, "`{column}` is there twice")
-                    }
-                    ShownColumnFault::NotShown { column } => {
-                        write!(f, "no form of its objects shows `{column}`")
-                    }
-                    ShownColumnFault::WithRowPer => f.write_str("not with `rowPer`"),
-                    ShownColumnFault::ListShownTwice => {
-                        f.write_str("the form shows this list in another field too")
                     }
                 }
             }

@@ -1,0 +1,528 @@
+{
+  "formatVersion": "0.47",
+  "id": "reseau-meteo",
+  "name": "Réseau de stations météo",
+  "labels": {
+    "languages": [{ "code": "fr" }],
+    "items": [
+      { "_type_": "ElementLabel", "element": "Reseau", "texts": [{ "lang": "fr", "text": "Réseau de stations météo" }] },
+      { "_type_": "ElementLabel", "element": "Reseau.nom", "texts": [{ "lang": "fr", "text": "Nom" }] },
+      { "_type_": "ElementLabel", "element": "Reseau.stations", "texts": [{ "lang": "fr", "text": "Stations" }] },
+      { "_type_": "ElementLabel", "element": "Reseau.zones", "texts": [{ "lang": "fr", "text": "Zones d'alerte" }] },
+      { "_type_": "ElementLabel", "element": "Station", "texts": [{ "lang": "fr", "text": "Station" }] },
+      { "_type_": "ElementLabel", "element": "Station.code", "texts": [{ "lang": "fr", "text": "Code" }] },
+      { "_type_": "ElementLabel", "element": "Station.nom", "texts": [{ "lang": "fr", "text": "Nom" }] },
+      { "_type_": "ElementLabel", "element": "Station.latitude", "texts": [{ "lang": "fr", "text": "Latitude" }] },
+      { "_type_": "ElementLabel", "element": "Station.longitude", "texts": [{ "lang": "fr", "text": "Longitude" }] },
+      { "_type_": "ElementLabel", "element": "Station.altitude", "texts": [{ "lang": "fr", "text": "Altitude" }] },
+      {
+        "_type_": "ElementLabel",
+        "element": "Station.mise_en_service",
+        "texts": [{ "lang": "fr", "text": "Mise en service" }]
+      },
+      { "_type_": "ElementLabel", "element": "Station.active", "texts": [{ "lang": "fr", "text": "Active" }] },
+      { "_type_": "ElementLabel", "element": "Station.categorie", "texts": [{ "lang": "fr", "text": "Catégorie" }] },
+      { "_type_": "ElementLabel", "element": "Station.description", "texts": [{ "lang": "fr", "text": "Description" }] },
+      { "_type_": "ElementLabel", "element": "Station.equipements", "texts": [{ "lang": "fr", "text": "Équipements" }] },
+      {
+        "_type_": "ElementLabel",
+        "element": "Station.interventions",
+        "texts": [{ "lang": "fr", "text": "Interventions" }]
+      },
+      { "_type_": "ElementLabel", "element": "ZoneAlerte", "texts": [{ "lang": "fr", "text": "Zone d'alerte" }] },
+      { "_type_": "ElementLabel", "element": "ZoneAlerte.code", "texts": [{ "lang": "fr", "text": "Code" }] },
+      { "_type_": "ElementLabel", "element": "ZoneAlerte.niveau", "texts": [{ "lang": "fr", "text": "Niveau" }] },
+      { "_type_": "ElementLabel", "element": "ZoneAlerte.debut", "texts": [{ "lang": "fr", "text": "Début" }] },
+      { "_type_": "ElementLabel", "element": "ZoneAlerte.fin", "texts": [{ "lang": "fr", "text": "Fin" }] },
+      { "_type_": "ElementLabel", "element": "ZoneAlerte.emprise", "texts": [{ "lang": "fr", "text": "Emprise" }] },
+      { "_type_": "ElementLabel", "element": "ZoneAlerte.mailles", "texts": [{ "lang": "fr", "text": "Mailles" }] },
+      { "_type_": "ElementLabel", "element": "Equipement", "texts": [{ "lang": "fr", "text": "Équipement" }] },
+      {
+        "_type_": "ElementLabel",
+        "element": "Equipement.numero_serie",
+        "texts": [{ "lang": "fr", "text": "N° de série" }]
+      },
+      { "_type_": "ElementLabel", "element": "Equipement.modele", "texts": [{ "lang": "fr", "text": "Modèle" }] },
+      {
+        "_type_": "ElementLabel",
+        "element": "Equipement.installe_le",
+        "texts": [{ "lang": "fr", "text": "Installé le" }]
+      },
+      { "_type_": "ElementLabel", "element": "Intervention", "texts": [{ "lang": "fr", "text": "Intervention" }] },
+      { "_type_": "ElementLabel", "element": "Intervention.date", "texts": [{ "lang": "fr", "text": "Date" }] },
+      {
+        "_type_": "ElementLabel",
+        "element": "Intervention.technicien",
+        "texts": [{ "lang": "fr", "text": "Technicien" }]
+      },
+      {
+        "_type_": "ElementLabel",
+        "element": "Intervention.compte_rendu",
+        "texts": [{ "lang": "fr", "text": "Compte rendu" }]
+      },
+      { "_type_": "ElementLabel", "element": "Emprise", "texts": [{ "lang": "fr", "text": "Emprise" }] },
+      { "_type_": "ElementLabel", "element": "Maille", "texts": [{ "lang": "fr", "text": "Maille" }] },
+      { "_type_": "ElementLabel", "element": "Maille.numero", "texts": [{ "lang": "fr", "text": "Numéro" }] },
+      { "_type_": "ElementLabel", "element": "Maille.statut", "texts": [{ "lang": "fr", "text": "Statut" }] },
+      { "_type_": "ElementLabel", "element": "Maille.acquise_le", "texts": [{ "lang": "fr", "text": "Acquise le" }] },
+      { "_type_": "ElementLabel", "element": "Maille.coins", "texts": [{ "lang": "fr", "text": "Coins" }] },
+      { "_type_": "ElementLabel", "element": "Thermometre", "texts": [{ "lang": "fr", "text": "Thermomètre" }] },
+      {
+        "_type_": "ElementLabel",
+        "element": "Thermometre.plage_min",
+        "texts": [{ "lang": "fr", "text": "Plage min." }]
+      },
+      {
+        "_type_": "ElementLabel",
+        "element": "Thermometre.plage_max",
+        "texts": [{ "lang": "fr", "text": "Plage max." }]
+      },
+      { "_type_": "ElementLabel", "element": "Anemometre", "texts": [{ "lang": "fr", "text": "Anémomètre" }] },
+      {
+        "_type_": "ElementLabel",
+        "element": "Anemometre.hauteur_mat",
+        "texts": [{ "lang": "fr", "text": "Hauteur du mât" }]
+      },
+      { "_type_": "ElementLabel", "element": "Pluviometre", "texts": [{ "lang": "fr", "text": "Pluviomètre" }] },
+      { "_type_": "ElementLabel", "element": "Pluviometre.surface_cm2", "texts": [{ "lang": "fr", "text": "Surface" }] },
+      { "_type_": "ElementLabel", "element": "Camera", "texts": [{ "lang": "fr", "text": "Caméra" }] },
+      { "_type_": "ElementLabel", "element": "Camera.resolution", "texts": [{ "lang": "fr", "text": "Résolution" }] },
+      {
+        "_type_": "ElementLabel",
+        "element": "Camera.orientation_deg",
+        "texts": [{ "lang": "fr", "text": "Orientation" }]
+      },
+      { "_type_": "ElementLabel", "element": "Maintenance", "texts": [{ "lang": "fr", "text": "Maintenance" }] },
+      { "_type_": "ElementLabel", "element": "Maintenance.duree_h", "texts": [{ "lang": "fr", "text": "Durée" }] },
+      { "_type_": "ElementLabel", "element": "Panne", "texts": [{ "lang": "fr", "text": "Panne" }] },
+      { "_type_": "ElementLabel", "element": "Panne.gravite", "texts": [{ "lang": "fr", "text": "Gravité" }] },
+      { "_type_": "ElementLabel", "element": "Panne.resolue", "texts": [{ "lang": "fr", "text": "Résolue" }] },
+      { "_type_": "ElementLabel", "element": "Etalonnage", "texts": [{ "lang": "fr", "text": "Étalonnage" }] },
+      { "_type_": "ElementLabel", "element": "Etalonnage.ecart", "texts": [{ "lang": "fr", "text": "Écart" }] },
+      { "_type_": "ElementLabel", "element": "Polygone", "texts": [{ "lang": "fr", "text": "Polygone" }] },
+      { "_type_": "ElementLabel", "element": "Polygone.sommets", "texts": [{ "lang": "fr", "text": "Sommets" }] },
+      { "_type_": "ElementLabel", "element": "Cercle", "texts": [{ "lang": "fr", "text": "Cercle" }] },
+      { "_type_": "ElementLabel", "element": "Cercle.rayon_km", "texts": [{ "lang": "fr", "text": "Rayon" }] },
+      { "_type_": "ElementLabel", "element": "Cercle.centre", "texts": [{ "lang": "fr", "text": "Centre" }] },
+      { "_type_": "ElementLabel", "element": "Point", "texts": [{ "lang": "fr", "text": "Point" }] },
+      { "_type_": "ElementLabel", "element": "Point.lat", "texts": [{ "lang": "fr", "text": "Latitude" }] },
+      { "_type_": "ElementLabel", "element": "Point.lon", "texts": [{ "lang": "fr", "text": "Longitude" }] },
+      { "_type_": "ElementLabel", "element": "Capteur", "texts": [{ "lang": "fr", "text": "Capteur" }] },
+      { "_type_": "ElementLabel", "element": "Capteur.frequence_s", "texts": [{ "lang": "fr", "text": "Fréquence" }] },
+      { "_type_": "ElementLabel", "element": "Capteur.mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] },
+      { "_type_": "ElementLabel", "element": "Mesure", "texts": [{ "lang": "fr", "text": "Mesure" }] },
+      { "_type_": "ElementLabel", "element": "Mesure.instant", "texts": [{ "lang": "fr", "text": "Instant" }] },
+      { "_type_": "ElementLabel", "element": "Mesure.annotations", "texts": [{ "lang": "fr", "text": "Annotations" }] },
+      { "_type_": "ElementLabel", "element": "Releve", "texts": [{ "lang": "fr", "text": "Relevé" }] },
+      { "_type_": "ElementLabel", "element": "Releve.valeur", "texts": [{ "lang": "fr", "text": "Valeur" }] },
+      { "_type_": "ElementLabel", "element": "Releve.qualite", "texts": [{ "lang": "fr", "text": "Qualité" }] },
+      { "_type_": "ElementLabel", "element": "Lacune", "texts": [{ "lang": "fr", "text": "Lacune" }] },
+      { "_type_": "ElementLabel", "element": "Lacune.fin", "texts": [{ "lang": "fr", "text": "Fin" }] },
+      { "_type_": "ElementLabel", "element": "Lacune.cause", "texts": [{ "lang": "fr", "text": "Cause" }] },
+      { "_type_": "ElementLabel", "element": "Annotation", "texts": [{ "lang": "fr", "text": "Annotation" }] },
+      { "_type_": "ElementLabel", "element": "Annotation.auteur", "texts": [{ "lang": "fr", "text": "Auteur" }] },
+      { "_type_": "ElementLabel", "element": "Annotation.texte", "texts": [{ "lang": "fr", "text": "Texte" }] },
+      { "_type_": "ElementLabel", "element": "Annotation.creee_le", "texts": [{ "lang": "fr", "text": "Créée le" }] },
+      {
+        "_type_": "ElementLabel",
+        "element": "CategorieStation.SYNOPTIQUE",
+        "texts": [{ "lang": "fr", "text": "Synoptique" }]
+      },
+      {
+        "_type_": "ElementLabel",
+        "element": "CategorieStation.CLIMATOLOGIQUE",
+        "texts": [{ "lang": "fr", "text": "Climatologique" }]
+      },
+      {
+        "_type_": "ElementLabel",
+        "element": "CategorieStation.AUTOMATIQUE",
+        "texts": [{ "lang": "fr", "text": "Automatique" }]
+      },
+      { "_type_": "ElementLabel", "element": "NiveauAlerte.VERT", "texts": [{ "lang": "fr", "text": "Vert" }] },
+      { "_type_": "ElementLabel", "element": "NiveauAlerte.JAUNE", "texts": [{ "lang": "fr", "text": "Jaune" }] },
+      { "_type_": "ElementLabel", "element": "NiveauAlerte.ORANGE", "texts": [{ "lang": "fr", "text": "Orange" }] },
+      { "_type_": "ElementLabel", "element": "NiveauAlerte.ROUGE", "texts": [{ "lang": "fr", "text": "Rouge" }] },
+      {
+        "_type_": "ElementLabel",
+        "element": "StatutMaille.A_ACQUERIR",
+        "texts": [{ "lang": "fr", "text": "À acquérir" }]
+      },
+      {
+        "_type_": "ElementLabel",
+        "element": "StatutMaille.PROGRAMMEE",
+        "texts": [{ "lang": "fr", "text": "Programmée" }]
+      },
+      { "_type_": "ElementLabel", "element": "StatutMaille.ACQUISE", "texts": [{ "lang": "fr", "text": "Acquise" }] },
+      { "_type_": "ElementLabel", "element": "StatutMaille.REJETEE", "texts": [{ "lang": "fr", "text": "Rejetée" }] },
+      { "_type_": "ElementLabel", "element": "Gravite.MINEURE", "texts": [{ "lang": "fr", "text": "Mineure" }] },
+      { "_type_": "ElementLabel", "element": "Gravite.MAJEURE", "texts": [{ "lang": "fr", "text": "Majeure" }] },
+      { "_type_": "ElementLabel", "element": "Gravite.CRITIQUE", "texts": [{ "lang": "fr", "text": "Critique" }] },
+      { "_type_": "ElementLabel", "element": "Qualite.BONNE", "texts": [{ "lang": "fr", "text": "Bonne" }] },
+      { "_type_": "ElementLabel", "element": "Qualite.DOUTEUSE", "texts": [{ "lang": "fr", "text": "Douteuse" }] },
+      { "_type_": "ElementLabel", "element": "Qualite.FAUSSE", "texts": [{ "lang": "fr", "text": "Fausse" }] },
+      {
+        "_type_": "TextLabel",
+        "key": "contrainte-code-unique",
+        "texts": [{ "lang": "fr", "text": "Ce code est déjà pris." }]
+      },
+      {
+        "_type_": "TextLabel",
+        "key": "contrainte-position",
+        "texts": [{ "lang": "fr", "text": "La station n'a pas de position : elle manquera sur une carte." }]
+      },
+      {
+        "_type_": "TextLabel",
+        "key": "contrainte-periode",
+        "texts": [{ "lang": "fr", "text": "La fin précède le début." }]
+      },
+      {
+        "_type_": "TextLabel",
+        "key": "contrainte-plage",
+        "texts": [{ "lang": "fr", "text": "La plage de mesure est inversée." }]
+      },
+      { "_type_": "TextLabel", "key": "libelle-station", "texts": [{ "lang": "fr", "text": "{nom} ({code})" }] },
+      { "_type_": "TextLabel", "key": "groupe-position", "texts": [{ "lang": "fr", "text": "Position" }] },
+      {
+        "_type_": "TextLabel",
+        "key": "action-ajouter-station",
+        "texts": [{ "lang": "fr", "text": "Ajouter : Station" }]
+      },
+      {
+        "_type_": "TextLabel",
+        "key": "action-ajouter-zone-alerte",
+        "texts": [{ "lang": "fr", "text": "Ajouter : Zone d'alerte" }]
+      },
+      {
+        "_type_": "TextLabel",
+        "key": "action-ajouter-thermometre",
+        "texts": [{ "lang": "fr", "text": "Ajouter : Thermomètre" }]
+      },
+      {
+        "_type_": "TextLabel",
+        "key": "action-ajouter-anemometre",
+        "texts": [{ "lang": "fr", "text": "Ajouter : Anémomètre" }]
+      },
+      {
+        "_type_": "TextLabel",
+        "key": "action-ajouter-pluviometre",
+        "texts": [{ "lang": "fr", "text": "Ajouter : Pluviomètre" }]
+      },
+      { "_type_": "TextLabel", "key": "action-ajouter-camera", "texts": [{ "lang": "fr", "text": "Ajouter : Caméra" }] },
+      { "_type_": "TextLabel", "key": "action-supprimer", "texts": [{ "lang": "fr", "text": "Supprimer" }] },
+      { "_type_": "TextLabel", "key": "titre", "texts": [{ "lang": "fr", "text": "Réseau de stations météo" }] },
+      { "_type_": "TextLabel", "key": "onglet-stations", "texts": [{ "lang": "fr", "text": "Stations" }] },
+      { "_type_": "TextLabel", "key": "onglet-alertes", "texts": [{ "lang": "fr", "text": "Alertes" }] }
+    ]
+  },
+  "icons": {
+    "items": [
+      { "id": "carte", "file": "icons/carte.svg" },
+      { "id": "relais-radio", "file": "icons/relais-radio.svg" },
+      { "id": "relais-radio-2", "file": "icons/relais-radio-2.svg" },
+      { "id": "thermometre", "file": "icons/thermometre.svg" },
+      { "id": "cyclone", "file": "icons/cyclone.svg" },
+      { "id": "pluie", "file": "icons/pluie.svg" },
+      { "id": "appareil-photo", "file": "icons/appareil-photo.svg" },
+      { "id": "cle-plate", "file": "icons/cle-plate.svg" },
+      { "id": "eclair", "file": "icons/eclair.svg" },
+      { "id": "regle", "file": "icons/regle.svg" },
+      { "id": "avertissement", "file": "icons/avertissement.svg" },
+      { "id": "avertissement-2", "file": "icons/avertissement-2.svg" },
+      { "id": "avertissement-3", "file": "icons/avertissement-3.svg" },
+      { "id": "avertissement-4", "file": "icons/avertissement-4.svg" }
+    ]
+  },
+  "model": { "file": "reseau-meteo.model.json", "root": "Reseau" },
+  "sources": [{ "_type_": "File", "id": "reseau", "target": "/", "format": "json", "file": "reseau-exemple.json" }],
+  "channels": [{ "id": "selection" }],
+  "actions": {
+    "items": [
+      {
+        "_type_": "Create",
+        "id": "ajouter-station",
+        "owner": "Reseau",
+        "reference": "stations",
+        "label": "action-ajouter-station",
+        "shortcut": "Ctrl+N"
+      },
+      {
+        "_type_": "Create",
+        "id": "ajouter-zone-alerte",
+        "owner": "Reseau",
+        "reference": "zones",
+        "label": "action-ajouter-zone-alerte",
+        "shortcut": "Ctrl+Shift+N"
+      },
+      {
+        "_type_": "Create",
+        "id": "ajouter-thermometre",
+        "class": "Thermometre",
+        "owner": "Station",
+        "reference": "equipements",
+        "label": "action-ajouter-thermometre"
+      },
+      {
+        "_type_": "Create",
+        "id": "ajouter-anemometre",
+        "class": "Anemometre",
+        "owner": "Station",
+        "reference": "equipements",
+        "label": "action-ajouter-anemometre"
+      },
+      {
+        "_type_": "Create",
+        "id": "ajouter-pluviometre",
+        "class": "Pluviometre",
+        "owner": "Station",
+        "reference": "equipements",
+        "label": "action-ajouter-pluviometre"
+      },
+      {
+        "_type_": "Create",
+        "id": "ajouter-camera",
+        "class": "Camera",
+        "owner": "Station",
+        "reference": "equipements",
+        "label": "action-ajouter-camera"
+      },
+      { "_type_": "Delete", "id": "supprimer", "label": "action-supprimer", "shortcut": "Delete" }
+    ]
+  },
+  "presentations": {
+    "items": [
+      {
+        "class": "Reseau",
+        "label": { "path": "nom" },
+        "icon": { "default": "carte" },
+        "tree": {
+          "children": [
+            { "path": "stations", "group": true, "icon": "relais-radio" },
+            { "path": "zones", "group": true, "icon": "avertissement" }
+          ]
+        }
+      },
+      {
+        "class": "Station",
+        "label": { "text": "libelle-station" },
+        "icon": {
+          "default": "relais-radio",
+          "rules": [
+            {
+              "icon": "relais-radio-2",
+              "when": { "_type_": "Compare", "path": "active", "op": "EQ", "value": "false" }
+            }
+          ]
+        },
+        "tree": { "children": [{ "path": "equipements" }] },
+        "table": {
+          "columns": [
+            { "path": "code", "icon": { "_type_": "ObjectIcon" } },
+            { "path": "nom" },
+            { "path": "altitude" },
+            { "path": "mise_en_service" },
+            { "path": "active" },
+            { "path": "categorie" }
+          ],
+          "sort": [{ "path": "code", "order": "asc" }]
+        },
+        "form": {
+          "elements": [
+            { "_type_": "Field", "path": "code" },
+            { "_type_": "Field", "path": "nom" },
+            {
+              "_type_": "Group",
+              "label": "groupe-position",
+              "elements": [
+                { "_type_": "Field", "path": "latitude" },
+                { "_type_": "Field", "path": "longitude" },
+                { "_type_": "Field", "path": "altitude" }
+              ]
+            },
+            { "_type_": "Field", "path": "mise_en_service", "widget": { "_type_": "DateField" } },
+            { "_type_": "Field", "path": "active" },
+            { "_type_": "Field", "path": "categorie" },
+            { "_type_": "Field", "path": "description", "widget": { "_type_": "TextArea", "rows": 3 } },
+            {
+              "_type_": "Field",
+              "path": "interventions",
+              "widget": {
+                "_type_": "ContentWithForm",
+                "viewer": { "_type_": "ContentTable", "objectIcon": true }
+              }
+            }
+          ]
+        }
+      },
+      { "class": "Equipement", "label": { "path": "numero_serie" }, "tree": {} },
+      { "class": "Thermometre", "icon": { "default": "thermometre" } },
+      { "class": "Anemometre", "icon": { "default": "cyclone" } },
+      { "class": "Pluviometre", "icon": { "default": "pluie" } },
+      { "class": "Camera", "icon": { "default": "appareil-photo" } },
+      { "class": "Intervention", "table": { "columns": [{ "path": "date" }, { "path": "technicien" }] } },
+      { "class": "Maintenance", "icon": { "default": "cle-plate" } },
+      { "class": "Panne", "icon": { "default": "eclair" } },
+      { "class": "Etalonnage", "icon": { "default": "regle" } },
+      {
+        "class": "ZoneAlerte",
+        "label": { "path": "code" },
+        "icon": {
+          "default": "avertissement",
+          "rules": [
+            {
+              "icon": "avertissement-2",
+              "when": { "_type_": "Compare", "path": "niveau", "op": "EQ", "value": "JAUNE" }
+            },
+            {
+              "icon": "avertissement-3",
+              "when": { "_type_": "Compare", "path": "niveau", "op": "EQ", "value": "ORANGE" }
+            },
+            {
+              "icon": "avertissement-4",
+              "when": { "_type_": "Compare", "path": "niveau", "op": "EQ", "value": "ROUGE" }
+            }
+          ]
+        },
+        "tree": {},
+        "table": {
+          "columns": [
+            { "path": "code" },
+            { "path": "niveau", "icon": { "_type_": "ObjectIcon" } },
+            { "path": "debut" },
+            { "path": "fin" }
+          ],
+          "sort": [{ "path": "niveau", "order": "desc" }]
+        },
+        "form": {
+          "elements": [
+            { "_type_": "Field", "path": "code" },
+            { "_type_": "Field", "path": "niveau" },
+            { "_type_": "Field", "path": "debut", "widget": { "_type_": "DateTimeField" } },
+            { "_type_": "Field", "path": "fin", "widget": { "_type_": "DateTimeField" } },
+            { "_type_": "Field", "path": "emprise", "widget": { "_type_": "ContentForm" } },
+            { "_type_": "Field", "path": "mailles", "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable" } } }
+          ]
+        }
+      },
+      {
+        "class": "Polygone",
+        "form": { "elements": [{ "_type_": "Field", "path": "sommets", "widget": { "_type_": "ContentTable" } }] }
+      },
+      {
+        "class": "Maille",
+        "form": {
+          "elements": [
+            { "_type_": "Field", "path": "numero" },
+            { "_type_": "Field", "path": "statut" },
+            { "_type_": "Field", "path": "acquise_le", "widget": { "_type_": "DateTimeField" } },
+            { "_type_": "Field", "path": "coins", "widget": { "_type_": "ContentTable" } }
+          ]
+        }
+      }
+    ]
+  },
+  "window": {
+    "title": "titre",
+    "width": 1300,
+    "height": 800,
+    "content": {
+      "_type_": "Split",
+      "id": "split-1",
+      "direction": "horizontal",
+      "children": [
+        {
+          "_type_": "View",
+          "id": "reseau",
+          "weight": 20,
+          "widget": {
+            "_type_": "Tree",
+            "data": "/",
+            "send": "selection",
+            "receive": ["selection"],
+            "contextMenu": [
+              { "_type_": "Item", "action": "ajouter-station" },
+              { "_type_": "Item", "action": "ajouter-zone-alerte" },
+              { "_type_": "Item", "action": "ajouter-thermometre" },
+              { "_type_": "Item", "action": "ajouter-anemometre" },
+              { "_type_": "Item", "action": "ajouter-pluviometre" },
+              { "_type_": "Item", "action": "ajouter-camera" },
+              { "_type_": "Item", "action": "supprimer" }
+            ]
+          }
+        },
+        {
+          "_type_": "Split",
+          "id": "split-2",
+          "direction": "horizontal",
+          "weight": 80,
+          "children": [
+            {
+              "_type_": "Split",
+              "id": "split-3",
+              "direction": "vertical",
+              "weight": 62,
+              "children": [
+                {
+                  "_type_": "TabStack",
+                  "id": "onglets-1",
+                  "weight": 72,
+                  "children": [
+                    {
+                      "_type_": "View",
+                      "id": "stations",
+                      "title": "onglet-stations",
+                      "widget": {
+                        "_type_": "Table",
+                        "data": "/stations",
+                        "send": "selection",
+                        "receive": ["selection"],
+                        "toolbar": [
+                          { "_type_": "Item", "action": "ajouter-station" },
+                          { "_type_": "Item", "action": "supprimer" }
+                        ],
+                        "contextMenu": [
+                          { "_type_": "Item", "action": "ajouter-station" },
+                          { "_type_": "Item", "action": "supprimer" }
+                        ]
+                      }
+                    },
+                    {
+                      "_type_": "View",
+                      "id": "alertes",
+                      "title": "onglet-alertes",
+                      "widget": {
+                        "_type_": "Table",
+                        "data": "/zones",
+                        "send": "selection",
+                        "receive": ["selection"],
+                        "toolbar": [
+                          { "_type_": "Item", "action": "ajouter-zone-alerte" },
+                          { "_type_": "Item", "action": "supprimer" }
+                        ],
+                        "contextMenu": [
+                          { "_type_": "Item", "action": "ajouter-zone-alerte" },
+                          { "_type_": "Item", "action": "supprimer" }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "_type_": "View",
+                  "id": "problemes",
+                  "weight": 28,
+                  "widget": {
+                    "_type_": "Table",
+                    "data": "/problems",
+                    "document": "ortelia:problems",
+                    "send": "selection"
+                  }
+                }
+              ]
+            },
+            { "_type_": "View", "id": "fiche", "weight": 38, "widget": { "_type_": "Form", "receive": ["selection"] } }
+          ]
+        }
+      ]
+    }
+  }
+}

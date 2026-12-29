@@ -1152,7 +1152,7 @@ fn carry_views(
         };
         match (&mut view.content, &old.content) {
             (ViewContent::Table(table), ViewContent::Table(old)) => table.carry(old, image),
-            (ViewContent::Tree(tree), ViewContent::Tree(old)) => tree.carry(old, image),
+            (ViewContent::Tree(tree), ViewContent::Tree(old)) => tree.carry(old, store, image),
             (ViewContent::Form(form), ViewContent::Form(old)) => form.carry(old, store, image),
             // Another widget under the same identifier: another view.
             _ => {}

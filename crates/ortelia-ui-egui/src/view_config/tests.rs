@@ -134,6 +134,18 @@ fn one_intent_for_each_interaction() {
     assert!(button(&harness, "Appliquer").accesskit_node().is_disabled());
 }
 
+/// Scenario "Identifiant en premier": the field is above the kinds.
+#[test]
+fn identifier_first() {
+    let _lock = lock_app_tests();
+    let (_dir, state) = table_turned_over();
+    let harness = drawn(state);
+    // The filter of the table is not drawn: the only field named so is that of the view.
+    let field = harness.get_by_role_and_label(Role::TextInput, "Identifiant");
+    let kind = harness.get_by_role_and_label(Role::RadioButton, "Table");
+    assert!(field.rect().bottom() < kind.rect().top());
+}
+
 /// The file asked, then what is typed, applied by the button.
 #[test]
 fn file_and_identifier() {
@@ -220,16 +232,17 @@ fn small_view_scrolls() {
     harness.run();
     let apply = button(&harness, "Appliquer").rect();
     assert!(apply.bottom() <= size.y);
-    let field = |harness: &Harness<'_, Recorder>| {
-        let field = harness.query_by_role_and_label(Role::TextInput, "Identifiant");
-        field.map(|field| field.rect().bottom())
+    // The last setting.
+    let last = |harness: &Harness<'_, Recorder>| {
+        let list = harness.query_by_role_and_label(Role::ComboBox, "Sélection");
+        list.map(|list| list.rect().bottom())
     };
-    assert!(field(&harness).is_none_or(|bottom| bottom > apply.top()));
+    assert!(last(&harness).is_none_or(|bottom| bottom > apply.top()));
     let kind = harness
         .get_by_role_and_label(Role::ComboBox, "Données")
         .rect();
     scroll(&mut harness, kind.center(), -1000.0);
-    assert!(field(&harness).is_some_and(|bottom| bottom <= apply.top()));
+    assert!(last(&harness).is_some_and(|bottom| bottom <= apply.top()));
 }
 
 /// The menu of the layout opens over the band and over the configuration.

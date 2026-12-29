@@ -66,7 +66,7 @@ impl FormView {
         };
         let read = self.read(store);
         let rows = self.lines.iter().flat_map(|(path, lines)| {
-            content::every_row(lines).map(|row| Owner::Row {
+            (lines.iter().filter_map(ContentLine::row)).map(|row| Owner::Row {
                 field: path.root(),
                 object: row.object,
             })
@@ -106,7 +106,7 @@ impl FormView {
         let mut typed = Vec::new();
         // The object shown, then those shown in their form.
         let mut forms = vec![(Owner::Shown, store, shown, self.edits.as_slice(), form)];
-        for &(ref path, object, ref place) in &self.contained {
+        for &(ref path, object, place) in &self.contained {
             let field = path.root();
             if let Some((held, obj)) = self.row_object(store, Some(shown), field, object)
                 && let Some(grid) = self.object_grid(held.class_of(obj), place)
@@ -132,12 +132,15 @@ impl FormView {
         let mut new_lines = new_lines;
         for (path, lines) in &mut new_lines {
             let field = path.root();
-            content::change_rows(lines, &mut |row| {
+            for line in lines {
+                let ContentLine::Row(row) = line else {
+                    continue;
+                };
                 let (Some((row_store, obj)), Some(row_form)) = (
                     self.row_object(store, Some(shown), field, row.object),
                     content::row_form(&self.rows, row.class),
                 ) else {
-                    return;
+                    continue;
                 };
                 let fields = row_form.fields.iter().filter_map(|f| match &f.cell {
                     FormCell::Widget(field) => Some(field),
@@ -148,7 +151,7 @@ impl FormView {
                     object: row.object,
                 };
                 let Some(class) = class_of(owner) else {
-                    return;
+                    continue;
                 };
                 for field in typing::typed_fields(
                     conditions,
@@ -173,7 +176,7 @@ impl FormView {
                     }
                     typed.push((owner, field));
                 }
-            });
+            }
         }
         let analysis = analysis.clone();
         self.lines = new_lines;
@@ -252,11 +255,6 @@ impl FormView {
                         );
                         current = Some((names, row.depth + 1));
                     }
-                    for (_, lines) in &mut row.detail {
-                        *lines = self.with_literals(
-                            store, shown, reference, lines, conditions, analysis, classes,
-                        );
-                    }
                     out.push(ContentLine::Row(row));
                 }
                 other => out.push(other),
@@ -270,8 +268,8 @@ impl FormView {
     fn compute_layout(&mut self, store: &Store, context: &TypingContext<'_>) {
         self.place_cells(store);
         if let Some(obj) = self.received {
-            // The nodes that show it, the outermost tree first: the form of a node may have
-            // another one.
+            // The rows and the nodes that show it, the outermost content first: the form of each
+            // may have another one.
             while self.select_received(store, obj) {
                 self.place_cells(store);
             }
@@ -300,11 +298,18 @@ impl FormView {
                     }
                     if let Some(kind) = cell.grid_for()
                         && contained.iter().all(|(other, ..)| *other != path)
+                        && let Some((object, _)) = form.object_in(cell, &path, shown.around.place)
                     {
-                        if let Some((object, _)) = form.object_in(cell, &path, shown.around.place) {
-                            contained.push((path.clone(), object.content_id(), kind));
-                        }
-                        if let (Some(head), Some(place)) = (cell.tree_head(), shown.around.place) {
+                        contained.push((path.clone(), object.content_id(), kind));
+                    }
+                    if let (Some(head), Some(place)) = (cell.tree_head(), shown.around.place) {
+                        // A tree that two cells show is computed once, drawn if one of them is.
+                        let known = trees
+                            .iter_mut()
+                            .find(|t: &&mut tree::TreeShown| t.path == path);
+                        if let Some(known) = known {
+                            known.hidden &= shown.around.hidden;
+                        } else {
                             trees.push(tree::TreeShown {
                                 path,
                                 place,
@@ -346,5 +351,17 @@ impl FormView {
         let form = self.read(store);
         let layout = (form.form).map(|grid| Placer::new(form).place(grid, form.place(), None));
         self.layout = layout;
+        let form = self.read(store);
+        let mut tables = Vec::new();
+        if let (Some(grid), Some(layout)) = (form.form, form.layout) {
+            let cells = form.cells_shown(grid, layout);
+            let contents = cells.iter().filter_map(|shown| shown.content());
+            tables.extend(
+                contents
+                    .filter(|(_, cell)| cell.has_row_form())
+                    .map(|(path, _)| path),
+            );
+        }
+        self.row_tables = tables;
     }
 }

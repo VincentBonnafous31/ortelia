@@ -128,7 +128,6 @@ impl Message<'static> {
             Message::SelectRowForm,
             Message::SelectObject,
             Message::NoOtherSetting,
-            Message::SelectRow { fields: "Icône" },
             Message::ChooserChoose,
             Message::ChooserCancel,
             Message::ChooserOpen,

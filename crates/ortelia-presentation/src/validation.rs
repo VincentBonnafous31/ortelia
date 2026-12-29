@@ -17,7 +17,7 @@ use std::time::Instant;
 use ortelia_config::Shown;
 use ortelia_model::analysis::{Analysis, EditedModel, VisibleModels, analyze_with};
 use ortelia_model::message::{ToUserMessage, UserMessage};
-use ortelia_model::metamodel::{ClassId, Model};
+use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate_with};
 
@@ -86,6 +86,8 @@ pub(crate) struct ValidationState {
     /// The objects that have a problem, and their containers up to the root, with the most
     /// severe problem of their branch: the rows of a tree that lead to a problem, folded or not.
     marked: HashMap<ObjectId, Severity>,
+    /// The same, for the objects of each list: an object and one of its references.
+    marked_lists: HashMap<(ObjectId, RefId), Severity>,
     counts: Counts,
     /// The number of errors of the models: those out of the configuration edited beside them.
     model_errors: usize,
@@ -152,6 +154,7 @@ impl ValidationState {
         self.validated = Some((revision, images.changes()));
         self.by_object.clear();
         self.marked.clear();
+        self.marked_lists.clear();
         // The problems of an object follow one another, in the order of the document.
         let mut start_of_object = 0;
         for chunk in problems.chunk_by(|a, b| a.object == b.object) {
@@ -160,7 +163,13 @@ impl ValidationState {
             start_of_object = end;
         }
         for problem in &problems {
-            mark_with_containers(&mut self.marked, store, problem.object, problem.severity);
+            mark_with_containers(
+                &mut self.marked,
+                &mut self.marked_lists,
+                store,
+                problem.object,
+                problem.severity,
+            );
         }
         self.problems = Arc::new(problems);
         self.validations += 1;
@@ -280,17 +289,24 @@ impl ValidationState {
         self.marked.get(&obj).copied()
     }
 
+    /// The most severe problem of the objects of the reference `list` of `obj` and of their
+    /// descendants.
+    pub(crate) fn mark_of_list(&self, obj: ObjectId, list: RefId) -> Option<Severity> {
+        self.marked_lists.get(&(obj, list)).copied()
+    }
+
     /// The number of problems of each severity.
     pub(crate) fn counts(&self) -> Counts {
         self.counts
     }
 }
 
-/// Marks `obj` and its containers with `severity`, up to the first one already marked with a
+/// Marks `obj`, its containers and the lists between them with `severity`, up to the first one already marked with a
 /// severity as grave: the containers above it are too. Each object is marked at most once per
 /// severity, which bounds the cost.
 fn mark_with_containers(
     marked: &mut HashMap<ObjectId, Severity>,
+    lists: &mut HashMap<(ObjectId, RefId), Severity>,
     store: &Store,
     obj: ObjectId,
     severity: Severity,
@@ -300,6 +316,13 @@ fn mark_with_containers(
             Some(kept) if kept.gravity() >= severity.gravity() => return,
             _ => {
                 marked.insert(obj, severity);
+                if let Some(list) = store.container(obj) {
+                    let kept = lists.entry(list).or_insert(severity);
+                    // Maybe marked more gravely for another of its objects.
+                    if severity.gravity() > kept.gravity() {
+                        *kept = severity;
+                    }
+                }
             }
         }
     }

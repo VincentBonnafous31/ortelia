@@ -9,12 +9,12 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use crate::chooser::ChooserIntent;
-use crate::chooser::tests::{apply_intent, store};
+use crate::chooser::tests::{apply_intent, rows, store};
 use crate::form::{FieldValue, FormCell, FormIntent, FormRef};
 use crate::test_support::{directory_edited, form, open_dir, presentation_of, widget_of};
 use crate::tests::config_paths::{
-    At, add, apply, button as chooser_button, design, directory, directory_with, field, follow,
-    model_edited, text,
+    At, add, apply, button as chooser_button, choose_row, design, directory, directory_with, field,
+    follow, model_edited, open as open_chooser, text,
 };
 use crate::tests::content::{revision, run};
 use crate::tests::design_config::{APPLICATION, show_presentation};
@@ -414,8 +414,8 @@ fn row_of_a_content() {
         "Comportement des champs",
     );
     add(&mut state, "features", 0, "PropertyDescriptor");
-    add(&mut state, "features", 0, "ValueText");
-    let at = At::Row("features", "ValueText", 0);
+    add(&mut state, "values", 0, "ValueText");
+    let at = At::Row("values", "ValueText", 0);
     create_text(&mut state, at, LABEL, "menu-essai");
     assert_eq!(text(&state, at, LABEL), "Texte : menu-essai");
     assert!(form(&state, FORM).modified());
@@ -428,6 +428,42 @@ fn message_of_a_constraint() {
     new_constraint(&mut state);
     create_text(&mut state, At::Shown, MESSAGE, "contrainte-essai");
     assert_eq!(text(&state, At::Shown, MESSAGE), "contrainte-essai");
+}
+
+/// Scenarios "Texte existant choisi" (`configuration-editor`), and "Textes sans les libellés
+/// d'éléments" (`object-chooser`): the message is chosen among the texts, by their keys.
+#[test]
+fn message_chosen_among_the_texts() {
+    let (_dir, mut state) = directory_with(|dir| {
+        model_edited(
+            dir,
+            "\"name\": \"Personne\",",
+            r#""name": "Personne", "constraints": [ { "name": "essai",
+                "condition": { "_type_": "IsSet", "path": "nom" } } ],"#,
+        );
+    });
+    let editor = design(&mut state);
+    unfold(editor, "Classe : Personne");
+    select(editor, "Contrainte : essai");
+    open_chooser(editor, At::Shown, MESSAGE);
+    let shown_rows = rows(editor).len() - 1;
+    let texts: Vec<String> = {
+        let store = store(editor);
+        let class = store.model().class_id("TextLabel").expect("TextLabel");
+        let items = items(store);
+        assert!(items.iter().any(|&obj| store.class_of(obj) != class));
+        (items.into_iter())
+            .filter(|&obj| store.class_of(obj) == class)
+            .map(|obj| store.identifier_of(obj).expect("a key").to_owned())
+            .collect()
+    };
+    assert_eq!(shown_rows, texts.len());
+    choose_row(editor, &[&texts[1]]);
+    assert_eq!(text(editor, At::Shown, MESSAGE), texts[1]);
+    form_intent(editor, FormIntent::Apply);
+    assert_eq!(target_message(editor), texts[1]);
+    let constraint = shown(editor);
+    assert!(!problems(editor).iter().any(|p| p.object == constraint));
 }
 
 /// Scenario "Formulaire annulé après la création".

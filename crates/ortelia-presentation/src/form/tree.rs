@@ -126,6 +126,12 @@ pub(super) struct TreePlaces {
     selected: Option<Vec<usize>>,
 }
 
+impl TreePlaces {
+    pub(super) fn path(&self) -> &ContentPath {
+        &self.path
+    }
+}
+
 /// A visible node.
 #[derive(Debug)]
 struct TreeNode {
@@ -319,17 +325,18 @@ impl FormView {
         path: &ContentPath,
     ) -> Option<(ObjectId, usize)> {
         // The rows of a table that shows their form are nodes of a single level.
-        let row = ContentPath::under(None, path.root());
-        let row = (path.is_under(&row))
-            .then(|| self.selected_row_object(store, &row))
-            .flatten()
-            .map(|(_, obj, _)| (obj, 1));
+        let rows = (self.row_tables.iter())
+            .filter(|table| path.is_under(table))
+            .filter_map(|table| {
+                let (_, obj, _) = self.selected_row_object(store, table)?;
+                Some((obj, table.references().len()))
+            });
         (self.trees.iter())
             .filter(|tree| path.is_under(&tree.path))
             .filter_map(|tree| self.selected_node(store, &tree.path))
             .filter(|node| path.is_under(&node.path))
             .map(|node| (node.obj, node.path.references().len()))
-            .chain(row)
+            .chain(rows)
             .max_by_key(|&(_, length)| length)
     }
 
@@ -852,15 +859,18 @@ impl FormView {
         let (Some(grid), Some(layout)) = (form.form, form.layout) else {
             return false;
         };
-        let trees: Vec<ContentPath> = (form.cells_shown(grid, layout).iter())
+        let found: Vec<(ContentPath, bool)> = (form.cells_shown(grid, layout).iter())
             .filter_map(|shown| shown.content())
-            .filter(|(_, cell)| cell.is_tree())
-            .map(|(path, _)| path)
+            .filter(|(_, cell)| cell.is_tree() || cell.has_row_form())
+            .map(|(path, cell)| (path, cell.is_tree()))
             .collect();
-        if self.select_row_received(store, obj) {
-            return true;
-        }
-        for path in trees {
+        for (path, tree) in found {
+            if !tree {
+                if self.select_row_received(store, &path, obj) {
+                    return true;
+                }
+                continue;
+            }
             let object = self.translate(path.root(), ContentId::Document(obj));
             let node = self
                 .row_object(store, self.object, path.root(), object)
@@ -891,7 +901,7 @@ impl FormView {
     }
 
     /// The states of the trees by places, before Apply replaces their objects; given to
-    /// [`FormView::restore_trees`] after it.
+    /// [`FormView::restore_tree`] after it.
     pub(super) fn tree_places(&self, store: &Store) -> Vec<TreePlaces> {
         (self.trees.iter())
             .filter_map(|tree| {
@@ -916,27 +926,22 @@ impl FormView {
             .collect()
     }
 
-    /// The states of the trees, at the same places after Apply.
-    pub(super) fn restore_trees(&mut self, store: &Store, mut places: Vec<TreePlaces>) {
-        self.trees.clear();
-        // A tree in the form of a node is found once this node is selected again.
-        places.sort_by_key(|tree| tree.path.references().len());
-        for tree in places {
-            let Some((held, holder, id)) = self.content_holder(store, &tree.path) else {
-                continue;
-            };
-            let key = |ranks: &Vec<usize>| {
-                let (&first, rest) = ranks.split_first()?;
-                let head = *held.children(holder, tree.path.reference()).get(first)?;
-                (rest.iter())
-                    .try_fold(head, |obj, &rank| self.node_children(held, obj).nth(rank))
-                    .map(id)
-            };
-            let collapsed = tree.collapsed.iter().filter_map(key).collect();
-            let selected = tree.selected.as_ref().and_then(key);
-            let state = self.tree_state_mut(&tree.path);
-            (state.collapsed, state.selected) = (collapsed, selected);
-        }
+    /// The state of a tree, at the same places after Apply.
+    pub(super) fn restore_tree(&mut self, store: &Store, tree: &TreePlaces) {
+        let Some((held, holder, id)) = self.content_holder(store, &tree.path) else {
+            return;
+        };
+        let key = |ranks: &Vec<usize>| {
+            let (&first, rest) = ranks.split_first()?;
+            let head = *held.children(holder, tree.path.reference()).get(first)?;
+            (rest.iter())
+                .try_fold(head, |obj, &rank| self.node_children(held, obj).nth(rank))
+                .map(id)
+        };
+        let collapsed = tree.collapsed.iter().filter_map(key).collect();
+        let selected = tree.selected.as_ref().and_then(key);
+        let state = self.tree_state_mut(&tree.path);
+        (state.collapsed, state.selected) = (collapsed, selected);
     }
 }
 
@@ -1011,7 +1016,7 @@ pub enum TreeDetail<'a> {
         object: ContentId,
         /// Stable when the content is copied (see [`super::RowLine::key`]).
         key: ContentId,
-        /// The label of its class, under a table that accepts several.
+        /// The label of its class, beside a table that accepts several.
         title: Option<&'a str>,
         /// Its form, whose cells are placed by [`super::FormLayout::object`].
         form: Box<FormRef<'a>>,
@@ -1259,8 +1264,10 @@ impl<'a> FormRef<'a> {
         })
     }
 
-    /// What the tree of `cell` shows under its nodes; `None` for an empty tree.
+    /// The form of the node selected of the tree of `cell`, or a text that invites to select one;
+    /// `None` for a tree without form ([`ContentCell::has_node_form`]), or empty.
     pub fn tree_detail(&self, cell: &ContentCell) -> Option<TreeDetail<'a>> {
+        let place = cell.grid_for().filter(|_| cell.is_tree())?;
         let path = self.content_path(cell);
         self.object?;
         if self.view.tree_lines(&path)?.nodes.is_empty() {
@@ -1273,17 +1280,17 @@ impl<'a> FormRef<'a> {
             ));
         };
         let class = node.store.class_of(node.obj);
-        Some(self.object_under(path.root(), node.object, class, &GridFor::Node, None))
+        Some(self.object_under(path.root(), node.object, class, place, None))
     }
 
     /// The form `place` of the object `object` of the content `root`, of class `class`, and its
-    /// title: under the tree or the table where it is selected.
+    /// title: beside the tree or the table where it is selected.
     pub(super) fn object_under(
         &self,
         root: RefId,
         object: ContentId,
         class: ClassId,
-        place: &GridFor,
+        place: GridFor,
         title: Option<&'a str>,
     ) -> TreeDetail<'a> {
         let form = FormRef {
@@ -1316,14 +1323,17 @@ impl<'a> FormRef<'a> {
             return Some((self.step(place, cell.reference())?, path.clone()));
         }
         if cell.has_row_form() {
-            // Only in the form of the object shown: elsewhere the table is an ordinary one.
-            if !self.is_shown(place) {
-                return None;
-            }
-            let (_, _, row) = self.view.selected_row_object(self.store, path)?;
-            return Some((place_of(path.root(), row), path.clone()));
+            // The state is that of the table of this object, not of the same one in the form of
+            // another object.
+            let (held, obj, row) = self.view.selected_row_object(self.store, path)?;
+            let holds = match path.references() {
+                // Its copy has another holder than the object of the document.
+                [_] => self.is_shown(place),
+                _ => held.container(obj) == Some((self.at(place).1, cell.reference())),
+            };
+            return holds.then(|| (place_of(path.root(), row), path.clone()));
         }
-        if !cell.is_tree() {
+        if !cell.has_node_form() {
             return None;
         }
         let node = self.view.selected_node(self.store, path)?;

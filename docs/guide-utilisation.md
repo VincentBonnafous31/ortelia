@@ -1,12 +1,13 @@
 # Construire une application avec Ortelia
 
-Ce guide montre comment créer une application sans écrire de JSON. La première partie explique les notions et les gestes ; la seconde refait pas à pas l'annuaire de `examples/annuaire`, en partant d'un dossier vide.
+Ce guide montre comment créer une application sans écrire de JSON. La première partie explique les notions et les gestes ; la suite refait pas à pas deux exemples : l'annuaire de `examples/annuaire`, en partant d'un dossier vide, puis le réseau météo de `examples/reseau-meteo`, en partant d'un JSON Schema.
 
 Les textes cités sont ceux de l'interface en français.
 
 - [Les notions](#les-notions)
 - [Les gestes](#les-gestes)
 - [Pas à pas : l'annuaire](#pas-à-pas--lannuaire)
+- [Pas à pas : le réseau météo](#pas-à-pas--le-réseau-météo)
 
 ---
 
@@ -254,3 +255,142 @@ Nœud **Présentations** : la table a une ligne par classe, et les réglages de 
 - Le champ `inscription` déclare son widget **Date et heure**, écrit d'avance ; l'exemple laisse le widget par défaut, qui est le même.
 - L'exemple déclare la classe `Personne` pour la vue `proprietes` ; ce n'est pas nécessaire, le formulaire suit l'objet sélectionné.
 - Les valeurs par défaut sont écrites (`"upperBound": 1`), et l'ordre des clés, des libellés et des présentations diffère.
+
+---
+
+## Pas à pas : le réseau météo
+
+Ce second exemple part de fichiers existants : un JSON Schema donne le modèle, un fichier de données le remplit. Il montre ce que l'annuaire ne montre pas : un modèle importé, des classes dérivées, des contraintes, des icônes selon une condition, des contenus en table, des onglets et la vue des problèmes. L'application est en français seulement.
+
+### 1. Préparer le dossier
+
+Créer un dossier nommé `reseau-meteo`, y copier `reseau.schema.json` et `reseau-exemple.json` de `examples/reseau-meteo`, puis ouvrir Ortelia dessus en mode design :
+
+```bash
+mkdir ~/reseau-meteo
+cp examples/reseau-meteo/reseau.schema.json examples/reseau-meteo/reseau-exemple.json ~/reseau-meteo
+ortelia --design ~/reseau-meteo
+```
+
+### 2. Importer le modèle
+
+1. Fenêtre de design, clic droit sur **Modèle** : **Nouveau package depuis un fichier JSON ou JSON Schema…**, choisir `reseau.schema.json`.
+2. La boîte montre 22 classes, 5 énumérés et 3 types de donnée. Garder le package `reseau` et la classe racine `Reseau`. **Créer**.
+
+Les libellés viennent des titres du schéma. Les types `Code`, `Latitude` et `Longitude` portent ses règles : un motif pour l'un, des bornes pour les autres.
+
+### 3. Charger les données
+
+Clic droit sur **Application**, **Nouvelle source de fichier** : identifiant `reseau`, cible `/`, format `JSON`, puis bouton `…` de **Fichier** et choisir `reseau-exemple.json`. Appliquer.
+
+Les vues ajoutées ensuite montrent aussitôt ces données : douze stations et cinq zones d'alerte.
+
+### 4. Compléter le modèle
+
+Un schéma ne dit ni les identifiants ni les unités. Appliquer après chaque élément.
+
+1. Classes `Station` et `ZoneAlerte`, attribut `code` : cocher **Identifiant**.
+2. Donner leur **Unité** à ces attributs. C'est facultatif et peut attendre : pour l'instant, l'unité ne fait que suivre le libellé, comme dans `Altitude (m)`.
+
+| Classe | Attribut et unité |
+|---|---|
+| `Station` | `latitude` et `longitude` : `deg` ; `altitude` : `m` |
+| `Capteur` | `frequence_s` : `s` |
+| `Thermometre` | `plage_min` et `plage_max` : `degC` |
+| `Anemometre` | `hauteur_mat` : `m` |
+| `Pluviometre` | `surface_cm2` : `cm2` |
+| `Camera` | `orientation_deg` : `deg` |
+| `Maintenance` | `duree_h` : `h` |
+| `Cercle` | `rayon_km` : `km` |
+| `Point` | `lat` et `lon` : `deg` |
+
+3. Clic droit sur la classe, **Nouvelle contrainte**, pour chacune de ces cinq règles. La condition dit ce qui doit être vrai, le message ce qui ne va pas quand elle ne l'est pas. Le message se crée par le bouton `+` de son champ, ou se choisit parmi les textes existants par son bouton `…` ; les chemins se choisissent aussi par `…`.
+
+| Classe | Nom | Condition | Message |
+|---|---|---|---|
+| `Station` | `code_unique` | **Unicité** de `code` | clé `contrainte-code-unique` : Ce code est déjà pris. |
+| `Station` | `position` | **Et** : **Valeur renseignée** `latitude`, **Valeur renseignée** `longitude` | clé `contrainte-position` : La station n'a pas de position : elle manquera sur une carte. |
+| `ZoneAlerte` | `code_unique` | **Unicité** de `code` | choisir `contrainte-code-unique`, qui existe déjà |
+| `ZoneAlerte` | `periode` | **Comparaison d'attributs**, `fin` `>` `debut` | clé `contrainte-periode` : La fin précède le début. |
+| `Thermometre` | `plage` | **Comparaison d'attributs**, `plage_max` `>` `plage_min` | clé `contrainte-plage` : La plage de mesure est inversée. |
+
+La contrainte `position` a la sévérité **Avertissement** ; les autres gardent **Erreur**. Une comparaison dont une valeur manque ne signale rien : l'alerte Z-003, qui n'a pas de fin, respecte `periode`. Pour exiger une valeur, donner à l'attribut une borne inférieure de 1, ou utiliser **Valeur renseignée**, comme `position`.
+
+### 5. Présenter les classes
+
+Les présentations viennent avant les vues : la configuration d'un arbre propose une action par liste qu'il montre.
+
+Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet **Bibliothèque**, avec leur couleur. Appliquer après chaque classe.
+
+**`Reseau`**, onglet **Libellé / Icône / Arbre** : cocher **Icône** (`carte`, bleu), **Libellé** et **Arbre**, déjà remplis. Pour chacun des deux enfants de l'arbre, cocher **Nœud intermédiaire** et choisir son icône : `relais radio`, vert, pour `stations` ; `avertissement`, vert, pour `zones`. L'arbre aura ainsi un nœud par liste.
+
+**`Station`** :
+
+1. Onglet **Libellé / Icône / Arbre**.
+   - **Icône** : `relais radio`, vert. Ajouter une règle, de condition **Comparaison** : chemin `active`, valeur `faux` ; son icône est `relais radio`, gris.
+   - **Libellé** : vider **Chemin**, puis bouton `+` de **Texte** : clé `libelle-station`, texte `{nom} ({code})`.
+   - **Arbre** : supprimer `interventions` des enfants.
+2. Onglet **Formulaire**.
+   - Sélectionner `Champ : latitude`, ajouter un **Groupe** ; bouton `+` de son libellé : clé `groupe-position`, texte `Position`. Y glisser `latitude`, `longitude` et `altitude`, dans cet ordre.
+   - Sélectionner `Champ : description`, ajouter un **Champ** de chemin `interventions`. Widget **Contenu et fiche**, **Liste** : **Table du contenu**, **Icône de l'objet** cochée. **Place de la fiche** : **En dessous**, ou **À droite** pour essayer. Les colonnes viennent de la présentation d'`Intervention`, ci-dessous ; les autres attributs se montrent dans la fiche.
+   - `Champ : description` : widget **Zone de texte** de `3` lignes.
+3. Onglet **Table** : supprimer les colonnes `latitude`, `longitude` et `description`. Icône de la colonne `code` : **Icône de l'objet**. Ajouter un critère de tri, `code`.
+
+**`Intervention`**, onglet **Table** : cocher **Table** et ne garder que les colonnes `date` et `technicien`. Une vue table des interventions aurait les mêmes, et les trois sortes d'intervention en héritent.
+
+**`Equipement`** : cocher **Libellé**, qui propose `numero_serie`, et **Arbre**. Les capteurs et la caméra en héritent.
+
+**Une icône pour chaque sorte d'équipement et d'intervention** :
+
+| Classe | Icône | Couleur |
+|---|---|---|
+| `Thermometre` | `thermomètre` | rouge |
+| `Anemometre` | `cyclone` | cyan |
+| `Pluviometre` | `pluie` | bleu |
+| `Camera` | `appareil photo` | violet |
+| `Maintenance` | `clé plate` | brun |
+| `Panne` | `éclair` | rouge |
+| `Etalonnage` | `règle` | violet |
+
+**`ZoneAlerte`** :
+
+1. **Icône** : `avertissement`, vert. Ajouter trois règles de condition **Comparaison** sur `niveau`, avec la même icône : `JAUNE` en ocre, `ORANGE` en orange, `ROUGE` en rouge.
+2. **Libellé** : `code`, déjà proposé. **Arbre** : supprimer les deux enfants.
+3. Onglet **Table** : icône de la colonne `niveau`, **Icône de l'objet**, qui reprend les règles ci-dessus. Critère de tri `niveau`, **Décroissant** : un énuméré se trie dans l'ordre de ses littéraux.
+4. Onglet **Formulaire** : après `Champ : fin`, ajouter un **Champ** `emprise`, de widget **Formulaire du contenu**, puis un **Champ** `mailles`, de widget **Contenu et fiche**, **Liste** : **Table du contenu**. La fiche d'une maille montrera ses coins.
+
+**`Polygone`** et **`Maille`**, onglet **Formulaire** : ajouter un **Champ** `sommets` au premier et `coins` à la seconde, de widget **Table du contenu** : une table seule, sans fiche.
+
+### 6. Disposer les vues
+
+Fenêtre principale.
+
+1. **Ajouter une vue** : identifiant `reseau`, genre **Arbre**, données `/ (Reseau)`. Cocher **Menu** pour toutes les actions. Appliquer.
+2. Clic droit dans l'arbre, **Vue : reseau > Ajouter une vue > à droite** : identifiant `stations`, genre **Table**, données `/stations`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Station` et `Supprimer`. Appliquer.
+3. Clic droit dans la table, **Vue : stations > Ajouter une vue > à droite** : identifiant `fiche`, genre **Formulaire**, sélection partagée. Appliquer.
+4. **Vue : stations > Ajouter une vue > dans un onglet** : identifiant `alertes`, genre **Table**, données `/zones`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Zone d'alerte` et `Supprimer`. Appliquer.
+5. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
+6. Tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
+
+### 7. Finir la fenêtre
+
+1. Nœud **Application** : nom `Réseau de stations météo`. Appliquer.
+2. Nœud **Fenêtre** : bouton `+` du titre, clé `titre`, texte `Réseau de stations météo` ; largeur `1300`, hauteur `800`. Appliquer.
+3. Nœuds **Vue : stations** et **Vue : alertes** : bouton `+` de **Titre de l'onglet**, clés `onglet-stations` et `onglet-alertes`, textes `Stations` et `Alertes`. Appliquer après chacun.
+
+### 8. Enregistrer et essayer
+
+Ctrl+S dans la fenêtre de design, fermer, puis rouvrir le dossier sans `--design`. Appliquer chacune de ces erreurs, puis regarder la vue des problèmes ; un clic sur une ligne montre l'objet fautif.
+
+| Objet | Saisie | Problèmes |
+|---|---|---|
+| Quimper | code `BRS-01` | deux erreurs, sur Quimper et sur Brest-Guipavas : Ce code est déjà pris. |
+| Lannion | latitude vide | un avertissement : La station n'a pas de position : elle manquera sur une carte. |
+| Rennes | latitude `148` | une erreur : la valeur est supérieure au maximum 90, qui vient du schéma |
+| Z-001 | fin `11/03/2026 06:00:00` | une erreur : La fin précède le début. |
+
+Fermer sans enregistrer pour garder les données de départ.
+
+### Écarts attendus avec l'exemple
+
+`examples/reseau-meteo` a été obtenu par ces mêmes gestes. Ses fichiers ont ensuite été mis en forme : l'ordre des clés diffère, et les valeurs par défaut (`"hideValue": false`) n'y sont pas écrites.

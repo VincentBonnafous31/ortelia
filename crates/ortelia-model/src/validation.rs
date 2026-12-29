@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
-use crate::condition::{Evaluator, holds};
+use crate::condition::{Evaluator, is_violated};
 use crate::document::OwnedValue;
 use crate::draft::Draft;
 use crate::message::{ToUserMessage, UserMessage};
@@ -335,7 +335,7 @@ pub fn validate_with(store: &Store, compiled: &HashMap<ObjectId, Vec<Problem>>) 
             check_reference(store, obj, reference, &mut problems);
         }
         for constraint in store.model().constraints_of(class.id()) {
-            if !evaluator.holds(constraint.condition(), obj, &Edits::default()) {
+            if evaluator.is_violated(constraint.condition(), obj, &Edits::default()) {
                 problems.push(constraint_problem(obj, constraint));
             }
         }
@@ -361,8 +361,9 @@ pub fn validate_with(store: &Store, compiled: &HashMap<ObjectId, Vec<Problem>>) 
 /// after the copy is applied. The problems that only the whole document tells
 /// ([`Problem::is_global`]) are not given.
 pub fn validate_object(store: &Store, obj: ObjectId, edits: &Edits<'_>) -> Vec<Problem> {
-    let holds = |constraint: &Constraint| holds(constraint.condition(), store, obj, edits);
-    validate_proper(store, obj, edits, holds)
+    validate_proper(store, obj, edits, |constraint| {
+        is_violated(constraint.condition(), store, obj, edits)
+    })
 }
 
 /// [`validate_object`] for `obj`, an object of the draft `draft`, copied from `document`: a
@@ -371,16 +372,16 @@ pub fn validate_object(store: &Store, obj: ObjectId, edits: &Edits<'_>) -> Vec<P
 pub fn validate_in_draft(document: &Store, draft: &Store, obj: ObjectId) -> Vec<Problem> {
     let edits = Edits::default();
     validate_proper(draft, obj, &edits, |constraint| {
-        Evaluator::in_draft(draft, document).holds(constraint.condition(), obj, &edits)
+        Evaluator::in_draft(draft, document).is_violated(constraint.condition(), obj, &edits)
     })
 }
 
-/// [`validate_object`], each constraint evaluated by `holds`.
+/// [`validate_object`], each constraint evaluated by `violated`.
 fn validate_proper(
     store: &Store,
     obj: ObjectId,
     edits: &Edits<'_>,
-    holds: impl Fn(&Constraint) -> bool,
+    violated: impl Fn(&Constraint) -> bool,
 ) -> Vec<Problem> {
     let mut problems = Vec::new();
     let class = store.model().class(store.class_of(obj));
@@ -406,7 +407,7 @@ fn validate_proper(
     }
     // The constraints that read the neighbours are global: the document tells them.
     for constraint in store.model().constraints_of(class.id()) {
-        if !constraint.is_global() && !holds(constraint) {
+        if !constraint.is_global() && violated(constraint) {
             problems.push(constraint_problem(obj, constraint));
         }
     }
@@ -434,12 +435,12 @@ pub fn validate_new(document: &Store, parent: ObjectId, draft: &Draft) -> Vec<Pr
         for obj in store.descendants(head) {
             let edits = Edits::default();
             // A constraint that cannot be told yet gives no problem.
-            let holds = |constraint: &Constraint| {
+            let violated = |constraint: &Constraint| {
                 let condition = constraint.condition();
-                (store.unresolved_count() > 0 && condition.follows_links(store.model()))
-                    || holds(condition, store, obj, &edits)
+                let untold = store.unresolved_count() > 0 && condition.follows_links(store.model());
+                !untold && is_violated(condition, store, obj, &edits)
             };
-            problems.extend(validate_proper(store, obj, &edits, holds));
+            problems.extend(validate_proper(store, obj, &edits, violated));
         }
     }
     problems

@@ -281,19 +281,14 @@ pub enum Message<'a> {
     /// The button that writes the default menu bar, and its tooltip.
     MenuBarDefault,
     MenuBarDefaultTip,
-    /// Under a tree without node selected.
+    /// Beside a tree without node selected.
     SelectNode,
-    /// Under a table without row selected, whose row selected is shown in its form.
+    /// Beside a table without row selected, whose row selected is shown in its form.
     SelectRowForm,
     /// In a form view without class that shows no object.
     SelectObject,
-    /// Under a table all of whose cells show the row selected: nothing remains for its form.
+    /// Beside a table all of whose cells show the row selected: nothing remains for its form.
     NoOtherSetting,
-    /// Under a table without row selected, what the detail of a row shows: `fields`, the labels
-    /// of its contents.
-    SelectRow {
-        fields: &'a str,
-    },
     /// The buttons « Choisir » and « Annuler » of the choice dialog, and the name of the button
     /// of a field that opens it.
     ChooserChoose,
@@ -551,7 +546,6 @@ impl Message<'_> {
             Message::SelectRowForm => "content-select-row-form",
             Message::SelectObject => "form-select-object",
             Message::NoOtherSetting => "content-no-other-setting",
-            Message::SelectRow { .. } => "content-select-row",
             Message::ChooserChoose => "chooser-choose",
             Message::ChooserCancel => "chooser-cancel",
             Message::ChooserOpen => "chooser-open",
@@ -650,7 +644,6 @@ impl Message<'_> {
             | Message::DeleteManyWithContent { count } => {
                 args.set("count", count);
             }
-            Message::SelectRow { fields } => args.set("fields", fields),
             Message::DeleteOne { label } | Message::DeleteOneWithContent { label } => {
                 args.set("label", label);
             }

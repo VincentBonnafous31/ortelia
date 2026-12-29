@@ -18,7 +18,8 @@ use egui::{
 use ortelia_presentation::{
     Banner, CellProblems, ChooserButton, CreatorButton, CreatorRef, FieldCell, FieldKind,
     FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef,
-    Intent, LinkCell, LinkEntry, LinkTarget, Severity, TabsCell, TabsLayout, TreeDetail, UiTexts,
+    FormSide, Intent, LinkCell, LinkEntry, LinkTarget, Severity, TabsCell, TabsLayout, TreeDetail,
+    UiTexts,
 };
 
 use crate::tabs::{self, Title};
@@ -67,6 +68,7 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
         texts,
         intents: Vec::new(),
         page: Page::default(),
+        inner: false,
         cell: None,
         awaits_focus,
     };
@@ -171,6 +173,7 @@ pub(crate) fn draw_creation_fields(
             texts,
             intents: Vec::new(),
             page: Page::default(),
+            inner: false,
             cell: None,
             awaits_focus: focus,
         };
@@ -258,6 +261,8 @@ struct Drawer<'a> {
     texts: &'a UiTexts,
     intents: Vec<Intent>,
     page: Page,
+    /// `true` for the form of an object of a content, inside the form of the object shown.
+    inner: bool,
     /// The focus of the widget drawn, in a cell of a table.
     cell: Option<CellFocus>,
     /// `true` until a field takes the focus: in a dialog that opens, or for an object just created.
@@ -272,18 +277,18 @@ struct Page {
     height: f32,
 }
 
-/// The rows of a form (a content in a tree, or in a table that has a detail) that fill the room
+/// The rows of a form (a content in a tree or in a table, with a form under it) that fill the room
 /// that the rest of the form leaves free. The rest is drawn after them, so its height is that of the previous frame, kept in the memory of egui.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct Filling {
     /// The height of the form without these rows, in the previous frame; `None` without them.
     rest: Option<f32>,
     /// Their height in this frame: only the first content drawn, for two of them would take the
-    /// same room twice. A table with a row per object lets a content of the form under it be this
+    /// same room twice. A table of the object shown lets a content of the form under it be this
     /// one.
     rows: Option<f32>,
-    /// `true` if a content other than a table with a row per object asked for the room in this
-    /// frame, and in the previous one.
+    /// `true` if a content other than a table of the object shown asked for the room in this frame,
+    /// and in the previous one.
     under: bool,
     under_before: bool,
     /// Their height in the previous frame, and the visible height of the form then.
@@ -311,7 +316,7 @@ impl Filling {
     /// The height of rows that need `wanted`, in a form of visible height `page`: at most
     /// `room`, or more if the rest of the form leaves it free; `true` if they
     /// shrink. Not while a button of the mouse is down: the widget pressed stays under it.
-    /// `above`: the rows of a table with a row per object, above the form of one of them.
+    /// `above`: the rows of a table of the object shown, above the form of one of them.
     fn height(
         ui: &egui::Ui,
         form: &FormRef<'_>,
@@ -381,6 +386,7 @@ impl Drawer<'_> {
             texts: self.texts,
             intents: Vec::new(),
             page: self.page,
+            inner: true,
             cell: None,
             awaits_focus: false,
         }
@@ -517,8 +523,8 @@ impl Drawer<'_> {
                 FormCell::Content(cell) if cell.is_tree() => {
                     self.draw_tree(&mut child, cell, layout.object(index));
                 }
-                FormCell::Content(cell) if self.form.has_row_form(cell) => {
-                    self.draw_row_table(&mut child, cell, layout.object(index));
+                FormCell::Content(cell) if cell.is_table() => {
+                    self.draw_table(&mut child, cell, layout.object(index));
                 }
                 cell => labels[index] = self.draw_cell(&mut child, cell, &labels),
             }
@@ -936,15 +942,21 @@ fn min_widths(ui: &egui::Ui, form: FormRef<'_>, grid: &FormGrid, layout: &FormLa
                     });
                 inner.max(content::head_min_width(ui, cell)) + frame
             }
-            FormCell::Content(cell) if cell.is_tree() || form.has_row_form(cell) => {
-                let detail = form.tree_detail(cell).or_else(|| form.row_detail(cell));
+            FormCell::Content(cell) if cell.is_tree() || cell.has_row_form() => {
+                let detail = form.selected_form(cell);
                 let inner = match (detail, layout.object(index)) {
                     (Some(TreeDetail::Object { form, .. }), Some(layout)) => {
                         (form.form()).map_or(0.0, |grid| inner(*form, grid, layout)) + frame
                     }
                     _ => 0.0,
                 };
-                inner.max(table::TABLE_MIN)
+                match cell.form_side() {
+                    // Each one takes half of the width.
+                    Some(FormSide::Right) => {
+                        2.0 * inner.max(table::TABLE_MIN) + ui.spacing().item_spacing.x
+                    }
+                    _ => inner.max(table::TABLE_MIN),
+                }
             }
             cell => min_width(ui, cell),
         })

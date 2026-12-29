@@ -33,7 +33,7 @@ Les nœuds SHALL être dépliés au départ. Un clic sur le triangle d'un nœud,
 - **THEN** le groupe est sélectionné
 
 ### Requirement: Nœud sélectionné et ses réglages
-Un clic sur une ligne SHALL sélectionner son nœud, un seul à la fois ; les flèches SHALL déplacer la sélection, replier et déplier, comme dans un arbre de la fenêtre. Sous l'arbre SHALL se montrer le formulaire complet de l'objet sélectionné, comme celui d'un contenu au widget `ContentForm`, sans les contenus que l'arbre montre déjà. Sans nœud sélectionné, un texte SHALL inviter à en choisir un. La sélection SHALL être gardée par Appliquer et par Annuler, si son objet existe encore. La saisie en cours SHALL être lue avant que la sélection change.
+Un clic sur une ligne SHALL sélectionner son nœud, un seul à la fois ; les flèches SHALL déplacer la sélection, replier et déplier, comme dans un arbre de la fenêtre. Quand l'arbre est dans un widget `ContentWithForm`, SHALL se montrer à côté de lui, sous lui ou à sa droite, le formulaire complet de l'objet sélectionné, comme celui d'un contenu au widget `ContentForm`, sans les contenus que l'arbre montre déjà. Un arbre seul n'a rien d'autre que ses nœuds. Sans nœud sélectionné, un texte, à la place de ce formulaire, SHALL inviter à en choisir un. La sélection SHALL être gardée par Appliquer et par Annuler, si son objet existe encore. La saisie en cours SHALL être lue avant que la sélection change.
 
 #### Scenario: Champ sélectionné
 - **WHEN** l'on clique sur le nœud `Champ : prenom`
@@ -58,6 +58,10 @@ Un clic sur une ligne SHALL sélectionner son nœud, un seul à la fois ; les fl
 #### Scenario: Deux objets de même classe
 - **WHEN** deux groupes ont chacun une table de colonnes, que l'on y sélectionne la deuxième ligne du premier, puis que l'on sélectionne le second groupe
 - **THEN** aucune ligne de la table du second n'est sélectionnée
+
+#### Scenario: Arbre seul
+- **WHEN** un champ a pour widget `ContentTree`, et que l'on sélectionne un nœud
+- **THEN** le nœud est surligné, et rien ne se montre sous l'arbre
 
 ### Requirement: Place d'un objet ajouté
 La place d'un objet d'une classe donnée SHALL être la première qui l'accepte parmi : la fin de la liste que montre le nœud sélectionné ; juste après ce nœud, dans sa liste ; juste après chacun de ses ancêtres, du plus proche au plus lointain. Sans nœud sélectionné, elle SHALL être la fin du contenu. Une liste pleine n'accepte rien.
@@ -155,7 +159,7 @@ Un nœud SHALL porter la marque du problème le plus grave de son objet et de ce
 - **THEN** son nœud porte la marque d'erreur, avec le message de la liste vide dans le bandeau
 
 ### Requirement: Contenu en arbre dans une ligne
-Dans la ligne d'un contenu et dans le détail d'une table, un champ au widget `ContentTree` SHALL se montrer en lignes, comme sans widget.
+Dans la ligne d'un contenu montré en lignes, un champ au widget `ContentTree` SHALL se montrer en lignes, comme sans widget.
 
 #### Scenario: Objet montré en ligne
 - **WHEN** la classe d'un objet montré dans une ligne de contenu a un formulaire dont un champ a le widget `ContentTree`

@@ -129,6 +129,10 @@ fn draw_settings(
 ) {
     let settings = config.settings;
     let names = &texts.view_config;
+    ui.label(&names.id);
+    let typed = draw_field(ui, &names.id, "id", &settings.id);
+    chosen.extend(typed.map(ViewConfigIntent::Id));
+
     ui.label(&names.kind);
     let kind = draw_radios(ui, &settings.kind);
     chosen.extend(kind.map(ViewConfigIntent::Kind));
@@ -175,9 +179,6 @@ fn draw_settings(
         let with = draw_list(ui, &names.selection, "selection", selection);
         chosen.extend(with.map(ViewConfigIntent::Selection));
     }
-    ui.label(&names.id);
-    let typed = draw_field(ui, &names.id, "id", &settings.id);
-    chosen.extend(typed.map(ViewConfigIntent::Id));
     if !settings.actions.is_empty() {
         draw_actions(ui, &settings.actions, names, chosen);
     }

@@ -251,7 +251,7 @@ Un bouton « Tout configurer… » SHALL montrer la vue dans la fenêtre de desi
 - **THEN** la vue `personnes` est sélectionnée dans la fenêtre de design, qui passe devant
 
 ### Requirement: Affichage de la configuration d'une vue
-L'interface SHALL dessiner le bandeau et la configuration tels que les donne la présentation, dans la langue courante de la fenêtre principale, et émettre une intention par interaction. La configuration SHALL défiler quand la vue est trop petite. Le menu de la disposition SHALL s'ouvrir aussi par un clic droit sur le bandeau ou sur la configuration.
+L'interface SHALL dessiner le bandeau et la configuration tels que les donne la présentation, dans la langue courante de la fenêtre principale, et émettre une intention par interaction. L'identifiant SHALL venir en premier, avant le genre, les données, le fichier, la sélection et les actions. La configuration SHALL défiler quand la vue est trop petite. Le menu de la disposition SHALL s'ouvrir aussi par un clic droit sur le bandeau ou sur la configuration.
 
 #### Scenario: Genre choisi
 - **WHEN** dans un test sans écran, on clique sur le genre `Arbre`
@@ -260,6 +260,10 @@ L'interface SHALL dessiner le bandeau et la configuration tels que les donne la 
 #### Scenario: Configuration en anglais
 - **WHEN** l'annuaire est en anglais, et que `personnes` montre sa configuration
 - **THEN** ses genres sont `Table`, `Tree`, `Form` et `Empty`, et ses boutons `Apply`, `Cancel` et `Configure all…`
+
+#### Scenario: Identifiant en premier
+- **WHEN** dans un test sans écran, une table montre sa configuration
+- **THEN** le champ de l'identifiant est au-dessus des genres
 
 ### Requirement: Actions proposées
 La configuration d'une table ou d'un arbre SHALL proposer des actions d'après ses données : pour une table, une création par classe concrète que sa liste accepte, puis une suppression ; pour un arbre, une création par classe concrète de chaque liste qu'il montre, puis une suppression. Un arbre sans liste SHALL NOT avoir d'action proposée, ni une liste qu'une source en lecture seule remplit. Une table des problèmes, un formulaire et une vue vide n'ont pas d'actions. Deux créations de la même classe SHALL être distinguées par la classe du contenant et la liste.

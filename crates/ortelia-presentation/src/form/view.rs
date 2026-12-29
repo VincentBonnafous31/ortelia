@@ -135,10 +135,20 @@ impl<'a> FormRef<'a> {
         match self.owner {
             Owner::Shown => self.form.and_then(|grid| find_field(grid, attr)),
             Owner::Row { .. } | Owner::Cell { .. } => {
-                self.row?.fields.iter().find_map(|f| match &f.cell {
-                    FormCell::Widget(field) if field.attr == attr => Some(field),
-                    _ => None,
-                })
+                let row = self.row?;
+                // In a table, the field of the column: its format may not be that of the form.
+                let in_table = match self.owner {
+                    Owner::Row { field, object } if row.section.is_some() => {
+                        self.view.reads_section(self.store, field, object)
+                    }
+                    _ => false,
+                };
+                (row.fields[row.fields_in(in_table)].iter())
+                    .chain(&row.fields)
+                    .find_map(|f| match &f.cell {
+                        FormCell::Widget(field) if field.attr == attr => Some(field),
+                        _ => None,
+                    })
             }
         }
     }
@@ -304,11 +314,7 @@ impl<'a> FormRef<'a> {
         if self.object.is_none() {
             return Cow::Borrowed(&[]);
         }
-        self.readable(self.view.lines_of(&self.content_path(cell)).unwrap_or(&[]))
-    }
-
-    /// `lines`, without their buttons in a source in read-only mode.
-    pub(super) fn readable(&self, lines: &'a [ContentLine]) -> Cow<'a, [ContentLine]> {
+        let lines = self.view.lines_of(&self.content_path(cell)).unwrap_or(&[]);
         // Read every frame: borrowed, copied only for the read-only mode.
         if !self.read_only {
             return Cow::Borrowed(lines);

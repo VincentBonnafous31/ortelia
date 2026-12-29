@@ -8,14 +8,14 @@ use ortelia_model::validation::{Problem, Severity};
 use serde_json::json;
 use tempfile::TempDir;
 
-use crate::form::{FormCell, FormIntent, TableDetail};
+use crate::form::{FormCell, FormIntent};
 use crate::test_support::{
     cells_of, click as click_person, click_box, form, presentation_of, problems_shown, row_name,
     select_named_row, show_tab, shown_labels, table,
 };
 use crate::tests::config_paths::{
     At, add, apply, choose_row, content, design, directory, directory_with, field, follow, holder,
-    no_problem, open, text,
+    no_problem, open, row, text,
 };
 use crate::tests::content::run;
 use crate::tests::creator::create_text;
@@ -111,6 +111,7 @@ fn presentation_of_a_class() {
         [
             "|Libellé / Icône / Arbre|Formulaire|Table*|Comportement des champs|",
             "[x] Table",
+            "<Colonnes>",
         ]
     );
     assert_eq!(
@@ -209,7 +210,7 @@ fn table_unchecked_by_mistake() {
     assert_eq!(before.len(), 8);
     click_box(editor, FORM, "Table");
     form_intent(editor, FormIntent::Cancel);
-    assert_eq!(shown(editor)[1..], ["[x] Table"]);
+    assert_eq!(shown(editor)[1..], ["[x] Table", "<Colonnes>"]);
     assert_eq!(paths(editor), before);
 }
 
@@ -309,14 +310,9 @@ fn field_made_read_only() {
         });
         run(editor, intent);
     }
-    // The row added is selected: its detail shows the texts of its values.
-    let shown = holder(editor, "features");
-    let detail = shown.table_detail(&content(editor, "features"));
-    let Some(TableDetail::Contents(contents)) = detail else {
-        panic!("{detail:?}")
-    };
-    let labels: Vec<&str> = contents.iter().map(|content| content.label).collect();
-    assert_eq!(labels, ["Valeurs"]);
+    // The row added is selected: its form shows the texts of its values.
+    let texts = shown_labels(&form(editor, FORM));
+    assert_eq!(texts.last().map(String::as_str), Some("Valeurs"));
     applied(&mut state);
     click_person(&mut state, "personnes", "Dupont");
     let editable = |label: &str| {
@@ -1013,4 +1009,38 @@ fn directory_made_again() {
     assert_eq!(labels(&state), before);
     assert_eq!(headers(&state).len(), count);
     assert_eq!(shown_labels(&form(&state, PERSON_FORM)).len(), count);
+}
+
+/// Scenario "Case cochée": the persons go under an intermediate node, whose icon can be chosen.
+#[test]
+fn intermediate_node_of_the_persons() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    select(editor, NODE);
+    select_named_row(editor, "Annuaire");
+    show_tab(editor, FORM, LABEL_ICON_TREE);
+    let child = || At::Row("children", "TreeChild", 0);
+    let shown_fields = |state: &AppState| {
+        let (_, row) = row(state, ("children", "TreeChild", 0));
+        row.fields.len()
+    };
+    let before = shown_fields(editor);
+    let intent = field(
+        editor,
+        child(),
+        "Nœud intermédiaire",
+        |form, cell| match cell {
+            FormCell::Widget(cell) => form.toggle_intent(cell),
+            other => panic!("{other:?}"),
+        },
+    );
+    run(editor, intent);
+    assert_eq!(shown_fields(editor), before + 1, "the icon");
+    applied(&mut state);
+    let texts = labels(&state);
+    let node = tree_row(&state, "#Annuaire.personnes#");
+    assert_eq!(node, 2, "{texts:?}");
+    assert!(tree(&state).expandable(node));
+    // The configuration changed: the node begins folded.
+    assert_eq!(texts.len(), 3);
 }

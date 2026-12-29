@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.46`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.47`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.45"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.45` et `0.46`
+- **WHEN** `app.json` déclare `"formatVersion": "0.46"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.46` et `0.47`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -1039,7 +1039,7 @@ La condition `visible` d'un élément SHALL être vérifiée contre la classe de
 - **THEN** la vérification échoue avec deux erreurs
 
 ### Requirement: Widget d'un contenu
-Un champ qui désigne une référence de contenance SHALL accepter pour widget `ContentTable`, qui montre son contenu en table, avec un filtre si sa clé facultative `filter` est vraie, `ContentColumns`, qui le montre en colonnes d'une table, `ContentForm`, qui montre le formulaire complet de l'objet d'une référence simple (voir `form-contents`), ou `ContentTree`, qui le montre en arbre (voir `content-tree`) ; sans widget, son contenu se montre en lignes. Un autre widget sur une référence de contenance, ou l'un de ces quatre widgets sur un attribut ou une référence non contenante, MUST faire échouer la vérification, avec une erreur située dans le formulaire, qui cite le chemin du champ.
+Un champ qui désigne une référence de contenance SHALL accepter pour widget `ContentTable`, qui montre son contenu en table, avec un filtre si sa clé facultative `filter` est vraie, `ContentColumns`, qui le montre en colonnes d'une table, `ContentForm`, qui montre le formulaire complet de l'objet d'une référence simple (voir `form-contents`), `ContentTree`, qui le montre en arbre (voir `content-tree`), ou `ContentWithForm`, qui le montre en table ou en arbre avec la fiche de l'objet sélectionné ; sans widget, son contenu se montre en lignes. Un autre widget sur une référence de contenance, ou l'un de ces cinq widgets sur un attribut ou une référence non contenante, MUST faire échouer la vérification, avec une erreur située dans le formulaire, qui cite le chemin du champ.
 
 #### Scenario: Widget d'un contenu
 - **WHEN** le formulaire de `Annuaire` a le champ `{ "_type_": "Field", "path": "personnes", "widget": { "_type_": "TextField" } }` en premier élément
@@ -1092,7 +1092,7 @@ Les widgets `Tree`, `Table` et `Form` SHALL accepter une clé facultative `prese
 - **THEN** la vérification échoue avec une erreur qui cite `proprietes` et `compact`
 
 ### Requirement: Options d'un enfant d'arbre vérifiées
-Un enfant d'arbre SHALL accepter deux clés facultatives : `inline`, un booléen (faux par défaut), et `when`, une condition qui MUST être vérifiée contre la classe de la présentation, comme la condition `visible` d'un élément de formulaire. Une erreur de la condition est située dans l'enfant.
+Un enfant d'arbre SHALL accepter cinq clés facultatives : `group`, un booléen (faux par défaut), qui ajoute un nœud intermédiaire (voir `tree-view`), et `icon`, l'icône de ce nœud, qui MUST être déclarée ; `inline`, un booléen (faux par défaut) ; `class`, qui MUST nommer la classe cible du dernier maillon du chemin ou une de ses sous-classes ; et `when`, une condition qui MUST être vérifiée contre la classe de la présentation, comme la condition `visible` d'un élément de formulaire. Une erreur est située dans l'enfant.
 
 #### Scenario: Héritage déroulé
 - **WHEN** la présentation de `Class` d'un jeu déclare l'enfant `{ "path": "superClass", "inline": true }`
@@ -1102,8 +1102,20 @@ Un enfant d'arbre SHALL accepter deux clés facultatives : `inline`, un booléen
 - **WHEN** la présentation de `Reference` d'un jeu déclare l'enfant `{ "path": "type", "when": { "_type_": "IsSet", "path": "unit" } }`, et que `Reference` n'a pas de propriété `unit`
 - **THEN** la vérification échoue avec une erreur qui cite `Reference` et `unit`, située dans l'enfant
 
+#### Scenario: Classe d'un enfant
+- **WHEN** la présentation de `Labels` d'un jeu déclare l'enfant `{ "path": "items", "class": "TextLabel" }`, et que `items` contient des `Label`, classe mère de `TextLabel`
+- **THEN** la vérification réussit
+
+#### Scenario: Classe étrangère à l'enfant
+- **WHEN** cet enfant déclare `"class": "Icon"`
+- **THEN** la vérification échoue avec une erreur qui cite `Labels`, `items` et `Icon`, située dans l'enfant
+
+#### Scenario: Icône d'un nœud intermédiaire inconnue
+- **WHEN** l'enfant `stations` de `Reseau` déclare `"group": true, "icon": "gare"`, et qu'aucune icône ne s'appelle `gare`
+- **THEN** la vérification échoue avec une erreur qui cite `Reseau` et `gare`, située dans l'enfant
+
 ### Requirement: Enfants d'un arbre de la fenêtre
-Pour une vue arbre de la fenêtre, chaque enfant d'arbre de son jeu et de ses parents SHALL être un seul maillon, une référence de contenance, sans `inline` ni `when` : les autres enfants ne sont permis que dans l'arbre d'une boîte de choix. Sinon, la vérification échoue avec une erreur qui cite la vue, la classe et le chemin.
+Pour une vue arbre de la fenêtre, chaque enfant d'arbre de son jeu et de ses parents SHALL être un seul maillon, une référence de contenance, sans `inline`, `class` ni `when` : les autres enfants ne sont permis que dans l'arbre d'une boîte de choix. Sinon, la vérification échoue avec une erreur qui cite la vue, la classe et le chemin.
 
 #### Scenario: Héritage déroulé dans l'arbre de la fenêtre
 - **WHEN** l'arbre de la vue `arbre` de l'éditeur utilise le jeu par défaut, et que la présentation de `Class` du jeu par défaut déclare `{ "path": "superClass", "inline": true }`
@@ -1383,7 +1395,7 @@ Le nom réservé `ortelia:app` SHALL désigner le modèle intégré du format de
 - **THEN** l'application s'ouvre, et le métamodèle, que `ortelia:app` importe aussi, n'est compilé qu'une fois
 
 ### Requirement: Contenu qui se montre en table
-Le widget `ContentTable` MUST désigner une liste dont une classe concrète au moins convient. Le formulaire de chacune de ces classes, celui de sa présentation ou celui déduit du modèle, SHALL pouvoir avoir des champs de contenu : ceux de widget `ContentColumns` donnent des colonnes, les autres se montrent sous la table, pour la ligne sélectionnée (voir `form-contents`). Si l'un d'eux a un tel contenu, l'un au moins MUST donner une colonne : sans cellule, aucune ligne ne se sélectionnerait. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le chemin du champ et la raison.
+Le widget `ContentTable` MUST désigner une liste dont une classe concrète au moins convient. Le formulaire de chacune de ces classes, celui de sa présentation ou celui déduit du modèle, SHALL pouvoir avoir des champs de contenu : ceux de widget `ContentColumns` donnent des colonnes, les autres n'en donnent pas (voir `form-contents`). Si l'un d'eux a un tel contenu, l'un au moins MUST donner une colonne : sans cellule, aucune ligne ne se sélectionnerait. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le chemin du champ et la raison.
 
 #### Scenario: Plusieurs classes
 - **WHEN** dans une application d'essai, un champ `ContentTable` désigne une liste dont le type a deux sous-classes concrètes, sans référence de contenance
@@ -1767,45 +1779,6 @@ Une vue, un split et une pile SHALL pouvoir déclarer un titre (`title`), une cl
 - **WHEN** l'enfant d'une pile déclare le titre `absent`, que `labels` n'a pas
 - **THEN** l'application s'ouvre, l'onglet montre `#absent#`, et `absent` est parmi les libellés manquants
 
-### Requirement: Colonnes choisies d'un contenu en table vérifiées
-La clé facultative `columns` d'un widget `ContentTable` SHALL être une liste d'objets de clé `path`, le nom d'un attribut, d'une référence non contenante ou d'une liste d'objets contenus d'au moins une des classes concrètes de la liste, que le formulaire d'une de ces classes montre, pour une liste d'objets contenus par le widget `ContentColumns`. Un même nom MUST NOT y être deux fois, et `columns` MUST NOT accompagner `rowPer`, ni être déclaré pour une liste que le même formulaire montre dans un autre champ, onglets et groupes compris. Sinon, la vérification échoue avec une erreur située dans le formulaire, qui cite le champ et la raison. Une liste vide vaut une liste absente.
-
-#### Scenario: Colonnes connues
-- **WHEN** dans une application d'essai, le champ d'une liste de deux classes déclare `"columns": [ { "path": "nom" }, { "path": "rang" } ]`, dont la seconde propriété n'est que dans une des deux classes
-- **THEN** la vérification réussit
-
-#### Scenario: Nom inconnu
-- **WHEN** ce champ cite `noms`, qu'aucune des classes n'a
-- **THEN** la vérification échoue avec une erreur qui cite le champ et `noms`, à la position `….widget.columns[0]`, clé `path`
-
-#### Scenario: Référence de contenance
-- **WHEN** ce champ cite une référence de contenance simple
-- **THEN** la vérification échoue avec une erreur qui cite cette référence
-
-#### Scenario: Colonne en double
-- **WHEN** ce champ cite deux fois `nom`
-- **THEN** la vérification échoue avec une erreur qui cite `nom`
-
-#### Scenario: Propriété sans champ
-- **WHEN** ce champ cite un attribut que les formulaires déclarés de ces classes ne montrent pas
-- **THEN** la vérification échoue avec une erreur qui cite cet attribut
-
-#### Scenario: Avec une ligne par objet désigné
-- **WHEN** un champ déclare `rowPer` et `columns`
-- **THEN** la vérification échoue avec une erreur qui cite le champ
-
-#### Scenario: Liste montrée deux fois
-- **WHEN** un formulaire montre la même liste dans deux champs, dont l'un déclare `columns`
-- **THEN** la vérification échoue avec une erreur qui cite ce champ, à la position `….widget`, clé `columns`
-
-#### Scenario: Contenu en colonnes
-- **WHEN** ce champ cite la liste d'objets contenus `textes`, que le formulaire d'une des classes montre par `ContentColumns`
-- **THEN** la vérification réussit
-
-#### Scenario: Liste montrée autrement
-- **WHEN** ce champ cite `textes`, qu'aucun formulaire de ces classes ne montre par `ContentColumns`
-- **THEN** la vérification échoue avec une erreur qui cite `textes`
-
 ### Requirement: Action de création d'un modèle depuis un fichier
 Une action `ImportModel` SHALL avoir pour seules clés facultatives `label` et `shortcut`, comme `SyncLabels` ; toute autre clé MUST être refusée par la lecture, avec une erreur qui la cite. Elle agit sur la sélection du widget qui la propose, comme `Create` : une vue table ou arbre peut la citer, la barre de menus non.
 
@@ -1831,3 +1804,22 @@ Un sélecteur `FileChooser` SHALL avoir, en plus de son identifiant, une extensi
 #### Scenario: Sans extension
 - **WHEN** un sélecteur de fichier n'a pas de clé `extension`
 - **THEN** la vérification réussit, et le sélecteur accepte tous les fichiers
+
+### Requirement: Contenu et fiche vérifiés
+Le widget `ContentWithForm` MUST avoir une clé `viewer`, un widget `ContentTable` ou `ContentTree`, vérifié comme s'il était celui du champ, et SHALL avoir une clé facultative `side`, `below` (par défaut) ou `right`, la place de la fiche.
+
+#### Scenario: Table et fiche
+- **WHEN** le champ `personnes` d'`Annuaire` a pour widget `{ "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable" }, "side": "right" }`
+- **THEN** la vérification réussit
+
+#### Scenario: Autre widget dans `viewer`
+- **WHEN** `viewer` a pour `_type_` `ContentForm`
+- **THEN** la lecture échoue avec une erreur qui cite `ContentForm`
+
+#### Scenario: Référence simple
+- **WHEN** un tel champ, avec un arbre, désigne la référence simple `annuaire` de `Racine`
+- **THEN** la vérification échoue avec une erreur qui cite `annuaire`
+
+#### Scenario: Erreur dans `viewer`
+- **WHEN** la table de `viewer` déclare un `rowPer` inconnu
+- **THEN** l'erreur est située à `….widget.viewer`, clé `rowPer`
