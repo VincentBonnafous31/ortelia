@@ -1,6 +1,8 @@
 //! The value of an attribute, as read from or written to a store, and the encoding of dates in
 //! the 8 bytes of a store slot.
 
+use std::cmp::Ordering;
+
 use jiff::Timestamp;
 use jiff::civil::Date;
 
@@ -68,6 +70,19 @@ impl From<Value<'_>> for OwnedValue {
             Value::Date(date) => OwnedValue::Date(date),
             Value::DateTime(instant) => OwnedValue::DateTime(instant),
         }
+    }
+}
+
+/// The order of two numbers or two dates of the same type; `None` for any other pair.
+/// It is that of the comparisons of a condition.
+pub fn order(first: &Value<'_>, second: &Value<'_>) -> Option<Ordering> {
+    match (first, second) {
+        (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
+        // `partial_cmp`: a float may be NaN, which the store and the check refuse.
+        (Value::Float(a), Value::Float(b)) => a.partial_cmp(b),
+        (Value::Date(a), Value::Date(b)) => Some(a.cmp(b)),
+        (Value::DateTime(a), Value::DateTime(b)) => Some(a.cmp(b)),
+        _ => None,
     }
 }
 

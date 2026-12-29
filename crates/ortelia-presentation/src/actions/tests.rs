@@ -6,11 +6,11 @@ use serde_json::json;
 
 use super::*;
 use crate::test_support::{
-    annuaire, click, click_with, directory_copy, directory_edited, form, open_dir, open_directory,
-    outline, remove_labels, row_of, selected_names,
+    annuaire, click, click_with, column_of, directory_copy, directory_edited, form, open_dir,
+    open_directory, outline, presentation_of, remove_labels, row_of, selected_names, send_to_table,
 };
 use crate::tree::tests::{labels as tree_labels, row as tree_row, tree, tree_intent};
-use crate::{AttrId, FormIntent, MainContent, TableIntent, TreeIntent, ViewRef};
+use crate::{AttrId, FilterIntent, FormIntent, MainContent, TableIntent, TreeIntent, ViewRef};
 use ortelia_model::document::Document;
 
 const TABLE: &str = "personnes";
@@ -459,6 +459,28 @@ fn person_created_in_the_table() {
     assert_eq!(form(&state, FORM).object(), Some(created));
     assert_eq!(shown(&state).as_deref(), Some(""));
     assert_eq!(tree_selected(&state), ["Personne"]);
+}
+
+/// Scenario "Filtre d'une colonne effacé".
+#[test]
+fn filter_of_a_column_cleared() {
+    let dir = directory_edited(|app| {
+        presentation_of(app, "Personne")["table"]["columnFilter"] = true.into();
+    });
+    let mut state = open_dir(&dir);
+    let column = column_of(&state, "Situation");
+    for intent in [
+        FilterIntent::Toggle { column },
+        FilterIntent::KeepAll { kept: false },
+    ] {
+        send_to_table(&mut state, TABLE, TableIntent::Filter(intent));
+    }
+    assert_eq!(table(&state).row_count(), 0);
+    act(&mut state, TABLE, ADD);
+    let table = table(&state);
+    assert!(!table.is_filtered(column) && table.open_filter().is_none());
+    let created = new_person(&state);
+    assert!((0..table.row_count()).any(|row| table.object(row) == Some(created)));
 }
 
 /// Scenario "Filtre effacé".

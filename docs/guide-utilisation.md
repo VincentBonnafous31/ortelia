@@ -96,6 +96,14 @@ Une table montre une liste de l'application, ou une liste de l'objet sélectionn
 
 Quand la présentation de la classe laisse **Choisir les colonnes**, un clic droit sur un en-tête de la table ouvre leur liste : celles de la présentation, puis les autres propriétés de la classe. **Rétablir les colonnes** revient à celles du départ. Ce choix se garde avec les réglages de l'utilisateur, sans changer l'application.
 
+Quand elle coche **Filtre par colonne**, chaque en-tête a un entonnoir, plein si la colonne est filtrée :
+
+- un texte, un énuméré, un booléen ou une référence se filtre par ses valeurs : une case par valeur présente, avec son nombre de lignes. **(tout)** les coche ou les décoche d'un coup. Au-delà de huit valeurs, un champ les cherche, et **(tout)** n'agit que sur celles qu'il trouve ;
+- un nombre ou une date se filtre par deux bornes, **De** et **À**, comprises. Pour une date-heure, la date seule suffit. Une borne en rouge n'a pas pu être lue, et ne compte pas ;
+- **Aucune valeur** garde ou écarte les lignes dont la cellule est vide.
+
+Les filtres des colonnes et celui de texte s'ajoutent, et chacun ne propose que ce que les autres laissent. Ils agissent aussitôt, et se retrouvent à l'ouverture suivante.
+
 Dans la fenêtre de design, la case **Montrer l'onglet de l'objet sélectionné** d'une pile d'onglets fait passer devant l'onglet dont une vue montre l'objet choisi ailleurs, dans un arbre par exemple. L'onglet courant reste s'il le montre déjà.
 
 ### Écrire les textes
@@ -109,7 +117,7 @@ Un titre ou un menu cite un texte par sa clé. Le bouton `+` après le champ cr�
 Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ, à retoucher dans les onglets sous la table.
 
 - **Libellé / Icône / Arbre** : le nom d'un objet (un attribut, ou un texte comme `{prenom} {nom}`), son icône, avec des règles et des décorations selon des conditions, et ce qu'un arbre montre sous lui. Dans le texte d'un libellé, la partie entre `<i>` et `</i>` est en italique dans les arbres, et disparaît quand rien de ce qu'elle cite n'a de valeur : `{name} <i><- {superClass}</i>`.
-- **Table** : le filtre, le nombre d'éléments, l'icône de l'objet au début de chaque ligne et les en-têtes ; les colonnes, leur largeur et leur format, une icône par colonne, le tri de départ. Cinq cases disent ce que l'utilisateur change : trier, élargir et déplacer les colonnes, les choisir, et garder ces réglages d'une ouverture à l'autre. Dans un formulaire, une table ne suit que les deux premières. Ces réglages valent pour toutes les tables de la classe, vues et formulaires ; pour en avoir de différents dans une vue, lui donner un autre jeu de présentations. Sans section **Table**, une table n'a ni filtre ni nombre d'éléments. Sans colonne déclarée, elle a une colonne par attribut. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent. Une colonne **Masquée** est prête, avec sa largeur et son format, mais ne se montre pas au départ.
+- **Table** : le filtre, celui de chaque colonne, le nombre d'éléments, l'icône de l'objet au début de chaque ligne et les en-têtes ; les colonnes, leur largeur et leur format, une icône par colonne, le tri de départ. Cinq cases disent ce que l'utilisateur change : trier, élargir et déplacer les colonnes, les choisir, et garder ces réglages d'une ouverture à l'autre. Dans un formulaire, une table ne suit que les deux premières, et ses colonnes ne se filtrent pas. Ces réglages valent pour toutes les tables de la classe, vues et formulaires ; pour en avoir de différents dans une vue, lui donner un autre jeu de présentations. Sans section **Table**, une table n'a ni filtre ni nombre d'éléments. Sans colonne déclarée, elle a une colonne par attribut. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent. Une colonne **Masquée** est prête, avec sa largeur et son format, mais ne se montre pas au départ.
 - **Formulaire** : les champs, en arbre, que l'on range à la souris dans des groupes et des onglets. Chacun peut n'être visible que sous une condition (**Visible si**). **Champs manquants** ajoute les attributs que rien ne montre.
 - **Comportement des champs** : un champ non modifiable, une valeur montrée par un texte, un bouton de choix ou de création.
 
@@ -340,11 +348,11 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
    - Sélectionner `Champ : latitude`, ajouter un **Groupe** ; bouton `+` de son libellé : clé `groupe-position`, texte `Position`. Y glisser `latitude`, `longitude` et `altitude`, dans cet ordre.
    - Sélectionner `Champ : description`, ajouter un **Champ** de chemin `interventions`. Widget **Contenu et fiche**, **Liste** : **Table du contenu**. **Place de la fiche** : **En dessous**, ou **À droite** pour essayer. Les colonnes viennent de la présentation d'`Intervention`, ci-dessous ; les autres attributs se montrent dans la fiche.
    - `Champ : description` : widget **Zone de texte** de `3` lignes.
-3. Onglet **Table** : cocher **Icône de l'objet** et **Choisir les colonnes** ; le filtre et le nombre d'éléments le sont déjà. Cocher **Masquée** pour `latitude` et `longitude`, de largeur `100`, et supprimer `description` : un clic droit sur un en-tête les proposera toutes les trois. Ajouter un critère de tri, `code`.
+3. Onglet **Table** : cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes** ; le filtre et le nombre d'éléments le sont déjà. Cocher **Masquée** pour `latitude` et `longitude`, de largeur `100`, et supprimer `description` : un clic droit sur un en-tête les proposera toutes les trois. Ajouter un critère de tri, `code`.
 
-**`Intervention`**, onglet **Table** : cocher **Table**, **Icône de l'objet** et **Choisir les colonnes**, décocher **Filtre**, et ne garder que les colonnes `date` et `technicien`. Une vue table des interventions aurait les mêmes réglages, et les trois sortes d'intervention en héritent.
+**`Intervention`**, onglet **Table** : cocher **Table**, **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes**, décocher **Filtre**, et ne garder que les colonnes `date` et `technicien`. Une vue table des interventions aurait les mêmes réglages, et les trois sortes d'intervention en héritent.
 
-**`Mesure`**, onglet **Table** : cocher **Table** et **Choisir les colonnes**, puis supprimer toutes ses colonnes. Il reste le filtre et le nombre d'éléments ; les colonnes sont celles des relevés et des lacunes.
+**`Mesure`**, onglet **Table** : cocher **Table**, **Filtre par colonne** et **Choisir les colonnes**, puis supprimer toutes ses colonnes. Il reste le filtre et le nombre d'éléments ; les colonnes sont celles des relevés et des lacunes.
 
 **`Equipement`** : cocher **Libellé**, qui propose `numero_serie`, et **Arbre**. Les capteurs et la caméra en héritent.
 
@@ -364,7 +372,7 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
 
 1. **Icône** : `avertissement`, vert. Ajouter trois règles de condition **Comparaison** sur `niveau`, avec la même icône : `JAUNE` en ocre, `ORANGE` en orange, `ROUGE` en rouge.
 2. **Libellé** : `code`, déjà proposé. **Arbre** : supprimer les deux enfants.
-3. Onglet **Table** : décocher **Filtre**. Icône de la colonne `niveau`, **Icône de l'objet**, qui reprend les règles ci-dessus. Critère de tri `niveau`, **Décroissant** : un énuméré se trie dans l'ordre de ses littéraux.
+3. Onglet **Table** : décocher **Filtre** et cocher **Filtre par colonne**. Icône de la colonne `niveau`, **Icône de l'objet**, qui reprend les règles ci-dessus. Critère de tri `niveau`, **Décroissant** : un énuméré se trie dans l'ordre de ses littéraux.
 4. Onglet **Formulaire** : après `Champ : fin`, ajouter un **Champ** `emprise`, de widget **Formulaire du contenu**, puis un **Champ** `mailles`, de widget **Contenu et fiche**, **Liste** : **Table du contenu**. La fiche d'une maille montrera ses coins.
 
 **`Polygone`** et **`Maille`**, onglet **Formulaire** : ajouter un **Champ** `sommets` au premier et `coins` à la seconde, de widget **Table du contenu** : une table seule, sans fiche.

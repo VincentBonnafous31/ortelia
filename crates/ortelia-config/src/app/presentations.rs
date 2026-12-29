@@ -196,14 +196,18 @@ pub struct TableDef {
     /// `true`: a text above the table filters its rows.
     #[serde(default)]
     pub filter: bool,
+    /// `true`: a funnel in each header of a view filters its column, by its values or between two
+    /// bounds.
+    #[serde(default)]
+    pub column_filter: bool,
     /// `true`: the number of its rows is shown above the table.
     #[serde(default)]
     pub counter: bool,
     /// `true`: each row begins with the icon of its object, as in a tree.
     #[serde(default)]
     pub object_icon: bool,
-    /// `false` removes the headers of the columns, by which they are sorted, moved and chosen; `true`
-    /// by default.
+    /// `false` removes the headers of the columns, by which they are sorted, filtered, moved and
+    /// chosen; `true` by default.
     #[serde(default)]
     pub header: Option<bool>,
     /// `false`: a click on a header does not sort. `true` by default.
@@ -220,7 +224,7 @@ pub struct TableDef {
     #[serde(default)]
     pub column_choice: bool,
     /// `false`: a view opens as declared here, whatever the user changed before (columns, sort,
-    /// filter). `true` by default.
+    /// filters). `true` by default.
     #[serde(default)]
     pub keep_settings: Option<bool>,
     /// Without column, those of a class without this section: in a view its attributes, in a form

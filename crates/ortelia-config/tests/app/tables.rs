@@ -286,17 +286,18 @@ fn gestures_of_a_table() {
             options.resizable,
             options.movable,
             options.column_choice,
+            options.column_filter,
             options.keep_settings,
         ]
     };
-    assert_eq!(options("{}"), [true, true, true, false, true]);
+    assert_eq!(options("{}"), [true, true, true, false, false, true]);
     assert_eq!(
-        options(r#"{ "header": false, "columnChoice": true }"#),
-        [false, true, false, false, true]
+        options(r#"{ "header": false, "columnFilter": true, "columnChoice": true }"#),
+        [false, true, false, false, false, true]
     );
     let fixed = r#"{ "sortable": false, "resizable": false, "movable": false,
-        "columnChoice": true, "keepSettings": false }"#;
-    assert_eq!(options(fixed), [false, false, false, true, false]);
+        "columnFilter": true, "columnChoice": true, "keepSettings": false }"#;
+    assert_eq!(options(fixed), [false, false, false, true, true, false]);
 }
 
 /// Scenario "Colonne masquée au départ".

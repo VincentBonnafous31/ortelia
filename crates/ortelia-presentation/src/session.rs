@@ -164,6 +164,27 @@ pub struct ColumnSession {
     /// follow it when it changes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hidden: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub filter: Option<FilterSession>,
+}
+
+/// The filter of a column: the values that it keeps, or its bounds, in the form of the data files.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FilterSession {
+    /// The only values kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only: Option<Vec<String>>,
+    /// Those left out, all the others being kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub except: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// Whether the rows without value are kept; without it, as long as nothing else is asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub absent: Option<bool>,
 }
 
 /// A criterion of the sort.
@@ -177,7 +198,7 @@ pub struct SortSession {
 /// The state of an application whose configuration changed: `user`, its state just before;
 /// `before` and `after`, those that the former and the new `app.json` declare. A value whose
 /// declaration changed is that of `after`; any other is that of the user. The views and the
-/// containers are those of `after`; the filter, the language, the locations of the sources and
+/// containers are those of `after`; the filters, the language, the locations of the sources and
 /// the window of design have no declaration, and stay.
 pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> SessionFile {
     let window = after.window.as_ref().map(|after| {
@@ -265,7 +286,7 @@ fn merged<T: PartialEq>(user: Option<T>, before: Option<T>, after: Option<T>) ->
 
 /// The layout of a table: the columns in the order of the user if the list declared did not
 /// change, else in the new one, each with its own width. A column that the user showed or hid stays
-/// so: if its declaration changes, it is the same.
+/// so: if its declaration changes, it is the same. It keeps its filter.
 fn merge_tables(user: TableSession, before: &TableSession, after: &TableSession) -> TableSession {
     fn column<'a>(table: &'a TableSession, path: &str) -> Option<&'a ColumnSession> {
         table.columns.iter().find(|column| column.path == path)
@@ -283,6 +304,7 @@ fn merge_tables(user: TableSession, before: &TableSession, after: &TableSession)
                 width(after, &path),
             ),
             hidden: column(&user, &path).and_then(|column| column.hidden),
+            filter: column(&user, &path).and_then(|column| column.filter.clone()),
             path,
         })
         .collect();

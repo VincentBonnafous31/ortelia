@@ -19,7 +19,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 
 /// The application whose form of `Page` shows the reference `path` by `widget`.
 fn parse(path: &str, widget: &Value) -> Result<AppFile, String> {
-    let app = json!({ "formatVersion": "0.54", "id": "a", "name": "A", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.55", "id": "a", "name": "A", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Page" },
         "presentations": { "items": [ { "class": "Page", "form": { "elements": [

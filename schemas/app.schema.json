@@ -1020,6 +1020,11 @@
           "type": "boolean",
           "default": false
         },
+        "columnFilter": {
+          "description": "`true`: a funnel in each header of a view filters its column, by its values or between two\nbounds.",
+          "type": "boolean",
+          "default": false
+        },
         "counter": {
           "description": "`true`: the number of its rows is shown above the table.",
           "type": "boolean",
@@ -1031,7 +1036,7 @@
           "default": false
         },
         "header": {
-          "description": "`false` removes the headers of the columns, by which they are sorted, moved and chosen; `true`\nby default.",
+          "description": "`false` removes the headers of the columns, by which they are sorted, filtered, moved and\nchosen; `true` by default.",
           "type": [
             "boolean",
             "null"
@@ -1068,7 +1073,7 @@
           "default": false
         },
         "keepSettings": {
-          "description": "`false`: a view opens as declared here, whatever the user changed before (columns, sort,\nfilter). `true` by default.",
+          "description": "`false`: a view opens as declared here, whatever the user changed before (columns, sort,\nfilters). `true` by default.",
           "type": [
             "boolean",
             "null"

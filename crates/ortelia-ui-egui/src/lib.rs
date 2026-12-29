@@ -7,6 +7,7 @@
 mod actions;
 mod calendar;
 mod chooser;
+mod column_filter;
 mod creator;
 mod design;
 mod dialogs;

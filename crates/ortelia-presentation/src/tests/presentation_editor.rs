@@ -113,6 +113,7 @@ fn presentation_of_a_class() {
             "|Libellé / Icône / Arbre|Formulaire|Table*|Comportement des champs|",
             "[x] Table",
             "Filtre",
+            "Filtre par colonne",
             "Nombre d'éléments",
             "Icône de l'objet",
             "En-tête",
@@ -893,6 +894,7 @@ fn tab_of_the_box_checked() {
 fn options_checked(state: &AppState) -> Vec<&'static str> {
     let options = [
         "Filtre",
+        "Filtre par colonne",
         "Nombre d'éléments",
         "Icône de l'objet",
         "En-tête",
@@ -942,6 +944,20 @@ fn columns_to_choose() {
     let menu = outline(&state.column_menu("personnes"));
     assert_eq!(menu.len(), 9 + 2);
     assert_eq!((&*menu[0], &*menu[8]), ("Nom [x]", "Notes [ ]"));
+}
+
+/// Scenario "Colonnes filtrées".
+#[test]
+fn columns_to_filter() {
+    let (_dir, mut state) = directory();
+    assert!(!table(&state).has_column_filters());
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    change(editor, At::Shown, "Filtre par colonne", |form, field| {
+        form.toggle_intent(field)
+    });
+    applied(&mut state);
+    assert!(table(&state).has_column_filters());
 }
 
 /// Scenario "Colonne masquée au départ" (`configuration-editor`).

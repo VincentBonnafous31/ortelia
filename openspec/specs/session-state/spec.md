@@ -7,7 +7,7 @@ Enregistrer à la fermeture la disposition choisie par l'utilisateur (taille de 
 ## Requirements
 
 ### Requirement: Contenu de l'état de session
-L'état de session d'une application SHALL contenir la taille de la fenêtre, en points ; pour chaque vue table, désignée par son identifiant : l'ordre des colonnes, désignées par leur chemin, la largeur de chacune, si elle est masquée quand l'utilisateur l'a montrée ou masquée autrement que sa présentation, le tri (chemin et sens de chaque critère, dans l'ordre) et le texte du filtre ; et pour chaque split, désigné par son identifiant, les parts de ses enfants, dans l'ordre. Il SHALL être calculé par la couche de présentation, sans interface.
+L'état de session d'une application SHALL contenir la taille de la fenêtre, en points ; pour chaque vue table, désignée par son identifiant : l'ordre des colonnes, désignées par leur chemin, la largeur de chacune, si elle est masquée quand l'utilisateur l'a montrée ou masquée autrement que sa présentation, son filtre si elle en a un, le tri (chemin et sens de chaque critère, dans l'ordre) et le texte du filtre ; et pour chaque split, désigné par son identifiant, les parts de ses enfants, dans l'ordre. Il SHALL être calculé par la couche de présentation, sans interface.
 
 #### Scenario: Disposition modifiée
 - **WHEN** l'annuaire est ouvert, qu'on déplace la colonne `date_naissance` en première position, élargit `nom` à 200 points, trie par `situation` croissant puis `nom` décroissant, filtre sur `dup`, que la fenêtre mesure 1200 × 800 points et que la présentation reçoit pour le split `principal` les parts 0,7 et 0,3
@@ -28,6 +28,10 @@ L'état de session d'une application SHALL contenir la taille de la fenêtre, en
 #### Scenario: Colonnes sans choix
 - **WHEN** la section table de `Personne` déclare une colonne masquée, sans `columnChoice`
 - **THEN** l'état ne dit d'aucune colonne si elle est masquée
+
+#### Scenario: Filtres des colonnes
+- **WHEN** la table des personnes écarte `MARIE` de `situation`, et garde les tailles à partir de `1,8`
+- **THEN** l'état de session dit que `situation` garde tout sauf `MARIE`, le nom du littéral, et que `taille` a la borne basse `1.8`, écrite comme dans les fichiers de données ; il ne dit rien des autres colonnes
 
 ### Requirement: Taille de la fenêtre suivie
 L'interface SHALL signaler à la présentation, par une intention, chaque nouvelle taille de la fenêtre, en points, à partir de la première action de l'utilisateur dans la fenêtre (pointeur, molette, clavier), tant que la fenêtre n'est ni maximisée, ni en plein écran, ni réduite, et que sa surface n'est pas nulle ; jamais une taille inchangée. La présentation SHALL ignorer une taille non finie, et SHALL ramener la taille enregistrée dans les bornes de `window` (200 à 10 000 points).
@@ -90,7 +94,7 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 - **THEN** l'enregistrement journalise un avertissement qui cite le chemin, et ne panique pas
 
 ### Requirement: Restauration à l'ouverture
-À l'ouverture d'une application avec état de session, si son fichier d'état existe, la présentation SHALL restaurer la taille de la fenêtre ; pour chaque vue table de l'application dont l'identifiant y figure, l'ordre des colonnes, leurs largeurs, celles qui sont masquées, le tri et le filtre enregistrés ; et pour chaque split dont l'identifiant y figure, les parts enregistrées. Sans fichier, elle s'ouvre avec la disposition de `app.json`, sans avertissement. L'exécutable `ortelia` ouvre toujours avec état de session.
+À l'ouverture d'une application avec état de session, si son fichier d'état existe, la présentation SHALL restaurer la taille de la fenêtre ; pour chaque vue table de l'application dont l'identifiant y figure, l'ordre des colonnes, leurs largeurs, celles qui sont masquées, leurs filtres, le tri et le filtre enregistrés ; et pour chaque split dont l'identifiant y figure, les parts enregistrées. Sans fichier, elle s'ouvre avec la disposition de `app.json`, sans avertissement. L'exécutable `ortelia` ouvre toujours avec état de session.
 
 #### Scenario: Disposition retrouvée
 - **WHEN** l'état de session de l'annuaire enregistre les colonnes `prenom` puis `nom` en tête, `nom` à 180 points, le tri `nom` décroissant, le filtre `dup`, une fenêtre de 1200 × 800 points et les parts 0,7 et 0,3 pour le split `principal`, et que l'annuaire est ouvert avec état de session
@@ -108,8 +112,12 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 - **WHEN** la section table de `Personne` déclare `columnChoice`, que l'on montre `notes` et masque `prenom`, puis que l'application est fermée et rouverte avec état de session
 - **THEN** la table montre `notes`, et pas `prenom`
 
+#### Scenario: Filtres des colonnes restaurés
+- **WHEN** la table ne garde que `MARIE` pour `situation` et les tailles à partir de `1,8`, puis que l'application est fermée et rouverte
+- **THEN** elle montre les mêmes lignes, et les deux colonnes sont filtrées
+
 ### Requirement: Éléments disparus ignorés
-`app.json` a pu changer depuis l'enregistrement : une vue, un split, une colonne ou un critère de tri enregistrés qui ne désignent aucune vue table de l'application, aucun split, ou aucune colonne de sa table, SHALL être ignorés, de même qu'une vue, un split, une colonne ou un critère en double (le premier compte). Il en est de même du filtre enregistré pour une table qui n'a plus de filtre, et du tri, de l'ordre, des largeurs et du masquage des colonnes enregistrés pour une table qui ne permet plus de les changer (voir `table-view`). Si toutes les colonnes restantes sont masquées, celles que la présentation montre SHALL l'être. Le reste de l'état SHALL être restauré, sans erreur ni avertissement à l'écran.
+`app.json` a pu changer depuis l'enregistrement : une vue, un split, une colonne ou un critère de tri enregistrés qui ne désignent aucune vue table de l'application, aucun split, ou aucune colonne de sa table, SHALL être ignorés, de même qu'une vue, un split, une colonne ou un critère en double (le premier compte). Il en est de même du filtre enregistré pour une table qui n'a plus de filtre, de celui d'une colonne masquée, ou que son type actuel ne permet pas, de ceux des colonnes d'une table qui ne se filtre plus par colonne, et du tri, de l'ordre, des largeurs et du masquage des colonnes enregistrés pour une table qui ne permet plus de les changer (voir `table-view`). Si toutes les colonnes restantes sont masquées, celles que la présentation montre SHALL l'être. Le reste de l'état SHALL être restauré, sans erreur ni avertissement à l'écran.
 
 #### Scenario: Colonne disparue
 - **WHEN** l'état enregistré de la vue `personnes` cite une colonne `surnom`, que la présentation n'a pas
@@ -150,6 +158,14 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 #### Scenario: Colonne montrée disparue
 - **WHEN** l'état de session masque toutes les colonnes sauf `surnom`, que la présentation n'a plus
 - **THEN** la table montre les colonnes de la section
+
+#### Scenario: Filtre de colonne sans son option
+- **WHEN** l'état enregistré ne garde que `MARIE` pour `situation`, et que la section table de `Personne` ne déclare plus `columnFilter`
+- **THEN** la table montre toutes ses lignes
+
+#### Scenario: Borne devenue illisible
+- **WHEN** l'état enregistré donne à `taille` la borne basse `grand`
+- **THEN** la colonne `taille` n'est pas filtrée, et le reste de l'état est restauré
 
 ### Requirement: Colonnes nouvelles ajoutées
 Une colonne de la table absente de l'état enregistré de sa vue SHALL être ajoutée après les colonnes restaurées, dans l'ordre de la présentation, avec la largeur de la présentation, montrée ou masquée comme elle la déclare.
@@ -196,7 +212,7 @@ Les clés inconnues du fichier d'état SHALL être ignorées, à tous les niveau
 - **THEN** l'état valide est restauré
 
 ### Requirement: Filtre absent du journal
-Le texte du filtre est une donnée saisie par l'utilisateur : il SHALL être enregistré dans le fichier d'état, mais SHALL NOT apparaître dans le journal, ni à l'enregistrement, ni à la restauration, ni dans le message d'un fichier ignoré.
+Le texte du filtre est une donnée saisie par l'utilisateur, et les valeurs du filtre d'une colonne sont celles de ses données : ils SHALL être enregistrés dans le fichier d'état, mais SHALL NOT apparaître dans le journal, ni à l'enregistrement, ni à la restauration, ni dans le message d'un fichier ignoré.
 
 #### Scenario: Filtre enregistré puis restauré
 - **WHEN** l'annuaire est fermé avec le filtre `dup`, puis rouvert, au niveau de journalisation `trace`
@@ -205,6 +221,10 @@ Le texte du filtre est une donnée saisie par l'utilisateur : il SHALL être enr
 #### Scenario: Filtre d'un type faux
 - **WHEN** le fichier d'état de l'annuaire donne au filtre la valeur `["dup"]` au lieu d'un texte
 - **THEN** le fichier est ignoré, et l'avertissement du journal ne contient pas `dup`
+
+#### Scenario: Valeurs d'un filtre de colonne
+- **WHEN** l'annuaire est fermé en ne gardant que `Dupont` pour `nom`, puis rouvert, au niveau de journalisation `trace`
+- **THEN** le journal ne contient pas `Dupont`
 
 ### Requirement: Parts enregistrées vérifiées
 Les parts enregistrées d'un split SHALL être ignorées, sans avertissement à l'écran, si leur nombre n'est plus celui des enfants du split ou si l'une n'est pas un nombre fini strictement positif : les parts de `app.json` s'appliquent. Des parts retenues SHALL être ramenées à une somme de 1.
@@ -355,7 +375,7 @@ L'état de session SHALL contenir, pour chaque pile d'onglets, désignée par so
 - **THEN** ces parts sont ignorées, et l'onglet courant est le premier
 
 ### Requirement: Réglages d'une table non gardés
-Une vue table dont les options déclarent `keepSettings` à `false` SHALL s'ouvrir comme sa présentation la déclare : l'état de session SHALL NOT contenir ses colonnes, son tri, son filtre ni l'état de son suivi de la sélection, et ceux qu'un fichier contiendrait SHALL être ignorés. Tant que l'application est ouverte, ces réglages SHALL être gardés quand la configuration change (voir `configuration-preview`).
+Une vue table dont les options déclarent `keepSettings` à `false` SHALL s'ouvrir comme sa présentation la déclare : l'état de session SHALL NOT contenir ses colonnes, son tri, ses filtres ni l'état de son suivi de la sélection, et ceux qu'un fichier contiendrait SHALL être ignorés. Tant que l'application est ouverte, ces réglages SHALL être gardés quand la configuration change (voir `configuration-preview`).
 
 #### Scenario: Réglages non écrits
 - **WHEN** la section table de `Personne` déclare `"keepSettings": false`, que l'on filtre sur `dup` et trie par `prenom`, puis que l'application se ferme

@@ -40,8 +40,11 @@ pub(crate) const EXPAND_ALL_URI: &str = "bytes://ortelia/builtin/expand-all.svg"
 pub(crate) const COLLAPSE_ALL_URI: &str = "bytes://ortelia/builtin/collapse-all.svg";
 /// The URI of the icon of the button that turns a view over, in design mode.
 pub(crate) const CONFIGURE_URI: &str = "bytes://ortelia/builtin/configure.svg";
-/// The icons of Ortelia itself: the marks, and the buttons of a tree and of a view.
-const BUILTIN: [(&str, &[u8]); 7] = [
+/// The URIs of the funnel of a header: its column has no filter, or has one.
+pub(crate) const FILTER_URI: &str = "bytes://ortelia/builtin/filter.svg";
+pub(crate) const FILTER_ACTIVE_URI: &str = "bytes://ortelia/builtin/filter-active.svg";
+/// The icons of Ortelia itself: the marks, and the buttons of a tree, of a view and of a header.
+const BUILTIN: [(&str, &[u8]); 9] = [
     (ERROR_MARK_URI, include_bytes!("../icons/error.svg")),
     (WARNING_MARK_URI, include_bytes!("../icons/warning.svg")),
     (INFO_MARK_URI, include_bytes!("../icons/info.svg")),
@@ -52,6 +55,11 @@ const BUILTIN: [(&str, &[u8]); 7] = [
         include_bytes!("../icons/collapse-all.svg"),
     ),
     (CONFIGURE_URI, include_bytes!("../icons/configure.svg")),
+    (FILTER_URI, include_bytes!("../icons/filter.svg")),
+    (
+        FILTER_ACTIVE_URI,
+        include_bytes!("../icons/filter-active.svg"),
+    ),
 ];
 
 /// The image of an icon of Ortelia, one of the URIs above, at the size of the icons.

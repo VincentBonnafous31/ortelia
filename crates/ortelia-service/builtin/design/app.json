@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.54",
+  "formatVersion": "0.55",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -818,6 +818,9 @@
       { "_type_": "ElementLabel", "element": "TableSection.filter", "texts": [
           { "lang": "fr", "text": "Filtre" },
           { "lang": "en", "text": "Filter" } ] },
+      { "_type_": "ElementLabel", "element": "TableSection.columnFilter", "texts": [
+          { "lang": "fr", "text": "Filtre par colonne" },
+          { "lang": "en", "text": "Column filter" } ] },
       { "_type_": "ElementLabel", "element": "TableSection.counter", "texts": [
           { "lang": "fr", "text": "Nombre d'éléments" },
           { "lang": "en", "text": "Count" } ] },
@@ -2681,6 +2684,7 @@
         "columns": [{}, { "grow": 1 }, {}, { "grow": 1 }, {}, { "grow": 1 }],
         "elements": [
           { "_type_": "Field", "path": "filter" },
+          { "_type_": "Field", "path": "columnFilter" },
           { "_type_": "Field", "path": "counter" },
           { "_type_": "Field", "path": "objectIcon" },
           { "_type_": "Field", "path": "header" },

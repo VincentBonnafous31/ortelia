@@ -34,13 +34,13 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "r", "
 
 /// The sensor, opened, with a table per list, of identifier the name of the list, and the
 /// presentations `presentations`.
-fn open(presentations: Json) -> (TempDir, AppState) {
+pub(super) fn open(presentations: Json) -> (TempDir, AppState) {
     let table = |list: &str| {
         json!({ "_type_": "View", "id": list,
             "widget": { "_type_": "Table", "data": format!("/{list}") } })
     };
     let icon = |id: &str| json!({ "id": id, "file": "i.svg" });
-    let app = json!({ "formatVersion": "0.54", "id": "r", "name": "R",
+    let app = json!({ "formatVersion": "0.55", "id": "r", "name": "R",
         "icons": { "items": [ icon("a"), icon("b") ] }, "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "m.model.json", "root": "Capteur" },
@@ -77,13 +77,13 @@ fn headers(state: &AppState, id: &str) -> Vec<String> {
         .collect()
 }
 
-fn position(state: &AppState, id: &str, name: &str) -> usize {
+pub(super) fn position(state: &AppState, id: &str, name: &str) -> usize {
     let is_named = |header: &String| header.split([' ', '.']).any(|part| part == name);
     (headers(state, id).iter().position(is_named)).unwrap_or_else(|| panic!("no column {name}"))
 }
 
 /// The texts of the column `name` of the measures, in the order shown; empty without value.
-fn texts(state: &AppState, name: &str) -> Vec<String> {
+pub(super) fn texts(state: &AppState, name: &str) -> Vec<String> {
     let table = table_view(state, "mesures");
     let column = position(state, "mesures", name);
     (0..table.row_count())

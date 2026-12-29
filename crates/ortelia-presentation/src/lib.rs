@@ -94,7 +94,10 @@ pub use model_import::{ImportField, ImportRow, ModelImportIntent, ModelImportRef
 pub use object_icon::{IconImage, ObjectIcon};
 pub use object_label::ObjectLabel;
 pub use sources::{FileFilter, FileMode, FileRequest};
-pub use table::{CELL_ICON_ROOM, CellView, Column, TableIntent, TableRef, TableView};
+pub use table::{
+    Bound, BoundView, CELL_ICON_ROOM, CellView, Column, FilterContent, FilterIntent, FilterValues,
+    OpenFilterRef, TableIntent, TableRef, TableView, ValueChoice,
+};
 pub use texts::TextLanguage;
 pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 pub use view_config::{

@@ -17,7 +17,7 @@ use crate::document::same_value;
 use crate::metamodel::{AttrType, RefId};
 use crate::store::{LinkRef, ObjectId, Store};
 use crate::validation::{Edits, Feature};
-use crate::value::Value;
+use crate::value::{Value, order};
 
 use super::file::CompareOp;
 use super::{CheckedCondition, Target};
@@ -506,17 +506,5 @@ fn compare(stored: &Value<'_>, op: CompareOp, expected: &Value<'_>) -> bool {
             (Value::Str(text), Value::Str(start)) => text.starts_with(start),
             _ => false,
         },
-    }
-}
-
-/// The order of two numbers or two dates of the same type; `None` for any other pair.
-fn order(first: &Value<'_>, second: &Value<'_>) -> Option<Ordering> {
-    match (first, second) {
-        (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
-        // `partial_cmp`: a float may be NaN, which the store and the check refuse.
-        (Value::Float(a), Value::Float(b)) => a.partial_cmp(b),
-        (Value::Date(a), Value::Date(b)) => Some(a.cmp(b)),
-        (Value::DateTime(a), Value::DateTime(b)) => Some(a.cmp(b)),
-        _ => None,
     }
 }

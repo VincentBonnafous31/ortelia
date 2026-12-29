@@ -165,3 +165,33 @@ fn time_in_a_date() {
     let message = PatternError::TimeInDate("HH".into()).to_string();
     assert!(message.contains("HH"), "{message}");
 }
+
+/// The unit of the finest field, wherever it is.
+#[test]
+fn unit_of_a_pattern() {
+    for (text, unit) in [
+        ("dd/MM/yyyy", 86_400_000_000),
+        ("HH 'h' dd/MM/yyyy", 3_600_000_000),
+        ("HH:mm dd/MM/yyyy", 60_000_000),
+        ("dd/MM/yyyy HH:mm:ss", 1_000_000),
+        ("dd/MM/yyyy HH:mm:ss.SSS", 1_000),
+        ("HH:mm:ss.SSSSSS", 1),
+        ("'jour'", 86_400_000_000),
+    ] {
+        let pattern = DatePattern::parse(text, true).expect("a pattern");
+        assert_eq!(pattern.unit(), unit, "{text}");
+    }
+}
+
+/// The day of the pattern of a date-time, wherever the time is.
+#[test]
+fn part_of_the_day() {
+    let parse = |text| DatePattern::parse(text, true).expect("a pattern");
+    let part = |text| parse(text).day_part();
+    let day = Some(parse("dd/MM/yyyy"));
+    for text in ["dd/MM/yyyy HH:mm", "HH:mm:ss 'le' dd/MM/yyyy", "dd/MM/yyyy"] {
+        assert_eq!(part(text), day, "{text}");
+    }
+    assert_eq!(part("dd HH:mm MM/yyyy"), None);
+    assert_eq!(part("HH:mm"), None);
+}

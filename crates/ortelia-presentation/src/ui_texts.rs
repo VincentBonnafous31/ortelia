@@ -20,6 +20,14 @@ pub struct UiTexts {
     pub filter_hint: String,
     /// The tooltip of the button that clears the filter.
     pub clear_filter: String,
+    /// The filter of a column: the name of its funnel, the hint of the text that searches its
+    /// values, the box of all of them, its two bounds, and the entry that clears every filter.
+    pub filter_column: String,
+    pub search_values: String,
+    pub all_values: String,
+    pub bound_from: String,
+    pub bound_to: String,
+    pub clear_filters: String,
     /// The last entry of the menu of the columns of a table.
     pub reset_columns: String,
     /// The menu « Fichier ».
@@ -149,6 +157,12 @@ impl UiTexts {
             button_close: text(Message::Close),
             filter_hint: text(Message::FilterHint),
             clear_filter: text(Message::ClearFilter),
+            filter_column: text(Message::FilterColumn),
+            search_values: text(Message::SearchValues),
+            all_values: text(Message::AllValues),
+            bound_from: text(Message::BoundFrom),
+            bound_to: text(Message::BoundTo),
+            clear_filters: text(Message::ClearFilters),
             reset_columns: text(Message::ResetColumns),
             menu_file: text(Message::MenuFile),
             menu_view: text(Message::MenuView),

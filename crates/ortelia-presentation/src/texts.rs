@@ -113,6 +113,12 @@ pub enum Message<'a> {
     },
     FilterHint,
     ClearFilter,
+    ClearFilters,
+    FilterColumn,
+    SearchValues,
+    AllValues,
+    BoundFrom,
+    BoundTo,
     /// Of the menu of the columns of a table.
     ResetColumns,
     /// The status bar: `⚠ 3 avertissements de configuration`.
@@ -463,6 +469,12 @@ impl Message<'_> {
             Message::MoreLines { .. } => "dialog-more",
             Message::FilterHint => "filter-hint",
             Message::ClearFilter => "filter-clear",
+            Message::ClearFilters => "filter-clear-all",
+            Message::FilterColumn => "filter-column",
+            Message::SearchValues => "filter-search",
+            Message::AllValues => "filter-all",
+            Message::BoundFrom => "filter-from",
+            Message::BoundTo => "filter-to",
             Message::ResetColumns => "columns-reset",
             Message::WarningCount { .. } => "status-warnings",
             Message::ValidationErrors { .. } => "validation-count-errors",
@@ -732,6 +744,12 @@ impl Message<'_> {
             | Message::Close
             | Message::FilterHint
             | Message::ClearFilter
+            | Message::ClearFilters
+            | Message::FilterColumn
+            | Message::SearchValues
+            | Message::AllValues
+            | Message::BoundFrom
+            | Message::BoundTo
             | Message::ResetColumns
             | Message::MenuFile
             | Message::MenuView

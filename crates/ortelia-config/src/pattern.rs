@@ -159,6 +159,33 @@ impl DatePattern {
         Ok(DatePattern { items })
     }
 
+    /// The part of the pattern of a date-time that gives its day, from its first field to its last
+    /// one; `None` without such a field, or if a field of the time is between them.
+    pub fn day_part(&self) -> Option<DatePattern> {
+        let is_day = |item: &PatternItem| matches!(item, PatternItem::Field(f) if !f.is_time());
+        let is_time = |item: &PatternItem| matches!(item, PatternItem::Field(f) if f.is_time());
+        let first = self.items.iter().position(is_day)?;
+        let last = self.items.iter().rposition(is_day)?;
+        let items = self.items[first..=last].to_vec();
+        (!items.iter().any(is_time)).then_some(DatePattern { items })
+    }
+
+    /// What the pattern can tell apart, in microseconds: the unit of its finest field, a day
+    /// without a field of the time.
+    pub fn unit(&self) -> i64 {
+        const DAY: i64 = 24 * 3_600_000_000;
+        let unit = |item: &PatternItem| match item {
+            PatternItem::Field(Field::Hour { .. }) => 3_600_000_000,
+            PatternItem::Field(Field::Minute { .. }) => 60_000_000,
+            PatternItem::Field(Field::Second { .. }) => 1_000_000,
+            PatternItem::Field(Field::Fraction { digits }) => {
+                10_i64.pow(6_u32.saturating_sub(u32::from(*digits)))
+            }
+            _ => DAY,
+        };
+        self.items.iter().map(unit).min().unwrap_or(DAY)
+    }
+
     /// The fields and literal texts, in their order.
     pub fn items(&self) -> &[PatternItem] {
         &self.items

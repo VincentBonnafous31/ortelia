@@ -7,6 +7,7 @@ use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
 
+use super::filters::ColumnFilter;
 use super::{CELL_ICON_ROOM, SortCriteria, first_sort};
 use crate::fold::fold;
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
@@ -29,6 +30,9 @@ pub struct Column {
     /// `false`: neither its header nor its cells are shown. It keeps its place among the others.
     pub(super) visible: bool,
     pub(super) declared: Declared,
+    /// The rows that it keeps; `None`: all of them. Whoever changes it forgets the rows computed
+    /// (`TableView::rows_for`).
+    pub(super) filter: Option<ColumnFilter>,
     /// What it shows for the rows of each class that has it, in the order of the model.
     pub(super) sources: Vec<Source>,
     /// For each class of the model, the place of its source.
@@ -51,8 +55,8 @@ pub(super) struct Source {
     class: ClassId,
     pub(super) shown: Shown,
     /// The type of the attribute; `None` for a reference, shown as a text.
-    attr_type: Option<AttrType>,
-    format: ValueFormat,
+    pub(super) attr_type: Option<AttrType>,
+    pub(super) format: ValueFormat,
     /// `true`: its cells show their icon only.
     pub(super) hide_value: bool,
 }
@@ -323,6 +327,7 @@ fn column(
             visible,
             width,
         },
+        filter: None,
         sources,
         places,
         icons,

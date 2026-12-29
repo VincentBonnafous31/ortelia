@@ -1,11 +1,13 @@
-//! Measure of the table view on a directory application, for the thresholds of the
-//! specification (sort and filter under 200 ms, preparation of the filter under a second), of the
-//! unfolding of the directory then of the whole tree (under 200 ms), of the validation of the document
-//! (under 200 ms), of the writing of its first source (aim: under a second for 100 000
-//! persons), of the rebuild of the document of the problems after the name of each person
-//! was emptied (under 200 ms for 100 000 problems), of the icons of a column whose condition
-//! compares each person to its neighbours (under 200 ms per revision), and of the rebuild of the application after
-//! a change of its model in design mode (under 500 ms).
+//! Measure of the table view on a directory application, for the thresholds of the specification
+//! (sort and filter under 200 ms, preparation of the filter under a second), of the filter of a
+//! column whose values are all different (the values listed, then half of them left out, then one
+//! kept again: under 200 ms each), of the unfolding of the
+//! directory then of the whole tree (under 200 ms), of the validation of the document (under 200
+//! ms), of the writing of its first source (aim: under a second for 100 000 persons), of the
+//! rebuild of the document of the problems after the name of each person was emptied (under 200 ms
+//! for 100 000 problems), of the icons of a column whose condition compares each person to its
+//! neighbours (under 200 ms per revision), and of the rebuild of the application after a change of
+//! its model in design mode (under 500 ms).
 //!
 //! ```text
 //! cargo xtask gen-data --model annuaire --count 100000 --out ~/annuaire-100k
@@ -25,8 +27,8 @@ use ortelia_model::metamodel::ClassId;
 use ortelia_model::store::ObjectId;
 use ortelia_model::validation::validate;
 use ortelia_presentation::{
-    AppState, FormCell, FormIntent, Intent, MainContent, TableIntent, TreeIntent, ViewButton,
-    ViewConfigIntent, ViewRef,
+    AppState, FilterIntent, FormCell, FormIntent, Intent, MainContent, TableIntent, TreeIntent,
+    ViewButton, ViewConfigIntent, ViewRef,
 };
 use ortelia_service::app::AppContext;
 
@@ -123,6 +125,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     steps.push(timed_writing(&context)?);
     steps.push(timed_problems(path)?);
     steps.push(timed_icons(path, &view)?);
+    steps.extend(timed_column_filter(path, &view)?);
     steps.push(timed_preview(path, &view)?);
     steps.push(timed_configuration(path, &view)?);
     Ok(steps)
@@ -306,12 +309,8 @@ fn persons(document: &Document) -> Option<(ClassId, Vec<ObjectId>)> {
 /// follows is timed: the validation of the document, the sort and the icons of all the rows.
 fn timed_icons(path: &Path, view: &str) -> Result<Step, Vec<String>> {
     let mut state = opened_with(path, |app| {
-        let presentations = app["presentations"]["items"]
-            .as_array_mut()
-            .into_iter()
-            .flatten();
-        for presentation in presentations.filter(|p| p["class"] == "Personne") {
-            presentation["table"]["columns"][0]["icon"] = serde_json::json!({
+        for table in tables_of_persons(app) {
+            table["columns"][0]["icon"] = serde_json::json!({
                 "_type_": "ConditionalIcon",
                 "rules": [ { "icon": "personne", "when": { "_type_": "Not",
                     "condition": { "_type_": "Unique", "path": "nom" } } } ]
@@ -382,6 +381,65 @@ fn in_design_mode(path: &Path) -> AppState {
     state.dispatch(Intent::ToggleDesign);
     state.prepare();
     state
+}
+
+/// The table sections of the presentations of `Personne`.
+fn tables_of_persons(
+    app: &mut serde_json::Value,
+) -> impl Iterator<Item = &mut serde_json::Value> + '_ {
+    let presentations = app["presentations"]["items"].as_array_mut();
+    (presentations.into_iter().flatten())
+        .filter(|presentation| presentation["class"] == "Personne")
+        .map(|presentation| &mut presentation["table"])
+}
+
+/// Times the filter of the names, whose columns the application now lets filter, each person having
+/// a name of its own: the filter opened, which lists them all, then those that a search finds, about
+/// half of them, left out.
+fn timed_column_filter(path: &Path, view: &str) -> Result<[Step; 3], Vec<String>> {
+    let mut state = opened_with(path, |app| {
+        tables_of_persons(app).for_each(|table| table["columnFilter"] = true.into());
+    })?;
+    state.change_document(|document| {
+        let Some((person, persons)) = persons(document) else {
+            return;
+        };
+        let Some(name) = document.store().model().class(person).attribute("nom") else {
+            return;
+        };
+        let mut edit = document.edit();
+        for (number, obj) in persons.into_iter().enumerate() {
+            let text = format!("Nom {number}");
+            edit.set(obj, name, ortelia_model::value::Value::Str(&text))
+                .expect("a name changed");
+        }
+    });
+    state.prepare();
+    let intent = |intent| Intent::table(view, TableIntent::Filter(intent));
+    let opened = timed(
+        &mut state,
+        view,
+        "filter of a column opened (nom, all different)",
+        Some(intent(FilterIntent::Toggle { column: 0 })),
+    );
+    state.dispatch(intent(FilterIntent::Search("1".to_owned())));
+    state.prepare();
+    let left_out = timed(
+        &mut state,
+        view,
+        "the values found by a search left out",
+        Some(intent(FilterIntent::KeepAll { kept: false })),
+    );
+    let last = timed(
+        &mut state,
+        view,
+        "one of them kept again",
+        Some(intent(FilterIntent::Keep {
+            value: 0,
+            kept: true,
+        })),
+    );
+    Ok([opened, left_out, last])
 }
 
 /// The row of the tree of the window of design whose label is `label`.

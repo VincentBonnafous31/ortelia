@@ -275,12 +275,14 @@ impl CheckedTable {
 pub struct TableOptions {
     /// A text filters its rows.
     pub filter: bool,
+    /// The user filters each of its columns; in a view only.
+    pub column_filter: bool,
     /// The number of its rows.
     pub counter: bool,
     /// Each row begins with the icon of its object.
     pub object_icon: bool,
     /// The headers of the columns. Without them, the table is not `sortable`, not `movable` and has
-    /// no `column_choice`: these gestures are made on a header.
+    /// neither `column_filter` nor `column_choice`: these gestures are made on a header.
     pub header: bool,
     /// The user sorts it.
     pub sortable: bool,
@@ -299,6 +301,7 @@ impl Default for TableOptions {
     fn default() -> TableOptions {
         TableOptions {
             filter: false,
+            column_filter: false,
             counter: false,
             object_icon: false,
             header: true,

@@ -513,7 +513,7 @@ impl Table<'_> {
         };
         // The cells name it by this identifier.
         let response = ui.interact(rect, self.header_id(index), sense);
-        rows::draw_header(ui, &response, margin, label, indicator.as_deref());
+        rows::draw_header(ui, &response, margin, margin, label, indicator.as_deref());
         sort.filter(|_| response.clicked())
     }
 

@@ -8,11 +8,11 @@ use ortelia_service::json::{read_json, write_json};
 use serde_json::{Value as Json, json};
 
 use super::*;
-use crate::FormCell;
 use crate::session::SessionFile;
 use crate::test_support::{
     assert_parts, directory_edited, presentation_of, send_to_table, split, table_view,
 };
+use crate::{FilterIntent, FormCell};
 
 const APP: &str = "app.json";
 
@@ -439,6 +439,37 @@ fn settings_kept_while_open() {
     configure(&mut state, |json| columns(json)[0]["width"] = json!(222));
     let table = table_view(&state, "personnes");
     assert_eq!((table.filter(), table.row_count()), (Some("dup"), 1));
+}
+
+/// Scenario "Colonne filtrée gardée".
+#[test]
+fn filter_of_a_column_kept() {
+    let dir = directory_edited(|app| hide_notes(app, &[("columnFilter", true)]));
+    let mut state = enter(&dir);
+    let column = crate::test_support::column_of(&state, "Situation");
+    let keep = FilterIntent::Keep {
+        value: 1,
+        kept: true,
+    };
+    for intent in [
+        FilterIntent::Toggle { column },
+        FilterIntent::KeepAll { kept: false },
+        keep,
+    ] {
+        send_to_table(&mut state, "personnes", TableIntent::Filter(intent));
+    }
+    let opening = |state: &AppState| {
+        let table = table_view(state, "personnes");
+        table.open_filter().expect("open").opening()
+    };
+    let before = opening(&state);
+    configure(&mut state, |json| columns(json)[0]["width"] = json!(222));
+    let table = table_view(&state, "personnes");
+    assert_eq!((table.row_count(), table.is_filtered(column)), (3, true));
+    // Opened again for the first time in the new table: not taken for the former opening.
+    let toggle = TableIntent::Filter(FilterIntent::Toggle { column });
+    send_to_table(&mut state, "personnes", toggle);
+    assert_ne!(opening(&state), before);
 }
 
 /// The merge of the columns: one added, one removed, another moved.

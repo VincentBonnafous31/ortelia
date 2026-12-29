@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.54",
+  "formatVersion": "0.55",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -317,6 +317,7 @@
         "tree": { "children": [{ "path": "equipements" }] },
         "table": {
           "filter": true,
+          "columnFilter": true,
           "counter": true,
           "objectIcon": true,
           "header": true,
@@ -374,6 +375,7 @@
         "class": "Intervention",
         "table": {
           "filter": false,
+          "columnFilter": true,
           "counter": true,
           "objectIcon": true,
           "header": true,
@@ -387,6 +389,7 @@
       },
       { "class": "Mesure", "table": {
         "filter": true,
+        "columnFilter": true,
         "counter": true,
         "objectIcon": false,
         "header": true,
@@ -422,6 +425,7 @@
         "tree": {},
         "table": {
           "filter": false,
+          "columnFilter": true,
           "counter": true,
           "objectIcon": false,
           "header": true,
