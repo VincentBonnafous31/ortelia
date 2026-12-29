@@ -41,9 +41,12 @@ pub struct ObjectIcon {
 /// The icons of the objects of a set of classes.
 #[derive(Debug, Clone)]
 pub(crate) struct ObjectIcons {
-    /// One section per class of the model, by the index of the class; `None` for a class without
-    /// a section, or not among the classes of the widget.
-    sections: Vec<Option<CheckedIconSection>>,
+    /// The different sections: the classes that inherit the same one share it, and with it what
+    /// its conditions count among the neighbours of an object.
+    sections: Vec<CheckedIconSection>,
+    /// For each class of the model, the place of its section; `None` for a class without a
+    /// section, or not among the classes of the widget.
+    places: Vec<Option<usize>>,
 }
 
 impl ObjectIcons {
@@ -55,11 +58,28 @@ impl ObjectIcons {
         set: SetId,
         classes: &[ClassId],
     ) -> ObjectIcons {
-        let mut sections = vec![None; model.classes().len()];
-        for &class in classes {
-            sections[class.index()] = app.icon_of(model, set, class).cloned();
+        let sections =
+            (classes.iter()).filter_map(|&class| Some((class, app.icon_of(model, set, class)?)));
+        ObjectIcons::of(model, sections)
+    }
+
+    /// The icons that `sections` gives for the objects of each class.
+    fn of<'s>(
+        model: &Model,
+        sections: impl Iterator<Item = (ClassId, &'s CheckedIconSection)>,
+    ) -> ObjectIcons {
+        let mut icons = ObjectIcons {
+            sections: Vec::new(),
+            places: vec![None; model.classes().len()],
+        };
+        for (class, section) in sections {
+            let known = icons.sections.iter().position(|other| other == section);
+            icons.places[class.index()] = Some(known.unwrap_or(icons.sections.len()));
+            if known.is_none() {
+                icons.sections.push(section.clone());
+            }
         }
-        ObjectIcons { sections }
+        icons
     }
 
     /// The icon of `obj`, computed now from its values in `store` (not those of the working copy
@@ -102,47 +122,36 @@ impl ObjectIcons {
 
     /// The section that gives the icon of `obj`.
     fn section(&self, store: &Store, obj: ObjectId) -> Option<&CheckedIconSection> {
-        self.sections[store.class_of(obj).index()].as_ref()
+        let place = self.places[store.class_of(obj).index()]?;
+        Some(&self.sections[place])
     }
 }
 
 /// The icons of the cells of a column of a table.
 #[derive(Debug, Clone)]
 pub(crate) struct CellIcons {
-    source: IconSource,
+    icons: ObjectIcons,
     /// See [`CellIcons::prepare`].
     chosen: Option<ChosenRows>,
 }
 
-/// Where the icons of a column come from.
-#[derive(Debug, Clone)]
-enum IconSource {
-    /// Those of the objects of the rows.
-    Object(ObjectIcons),
-    /// A section of the column.
-    Column(CheckedIconSection),
-}
-
 impl CellIcons {
-    /// The icons declared by `icon`, for a column whose rows are objects of `class` or of its
-    /// sub classes, in the set `set`.
-    pub(crate) fn new(
-        app: &CheckedApp,
+    /// The icons that `declared` gives for the rows of each class, in the set `set`.
+    pub(crate) fn new<'s>(
+        app: &'s CheckedApp,
         model: &Model,
         set: SetId,
-        class: ClassId,
-        icon: CheckedColumnIcon,
+        declared: impl Iterator<Item = (ClassId, &'s CheckedColumnIcon)>,
     ) -> CellIcons {
-        let source = match icon {
-            CheckedColumnIcon::Object => {
-                let classes: Vec<ClassId> =
-                    (model.concrete_classes_of(class).map(|c| c.id())).collect();
-                IconSource::Object(ObjectIcons::new(app, model, set, &classes))
-            }
-            CheckedColumnIcon::Conditional(section) => IconSource::Column(section),
-        };
+        let sections = declared.filter_map(|(class, icon)| {
+            let section = match icon {
+                CheckedColumnIcon::Object => app.icon_of(model, set, class)?,
+                CheckedColumnIcon::Conditional(section) => section,
+            };
+            Some((class, section))
+        });
         CellIcons {
-            source,
+            icons: ObjectIcons::of(model, sections),
             chosen: None,
         }
     }
@@ -156,18 +165,14 @@ impl CellIcons {
     }
 
     fn choose_all(&self, store: &Store, objects: &[ObjectId]) -> Option<ChosenRows> {
-        let sections: Vec<&CheckedIconSection> = match &self.source {
-            IconSource::Object(icons) => icons.sections.iter().flatten().collect(),
-            IconSource::Column(section) => vec![section],
-        };
-        let mut conditions = (sections.iter()).flat_map(|section| conditions(section));
+        let mut conditions = self.icons.sections.iter().flat_map(conditions);
         if !conditions.any(CheckedCondition::reads_neighbours) {
             return None;
         }
         let mut evaluator = Evaluator::new(store);
         let mut chosen = ChosenRows::default();
         for &obj in objects {
-            chosen.push(match self.section(store, obj) {
+            chosen.push(match self.icons.section(store, obj) {
                 Some(section) => {
                     Chosen::of(section, |c| evaluator.holds(c, obj, &Edits::default()))
                 }
@@ -191,17 +196,10 @@ impl CellIcons {
         position: usize,
         images: Option<Images<'_>>,
     ) -> Option<ObjectIcon> {
-        let section = self.section(store, obj)?;
+        let section = self.icons.section(store, obj)?;
         match &self.chosen {
             Some(chosen) => (chosen.at(position).clone()).icon(section, store, obj, images),
             None => section_icon(section, store, obj, images),
-        }
-    }
-
-    fn section(&self, store: &Store, obj: ObjectId) -> Option<&CheckedIconSection> {
-        match &self.source {
-            IconSource::Object(icons) => icons.section(store, obj),
-            IconSource::Column(section) => Some(section),
         }
     }
 }

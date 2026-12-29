@@ -41,6 +41,7 @@ mod renames;
 mod selection;
 pub mod session;
 mod shown;
+mod sort_key;
 mod sources;
 mod state;
 pub mod table;

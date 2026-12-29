@@ -13,7 +13,10 @@
 //!
 //! The icons of the cells are computed for the rows asked only, but those whose conditions
 //! compare an object to its neighbours: these conditions are evaluated for every row, once per
-//! revision ([`CellIcons::prepare`]).
+//! revision (`CellIcons::prepare`).
+//!
+//! The columns are those of each class of the rows (module `columns`): a column has a source per
+//! class, and a cell is empty when the class of its row has none.
 //!
 //! The selection (module `selection`) is a set of objects, not of rows: it follows the sort
 //! without computation, and an object hidden by the filter stays selected. Each change of the
@@ -23,26 +26,30 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use ortelia_config::{
-    Align, CheckedApp, CheckedColumn, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, SetId,
-    Shown, SortOrder, TableDocument,
+    CheckedApp, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, SetId, Shown, SortOrder,
+    TableDocument,
 };
 use ortelia_model::condition::reach;
 use ortelia_model::document::Document;
-use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
-use ortelia_model::validation::{Edits, Feature};
-use ortelia_model::value::Value;
+use ortelia_model::validation::Edits;
 
 use crate::broker::Event;
-use crate::fold::{FilterWords, fold, push_cell};
-use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
+use crate::fold::{FilterWords, push_cell};
+use crate::format::Cell;
 use crate::images::Images;
-use crate::labels::{LabelLookup, with_unit};
-use crate::object_icon::{CellIcons, ObjectIcon};
+use crate::labels::LabelLookup;
+use crate::object_icon::ObjectIcon;
 use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
-use crate::shown::link_text;
+use crate::sort_key::SortKey;
 use ortelia_config::CheckedMenuEntry;
+
+mod columns;
+
+pub use columns::Column;
+use columns::Source;
 
 /// The criteria of a sort: attributes and directions, the first one first.
 type SortCriteria = Vec<(Shown, SortOrder)>;
@@ -81,72 +88,14 @@ pub enum TableIntent {
     ToggleFollow,
 }
 
-/// A column of a table.
-#[derive(Debug, Clone)]
-pub struct Column {
-    shown: Shown,
-    /// The type of the attribute; `None` for a reference, shown as a text.
-    attr_type: Option<AttrType>,
-    header: String,
-    align: Align,
-    width: f32,
-    format: ValueFormat,
-    /// The icons of its cells, if it declares one.
-    icons: Option<CellIcons>,
-    /// `true`: its cells show their icon only.
-    hide_value: bool,
-}
-
-impl Column {
-    /// The label of the attribute, followed by its unit between parentheses.
-    pub fn header(&self) -> &str {
-        &self.header
-    }
-
-    pub fn align(&self) -> Align {
-        self.align
-    }
-
-    /// In points.
-    pub fn width(&self) -> f32 {
-        self.width
-    }
-
-    /// `true` if its cells keep room for an icon at their left edge, [`CELL_ICON_ROOM`], whether
-    /// their row has one or not: their values stay aligned.
-    pub fn has_icon_room(&self) -> bool {
-        self.icons.is_some() && !self.hide_value
-    }
-
-    /// `true` if its cells show their icon only, placed by [`Column::align`].
-    pub fn hides_value(&self) -> bool {
-        self.hide_value
-    }
-
-    /// `true` if the column can hold text for the filter: not a column of check boxes.
-    fn filterable(&self) -> bool {
-        self.attr_type != Some(AttrType::Boolean)
-    }
-
-    /// The cell of `obj` in this column, formatted now.
-    fn cell(&self, store: &Store, obj: ObjectId) -> Cell {
-        match self.shown {
-            Shown::Attribute(attr) => self.format.cell(store.get(obj, attr)),
-            Shown::Link(reference) => {
-                link_text(store, obj, reference).map_or(Cell::Empty, Cell::Text)
-            }
-        }
-    }
-}
-
 /// A cell of a table, as the interface draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellView {
     /// The icon of the row in this column.
     pub icon: Option<ObjectIcon>,
-    /// The value shown; `Empty` in a column that hides its values.
+    /// The value shown; `Empty` if the cell hides it.
     pub value: Cell,
-    /// The text of the value that the column hides: the tooltip of the cell, and the name of its
+    /// The text of the value that the cell hides: the tooltip of the cell, and the name of its
     /// icon. `None` for a value shown or absent.
     pub hidden: Option<String>,
 }
@@ -156,12 +105,11 @@ pub struct CellView {
 pub struct TableView {
     id: String,
     /// The document shown: that of the application, or that of the problems, whose model gives
-    /// `class`, `data` and the columns.
+    /// `data` and the columns.
     document: TableDocument,
-    /// The class shown: the labels of the attributes are those of this class.
-    class: ClassId,
-    /// The set of presentations of its columns and of the texts of its values.
-    set: SetId,
+    /// The set of presentations of its columns and of the texts of its values; `None` for the
+    /// document of the problems, which has no presentation.
+    set: Option<SetId>,
     /// The class of the object received from which `data` starts; `None` for the root.
     from: Option<ClassId>,
     /// The object from which `data` starts, given by the last event received; always `None`
@@ -195,8 +143,8 @@ pub struct TableView {
     /// if an intermediate object is missing. An object is in the list if its container is
     /// this one: checked without going through the list.
     holder: Option<(ObjectId, RefId)>,
-    /// The folded keys of the text columns of the sort, by position in `base`; `None` for an
-    /// absent value. For `revision`.
+    /// The folded texts of the columns of the sort that have texts, by position in `base`; `None`
+    /// for a text absent, or a row that shows none. For `revision`.
     text_keys: Vec<(Shown, Vec<Option<Box<str>>>)>,
     /// The folded text of each row, for the filter; prepared at the first filter, for
     /// `revision`.
@@ -221,8 +169,8 @@ pub struct TableView {
 }
 
 impl TableView {
-    /// The table of the table view `view` of `app`: the columns of the table of the class shown
-    /// (or of its nearest super class that declares one), or else its attributes. The labels
+    /// The table of the table view `view` of `app`: the columns of the table of each class of its
+    /// rows (or of its nearest super class that declares one), or else its attributes. The labels
     /// are looked up by [`TableView::relabel`], as at a change of language.
     pub fn new(
         app: &CheckedApp,
@@ -230,44 +178,12 @@ impl TableView {
         model: &Model,
         lookup: &mut LabelLookup<'_>,
     ) -> TableView {
-        let class = view.class;
-        // The document of the problems has no presentation: its columns are those of Ortelia.
-        let declared = match view.document {
-            TableDocument::App => app.table_of(model, view.set, class),
-            TableDocument::Problems => None,
-        };
-        let (defs, sort) = match declared {
-            Some(table) => (table.columns.clone(), table.sort.clone()),
-            // Deduced from the model: the attributes, inherited ones first.
-            None => (
-                model
-                    .class(class)
-                    .attributes()
-                    .iter()
-                    .map(|a| CheckedColumn {
-                        icon: None,
-                        hide_value: false,
-                        shown: Shown::Attribute(a.id()),
-                        width: None,
-                        align: None,
-                        format: None,
-                    })
-                    .collect(),
-                Vec::new(),
-            ),
-        };
-        let columns = (defs.into_iter())
-            .map(|mut spec| {
-                let icons = (spec.icon.take())
-                    .map(|icon| CellIcons::new(app, model, view.set, class, icon));
-                column(model, spec, icons)
-            })
-            .collect();
+        let set = (view.document == TableDocument::App).then_some(view.set);
+        let (columns, sort) = columns::columns_of(app, model, set, view.class);
         let mut table = TableView {
             id: view.id.clone(),
             document: view.document,
-            class,
-            set: view.set,
+            set,
             from: view.from,
             start: None,
             data: view.data.clone(),
@@ -307,24 +223,8 @@ impl TableView {
     /// next `prepare`; the sort does not depend on the language (folded raw values, literals in
     /// the order of the model, stored values rather than their texts).
     pub fn relabel(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
-        let conventions = Conventions::of(lookup.lang());
         for column in &mut self.columns {
-            let label = lookup.shown(self.class, column.shown);
-            column.header = match column.shown {
-                Shown::Attribute(attr) => {
-                    column.format.literals = lookup.literals(model.attribute(attr).attr_type());
-                    let feature = match self.document {
-                        TableDocument::App => {
-                            app.feature_of(model, self.set, self.class, Feature::Attribute(attr))
-                        }
-                        TableDocument::Problems => None,
-                    };
-                    column.format.texts = lookup.value_texts(feature);
-                    with_unit(label, model.attribute(attr).unit())
-                }
-                Shown::Link(_) => label,
-            };
-            column.format.conventions = conventions;
+            column.relabel(app, model, self.set, lookup);
         }
         self.filter_texts = None;
         self.rows_for = None;
@@ -748,61 +648,48 @@ impl TableView {
 
     fn sort_rows(&mut self, store: &Store) {
         // `u32` positions: half the memory of `usize` for 100 000 rows.
-        let mut order: Vec<u32> = (0..self.base.len())
+        let mut rows: Vec<u32> = (0..self.base.len())
             .map(|i| u32::try_from(i).expect("fewer than 2^32 rows"))
             .collect();
         if self.sort.is_empty() {
-            self.sorted = order;
+            self.sorted = rows;
             return;
         }
-        // The folded keys of the text columns, computed once per revision.
+        // The folded texts, computed once per revision.
         for &(shown, _) in &self.sort {
-            // A reference is sorted by its text, the identifiers of its targets.
-            let is_text = match shown {
-                Shown::Attribute(attr) => {
-                    store.model().attribute(attr).attr_type() == AttrType::String
-                }
-                Shown::Link(_) => true,
-            };
-            if is_text && !self.text_keys.iter().any(|(a, _)| *a == shown) {
-                let keys = self
-                    .base
-                    .iter()
-                    .map(|&obj| match shown {
-                        Shown::Attribute(attr) => match store.get(obj, attr) {
-                            Value::Str(text) => Some(fold(text).into_boxed_str()),
-                            _ => None,
-                        },
-                        Shown::Link(reference) => link_text(store, obj, reference)
-                            .map(|text| fold(&text).into_boxed_str()),
-                    })
-                    .collect();
-                self.text_keys.push((shown, keys));
+            if !self.text_keys.iter().any(|(a, _)| *a == shown)
+                && let Some(column) = column_of(&self.columns, shown)
+                && column.sources.iter().any(Source::is_text)
+            {
+                let text =
+                    |&obj: &ObjectId| (column.source(store.class_of(obj))?).folded_text(store, obj);
+                self.text_keys
+                    .push((shown, self.base.iter().map(text).collect()));
             }
         }
-        let criteria: Vec<Criterion<'_>> = self
-            .sort
-            .iter()
-            .map(|&(attr, order)| Criterion {
-                attr,
-                descending: order == SortOrder::Desc,
-                text_keys: self
-                    .text_keys
-                    .iter()
-                    .find(|(a, _)| *a == attr)
-                    .map(|(_, keys)| keys.as_slice()),
+        // For each criterion, the key of each row: a row is compared many times.
+        let criteria: Vec<(Vec<SortKey<'_>>, SortOrder)> = (self.sort.iter())
+            .filter_map(|&(shown, order)| {
+                let column = column_of(&self.columns, shown)?;
+                let texts = self.text_keys.iter().find(|(a, _)| *a == shown);
+                let key = |(row, &obj): (usize, &ObjectId)| {
+                    if let Some(text) = texts.and_then(|(_, texts)| texts[row].as_deref()) {
+                        return SortKey::Text(text.into());
+                    }
+                    (column.source(store.class_of(obj)))
+                        .map_or(SortKey::Absent, |source| source.sort_key(store, obj))
+                };
+                Some((self.base.iter().enumerate().map(key).collect(), order))
             })
             .collect();
-        let base = &self.base;
         // `sort_by` is stable (a merge sort): at equality, the order of the list is kept.
-        order.sort_by(|&a, &b| {
-            criteria
-                .iter()
-                .map(|criterion| criterion.compare(store, base, a as usize, b as usize))
+        rows.sort_by(|&a, &b| {
+            (criteria.iter())
+                .map(|(keys, order)| keys[a as usize].compare(&keys[b as usize], *order))
                 .find(|o| o.is_ne())
                 .unwrap_or(Ordering::Equal)
         });
-        self.sorted = order;
+        self.sorted = rows;
     }
 
     fn filter_rows(&mut self, store: &Store) {
@@ -817,8 +704,10 @@ impl TableView {
                 .iter()
                 .map(|&obj| {
                     let mut text = String::new();
-                    for column in self.columns.iter().filter(|c| c.filterable()) {
-                        push_cell(column.cell(store, obj).text().unwrap_or(""), &mut text);
+                    let class = store.class_of(obj);
+                    let sources = self.columns.iter().filter_map(|c| c.source(class));
+                    for source in sources.filter(|source| source.filterable()) {
+                        push_cell(source.cell(store, obj).text().unwrap_or(""), &mut text);
                     }
                     text
                 })
@@ -877,43 +766,6 @@ fn bounded_width(width: f32) -> f32 {
     width.clamp(MIN_COLUMN_WIDTH as f32, MAX_COLUMN_WIDTH as f32)
 }
 
-/// A column whose cells have the icons `icons`, without its texts: [`TableView::relabel`] gives
-/// them.
-fn column(model: &Model, spec: CheckedColumn, icons: Option<CellIcons>) -> Column {
-    let attr_type = spec
-        .shown
-        .attribute()
-        .map(|attr| model.attribute(attr).attr_type());
-    // A reference has the alignment and the width of a text.
-    let like = attr_type.unwrap_or(AttrType::String);
-    let align = match spec.hide_value {
-        // An icon alone.
-        true => Align::Center,
-        false => default_align(like),
-    };
-    let icon_room = match &icons {
-        Some(_) if !spec.hide_value => CELL_ICON_ROOM,
-        _ => 0.0,
-    };
-    Column {
-        shown: spec.shown,
-        attr_type,
-        header: String::new(),
-        align: spec.align.unwrap_or(align),
-        // At most 2 000 points (checked): exact as a float.
-        width: (spec.width).map_or(default_width(like) + icon_room, |w| w as f32),
-        icons,
-        hide_value: spec.hide_value,
-        format: ValueFormat {
-            conventions: Conventions::English,
-            // `None`: the default pattern of the language, chosen by the format.
-            pattern: spec.format,
-            literals: Vec::new(),
-            texts: Vec::new(),
-        },
-    }
-}
-
 /// `true` if `obj` is in the list held by `holder`: alive, and contained by it. In O(1), even
 /// for a list of 100 000 objects. An identifier is never reused: a removed object cannot be
 /// mistaken for another one.
@@ -921,65 +773,9 @@ fn in_list(store: &Store, holder: Option<(ObjectId, RefId)>, obj: ObjectId) -> b
     holder.is_some() && store.is_alive(obj) && store.container(obj) == holder
 }
 
-/// A criterion of the sort, ready to compare two rows.
-struct Criterion<'a> {
-    /// An attribute, when the column has no folded keys (a reference always has them).
-    attr: Shown,
-    descending: bool,
-    /// The folded keys, for a text column.
-    text_keys: Option<&'a [Option<Box<str>>]>,
-}
-
-impl Criterion<'_> {
-    /// Compares the rows at the positions `a` and `b` of `base`: absent values last, whatever
-    /// the direction.
-    fn compare(&self, store: &Store, base: &[ObjectId], a: usize, b: usize) -> Ordering {
-        let ordering = match self.text_keys {
-            Some(keys) => match (&keys[a], &keys[b]) {
-                (Some(x), Some(y)) => x.cmp(y),
-                (x, y) => return absent_last(x.is_none(), y.is_none()),
-            },
-            None => {
-                let Shown::Attribute(attr) = self.attr else {
-                    unreachable!("a reference is sorted by its folded keys")
-                };
-                let (x, y) = (store.get(base[a], attr), store.get(base[b], attr));
-                if x == Value::Unset || y == Value::Unset {
-                    return absent_last(x == Value::Unset, y == Value::Unset);
-                }
-                value_order(&x, &y)
-            }
-        };
-        if self.descending {
-            ordering.reverse()
-        } else {
-            ordering
-        }
-    }
-}
-
-/// The natural order of two values of one attribute, neither absent; the texts are compared by
-/// their folded keys instead.
-pub(crate) fn value_order(x: &Value<'_>, y: &Value<'_>) -> Ordering {
-    match (x, y) {
-        (Value::Int(x), Value::Int(y)) => x.cmp(y),
-        (Value::Float(x), Value::Float(y)) => x.total_cmp(y),
-        (Value::Bool(x), Value::Bool(y)) => x.cmp(y),
-        (Value::Enum(x), Value::Enum(y)) => x.cmp(y),
-        (Value::Date(x), Value::Date(y)) => x.cmp(y),
-        (Value::DateTime(x), Value::DateTime(y)) => x.cmp(y),
-        // Two values of one attribute have the same type.
-        _ => Ordering::Equal,
-    }
-}
-
-/// The order of two values of which one at least is absent: the absent one last.
-pub(crate) fn absent_last(a_absent: bool, b_absent: bool) -> Ordering {
-    match (a_absent, b_absent) {
-        (true, false) => Ordering::Greater,
-        (false, true) => Ordering::Less,
-        _ => Ordering::Equal,
-    }
+/// The column of the property `shown`, as the sort names it.
+fn column_of(columns: &[Column], shown: Shown) -> Option<&Column> {
+    columns.iter().find(|column| column.shown == shown)
 }
 
 /// A table, as the user interface reads it: the state of the table and the store of its
@@ -991,7 +787,7 @@ pub struct TableRef<'a> {
     /// The images of the files that its objects designate; `None` for the document of the
     /// problems, whose objects designate none.
     images: Option<Images<'a>>,
-    /// The texts of `true` and of `false`, for a boolean that a column hides.
+    /// The texts of `true` and of `false`, for a boolean that a cell hides.
     booleans: Option<[&'a str; 2]>,
 }
 
@@ -1053,14 +849,15 @@ impl<'a> TableRef<'a> {
 
     /// The cell at the row `row` (shown) and the column `column`, formatted now, with its icon.
     pub fn cell(&self, row: usize, column: usize) -> CellView {
+        let empty = CellView {
+            icon: None,
+            value: Cell::Empty,
+            hidden: None,
+        };
         let (Some(&position), Some(column)) =
             (self.table.rows.get(row), self.table.columns.get(column))
         else {
-            return CellView {
-                icon: None,
-                value: Cell::Empty,
-                hidden: None,
-            };
+            return empty;
         };
         #[cfg(test)]
         self.table
@@ -1068,10 +865,13 @@ impl<'a> TableRef<'a> {
             .set(self.table.formatted_cells.get() + 1);
         let position = position as usize;
         let obj = self.table.base[position];
+        let Some(source) = column.source(self.store.class_of(obj)) else {
+            return empty;
+        };
         let icon = (column.icons.as_ref())
             .and_then(|icons| icons.icon(self.store, obj, position, self.images));
-        let value = column.cell(self.store, obj);
-        let (value, hidden) = if column.hide_value {
+        let value = source.cell(self.store, obj);
+        let (value, hidden) = if source.hide_value {
             (Cell::Empty, self.text(value))
         } else {
             (value, None)
@@ -1136,6 +936,8 @@ impl<'a> TableRef<'a> {
     }
 }
 
+#[cfg(test)]
+mod class_tests;
 #[cfg(test)]
 mod icon_tests;
 #[cfg(test)]

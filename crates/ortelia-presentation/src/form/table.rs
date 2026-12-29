@@ -9,14 +9,13 @@
 //! that its reference `by` can designate: its cell shows the object of the content that
 //! designates it, and may have none yet.
 
-use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{self, AtomicU64};
 
 use ortelia_config::SortOrder;
 use ortelia_model::condition::Evaluator;
 use ortelia_model::document::{Document, OwnedValue, Target, same_value};
-use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
@@ -34,7 +33,8 @@ use crate::fold::{FilterWords, fold, push_cell};
 use crate::images::Images;
 use crate::menu::MenuNode;
 use crate::object_icon::{ObjectIcon, ObjectIcons};
-use crate::table::{absent_last, next_order, sort_arrow, value_order};
+use crate::sort_key::SortKey;
+use crate::table::{next_order, sort_arrow};
 use crate::texts::Message;
 use crate::validation::ValidationState;
 
@@ -225,49 +225,6 @@ pub(super) struct TablePlaces {
 impl TablePlaces {
     pub(super) fn path(&self) -> &ContentPath {
         &self.path
-    }
-}
-
-/// What a cell gives to compare its row with the others.
-enum SortKey<'a> {
-    /// An empty cell, or none.
-    Absent,
-    /// A folded text.
-    Text(String),
-    Value(Value<'a>),
-}
-
-impl SortKey<'_> {
-    /// Compares two rows as the table of the window does: absent values last in both directions.
-    fn compare(&self, other: &SortKey<'_>, order: SortOrder) -> Ordering {
-        let ordering = match (self, other) {
-            (SortKey::Absent, _) | (_, SortKey::Absent) => {
-                let absent = |key: &SortKey<'_>| matches!(key, SortKey::Absent);
-                return absent_last(absent(self), absent(other));
-            }
-            (SortKey::Text(a), SortKey::Text(b)) => a.cmp(b),
-            // Two classes may show values of different types in one column: grouped by type.
-            _ => (self.rank().cmp(&other.rank())).then_with(|| match (self, other) {
-                (SortKey::Value(a), SortKey::Value(b)) => value_order(a, b),
-                _ => Ordering::Equal,
-            }),
-        };
-        match order {
-            SortOrder::Asc => ordering,
-            SortOrder::Desc => ordering.reverse(),
-        }
-    }
-
-    fn rank(&self) -> u8 {
-        match self {
-            SortKey::Value(Value::Int(_)) => 1,
-            SortKey::Value(Value::Float(_)) => 2,
-            SortKey::Value(Value::Bool(_)) => 3,
-            SortKey::Value(Value::Enum(_)) => 4,
-            SortKey::Value(Value::Date(_)) => 5,
-            SortKey::Value(Value::DateTime(_)) => 6,
-            _ => 0,
-        }
     }
 }
 
@@ -1551,21 +1508,21 @@ impl<'a> TableCell<'a> {
     /// What the cell gives to the sort of its column: its value, or its text folded.
     fn sort_key(&self) -> SortKey<'a> {
         if let FormCell::Widget(field) = self.cell {
-            match self.form.field_value(self.form.shown_field(field)) {
+            let shown = self.form.shown_field(field);
+            match self.form.field_value(shown) {
                 Value::Str(_) => {}
-                Value::Unset => return SortKey::Absent,
-                value => return SortKey::Value(value),
+                value => return SortKey::of(value, shown.attr_type),
             }
         }
         if let FormCell::Content(content) = self.cell {
             let checked = self.form.content_form(content).class.is_some();
-            return SortKey::Value(Value::Bool(checked));
+            return SortKey::Value(Value::Bool(checked), AttrType::Boolean);
         }
         let text = fold(&self.text());
         if text.trim().is_empty() {
             SortKey::Absent
         } else {
-            SortKey::Text(text)
+            SortKey::Text(text.into())
         }
     }
 

@@ -49,7 +49,7 @@ impl ClassId {
 }
 
 /// Identifier of an enum in a compiled [`Model`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EnumId(u16);
 
 /// Identifier of an attribute: the class that declares it, and its position in the layout of
@@ -101,7 +101,7 @@ impl RefId {
 }
 
 /// How the value of an attribute is stored. A data type is reduced to its base type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum AttrType {
     String,
     /// Signed 64-bit integer.

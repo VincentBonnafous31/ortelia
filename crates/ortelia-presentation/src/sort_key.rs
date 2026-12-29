@@ -1,0 +1,66 @@
+//! What a cell gives to compare its row with the others, in a table view and in a content shown in
+//! a table: absent values last in both directions, values of different types grouped by type.
+
+use std::borrow::Cow;
+use std::cmp::Ordering;
+
+use ortelia_config::SortOrder;
+use ortelia_model::metamodel::AttrType;
+use ortelia_model::value::Value;
+
+/// What a cell gives to compare its row with the others.
+pub(crate) enum SortKey<'a> {
+    /// An empty cell, or none.
+    Absent,
+    /// A folded text.
+    Text(Cow<'a, str>),
+    /// A value that is neither absent nor a text, and the type of its attribute.
+    Value(Value<'a>, AttrType),
+}
+
+impl<'a> SortKey<'a> {
+    /// The key of `value`, of an attribute of type `attr_type`; a text is compared by its folded
+    /// text instead.
+    pub(crate) fn of(value: Value<'a>, attr_type: AttrType) -> SortKey<'a> {
+        match value {
+            Value::Unset => SortKey::Absent,
+            value => SortKey::Value(value, attr_type),
+        }
+    }
+
+    /// Compares two rows: absent values last in both directions.
+    pub(crate) fn compare(&self, other: &SortKey<'_>, order: SortOrder) -> Ordering {
+        let ordering = match (self, other) {
+            (SortKey::Absent, SortKey::Absent) => return Ordering::Equal,
+            (SortKey::Absent, _) => return Ordering::Greater,
+            (_, SortKey::Absent) => return Ordering::Less,
+            (SortKey::Text(a), SortKey::Text(b)) => a.cmp(b),
+            // Two classes may show values of different types in one column: grouped by type, the
+            // texts first.
+            (SortKey::Text(_), SortKey::Value(..)) => Ordering::Less,
+            (SortKey::Value(..), SortKey::Text(_)) => Ordering::Greater,
+            (SortKey::Value(a, a_type), SortKey::Value(b, b_type)) => {
+                (a_type.cmp(b_type)).then_with(|| value_order(a, b))
+            }
+        };
+        match order {
+            SortOrder::Asc => ordering,
+            SortOrder::Desc => ordering.reverse(),
+        }
+    }
+}
+
+/// The natural order of two values of one type, neither absent; the texts are compared by their
+/// folded keys instead.
+fn value_order(x: &Value<'_>, y: &Value<'_>) -> Ordering {
+    match (x, y) {
+        (Value::Int(x), Value::Int(y)) => x.cmp(y),
+        (Value::Float(x), Value::Float(y)) => x.total_cmp(y),
+        (Value::Bool(x), Value::Bool(y)) => x.cmp(y),
+        (Value::Enum(x), Value::Enum(y)) => x.cmp(y),
+        (Value::Date(x), Value::Date(y)) => x.cmp(y),
+        (Value::DateTime(x), Value::DateTime(y)) => x.cmp(y),
+        // Two values of one type.
+        _ => Ordering::Equal,
+    }
+}
