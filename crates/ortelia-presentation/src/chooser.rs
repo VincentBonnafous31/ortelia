@@ -84,14 +84,11 @@ pub(crate) fn source_object(
         ChooserSource::Container => store.container(object).map(|(parent, _)| parent),
         ChooserSource::Absolute(refs) => crate::object_at_path(store, refs),
         ChooserSource::Origins(origins) => {
-            let mut holder = object;
-            let origin = loop {
-                match matching_origin(store.model(), origins, store.class_of(holder)) {
-                    Some(origin) => break origin,
-                    None => holder = store.container(holder)?.0,
-                }
-            };
-            reach(store, holder, &origin.path, &Edits::default())
+            // An origin whose path reaches nothing is passed.
+            crate::tree::ancestors(store, object).find_map(|holder| {
+                let origin = matching_origin(store.model(), origins, store.class_of(holder))?;
+                reach(store, holder, &origin.path, &Edits::default())
+            })
         }
     }
 }

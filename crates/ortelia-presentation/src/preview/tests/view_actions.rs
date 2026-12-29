@@ -150,7 +150,8 @@ fn several_lists() {
             .data
             .as_ref()
             .expect("data")
-            .selected,
+            .selected
+            .path,
         "/annuaire/services"
     );
     assert_eq!(
@@ -258,7 +259,7 @@ fn boxes() {
     assert!(!state.view_config("personnes").expect("shown").can_apply);
 
     tick(&mut state, "personnes", DELETE, ActionPlace::Toolbar);
-    let data = |path: &str| ViewConfigIntent::Data(path.to_owned());
+    let data = |path: &str| ViewConfigIntent::Data(path.into());
     send(&mut state, "personnes", data("/annuaire/services"));
     assert_eq!(
         lines(&state, "personnes"),

@@ -7,9 +7,10 @@ use super::arrange::{add, content, menu, remove, set_language, shown};
 use super::configuration::{configure, configured, reasons, revision, selected_in_the_tree};
 use super::start::{begin, remodel, rows, save_design, stock};
 use super::*;
-use crate::test_support::widget_of;
+use crate::layout::ViewContent;
+use crate::test_support::{click, name_of, widget_of};
 use crate::{
-    ArrangeIntent, DataFile, FileMode, FileSetting, SharedWith, Side, TreeButton, ViewConfigIntent,
+    ArrangeIntent, DataFile, FileMode, FileSetting, SharedWith, Side, ViewButton, ViewConfigIntent,
     ViewKind, ViewRef, ViewSettings,
 };
 use ortelia_model::store::Position;
@@ -78,7 +79,7 @@ fn kinds(state: &AppState, view: &str) -> Vec<String> {
 fn data(state: &AppState, view: &str) -> (Vec<String>, String) {
     let data = settings(state, view).data.as_ref().expect("data");
     let labels = data.choices.iter().map(|c| c.label.clone()).collect();
-    (labels, data.selected.clone())
+    (labels, data.selected.path.clone())
 }
 
 fn selections(state: &AppState, view: &str) -> (Vec<String>, String) {
@@ -316,13 +317,15 @@ fn first_view() {
     assert!(state.view_config("vue-1").is_none());
 }
 
-/// A model without list: only a tree.
+/// No list from the root, but one in a class that it does not reach: only a tree.
 #[test]
 fn no_list() {
     let (_dir, folder) = stock();
     let mut state = begin(&folder);
     remodel(&mut state, |json| {
-        json["packages"] = json!([{ "name": "p", "classes": [{ "name": "Seul" }] }]);
+        json["packages"] = json!([ { "name": "p", "classes": [ { "name": "Seul" },
+            { "name": "Autre", "references": [
+                { "name": "seuls", "type": "Seul", "upperBound": -1 } ] } ] } ]);
     });
     configure(&mut state, |json| json["model"]["root"] = json!("Seul"));
     let intent = state.first_view_button().expect("a button").intent;
@@ -496,6 +499,83 @@ fn data_gone() {
     assert_eq!(reasons(&mut state), [""; 0]);
     assert_eq!(data(&state, "personnes").1, services);
     assert_eq!(refusal(&state, "personnes"), "Ces données n'existent plus");
+}
+
+/// Gives the persons a list, `adresses`, that no path from the root reaches.
+fn add_addresses(state: &mut AppState) {
+    remodel(state, |json| {
+        let classes = json["packages"][0]["classes"].as_array_mut();
+        let classes = classes.expect("classes");
+        let person = classes.iter_mut().find(|c| c["name"] == "Personne");
+        person.expect("Personne")["references"] =
+            json!([ { "name": "adresses", "type": "Adresse", "upperBound": -1 } ]);
+        classes.push(json!({ "name": "Adresse", "attributes": [
+            { "name": "ville", "type": "String" } ] }));
+    });
+    assert_eq!(reasons(state), [""; 0]);
+}
+
+/// Scenarios "Mesures proposées", "Mesures choisies", "Sélection à part" and "Retour à un chemin
+/// depuis la racine", on the addresses of the persons.
+#[test]
+fn list_of_the_object_selected() {
+    let (_dir, mut state) = directory();
+    add_addresses(&mut state);
+    add(&mut state, "proprietes", Side::Right);
+    let (labels, selected) = data(&state, "vue-1");
+    assert_eq!(
+        labels,
+        [
+            "/annuaire/personnes (Personne)",
+            "Personne de la sélection : /adresses (Adresse)"
+        ]
+    );
+    // Shown already by another table, but still before the list of an object selected.
+    assert_eq!(selected, "/annuaire/personnes");
+    let choices = settings(&state, "vue-1").data.as_ref().expect("data");
+    let addresses = choices.choices[1].value.clone();
+    send(&mut state, "vue-1", ViewConfigIntent::Data(addresses));
+    assert_eq!(settings(&state, "vue-1").id, "adresses");
+    assert_eq!(file(&state, "vue-1"), "");
+    let shared = settings(&state, "vue-1").selection.as_ref();
+    let shared = shared.expect("a selection").selected.clone();
+    assert_ne!(shared, SharedWith::Nobody);
+    share(&mut state, "vue-1", SharedWith::Nobody);
+    assert_eq!(
+        refusal(&state, "vue-1"),
+        "Ces données sont celles de la sélection : partagez celle de cette vue avec une vue qui \
+         envoie la sienne"
+    );
+    share(&mut state, "vue-1", shared);
+    click(&mut state, "personnes", "Dupont");
+    apply(&mut state, "vue-1");
+    // The list of the person already selected.
+    let app = state.app.as_ref().expect("the application");
+    let ViewContent::Table(table) = &app.layout.view("adresses").expect("a view").content else {
+        panic!("a table")
+    };
+    let store = app.context.document().store();
+    let holder = table.holder().map(|(person, _)| name_of(store, person));
+    assert_eq!(holder.as_deref(), Some("Dupont"));
+    let written = widget(&state, "adresses");
+    assert_eq!(
+        (&written["from"], &written["data"]),
+        (&json!("Personne"), &json!("/adresses"))
+    );
+
+    // The data declared are those chosen.
+    flip(&mut state, "adresses");
+    assert_eq!(data(&state, "adresses").0, labels);
+    assert_eq!(data(&state, "adresses").1, "/adresses");
+    assert_eq!(refusal(&state, "adresses"), "");
+    let persons = ViewConfigIntent::Data("/annuaire/personnes".into());
+    send(&mut state, "adresses", persons);
+    apply(&mut state, "adresses");
+    let written = widget(&state, "adresses");
+    assert_eq!(
+        (&written["from"], &written["data"]),
+        (&Json::Null, &json!("/annuaire/personnes"))
+    );
 }
 
 /// The model edited, as it would be written.
@@ -1016,12 +1096,31 @@ fn buttons(state: &AppState, view: &str) -> (Vec<String>, Vec<String>) {
     )
 }
 
-fn check_button(state: &mut AppState, button: TreeButton, is_checked: bool) {
-    send(
-        state,
-        "arbre",
-        ViewConfigIntent::TreeButton { button, is_checked },
-    );
+fn check_button(state: &mut AppState, button: ViewButton, is_checked: bool) {
+    check_button_of(state, "arbre", button, is_checked);
+}
+
+fn check_button_of(state: &mut AppState, view: &str, button: ViewButton, is_checked: bool) {
+    let intent = ViewConfigIntent::Button { button, is_checked };
+    send(state, view, intent);
+}
+
+/// Scenario "Suivi coché" of a table; another kind takes the button away, and says so.
+#[test]
+fn table_that_follows() {
+    let (_dir, mut state) = directory();
+    flip(&mut state, "personnes");
+    check_button_of(&mut state, "personnes", ViewButton::Follow, true);
+    apply(&mut state, "personnes");
+    assert_eq!(widget(&state, "personnes")["followSelection"], json!(true));
+    let Some(ViewRef::Table(table)) = state.view("personnes") else {
+        panic!("a table")
+    };
+    assert_eq!(table.follow(), Some(true));
+    flip(&mut state, "personnes");
+    choose(&mut state, "personnes", ViewKind::Form);
+    let lost = &settings(&state, "personnes").lost;
+    assert!(lost[0].contains("suivi de la sélection"), "{lost:?}");
 }
 
 /// Scenarios "Boutons cochés", "Bouton décoché", "Case remise" and "Autre genre".
@@ -1031,17 +1130,17 @@ fn buttons_of_a_tree() {
     flip(&mut state, "arbre");
     assert_eq!(settings(&state, "arbre").buttons.len(), 4);
     assert_eq!(buttons(&state, "arbre"), (vec![], vec![]));
-    check_button(&mut state, TreeButton::ExpandAll, true);
+    check_button(&mut state, ViewButton::ExpandAll, true);
     assert_eq!(title(&state, "arbre"), "arbre *");
-    check_button(&mut state, TreeButton::ExpandAll, false);
+    check_button(&mut state, ViewButton::ExpandAll, false);
     assert_eq!(title(&state, "arbre"), "arbre");
     assert_eq!(refusal(&state, "arbre"), "");
 
     for button in [
-        TreeButton::ExpandAll,
-        TreeButton::CollapseAll,
-        TreeButton::Filter,
-        TreeButton::Follow,
+        ViewButton::ExpandAll,
+        ViewButton::CollapseAll,
+        ViewButton::Filter,
+        ViewButton::Follow,
     ] {
         check_button(&mut state, button, true);
     }
@@ -1068,12 +1167,14 @@ fn buttons_of_a_tree() {
         "Suivre la sélection",
     ];
     assert_eq!(buttons(&state, "arbre").0, all);
-    check_button(&mut state, TreeButton::Follow, false);
+    check_button(&mut state, ViewButton::Follow, false);
     apply(&mut state, "arbre");
     assert_eq!(widget(&state, "arbre")["followSelection"], Json::Null);
 
     flip(&mut state, "personnes");
-    assert_eq!(settings(&state, "personnes").buttons, []);
+    let of_table = &settings(&state, "personnes").buttons;
+    assert_eq!(of_table.len(), 1);
+    assert_eq!(of_table[0].button, ViewButton::Follow);
     // Another kind takes the buttons away, and says so.
     flip(&mut state, "arbre");
     choose(&mut state, "arbre", ViewKind::Form);
@@ -1089,7 +1190,7 @@ fn follow_needs_a_shared_selection() {
     flip(&mut state, "arbre");
     let shared = settings(&state, "arbre").selection.as_ref();
     let shared = shared.expect("a selection").selected.clone();
-    check_button(&mut state, TreeButton::Follow, true);
+    check_button(&mut state, ViewButton::Follow, true);
     share(&mut state, "arbre", SharedWith::Nobody);
     let (checked, refused) = buttons(&state, "arbre");
     assert_eq!(checked, [""; 0]);
@@ -1113,12 +1214,12 @@ fn button_without_effect_not_marked() {
     apply(&mut state, "arbre");
     flip(&mut state, "arbre");
     share(&mut state, "arbre", shared);
-    check_button(&mut state, TreeButton::Follow, true);
+    check_button(&mut state, ViewButton::Follow, true);
     assert_eq!(title(&state, "arbre"), "arbre *");
     share(&mut state, "arbre", SharedWith::Nobody);
     assert_eq!(title(&state, "arbre"), "arbre");
 
-    check_button(&mut state, TreeButton::ExpandAll, true);
+    check_button(&mut state, ViewButton::ExpandAll, true);
     assert_eq!(title(&state, "arbre"), "arbre *");
     configure(&mut state, |json| {
         widget_of(json, "arbre")["expandAll"] = json!(true);

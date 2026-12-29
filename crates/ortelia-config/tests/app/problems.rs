@@ -97,7 +97,7 @@ fn document_only_on_a_table() {
 }
 
 /// Scenarios "Table des problèmes qui reçoit" and "Bandeau d'une table des problèmes", and the
-/// context menu and the set of presentations.
+/// other keys.
 #[test]
 fn keys_refused_on_a_table_of_the_problems() {
     let check = |keys: &str, key: &str| {
@@ -119,6 +119,8 @@ fn keys_refused_on_a_table_of_the_problems() {
     check(&format!(r#", "toolbar": {item}"#), "toolbar");
     check(&format!(r#", "contextMenu": {item}"#), "contextMenu");
     check(r#", "presentations": "choix""#, "presentations");
+    check(r#", "from": "Personne""#, "from");
+    check(r#", "followSelection": true"#, "followSelection");
 }
 
 /// Scenario "Table des problèmes qui envoie".
@@ -171,8 +173,9 @@ fn follow_without_a_channel_received() {
     let errors = content_errors(&tree_content(r#", "data": "/", "followSelection": true"#));
     assert_eq!(
         errors,
-        [ConfigError::FollowWithoutReceive {
-            view: "arbre".into()
+        [ConfigError::KeyWithoutReceive {
+            view: "arbre".into(),
+            key: "followSelection".into()
         }]
     );
     let message = errors[0].to_string();
@@ -182,12 +185,75 @@ fn follow_without_a_channel_received() {
     );
 }
 
-/// Scenario "Suivi sur une table", and on a form, an empty view and the view.
+/// Scenarios "Table qui suit la sélection" and "Table qui suit sans canal reçu".
 #[test]
-fn follow_only_on_a_tree() {
+fn table_that_follows_the_selection() {
+    let follows = |receive: &[&str]| {
+        let table = channel_table("personnes", None, receive);
+        in_widget(&table, r#""followSelection": true"#)
+    };
+    let checked = with_channels(&["selection"], &follows(&["selection"]))
+        .check(&directory_model())
+        .expect("check");
+    assert_eq!(checked.window.table_views()[0].follow_selection, Some(true));
+    let errors = check_errors(&with_channels(&[], &follows(&[])), &directory_model());
+    assert_eq!(
+        errors,
+        [ConfigError::KeyWithoutReceive {
+            view: "personnes".into(),
+            key: "followSelection".into()
+        }]
+    );
+}
+
+/// A model where the measures are those of a sensor, an abstract class.
+const SENSORS: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+    { "name": "Racine", "references": [
+        { "name": "stations", "type": "Station", "upperBound": -1 } ] },
+    { "name": "Station", "references": [
+        { "name": "capteurs", "type": "Capteur", "upperBound": -1 } ] },
+    { "name": "Capteur", "abstract": true, "references": [
+        { "name": "mesures", "type": "Mesure", "upperBound": -1 } ] },
+    { "name": "Thermometre", "superClass": "Capteur" },
+    { "name": "Mesure" } ] } ] }"#;
+
+/// Scenarios of "Données d'une table depuis l'objet reçu".
+#[test]
+fn table_of_the_object_received() {
+    let model = compile(SENSORS);
+    let app = |from: &str, data: &str, receive: &[&str]| {
+        let table = channel_table("mesures", None, receive).replace("/annuaire/personnes", data);
+        with_channels(&["c"], &in_widget(&table, &format!(r#""from": "{from}""#)))
+    };
+    let checked = app("Capteur", "/mesures", &["c"])
+        .check(&model)
+        .expect("check");
+    let table = checked.window.table_views()[0];
+    assert_eq!(table.class, model.class_id("Mesure").expect("Mesure"));
+    assert_eq!(table.from, model.class_id("Capteur"));
+
+    let error = |app: &AppFile, cited: &[&str]| {
+        let errors = check_errors(app, &model);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let message = errors[0].to_string();
+        assert!(cited.iter().all(|c| message.contains(c)), "{message}");
+    };
+    error(
+        &app("Capteur", "/stations", &["c"]),
+        &["mesures", "stations", "Capteur"],
+    );
+    error(
+        &app("Capteurs", "/mesures", &["c"]),
+        &["mesures", "Capteurs"],
+    );
+    error(&app("Capteur", "/mesures", &[]), &["mesures", "from"]);
+}
+
+/// Scenario "Suivi sur un formulaire", and on an empty view and the view.
+#[test]
+fn follow_only_on_rows() {
     let follow = r#""followSelection": true"#;
     for content in [
-        in_widget(TABLE_CONTENT, follow),
         in_widget(FORM_CONTENT, follow),
         in_widget(EMPTY_CONTENT, follow),
         on_view(&tree_content(r#", "data": "/""#), follow),

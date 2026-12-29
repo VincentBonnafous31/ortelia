@@ -150,10 +150,10 @@ pub(crate) fn resolve_target(
 
 /// The declared class of the object that holds the list `data`: the type of the reference before
 /// the last one, or the class of the root.
-pub(crate) fn holder_of(data: &[RefId], model: &Model, root: Option<ClassId>) -> Option<ClassId> {
+pub(crate) fn holder_of(data: &[RefId], model: &Model, start: Option<ClassId>) -> Option<ClassId> {
     match data {
         [.., holder, _] => Some(model.reference(*holder).target()),
-        _ => root,
+        _ => start,
     }
 }
 

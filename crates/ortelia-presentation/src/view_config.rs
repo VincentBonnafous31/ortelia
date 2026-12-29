@@ -14,7 +14,7 @@ use ortelia_config::{
     ViewData, ViewDef, Widget,
 };
 use ortelia_model::document::Edit;
-use ortelia_model::metamodel::{AttrId, BuiltinModel, ClassId, RefId};
+use ortelia_model::metamodel::{AttrId, BuiltinModel, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Position, Store, StoreError};
 use ortelia_model::value::{Value, parse_canonical};
 use ortelia_service::app::AppContext;
@@ -91,56 +91,96 @@ pub enum SharedWith {
     View(String),
 }
 
-/// An element above the rows of a tree: a button, or the filter.
+/// The data of a table or of a tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataPath {
+    /// The class of the object received from which the path starts; `None` for the root.
+    pub(crate) from: Option<String>,
+    pub(crate) path: String,
+}
+
+impl DataPath {
+    fn new(from: Option<ClassId>, path: &str, model: &Model) -> DataPath {
+        DataPath {
+            from: from.map(|class| model.class_name(class).into_owned()),
+            path: path.to_owned(),
+        }
+    }
+
+    fn of(data: &ViewData, model: &Model) -> DataPath {
+        DataPath::new(data.from, &data.path, model)
+    }
+}
+
+/// A path from the root.
+impl From<&str> for DataPath {
+    fn from(path: &str) -> DataPath {
+        DataPath {
+            from: None,
+            path: path.to_owned(),
+        }
+    }
+}
+
+/// An element above the rows of a tree or of a table: a button, or the filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TreeButton {
+pub enum ViewButton {
     ExpandAll,
     CollapseAll,
     Filter,
     Follow,
 }
 
-impl TreeButton {
-    const ALL: [TreeButton; 4] = [
-        TreeButton::ExpandAll,
-        TreeButton::CollapseAll,
-        TreeButton::Filter,
-        TreeButton::Follow,
-    ];
+impl ViewButton {
+    /// Those that a view of the kind `kind` can have.
+    fn of(kind: ViewKind) -> &'static [ViewButton] {
+        match kind {
+            ViewKind::Tree => &[
+                ViewButton::ExpandAll,
+                ViewButton::CollapseAll,
+                ViewButton::Filter,
+                ViewButton::Follow,
+            ],
+            ViewKind::Table => &[ViewButton::Follow],
+            ViewKind::Form | ViewKind::Empty => &[],
+        }
+    }
 
     /// Its attribute in the model of `app.json`.
     fn key(self) -> &'static str {
         match self {
-            TreeButton::ExpandAll => "expandAll",
-            TreeButton::CollapseAll => "collapseAll",
-            TreeButton::Filter => "filter",
-            TreeButton::Follow => "followSelection",
+            ViewButton::ExpandAll => "expandAll",
+            ViewButton::CollapseAll => "collapseAll",
+            ViewButton::Filter => "filter",
+            ViewButton::Follow => "followSelection",
         }
     }
 
     fn name(self) -> Message<'static> {
         match self {
-            TreeButton::ExpandAll => Message::ExpandAll,
-            TreeButton::CollapseAll => Message::CollapseAll,
-            TreeButton::Filter => Message::FilterHint,
-            TreeButton::Follow => Message::FollowSelection,
+            ViewButton::ExpandAll => Message::ExpandAll,
+            ViewButton::CollapseAll => Message::CollapseAll,
+            ViewButton::Filter => Message::FilterHint,
+            ViewButton::Follow => Message::FollowSelection,
         }
     }
 
-    fn is_declared(self, tree: &TreeWidget) -> bool {
-        match self {
-            TreeButton::ExpandAll => tree.expand_all,
-            TreeButton::CollapseAll => tree.collapse_all,
-            TreeButton::Filter => tree.filter,
-            TreeButton::Follow => tree.follow_selection.is_some(),
+    fn is_declared(self, widget: &Widget) -> bool {
+        match (widget, self) {
+            (Widget::Tree(tree), ViewButton::ExpandAll) => tree.expand_all,
+            (Widget::Tree(tree), ViewButton::CollapseAll) => tree.collapse_all,
+            (Widget::Tree(tree), ViewButton::Filter) => tree.filter,
+            (Widget::Tree(tree), ViewButton::Follow) => tree.follow_selection.is_some(),
+            (Widget::Table(table), ViewButton::Follow) => table.follow_selection.is_some(),
+            _ => false,
         }
     }
 }
 
-/// The box of a button of a tree.
+/// The box of a button of a tree or of a table.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TreeButtonBox {
-    pub button: TreeButton,
+pub struct ViewButtonBox {
+    pub button: ViewButton,
     pub label: String,
     pub is_checked: bool,
     /// Why it cannot be checked: greyed out.
@@ -155,8 +195,7 @@ pub enum ViewConfigIntent {
     /// Shows the configuration instead of the view, or the view again.
     Flip,
     Kind(ViewKind),
-    /// The path of the data.
-    Data(String),
+    Data(DataPath),
     File(DataFile),
     /// The name typed for a new file.
     FileName(String),
@@ -165,9 +204,9 @@ pub enum ViewConfigIntent {
     Selection(SharedWith),
     /// The identifier typed.
     Id(String),
-    /// Checks or unchecks the box of a button of a tree.
-    TreeButton {
-        button: TreeButton,
+    /// Checks or unchecks the box of a button of a tree or of a table.
+    Button {
+        button: ViewButton,
         is_checked: bool,
     },
     /// Checks or unchecks the box of an action at a place.
@@ -282,14 +321,14 @@ pub enum FileSetting {
 pub struct ViewSettings {
     pub kind: Choices<ViewKind>,
     /// `None` for a view without data, or whose data do not change.
-    pub data: Option<Choices<String>>,
+    pub data: Option<Choices<DataPath>>,
     /// The data of a table of the problems.
     pub fixed_data: Option<String>,
     pub file: Option<FileSetting>,
     pub selection: Option<Choices<SharedWith>>,
     pub id: String,
-    /// The buttons of a tree; none for another kind.
-    pub buttons: Vec<TreeButtonBox>,
+    /// The buttons of a tree or of a table; none for another kind.
+    pub buttons: Vec<ViewButtonBox>,
     /// The actions that the view may propose.
     pub actions: Vec<ActionLine>,
     /// The boxes of `actions` that differ from the configuration.
@@ -326,13 +365,13 @@ pub struct ViewConfigRef<'a> {
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Draft {
     kind: Option<ViewKind>,
-    data: Option<String>,
+    data: Option<DataPath>,
     file: Option<DataFile>,
     file_name: Option<String>,
     existing: Option<PathBuf>,
     selection: Option<SharedWith>,
     id: Option<String>,
-    buttons: Vec<(TreeButton, bool)>,
+    buttons: Vec<(ViewButton, bool)>,
     actions: Vec<BoxChange>,
 }
 
@@ -377,7 +416,7 @@ impl ViewState {
             buttons,
             actions,
         } = &self.draft;
-        let is_refused = |button: TreeButton| {
+        let is_refused = |button: ViewButton| {
             (self.settings.iter().flat_map(|settings| &settings.buttons))
                 .any(|shown| shown.button == button && shown.refused.is_some())
         };
@@ -443,7 +482,7 @@ impl Links {
 struct Plan {
     /// Another kind: a new widget.
     kind: Option<ViewKind>,
-    data: Option<String>,
+    data: Option<DataPath>,
     id: Option<String>,
     source: Option<NewSource>,
     links: Option<Links>,
@@ -451,8 +490,8 @@ struct Plan {
     partner: Option<(String, String)>,
     /// The channels that no view uses any more.
     unused: Vec<String>,
-    /// The buttons of the tree to add, or to take away.
-    buttons: Vec<(TreeButton, bool)>,
+    /// The buttons to add, or to take away.
+    buttons: Vec<(ViewButton, bool)>,
     /// The actions to take away from the toolbar and from the menu, which the new data refuse.
     lost_actions: Vec<String>,
     /// The actions to create and to cite.
@@ -518,10 +557,14 @@ fn is_problems(widget: &Widget) -> bool {
 }
 
 /// The data that the widget declares.
-fn data_of(widget: &Widget) -> Option<&str> {
+fn data_of(widget: &Widget, model: &Model) -> Option<DataPath> {
     match widget {
-        Widget::Table(table) if table.document.is_none() => Some(&table.data),
-        Widget::Tree(tree) => Some(&tree.data),
+        Widget::Table(table) if table.document.is_none() => {
+            // The name that the list of the data gives to the class.
+            let from = (table.from.as_deref()).and_then(|name| model.class_id(name));
+            Some(DataPath::new(from, &table.data, model))
+        }
+        Widget::Tree(tree) => Some(DataPath::from(tree.data.as_str())),
         _ => None,
     }
 }
@@ -599,9 +642,10 @@ impl Scope<'_> {
 
     fn settings(&self) -> ViewSettings {
         let model = self.app.context.model();
-        let all = (self.checked.root)
+        let mut all = (self.checked.root)
             .map(|root| ViewData::all(model, root))
             .unwrap_or_default();
+        all.extend(ViewData::of_received(model, &all));
         let mut refused = None;
         let mut refuse = |text: String| {
             refused.get_or_insert(text);
@@ -618,16 +662,20 @@ impl Scope<'_> {
 
         let has_data = kind.selected.has_data() && !keeps_problems;
         let data = has_data.then(|| self.data(&all, kind.selected));
-        let base_data = data_of(&self.view.widget).filter(|_| new_kind.is_none());
+        let base_data = data_of(&self.view.widget, model).filter(|_| new_kind.is_none());
         let new_data = (data.as_ref())
             .map(|data| data.selected.clone())
-            .filter(|path| Some(path.as_str()) != base_data);
+            .filter(|data| Some(data) != base_data.as_ref());
         if data.as_ref().is_some_and(|data| !data.has(&data.selected)) {
             refuse(self.text(ViewText::DataGone));
         }
-        let shown = data
-            .as_ref()
-            .and_then(|data| all.iter().find(|d| d.path == data.selected));
+        let shown = (data.as_ref()).and_then(|data| {
+            // The path first: the name of the class is made for each comparison.
+            let is_selected = |d: &&ViewData| {
+                d.path == data.selected.path && DataPath::of(d, model) == data.selected
+            };
+            all.iter().find(is_selected)
+        });
 
         let mut source = None;
         let file = shown.and_then(|data| {
@@ -662,6 +710,10 @@ impl Scope<'_> {
         if selection.as_ref().is_some_and(|s| !s.has(&s.selected)) {
             refuse(self.text(ViewText::SelectionGone));
         }
+        let is_received = (data.as_ref()).is_some_and(|data| data.selected.from.is_some());
+        if is_received && links.receive.is_empty() {
+            refuse(self.text(ViewText::DataNotReceived));
+        }
         let is_unused = |channel: &str| {
             !links.uses(channel) && !self.others().any(|v| Links::of(&v.widget).uses(channel))
         };
@@ -672,16 +724,13 @@ impl Scope<'_> {
             }
         }
         // A new widget declares nothing.
-        let declared = match &self.view.widget {
-            Widget::Tree(tree) if new_kind.is_none() => Some(tree),
-            _ => None,
-        };
-        let is_declared = |button: TreeButton| declared.is_some_and(|t| button.is_declared(t));
-        let forgets_follow = is_declared(TreeButton::Follow) && links.receive.is_empty();
-        let buttons = if kind.selected == ViewKind::Tree {
-            self.buttons(is_declared, !links.receive.is_empty())
-        } else {
+        let is_declared =
+            |button: ViewButton| new_kind.is_none() && button.is_declared(&self.view.widget);
+        let forgets_follow = is_declared(ViewButton::Follow) && links.receive.is_empty();
+        let buttons = if keeps_problems {
             Vec::new()
+        } else {
+            self.buttons(kind.selected, is_declared, !links.receive.is_empty())
         };
         let changed_buttons = (buttons.iter())
             .filter(|shown| shown.is_checked != shown.is_declared)
@@ -690,7 +739,7 @@ impl Scope<'_> {
 
         let id = self.id(
             kind.selected,
-            data.as_ref().map(|data| data.selected.as_str()),
+            data.as_ref().map(|data| data.selected.path.as_str()),
         );
         let written_id = id.trim();
         if written_id.is_empty() {
@@ -749,12 +798,13 @@ impl Scope<'_> {
 
     fn kinds(&self, all: &[ViewData]) -> Choices<ViewKind> {
         let base = self.base_kind();
+        let is_from_root = |data: &ViewData| data.is_list && data.from.is_none();
         let refusal = |kind: ViewKind| {
             if kind == base || !kind.has_data() {
                 None
             } else if self.checked.root.is_none() {
                 Some(self.text(ViewText::NoRoot))
-            } else if kind == ViewKind::Table && !all.iter().any(|data| data.is_list) {
+            } else if kind == ViewKind::Table && !all.iter().any(is_from_root) {
                 Some(self.text(ViewText::NoList))
             } else {
                 None
@@ -780,38 +830,55 @@ impl Scope<'_> {
         Choices::new(choices, self.draft.kind.unwrap_or(proposed), "")
     }
 
-    /// The data of a table or of a tree.
-    fn data(&self, all: &[ViewData], kind: ViewKind) -> Choices<String> {
+    /// The data of a table or of a tree: those of the root first.
+    fn data(&self, all: &[ViewData], kind: ViewKind) -> Choices<DataPath> {
         let model = self.app.context.model();
-        let mut choices: Vec<Choice<String>> = (all.iter())
+        let mut choices: Vec<Choice<DataPath>> = (all.iter())
             .filter(|data| data.is_list == (kind == ViewKind::Table))
             .map(|data| {
+                let value = DataPath::of(data, model);
                 let label = format!("{} ({})", data.path, model.class_name(data.class));
-                Choice::new(data.path.clone(), label)
+                let label = self.data_label(&value, label);
+                Choice::new(value, label)
             })
             .collect();
-        let base = data_of(&self.view.widget).filter(|_| self.base_kind() == kind);
+        let base = data_of(&self.view.widget, model).filter(|_| self.base_kind() == kind);
         let proposed = match base {
-            Some(path) => {
+            Some(data) => {
                 // Beyond the paths listed.
-                if !choices.iter().any(|choice| choice.value == path) {
-                    choices.push(Choice::new(path.to_owned(), path.to_owned()));
+                if !choices.iter().any(|choice| choice.value == data) {
+                    let label = self.data_label(&data, data.path.clone());
+                    choices.push(Choice::new(data.clone(), label));
                 }
-                path.to_owned()
+                data
             }
             None => {
-                let is_shown = |path: &str| {
-                    (self.others()).any(|view| {
-                        ViewKind::of(&view.widget) == kind && data_of(&view.widget) == Some(path)
-                    })
-                };
-                let first = choices.iter().find(|choice| !is_shown(&choice.value));
-                (first.or(choices.first())).map_or_else(String::new, |c| c.value.clone())
+                let shown: Vec<DataPath> = (self.others())
+                    .filter(|view| ViewKind::of(&view.widget) == kind)
+                    .filter_map(|view| data_of(&view.widget, model))
+                    .collect();
+                // The first list that no view shows; those of an object received only without
+                // list from the root.
+                let is_free =
+                    |c: &&Choice<DataPath>| c.value.from.is_none() && !shown.contains(&c.value);
+                let first = choices.iter().find(is_free).or(choices.first());
+                first.map_or_else(|| DataPath::from(""), |choice| choice.value.clone())
             }
         };
         let selected = self.draft.data.clone().unwrap_or(proposed);
-        let gone = selected.clone();
+        let gone = self.data_label(&selected, selected.path.clone());
         Choices::new(choices, selected, &gone)
+    }
+
+    /// The label of `data`, whose path is shown as `path`.
+    fn data_label(&self, data: &DataPath, path: String) -> String {
+        match &data.from {
+            Some(class) => {
+                let data = &path;
+                self.text(ViewText::DataOfSelected { class, data })
+            }
+            None => path,
+        }
     }
 
     /// The last segment of the path of `data`, or the class of the root.
@@ -986,20 +1053,21 @@ impl Scope<'_> {
         Choices::new(choices, selected, &gone)
     }
 
-    /// The boxes of the buttons of a tree, which receives a selection if `receives`.
+    /// The boxes of the buttons of a view of the kind `kind`, which receives a selection if
+    /// `receives`.
     fn buttons(
         &self,
-        is_declared: impl Fn(TreeButton) -> bool,
+        kind: ViewKind,
+        is_declared: impl Fn(ViewButton) -> bool,
         receives: bool,
-    ) -> Vec<TreeButtonBox> {
-        TreeButton::ALL
-            .into_iter()
-            .map(|button| {
-                let refused = (button == TreeButton::Follow && !receives)
+    ) -> Vec<ViewButtonBox> {
+        (ViewButton::of(kind).iter())
+            .map(|&button| {
+                let refused = (button == ViewButton::Follow && !receives)
                     .then(|| self.text(ViewText::FollowRefused));
                 let changed = self.draft.buttons.iter().find(|(b, _)| *b == button);
                 let is_chosen = changed.map_or_else(|| is_declared(button), |&(_, chosen)| chosen);
-                TreeButtonBox {
+                ViewButtonBox {
                     button,
                     label: self.catalog.text(self.language, &button.name()),
                     is_checked: is_chosen && refused.is_none(),
@@ -1096,9 +1164,11 @@ impl Scope<'_> {
                 Widget::Empty(_) => {}
                 Widget::Table(TableWidget {
                     document,
+                    from: _,
                     data: _,
                     send: _,
                     receive: _,
+                    follow_selection,
                     toolbar,
                     context_menu,
                     presentations,
@@ -1107,6 +1177,7 @@ impl Scope<'_> {
                     add(!toolbar.is_empty(), ViewText::LostToolbar);
                     add(!context_menu.is_empty(), ViewText::LostMenu);
                     add(presentations.is_some(), ViewText::LostPresentations);
+                    add(follow_selection.is_some(), ViewText::LostFollow);
                 }
                 Widget::Tree(TreeWidget {
                     data: _,
@@ -1272,6 +1343,12 @@ impl Plan {
         *self != Plan::default()
     }
 
+    /// The names of the classes of the model that the plan designates.
+    fn classes(&self) -> impl Iterator<Item = &String> {
+        let from = self.data.iter().filter_map(|data| data.from.as_ref());
+        from.chain(self.actions.classes())
+    }
+
     /// Writes the plan for the view `view`.
     fn write(
         &self,
@@ -1296,7 +1373,16 @@ impl Plan {
             return Ok(());
         };
         if let Some(data) = &self.data {
-            set_text(edit, widget, "data", data)?;
+            set_text(edit, widget, "data", &data.path)?;
+            // Only a table has it.
+            let class = edit.store().model().class(edit.store().class_of(widget));
+            if let Some(from) = class.reference("from") {
+                let start = data
+                    .from
+                    .as_ref()
+                    .and_then(|name| classes.get(name).copied());
+                edit.set_link(widget, from, start)?;
+            }
         }
         if !self.lost_actions.is_empty() {
             for list in ["toolbar", "contextMenu"] {
@@ -1544,7 +1630,7 @@ impl AppState {
                     is_checked,
                 },
             ),
-            ViewConfigIntent::TreeButton { button, is_checked } => {
+            ViewConfigIntent::Button { button, is_checked } => {
                 self.check_button(obj, button, is_checked);
             }
             setting => self.change_setting(view, obj, setting),
@@ -1561,9 +1647,9 @@ impl AppState {
         }
     }
 
-    /// Changes the box of a button of a tree, unless it is greyed out; one put back is forgotten
+    /// Changes the box of a button of a view, unless it is greyed out; one put back is forgotten
     /// with the settings computed next.
-    fn check_button(&mut self, view: ObjectId, button: TreeButton, is_checked: bool) {
+    fn check_button(&mut self, view: ObjectId, button: ViewButton, is_checked: bool) {
         let state = (self.design.as_mut()).and_then(|session| session.views.get_mut(&view));
         let Some(state) = state.filter(|state| state.is_flipped) else {
             return;
@@ -1591,8 +1677,8 @@ impl AppState {
         // The answer shown, chosen again: the settings that depend on it stay.
         let is_shown = state.settings.as_ref().is_some_and(|shown| match &setting {
             ViewConfigIntent::Kind(kind) => shown.kind.selected == *kind,
-            ViewConfigIntent::Data(path) => {
-                (shown.data.as_ref()).is_some_and(|data| data.selected == *path)
+            ViewConfigIntent::Data(data) => {
+                (shown.data.as_ref()).is_some_and(|shown| shown.selected == *data)
             }
             _ => false,
         });
@@ -1626,9 +1712,9 @@ impl AppState {
                     draft.selection = None;
                 }
             }
-            ViewConfigIntent::Data(path) => {
+            ViewConfigIntent::Data(data) => {
                 let shown = without.data.map(|data| data.selected);
-                draft.data = (shown.as_ref() != Some(&path)).then_some(path);
+                draft.data = (shown.as_ref() != Some(&data)).then_some(data);
             }
             ViewConfigIntent::File(file) => {
                 let shown = match without.file {
@@ -1672,7 +1758,7 @@ impl AppState {
         };
         let plan = config.settings.plan.clone();
         let written = self.with_design(|design| {
-            let classes = design.class_objects(&plan.actions)?;
+            let classes = design.class_objects(&plan)?;
             design.edit_window(|window, edit| plan.write(window, edit, obj, &classes))
         });
         if written.flatten().is_none() {

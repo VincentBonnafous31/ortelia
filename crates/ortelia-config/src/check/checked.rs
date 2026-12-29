@@ -404,11 +404,15 @@ pub struct CheckedTableView {
     pub id: String,
     /// The document shown, whose model `data` and `class` are read in.
     pub document: TableDocument,
-    /// The containment references from the root of its document, all single but the last, a
-    /// list.
+    /// The class of the object received from which `data` starts; `None` for the root of its
+    /// document.
+    pub from: Option<ClassId>,
+    /// The containment references from there, all single but the last, a list.
     pub data: Vec<RefId>,
     /// The class shown: the type of the list, in the model of its document.
     pub class: ClassId,
+    /// The button "Follow selection", if it has one: `true` if it is active at first.
+    pub follow_selection: Option<bool>,
     /// The entries of its toolbar.
     pub toolbar: Vec<CheckedMenuEntry>,
     /// The entries of its context menu.

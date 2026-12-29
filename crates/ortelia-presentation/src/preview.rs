@@ -52,7 +52,7 @@ use crate::state::{
     DialogKind, OpenedApp, bounded_window_size, chosen_locations, declared_state, source_sessions,
 };
 use crate::texts::{Message, TextLanguage};
-use crate::{AppState, WindowResize, problems};
+use crate::{AppState, WindowResize, broker, problems};
 
 /// The declarations of the models of an application: two states of the models that declare the
 /// same thing have equal files, whatever their revisions.
@@ -822,6 +822,7 @@ impl AppState {
             let store = app.context.document().store();
             carry_views(&mut app.layout, &former.layout, store, image);
             app.layout.follow_renamed_stacks(&former.layout);
+            broker::deliver_starts(&mut app.layout, &app.broker, store);
             for view in app.layout.views_mut() {
                 if let ViewContent::Table(table) = &mut view.content {
                     table.set_generation(self.generation);

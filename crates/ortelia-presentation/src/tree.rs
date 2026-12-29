@@ -688,7 +688,7 @@ impl TreeView {
     /// The event of the selection: its objects in the order of the tree, depth first, folded
     /// nodes included. One object or none as it is; otherwise a walk of the tree, which stops
     /// at the last object selected: in O(n), once per change.
-    fn selection_event(&self, store: &Store) -> Event {
+    pub(crate) fn selection_event(&self, store: &Store) -> Event {
         let selected = self.selection.selected();
         if selected.len() <= 1 {
             return Event::select(selected.iter().copied().collect());
@@ -1300,7 +1300,7 @@ mod group_tests;
 #[cfg(test)]
 mod inline_tests;
 #[cfg(test)]
-mod selection_tests;
+pub(crate) mod selection_tests;
 #[cfg(test)]
 mod tab_tests;
 #[cfg(test)]

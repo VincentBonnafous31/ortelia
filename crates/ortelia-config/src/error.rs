@@ -111,19 +111,20 @@ pub enum ConfigError {
     },
     /// The last segment of the data of a view is not a list.
     DataNotList { view: String, segment: String },
-    /// A form view names no class of the model.
-    UnknownFormClass { view: String, class: String },
+    /// A form view, or the data of a table, names no class of the model.
+    UnknownWidgetClass { view: String, class: String },
     /// The data of a tree view ends with a list: a tree starts from a single object.
     TreeDataList { view: String, segment: String },
     /// The number of levels a tree unfolds is out of its range.
     ExpandLevels { view: String, value: u32 },
     /// The widget of a table names a document that is not `ortelia:problems`.
     UnknownDocument { view: String, document: String },
-    /// A table of the document of the problems has a key it does not accept: `receive`,
-    /// `toolbar`, `contextMenu` or `presentations`.
+    /// A table of the document of the problems has a key it does not accept: `from`, `receive`,
+    /// `followSelection`, `toolbar`, `contextMenu` or `presentations`.
     ProblemsTableKey { view: String, key: String },
-    /// A tree declares `followSelection` but receives no channel: its button would do nothing.
-    FollowWithoutReceive { view: String },
+    /// A widget declares `key`, about the selection received, but receives no channel: a button
+    /// "Follow selection" would do nothing, and a table would never have data.
+    KeyWithoutReceive { view: String, key: String },
     /// Two channels have the same identifier.
     DuplicateChannel { channel: String },
     /// The widget of a view names a channel not declared in `channels`.

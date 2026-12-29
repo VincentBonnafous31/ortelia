@@ -6,7 +6,7 @@
 
 use crate::actions::ViewActions;
 use crate::icon::{self, ICON_SIZE};
-use crate::rows::{self, Arrows, HEADER_HEIGHT, WIDTH_TOLERANCE};
+use crate::rows::{self, Arrows, HEADER_HEIGHT, RowsDrawn, WIDTH_TOLERANCE};
 use crate::scope;
 use egui::{Id, Layout, Role, Sense, Vec2, WidgetInfo};
 use egui_extras::{Column, TableBuilder};
@@ -40,19 +40,24 @@ pub(crate) fn draw_table_view(
     table: TableRef<'_>,
     texts: &UiTexts,
     actions: &mut ViewActions<'_>,
-) -> Vec<TableIntent> {
+) -> RowsDrawn<TableIntent> {
     let mut intents = draw_filter_bar(ui, table, texts, actions);
     ui.add_space(4.0);
+    let rows_top = ui.cursor().top() + HEADER_HEIGHT + ui.spacing().item_spacing.y;
+    let least_bottom = rows::least_bottom(ui, rows_top, ROW_HEIGHT);
     // Columns wider than the window scroll sideways; the table scrolls its rows itself.
     // The whole view, not shrunk to the rows: the scroll bar stays at the bottom of the view.
     egui::ScrollArea::horizontal()
         .auto_shrink(false)
         .show(ui, |ui| intents.extend(draw_table(ui, table, actions)));
-    intents
+    RowsDrawn {
+        intents,
+        least_bottom,
+    }
 }
 
-/// The buttons of the toolbar, the field of the filter, its clear button, and the counter of the
-/// rows on the right.
+/// The buttons of the toolbar, the field of the filter, its clear button, and on the right the
+/// counter of the rows and the button "Follow selection".
 fn draw_filter_bar(
     ui: &mut egui::Ui,
     table: TableRef<'_>,
@@ -64,8 +69,10 @@ fn draw_filter_bar(
     // rather than being cut, and so do the filter and the counter after too wide a toolbar.
     ui.horizontal_wrapped(|ui| {
         actions.draw_toolbar(ui);
-        let changed = rows::draw_filter_bar(ui, table.filter(), table.counter(), texts);
-        intents.extend(changed.map(TableIntent::SetFilter));
+        let (filter, follow) = (table.filter(), table.follow());
+        let bar = rows::draw_filter_bar(ui, filter, table.counter(), follow, texts);
+        intents.extend(bar.filter.map(TableIntent::SetFilter));
+        intents.extend(bar.follow_clicked.then_some(TableIntent::ToggleFollow));
     });
     intents
 }
@@ -115,6 +122,8 @@ fn draw_table(
         .resizable(true)
         // The cells sense the clicks: the response of a row is the union of its cells.
         .sense(Sense::click())
+        // The height of the view, however low: by default, the rows would go below it.
+        .min_scrolled_height(0.0)
         .cell_layout(Layout::left_to_right(egui::Align::Center));
     if let Some(row) = scroll_to {
         // `None`: just enough to show the row.

@@ -259,11 +259,15 @@ Si le fichier enregistré pour une source n'existe plus, la source SHALL être l
 - **THEN** la source `modele` est lue depuis `../annuaire/annuaire.model.json`, et un avertissement cite `modele` et le fichier disparu
 
 ### Requirement: Suivi de la sélection enregistré
-L'état de session SHALL contenir, pour chaque arbre dont le widget déclare `followSelection`, désigné par l'identifiant de sa vue, l'état de son bouton de suivi. À l'ouverture, cet état SHALL remplacer la valeur de la clé. Un état enregistré pour une vue qui n'existe plus, qui n'est pas un arbre ou dont l'arbre ne déclare plus `followSelection` SHALL être ignoré, sans erreur ni avertissement. Un arbre sans la clé n'a rien dans l'état de session.
+L'état de session SHALL contenir, pour chaque arbre et chaque table dont le widget déclare `followSelection`, désigné par l'identifiant de sa vue, l'état de son bouton de suivi. À l'ouverture, cet état SHALL remplacer la valeur de la clé. Un état enregistré pour une vue qui n'existe plus, qui n'est ni un arbre ni une table, ou dont le widget ne déclare plus `followSelection` SHALL être ignoré, sans erreur ni avertissement. Un widget sans la clé n'a pas de suivi dans l'état de session. L'objet de départ d'une table qui déclare `from` n'y est pas non plus : les identifiants internes des objets ne durent que le temps d'une session.
 
 #### Scenario: Suivi désactivé puis rouvert
 - **WHEN** dans une copie de l'éditeur, on rend inactif le bouton de suivi de l'arbre, que l'état de session est enregistré, et l'application rouverte avec lui
 - **THEN** le bouton de suivi de l'arbre est inactif
+
+#### Scenario: Suivi d'une table rouvert
+- **WHEN** on rend inactif le bouton de suivi d'une table, que l'état de session est enregistré, et l'application rouverte avec lui
+- **THEN** le bouton de suivi de la table est inactif
 
 #### Scenario: Clé retirée de app.json
 - **WHEN** l'état enregistré donne un suivi inactif à la vue `arbre`, et que le widget de cette vue ne déclare plus `followSelection`

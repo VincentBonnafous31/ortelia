@@ -96,8 +96,8 @@ pub use table::{CELL_ICON_ROOM, CellView, Column, TableIntent, TableRef, TableVi
 pub use texts::TextLanguage;
 pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 pub use view_config::{
-    ActionBox, ActionKey, ActionLine, ActionPlace, Choice, Choices, DataFile, FileSetting,
-    SharedWith, TreeButton, TreeButtonBox, ViewBand, ViewConfigIntent, ViewConfigRef,
+    ActionBox, ActionKey, ActionLine, ActionPlace, Choice, Choices, DataFile, DataPath,
+    FileSetting, SharedWith, ViewBand, ViewButton, ViewButtonBox, ViewConfigIntent, ViewConfigRef,
     ViewConfigTexts, ViewKind, ViewSettings,
 };
 pub use view_moves::{Area, ContentPlace, DropTarget};

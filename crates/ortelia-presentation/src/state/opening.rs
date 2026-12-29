@@ -347,9 +347,9 @@ pub(crate) fn declared_state(
 }
 
 /// The part of the session state that `app.json` declares too: the size of the window, kept
-/// within bounds, the layout of each table, the shares of each split, the following of each tree;
-/// and the current tab of each tab stack, which is not declared: the first one when the
-/// application opens.
+/// within bounds, the layout of each table, the shares of each split, the following of each table
+/// and of each tree; and the current tab of each tab stack, which is not declared: the first one
+/// when the application opens.
 fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32)) -> SessionFile {
     let views = layout.views();
     SessionFile {

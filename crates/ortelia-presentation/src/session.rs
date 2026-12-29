@@ -145,6 +145,9 @@ pub struct TableSession {
     /// empty (the user removed the sort).
     pub sort: Option<Vec<SortSession>>,
     pub filter: String,
+    /// The state of its button "Follow selection", if it has it.
+    #[serde(rename = "followSelection", skip_serializing_if = "Option::is_none")]
+    pub follow_selection: Option<bool>,
 }
 
 /// A column, named by the path of its attribute, as in the presentation.
@@ -277,6 +280,11 @@ fn merge_tables(user: TableSession, before: &TableSession, after: &TableSession)
         columns,
         sort: kept(user.sort, &before.sort, &after.sort),
         filter: user.filter,
+        follow_selection: kept(
+            user.follow_selection,
+            &before.follow_selection,
+            &after.follow_selection,
+        ),
     }
 }
 

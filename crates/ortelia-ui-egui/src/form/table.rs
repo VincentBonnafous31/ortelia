@@ -306,7 +306,9 @@ impl Drawer<'_> {
             );
             if let Some(filter) = form.content_filter(cell) {
                 let counter = form.content_counter(cell);
-                if let Some(text) = rows::draw_filter_bar(ui, filter, counter, self.texts) {
+                if let Some(text) =
+                    rows::draw_filter_bar(ui, filter, counter, None, self.texts).filter
+                {
                     self.intents.push(form.filter_intent(cell, text));
                 }
             }

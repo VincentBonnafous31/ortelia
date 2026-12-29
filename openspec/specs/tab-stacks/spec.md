@@ -48,11 +48,19 @@ Le titre d'un onglet SHALL être le libellé de sa clé `title` dans la langue c
 - **THEN** le titre de l'onglet est `personnes`
 
 ### Requirement: Vue cachée vivante
-Une vue d'un onglet caché SHALL garder son état et suivre les canaux qu'elle reçoit, comme une vue montrée. Recevoir un objet MUST NOT changer l'onglet courant, sauf dans une pile qui suit la sélection (voir « Onglet de l'objet sélectionné »). Un arbre ou une table qu'on montre pour la première fois SHALL défiler jusqu'à la ligne courante, si elle a changé pendant qu'il était caché.
+Une vue d'un onglet caché SHALL garder son état et suivre les canaux qu'elle reçoit, comme une vue montrée. Recevoir un objet MUST NOT changer l'onglet courant, sauf dans une pile qui suit la sélection (voir « Onglet de l'objet sélectionné »). Un arbre ou une table qu'on montre SHALL défiler jusqu'à sa ligne courante, si un événement reçu pendant qu'il était caché lui en a donné une, même inchangée ; sinon, il SHALL garder son défilement.
 
 #### Scenario: Personne révélée dans un onglet caché
 - **WHEN** un arbre qui suit la sélection est dans un onglet caché, qu'on choisit la dernière de 50 personnes dans la table, puis qu'on montre l'onglet de l'arbre
 - **THEN** la ligne de cette personne est visible
+
+#### Scenario: Ligne changée dans une table cachée
+- **WHEN** une table de 50 personnes, qui ne suit pas la sélection, est dans un onglet caché, qu'on choisit la dernière personne dans une autre vue, puis qu'on montre l'onglet de la table
+- **THEN** la ligne de cette personne est visible
+
+#### Scenario: Défilement gardé
+- **WHEN** cette table, montrée, reçoit une autre personne, qu'on montre un autre onglet, puis qu'on revient à elle
+- **THEN** elle ne défile pas
 
 #### Scenario: Sélection reçue par un formulaire caché
 - **WHEN** la table est l'onglet courant, qu'on y sélectionne `Dupont`, puis qu'on montre l'onglet du formulaire
@@ -70,7 +78,7 @@ Le titre d'un onglet SHALL être précédé de `* ` tant qu'un formulaire qu'il 
 - **THEN** le titre de l'onglet du formulaire est `* proprietes`, et redevient `proprietes` après Annuler
 
 ### Requirement: Onglet de l'objet sélectionné
-Une pile qui déclare `followSelection` SHALL, après la livraison d'un événement `Select` qui porte au moins un objet, montrer un onglet dont une vue, à toute profondeur, a reçu l'événement et montre l'un des objets. Une table ou un arbre montre un objet s'il le sélectionne, même caché par un filtre ou sous un nœud replié ; un formulaire, s'il a un formulaire pour l'objet reçu, ou pour celui dont il en montre une ligne. L'onglet courant SHALL rester s'il a une telle vue, ou s'il contient le widget qui a envoyé l'événement. Sinon, le premier onglet qui en a une, dans l'ordre d'`app.json`, SHALL devenir courant ; sans aucun, l'onglet courant ne change pas. Une saisie en cours dans l'onglet quitté SHALL être lue, comme pour un onglet choisi. Une sélection qui a seulement perdu des objets retirés du document MUST NOT changer d'onglet. Dans l'onglet ainsi montré, une table ou un arbre qui sélectionne l'objet SHALL défiler jusqu'à sa ligne courante.
+Une pile qui déclare `followSelection` SHALL, après la livraison d'un événement `Select` qui porte au moins un objet, montrer un onglet dont une vue, à toute profondeur, a reçu l'événement et montre l'un des objets. Une table ou un arbre montre un objet s'il le sélectionne, même caché par un filtre ou sous un nœud replié ; une table qui déclare `from` montre aussi l'objet dont elle montre la liste ; un formulaire, s'il a un formulaire pour l'objet reçu, ou pour celui dont il en montre une ligne. L'onglet courant SHALL rester s'il a une telle vue, ou s'il contient le widget qui a envoyé l'événement. Sinon, le premier onglet qui en a une, dans l'ordre d'`app.json`, SHALL devenir courant ; sans aucun, l'onglet courant ne change pas. Une saisie en cours dans l'onglet quitté SHALL être lue, comme pour un onglet choisi. Une sélection qui a seulement perdu des objets retirés du document MUST NOT changer d'onglet. Dans l'onglet ainsi montré, une table ou un arbre qui sélectionne l'objet SHALL défiler jusqu'à sa ligne courante.
 
 #### Scenario: Objet d'un autre onglet
 - **WHEN** l'arbre envoie sur un canal que reçoivent les tables `stations` et `zones`, onglets d'une pile qui suit la sélection, et qu'on sélectionne une zone dans l'arbre, puis une station
@@ -103,6 +111,14 @@ Une pile qui déclare `followSelection` SHALL, après la livraison d'un événem
 #### Scenario: Formulaire dans un onglet
 - **WHEN** une pile qui suit la sélection a pour onglets la table `stations` et un formulaire de la classe `Zone`, et qu'on sélectionne une zone dans l'arbre, puis une station
 - **THEN** l'onglet courant est le formulaire, puis la table
+
+#### Scenario: Liste de l'objet dans un onglet
+- **WHEN** une pile qui suit la sélection a pour onglets la table `stations` et la table `mesures`, qui part de `Capteur`, et qu'on sélectionne un capteur dans l'arbre, puis une station
+- **THEN** l'onglet courant est `mesures`, puis `stations`
+
+#### Scenario: Ligne courante inchangée
+- **WHEN** une station est sélectionnée dans l'arbre, qu'on montre l'onglet `zones`, puis qu'on ajoute une autre station à la sélection par Ctrl+clic dans l'arbre
+- **THEN** l'onglet courant est `stations`, et sa table défile jusqu'à la première station, sa ligne courante
 
 #### Scenario: Ligne visible
 - **WHEN** dans un test sans écran, la table `personnes` de 50 personnes est dans un onglet caché d'une pile qui suit la sélection, et qu'on clique sur la cinquantième dans l'arbre

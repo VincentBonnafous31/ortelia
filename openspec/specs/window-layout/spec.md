@@ -78,7 +78,7 @@ Une vue dont le widget est `Empty` SHALL occuper sa place dans la disposition sa
 - **THEN** le texte `proprietes` est dans le bandeau de la partie droite de la fenêtre, rien n'est dessiné dessous, et le bandeau disparaît à la sortie du mode design
 
 ### Requirement: Séparation déplacée traduite en intention
-Quand l'utilisateur déplace une séparation, l'interface SHALL émettre une intention qui désigne le split par son identifiant et donne les nouvelles parts de ses enfants ; elle SHALL NOT en émettre tant qu'aucune séparation n'a été déplacée. Un double-clic sur une séparation SHALL partager également l'espace entre ses deux voisins, et émettre aussi cette intention. À la fin du geste (bouton relâché, ou double-clic), l'interface SHALL émettre une seule intention de fin, qui désigne le split.
+Quand l'utilisateur déplace une séparation, l'interface SHALL émettre une intention qui désigne le split par son identifiant et donne les nouvelles parts de ses enfants ; elle SHALL NOT en émettre tant qu'aucune séparation n'a été déplacée. Un double-clic sur une séparation SHALL partager également l'espace entre ses deux voisins, dans la limite de leur hauteur minimale, et émettre aussi cette intention. À la fin du geste (bouton relâché, ou double-clic), l'interface SHALL émettre une seule intention de fin, qui désigne le split.
 
 #### Scenario: Séparation glissée
 - **WHEN** dans un test sans écran, on glisse la séparation entre la table et le formulaire de l'annuaire de 80 points vers la gauche, dans une fenêtre de 1000 points de large
@@ -136,3 +136,22 @@ Sans `window.content`, la fenêtre principale SHALL montrer sa barre de menus et
 #### Scenario: Titre et taille
 - **WHEN** la présentation est créée, sans interface, pour cette application, de `name` `Essai`, dont `window` déclare la largeur 800 et la hauteur 600
 - **THEN** le titre de la fenêtre est `Essai`, et sa taille initiale 800 × 600 points
+
+### Requirement: Hauteur minimale d'une vue à lignes
+Une séparation déplacée SHALL s'arrêter avant de cacher les deux dernières lignes visibles d'une vue table ou arbre, en-têtes, bandeau, barre d'outils et titres d'onglets compris. Une vue qui ne peut plus se réduire SHALL pousser la suivante, sauf au double-clic. Une vue déjà plus basse, parce que la fenêtre a été réduite, MUST NOT être réduite davantage ; elle peut être agrandie. Seul l'onglet montré d'une pile compte.
+
+#### Scenario: Séparation tirée jusqu'au bout
+- **WHEN** dans un test sans écran, trois tables de 50 personnes sont l'une au-dessus de l'autre, et qu'on tire la séparation des deux dernières jusqu'en haut de la fenêtre
+- **THEN** les deux premières tables montrent chacune deux lignes entières
+
+#### Scenario: Pointeur revenu
+- **WHEN** le pointeur, toujours pressé, revient ensuite à la place de départ de la séparation
+- **THEN** la séparation revient sous lui
+
+#### Scenario: Table sous un onglet
+- **WHEN** dans un test sans écran, une table est au-dessus d'une pile de deux tables, et qu'on tire leur séparation jusqu'en bas de la fenêtre
+- **THEN** la table de l'onglet montré a deux lignes entières visibles
+
+#### Scenario: Double-clic sans place
+- **WHEN** on double-clique sur une séparation dont l'une des voisines passerait sous sa hauteur minimale, dans un split de trois vues
+- **THEN** cette voisine garde sa hauteur minimale, et la troisième vue ne change pas

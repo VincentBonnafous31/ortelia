@@ -24,6 +24,9 @@ use ortelia_presentation::{
 
 use crate::actions::{self, ViewActions};
 use crate::{form, table, tabs, tree, view_config};
+use limits::RowsHeights;
+
+mod limits;
 
 /// The margin of a view, on each side, in points: that of the central panel of egui, which has
 /// none around the tiles, so that they reach the edges of the window. The widgets of a view do
@@ -117,12 +120,14 @@ impl LayoutTiles {
     pub(crate) fn draw(&mut self, ui: &mut egui::Ui, state: &AppState) -> Vec<Intent> {
         let titles = self.show_tabs(state);
         let window = ui.available_rect_before_wrap();
+        let shares = limits::height_shares(&self.tree.tiles, &self.containers);
         let mut behavior = LayoutBehavior {
             state,
             titles,
             containers: &self.containers,
             movable: state.moves_contents(),
             title_rects: Vec::new(),
+            rows_heights: RowsHeights::new(),
             intents: Vec::new(),
             resized: false,
             outlined: None,
@@ -134,6 +139,7 @@ impl LayoutTiles {
             outlined,
             movable,
             title_rects,
+            rows_heights,
             ..
         } = behavior;
         if movable {
@@ -148,6 +154,9 @@ impl LayoutTiles {
         // Only after a move by the user: a change of the parts by the presentation is never
         // sent back to it.
         if resized {
+            // A double-click shares the place of two neighbours: it pushes no other view.
+            let pushes = !ui.input(|i| i.pointer.button_double_clicked(PointerButton::Primary));
+            limits::keep_rows(&mut self.tree.tiles, &shares, &rows_heights, pushes);
             self.add_moves(state, &mut intents);
         }
         // A double-click on a separator moves it with the button already released: both intents
@@ -344,6 +353,8 @@ struct LayoutBehavior<'a> {
     movable: bool,
     /// The place of the title of each tab, its part in sight.
     title_rects: Vec<(TileId, Rect)>,
+    /// The smallest height of each view that shows rows.
+    rows_heights: RowsHeights,
     intents: Vec<Intent>,
     /// Set when a separator moved, by a drag or a double-click.
     resized: bool,
@@ -364,9 +375,14 @@ impl LayoutBehavior<'_> {
 }
 
 impl Behavior<Pane> for LayoutBehavior<'_> {
-    fn pane_ui(&mut self, ui: &mut egui::Ui, _tile_id: TileId, pane: &mut Pane) -> UiResponse {
+    fn pane_ui(&mut self, ui: &mut egui::Ui, tile_id: TileId, pane: &mut Pane) -> UiResponse {
         let state = self.state;
         let view = &pane.view;
+        let top = ui.max_rect().top();
+        // The bottom of the last row to keep, and the margin of the view.
+        let keep_to = |heights: &mut RowsHeights, bottom: f32| {
+            heights.insert(tile_id, bottom + f32::from(VIEW_MARGIN) - top);
+        };
         // The whole place of the view, margin included, under its widgets.
         let container = actions::container(ui, scope::id(ui.ctx(), ("view", view)));
         egui::Frame::new().inner_margin(VIEW_MARGIN).show(ui, |ui| {
@@ -388,13 +404,15 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
             match state.view(view) {
                 // The intents of the table and of the tree, addressed to their view.
                 Some(ViewRef::Table(table)) => {
-                    let intents = table::draw_table_view(ui, table, texts, &mut actions);
-                    let addressed = intents.into_iter().map(|i| Intent::table(view, i));
+                    let drawn = table::draw_table_view(ui, table, texts, &mut actions);
+                    keep_to(&mut self.rows_heights, drawn.least_bottom);
+                    let addressed = drawn.intents.into_iter().map(|i| Intent::table(view, i));
                     self.intents.extend(addressed);
                 }
                 Some(ViewRef::Tree(tree)) => {
-                    let intents = tree::draw_tree_view(ui, tree, texts, &mut actions);
-                    let addressed = intents.into_iter().map(|i| Intent::tree(view, i));
+                    let drawn = tree::draw_tree_view(ui, tree, texts, &mut actions);
+                    keep_to(&mut self.rows_heights, drawn.least_bottom);
+                    let addressed = drawn.intents.into_iter().map(|i| Intent::tree(view, i));
                     self.intents.extend(addressed);
                 }
                 // The intents of the form are addressed to its view already.

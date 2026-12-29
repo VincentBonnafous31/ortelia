@@ -257,11 +257,12 @@ pub(super) fn check_widget_actions(
                 .or_else(|| entry_place("contextMenu", view.widget.context_menu(), &action.id))
                 .unwrap_or_default();
             let errors = &mut errors.at(&place);
-            let accepts = |shown| widget_accepts(scope.sets, scope.root, model, shown, action.kind);
+            let accepts = |shown| widget_accepts(scope.sets, model, shown, action.kind);
             match checked {
                 CheckedView::Table(table) => {
-                    let (data, class) = (&table.data, table.class);
-                    if !accepts(ShownData::List { data, class }) {
+                    let start = table.from.or(scope.root);
+                    let shown = ShownData::list(&table.data, start, model);
+                    if !accepts(shown) {
                         let (view, action) = error();
                         errors.push("action", ConfigError::TableActionMismatch { view, action });
                     }

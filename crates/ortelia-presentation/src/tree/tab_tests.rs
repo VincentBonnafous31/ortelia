@@ -93,7 +93,43 @@ fn stack_without_the_option() {
     choose(&mut state, "Z1");
     assert_eq!(current(&state, "pile"), "stations");
     assert_eq!(selected_names(&state, "zones"), ["Z1"]);
-    assert_eq!(scrolls(&state, "zones"), 0);
+}
+
+/// Shows the tab `tab` of the stack `pile`, as a click on its title does.
+fn show(state: &mut AppState, tab: &str) {
+    let (stack, tab) = ("pile".into(), tab.into());
+    state.dispatch(Intent::ShowTab { stack, tab });
+}
+
+/// Scenarios "Ligne changée dans une table cachée" and "Défilement gardé".
+#[test]
+fn row_changed_in_a_hidden_tab() {
+    let mut content = stations_and_zones();
+    content["followSelection"] = json!(false);
+    let (_dir, mut state) = open(content);
+    choose(&mut state, "S1");
+    choose(&mut state, "Z1");
+    show(&mut state, "zones");
+    assert_eq!(scrolls(&state, "zones"), 1);
+    // The row changed while the table was shown: the scroll of the user stays.
+    show(&mut state, "stations");
+    show(&mut state, "zones");
+    assert_eq!(scrolls(&state, "zones"), 1);
+    assert_eq!(scrolls(&state, "stations"), 0);
+}
+
+/// Scenario "Ligne courante inchangée": the tab shown for the selection scrolls, even to the row
+/// that was already the current one.
+#[test]
+fn current_row_unchanged() {
+    let (_dir, mut state) = open(stations_and_zones());
+    choose(&mut state, "S1");
+    show(&mut state, "zones");
+    let before = scrolls(&state, "stations");
+    click_tree(&mut state, "S2", true, false);
+    assert_eq!(current(&state, "pile"), "stations");
+    assert_eq!(selected_names(&state, "stations"), ["S1", "S2"]);
+    assert_eq!(scrolls(&state, "stations"), before + 1);
 }
 
 /// Scenario "Objet déjà montré".
@@ -102,8 +138,7 @@ fn object_already_shown() {
     let mut content = stations_and_zones();
     content["children"][1] = table("autres", "/stations");
     let (_dir, mut state) = open(content);
-    let (stack, tab) = ("pile".into(), "autres".into());
-    state.dispatch(Intent::ShowTab { stack, tab });
+    show(&mut state, "autres");
     choose(&mut state, "S1");
     assert_eq!(current(&state, "pile"), "autres");
 }

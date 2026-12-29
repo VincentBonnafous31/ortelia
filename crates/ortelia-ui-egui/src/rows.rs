@@ -8,6 +8,8 @@
 use egui::{Align, Align2, EventFilter, Id, Key, Layout, Role, Sense, WidgetInfo};
 use ortelia_presentation::UiTexts;
 
+use crate::icon;
+
 /// The width of the filter field, and its smallest width after the buttons (below it, the field
 /// goes to the next line); the room kept on its right for the clear button and the counter.
 const FILTER_WIDTH: f32 = 240.0;
@@ -15,11 +17,30 @@ const FILTER_MIN_WIDTH: f32 = 120.0;
 const FILTER_RESERVE: f32 = 90.0;
 /// The room kept for the clear button alone, on the right of a filter without counter.
 const CLEAR_RESERVE: f32 = 32.0;
+/// The room kept for the button "Follow selection", on the right of the counter.
+const FOLLOW_RESERVE: f32 = 32.0;
 
 /// The height of the headers of a table, in points.
 pub(crate) const HEADER_HEIGHT: f32 = 24.0;
 /// A change of the width of a column below this is a rounding of egui, not a resize.
 pub(crate) const WIDTH_TOLERANCE: f32 = 0.5;
+
+/// The number of rows that a view keeps in sight when a separator makes it lower.
+const LEAST_ROWS: f32 = 2.0;
+
+/// What the drawing of a view with rows gives.
+pub(crate) struct RowsDrawn<I> {
+    pub(crate) intents: Vec<I>,
+    /// The bottom of the last row to keep in sight: see [`least_bottom`].
+    pub(crate) least_bottom: f32,
+}
+
+/// Where the rows to keep in sight end, when the first one starts at `top` and each has the
+/// height `row_height`, with the scroll bar under them if it takes a place.
+pub(crate) fn least_bottom(ui: &egui::Ui, top: f32, row_height: f32) -> f32 {
+    let pitch = row_height + ui.spacing().item_spacing.y;
+    top + LEAST_ROWS * pitch + ui.spacing().scroll.allocated_width()
+}
 
 /// The arrows a widget keeps while it has the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,8 +67,9 @@ pub(crate) fn focus_id(id: Id) -> Id {
 
 /// The row to scroll to in this frame: the current row, once, when the counter of its moves by
 /// the arrows (`cursor_moves`) changed since the previous frame. A selection received from
-/// another widget does not scroll, except in a tree that follows the selection and in a view that
-/// its tab stack shows for it, whose counter advances. `cursor_row` is called only then: it searches the rows.
+/// another widget does not scroll, except in a widget that follows the selection and in one that a
+/// tab hid when it received it, whose counter advances. `cursor_row` is called only then: it
+/// searches the rows.
 pub(crate) fn scroll_target(
     ui: &egui::Ui,
     id: Id,
@@ -106,24 +128,54 @@ pub(crate) fn register_focus(ui: &mut egui::Ui, focus_id: Id, clicked: bool) {
     }
 }
 
+/// What the user did in the bar of a table.
+#[derive(Debug, Default)]
+pub(crate) struct FilterBar {
+    /// The new text of the filter, if the user changed it.
+    pub(crate) filter: Option<String>,
+    /// A click on the button "Follow selection".
+    pub(crate) follow_clicked: bool,
+}
+
 /// Draws the filter of a table after its buttons, on the same line if there is room, then the
-/// counter of its rows on the right; gives the new text if the user changed it. `ui` wraps.
+/// counter of its rows on the right, and after it the button "Follow selection" if the table has
+/// it, in its state `follow`. `ui` wraps.
 pub(crate) fn draw_filter_bar(
     ui: &mut egui::Ui,
     filter: &str,
     counter: String,
+    follow: Option<bool>,
     texts: &UiTexts,
-) -> Option<String> {
-    if ui.available_width() < FILTER_MIN_WIDTH + FILTER_RESERVE {
+) -> FilterBar {
+    let reserve = FILTER_RESERVE + follow.map_or(0.0, |_| FOLLOW_RESERVE);
+    if ui.available_width() < FILTER_MIN_WIDTH + reserve {
         ui.end_row();
     }
     // Narrower after the buttons, so that the counter stays on the line.
-    let width = (ui.available_width() - FILTER_RESERVE).clamp(FILTER_MIN_WIDTH, FILTER_WIDTH);
-    let changed = draw_filter(ui, filter, width, texts, false);
+    let width = (ui.available_width() - reserve).clamp(FILTER_MIN_WIDTH, FILTER_WIDTH);
+    let filter = draw_filter(ui, filter, width, texts, false);
+    let mut follow_clicked = false;
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if let Some(active) = follow {
+            follow_clicked = draw_follow_button(ui, active, texts);
+        }
         ui.label(counter);
     });
-    changed
+    FilterBar {
+        filter,
+        follow_clicked,
+    }
+}
+
+/// Draws the button "Follow selection" of a tree or of a table, pressed while it is `active`:
+/// `true` if the user clicked on it.
+pub(crate) fn draw_follow_button(ui: &mut egui::Ui, active: bool, texts: &UiTexts) -> bool {
+    let button = egui::Button::selectable(active, icon::builtin(icon::FOLLOW_URI));
+    ui.add(button)
+        .on_hover_text(&texts.follow_selection)
+        // `selectable` gives the button its state for AccessKit (`Toggled`).
+        .accessible_name(&texts.follow_selection)
+        .clicked()
 }
 
 /// Draws a filter alone at the end of a band, as wide as its room allows: gives the new text if the

@@ -188,7 +188,7 @@ fn draw_settings(
                 response = response.on_disabled_hover_text(reason);
             }
             if response.clicked() {
-                chosen.push(ViewConfigIntent::TreeButton {
+                chosen.push(ViewConfigIntent::Button {
                     button: shown.button,
                     is_checked,
                 });

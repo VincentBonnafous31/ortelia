@@ -43,7 +43,7 @@ pub use checked::{
     CheckedTreeView, CheckedView, CheckedWindow, SourceOp, TableDocument, TargetPath,
 };
 pub(crate) use paths::{
-    PathError, find_class, follow, follow_segments, holder_of, path_segments, resolve_target,
+    PathError, find_class, follow, follow_segments, path_segments, resolve_target,
 };
 pub(crate) use presentations::PresentationScope;
 pub use window::default_weight;

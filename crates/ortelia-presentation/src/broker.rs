@@ -11,10 +11,12 @@
 //! one of the objects. So there is no loop between two widgets that send and receive the same
 //! channel, and no "notifications suspended" flag.
 
+use std::collections::BTreeSet;
+
 use ortelia_config::CheckedChannel;
 use ortelia_model::store::{ObjectId, Store};
 
-use crate::layout::WindowLayout;
+use crate::layout::{ViewContent, WindowLayout};
 
 /// What an event says. Only `Select` for now; `CenterOn` and `ZoomTo` will come with the map.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,9 +110,7 @@ pub(crate) fn deliver<'a>(
         if Some(receiver.as_str()) == source {
             continue;
         }
-        if let Some(view) = layout.view_mut(receiver)
-            && view.receive(event, store)
-        {
+        if layout.receive(receiver, event, store) {
             showing.push(receiver.as_str());
         }
     }
@@ -129,11 +129,33 @@ pub(crate) fn deliver_to_all(
         objects = event.objects.len(),
         "event sent to every receiver"
     );
-    for view in layout.views_mut() {
-        let id = view.id();
-        let receives = |channel: &CheckedChannel| channel.receivers.iter().any(|r| r == id);
-        if broker.channels.iter().any(receives) {
-            view.receive(event, store);
+    let receivers = broker.channels.iter().flat_map(|c| &c.receivers);
+    // Once each, even those of several channels.
+    let receivers: BTreeSet<&str> = receivers.map(String::as_str).collect();
+    for id in receivers {
+        layout.receive(id, event, store);
+    }
+}
+
+/// Gives the selection of its channel to each table that shows the list of an object received and
+/// has none: a table just added, or whose data changed. No event is kept: the selection is that of
+/// the first widget that has one, among those that send on the channel.
+pub(crate) fn deliver_starts(layout: &mut WindowLayout, broker: &Broker, store: &Store) {
+    for channel in &broker.channels {
+        for receiver in &channel.receivers {
+            let waits = (layout.view(receiver)).is_some_and(|view| match &view.content {
+                ViewContent::Table(table) => table.waits_for_start(),
+                _ => false,
+            });
+            if !waits {
+                continue;
+            }
+            let event = (channel.senders.iter().filter(|sender| *sender != receiver))
+                .filter_map(|sender| layout.view(sender)?.selection_event(store))
+                .find(|event| !event.objects.is_empty());
+            if let Some(event) = event {
+                layout.receive(receiver, &event, store);
+            }
         }
     }
 }

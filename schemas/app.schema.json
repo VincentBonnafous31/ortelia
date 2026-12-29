@@ -2645,7 +2645,7 @@
               "default": null
             },
             "origins": {
-              "description": "Where to look for the object at the top of its tree, from the object of the field: the\nnearest container of one of these classes, itself included.",
+              "description": "Where to look for the object at the top of its tree, from the object of the field: the\nnearest container, itself included, of one of these classes and whose path reaches an\nobject.",
               "type": "array",
               "items": {
                 "$ref": "#/definitions/OriginDef"
@@ -3069,8 +3069,16 @@
               ],
               "default": null
             },
+            "from": {
+              "description": "The name of a class, abstract or not: `data` then starts from the object of this class that\nthe table receives, and the table is empty without one. The table must receive a channel.\nWithout it, `data` starts from the root.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
             "data": {
-              "description": "The data shown: `/r1/…/rn`, containment references from the root, the last one a list.",
+              "description": "The data shown: `/r1/…/rn`, containment references from the root, or from the object\nreceived (`from`), the last one a list.",
               "type": "string"
             },
             "send": {
@@ -3088,6 +3096,14 @@
                 "type": "string"
               },
               "default": []
+            },
+            "followSelection": {
+              "description": "Gives the table a button \"Follow selection\", active if `true`: while it is active, a\nselection received scrolls to its first object. The table must receive a channel.",
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null
             },
             "toolbar": {
               "description": "The entries shown above the table, on the line of its filter: a button per action, a\ndrop-down button per menu, a line per separator.",

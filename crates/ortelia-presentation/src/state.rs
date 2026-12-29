@@ -11,8 +11,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ortelia_config::TableDocument;
+use ortelia_model::condition::reach;
 use ortelia_model::metamodel::Model;
 use ortelia_model::store::ObjectId;
+use ortelia_model::validation::Edits;
 use ortelia_service::app::{AppContext, OpenError, SaveError};
 use ortelia_service::icons::LoadedIcon;
 
@@ -45,11 +47,7 @@ pub(crate) fn object_at_path(
     store: &ortelia_model::store::Store,
     data: &[ortelia_model::metamodel::RefId],
 ) -> Option<ObjectId> {
-    let mut obj = store.root()?;
-    for &reference in data {
-        obj = *store.children(obj, reference).first()?;
-    }
-    Some(obj)
+    reach(store, store.root()?, data, &Edits::default())
 }
 
 /// The title of the window when no application could be opened.
@@ -423,18 +421,26 @@ impl AppState {
         // Three fields borrowed apart: the document read, the layout changed, the broker read.
         let document = context.document();
         let problems = problems.as_ref().map(problems::ProblemsDocument::document);
-        // All the tables first, then the events: a table that receives one has its list up to
-        // date. (The loop holds every view mutably: nothing could be delivered within it.)
+        // All the widgets first, then the events. (The loop holds every view mutably: nothing could
+        // be delivered within it.)
         let mut events = Vec::new();
         for view in layout.views_mut() {
             if let Some(event) = view.prepare(document, problems) {
                 events.push((view.id().to_owned(), event));
             }
         }
+        let has_events = !events.is_empty();
         for (source, event) in events {
             // Delivered only: the tab stacks keep their tab, the user selected nothing.
             if let Some(channel) = broker.sent_by(&source) {
                 broker::deliver(layout, document.store(), channel, Some(&source), &event);
+            }
+        }
+        if has_events {
+            // An event may have given its list to a table, whose rows are not computed yet. Nothing
+            // more is sent: a selection received holds only objects of the list.
+            for view in layout.views_mut() {
+                view.prepare(document, problems);
             }
         }
         // A form whose object or document changed since its last intent shows the right cells,

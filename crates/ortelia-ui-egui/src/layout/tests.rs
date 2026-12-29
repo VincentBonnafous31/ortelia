@@ -14,6 +14,7 @@ use ortelia_presentation::{
 
 use super::VIEW_MARGIN;
 use crate::OrteliaApp;
+use crate::tests::selection::numbered_persons;
 use crate::tests::{
     Recorder, WINDOW, assert_near, cell, directory, directory_copy, directory_with, dispatcher_of,
     drag, edited, filter_field, hold, lock_app_tests, recorder_of, show, take_intents, test_file,
@@ -357,6 +358,102 @@ fn separator_dragged() {
     let parts = parts_received(&mut harness);
     assert!((parts[0] - 0.55).abs() < 0.005, "{parts:?}");
     assert_near(table_tile(&harness).span(), 440.0);
+}
+
+/// The annuaire of fifty persons whose window has the content `content`, drawn; its intents are
+/// dispatched, as in the application.
+fn many_rows(content: &str) -> Harness<'static, Recorder> {
+    let mut app: serde_json::Value =
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
+    app["window"]["content"] = serde_json::from_str(content).expect("content");
+    app.as_object_mut().expect("object").remove("channels");
+    let state = directory_with(&app.to_string(), &numbered_persons(50));
+    let builder = HarnessBuilder::default().with_size(WINDOW);
+    let mut harness = dispatcher_of(builder, state);
+    harness.run();
+    harness
+}
+
+/// The top of each table, one above the other, from its filter field.
+fn table_tops(harness: &Harness<'_, Recorder>) -> Vec<f32> {
+    let mut tops: Vec<f32> = harness
+        .get_all_by_role(Role::TextInput)
+        .map(|field| field.rect().top())
+        .collect();
+    tops.sort_by(f32::total_cmp);
+    tops
+}
+
+/// The number of rows seen entirely between `top` and `bottom`.
+fn rows_seen(harness: &Harness<'_, Recorder>, top: f32, bottom: f32) -> usize {
+    (harness.query_all_by_role(Role::Label))
+        .filter(|node| (node.accesskit_node().value()).is_some_and(|v| v.starts_with("Nom ")))
+        .map(|node| node.rect())
+        .filter(|rect| rect.top() > top && rect.bottom() <= bottom)
+        .count()
+}
+
+/// The middle of the separator above the table whose filter field starts at `top`.
+fn above(top: f32) -> egui::Pos2 {
+    egui::pos2(WINDOW.x / 2.0, top - f32::from(VIEW_MARGIN) - 0.5)
+}
+
+/// Three tables one above the other.
+fn three_tables() -> String {
+    format!(
+        r#"{{ "_type_": "Split", "id": "principal", "direction": "vertical",
+              "children": [ {}, {}, {} ] }}"#,
+        table("a"),
+        table("b"),
+        table("c")
+    )
+}
+
+/// Scenarios "Séparation tirée jusqu'au bout" and "Voisine poussée".
+#[test]
+fn rows_kept_above_a_separator() {
+    let mut harness = many_rows(&three_tables());
+    let from = above(table_tops(&harness)[2]);
+    // The separator of `b` and `c`, to the top of the window: `b` then `a` give their height.
+    hold(&mut harness, from, egui::pos2(from.x, 1.0));
+    harness.run();
+    let tops = table_tops(&harness);
+    let margin = f32::from(VIEW_MARGIN);
+    assert_eq!(rows_seen(&harness, tops[0], tops[1] - 2.0 * margin), 2);
+    assert_eq!(rows_seen(&harness, tops[1], tops[2] - 2.0 * margin), 2);
+    // The pointer comes back: the separator follows it again.
+    harness.hover_at(from);
+    harness.run();
+    assert_near(above(table_tops(&harness)[2]).y, from.y);
+}
+
+/// Scenario "Table sous un onglet": the titles of the tabs take none of the height of the rows.
+#[test]
+fn rows_kept_in_a_tab() {
+    let content = format!(
+        r#"{{ "_type_": "Split", "id": "principal", "direction": "vertical", "children": [
+              {},
+              {{ "_type_": "TabStack", "id": "pile", "children": [ {}, {} ] }} ] }}"#,
+        table("a"),
+        table("b"),
+        table("c")
+    );
+    let mut harness = many_rows(&content);
+    let title = harness.get_by_role_and_label(Role::Tab, "b").rect();
+    let from = egui::pos2(WINDOW.x / 2.0, title.top());
+    let from = (0..40)
+        .map(|step| from - egui::vec2(0.0, step as f32 * 0.5))
+        .find(|&at| {
+            harness.hover_at(at);
+            harness.run();
+            harness.output().platform_output.cursor_icon == egui::CursorIcon::ResizeVertical
+        })
+        .expect("the separator");
+    drag(&mut harness, from, egui::pos2(from.x, WINDOW.y - 1.0));
+    harness.run();
+    let top = table_tops(&harness)[1];
+    let bottom = WINDOW.y - f32::from(VIEW_MARGIN);
+    assert_eq!(rows_seen(&harness, top, bottom), 2);
 }
 
 /// Scenario "Double-clic sur la séparation".

@@ -26,10 +26,11 @@ use ortelia_config::{
     Align, CheckedApp, CheckedColumn, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, SetId,
     Shown, SortOrder, TableDocument,
 };
+use ortelia_model::condition::reach;
 use ortelia_model::document::Document;
 use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
-use ortelia_model::validation::Feature;
+use ortelia_model::validation::{Edits, Feature};
 use ortelia_model::value::Value;
 
 use crate::broker::Event;
@@ -37,7 +38,6 @@ use crate::fold::{FilterWords, fold, push_cell};
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
 use crate::images::Images;
 use crate::labels::{LabelLookup, with_unit};
-use crate::object_at_path;
 use crate::object_icon::{CellIcons, ObjectIcon};
 use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
@@ -77,6 +77,8 @@ pub enum TableIntent {
     /// A right click on the row at `row` (shown): the row alone if it is not selected, as by a
     /// click; the selection as it is otherwise. The interface opens the context menu.
     ContextClick { row: usize },
+    /// A click on the button "Follow selection".
+    ToggleFollow,
 }
 
 /// A column of a table.
@@ -160,8 +162,15 @@ pub struct TableView {
     class: ClassId,
     /// The set of presentations of its columns and of the texts of its values.
     set: SetId,
-    /// The containment references from the root to the list (all single but the last).
+    /// The class of the object received from which `data` starts; `None` for the root.
+    from: Option<ClassId>,
+    /// The object from which `data` starts, given by the last event received; always `None`
+    /// without `from`.
+    start: Option<ObjectId>,
+    /// The containment references from there to the list (all single but the last).
     data: Vec<RefId>,
+    /// The state of the button "Follow selection"; `None` without the button.
+    follow: Option<bool>,
     /// In the order shown.
     columns: Vec<Column>,
     /// The criteria, by attribute rather than position: moving a column does not change them.
@@ -259,7 +268,10 @@ impl TableView {
             document: view.document,
             class,
             set: view.set,
+            from: view.from,
+            start: None,
             data: view.data.clone(),
+            follow: view.follow_selection,
             columns,
             sort,
             filter: String::new(),
@@ -326,7 +338,10 @@ impl TableView {
         let store = document.store();
         let mut event = None;
         if self.revision != Some(revision) {
-            (self.holder, self.base) = list(document, &self.data);
+            self.holder = self.find_holder(store);
+            self.base = (self.holder)
+                .map(|(parent, list)| store.children(parent, list).to_vec())
+                .unwrap_or_default();
             self.revision = Some(revision);
             self.text_keys.clear();
             self.filter_texts = None;
@@ -413,13 +428,18 @@ impl TableView {
                 }
                 false
             }
+            // The rows stay until the next event.
+            TableIntent::ToggleFollow => {
+                self.follow = self.follow.map(|active| !active);
+                false
+            }
         };
         changed.then(|| self.selection_event())
     }
 
     /// The event of the selection: its objects in the order of the list of the document, which
     /// depends neither on the sort nor on the filter. In O(n), once per change.
-    fn selection_event(&self) -> Event {
+    pub(crate) fn selection_event(&self) -> Event {
         let selected = self.selection.selected();
         // One object or none, the common case (click, arrow): no walk of the list to order them.
         if selected.len() <= 1 {
@@ -434,20 +454,88 @@ impl TableView {
         )
     }
 
-    /// Applies an event received from another widget: the selection becomes the objects of the
-    /// event that are in the list, hidden by the filter or not, and the first of them the anchor
-    /// and the current row. Nothing is sent back, and the table does not scroll. `true` if the
-    /// table shows one of the objects received.
+    /// Applies an event received from another widget: a table whose list is that of an object
+    /// received (`from`) shows the list of the objects of the event; the selection becomes those
+    /// that are in the list, hidden by the filter or not, and the first of them the anchor and the
+    /// current row, to which the interface scrolls if the table follows the selection. Nothing is
+    /// sent back. `true` if the table shows one of the objects received, or its list.
     pub(crate) fn receive(&mut self, event: &Event, store: &Store) -> bool {
+        if self.from.is_some() {
+            self.start_from(self.common_start(event, store), store);
+        }
         let objects: Vec<ObjectId> = event
             .objects
             .iter()
             .copied()
             .filter(|&obj| in_list(store, self.holder, obj))
             .collect();
-        let shows = !objects.is_empty();
-        self.selection.replace(objects);
+        let shows = !objects.is_empty() || (self.from.is_some() && self.holder.is_some());
+        if self.follow == Some(true) {
+            self.selection.replace_and_reveal(objects);
+        } else {
+            self.selection.replace(objects);
+        }
         shows
+    }
+
+    /// The object from which the lists of all the objects of `event` start; `None` if one has no
+    /// such object, or if they differ.
+    fn common_start(&self, event: &Event, store: &Store) -> Option<ObjectId> {
+        let mut starts = event.objects.iter().map(|&obj| self.start_of(store, obj));
+        let first = starts.next()??;
+        starts.all(|start| start == Some(first)).then_some(first)
+    }
+
+    /// The object from which starts the list to show for `obj`: itself if it is of the class
+    /// `from`, else the one whose list holds it, up the path of the table.
+    fn start_of(&self, store: &Store, obj: ObjectId) -> Option<ObjectId> {
+        if self.is_start(store, obj) {
+            return Some(obj);
+        }
+        let mut start = Some(obj).filter(|&obj| store.is_alive(obj))?;
+        for &reference in self.data.iter().rev() {
+            let (container, held_by) = store.container(start)?;
+            start = (held_by == reference).then_some(container)?;
+        }
+        self.is_start(store, start).then_some(start)
+    }
+
+    /// `true` if `data` can start from `obj`: alive, and of the class `from`.
+    fn is_start(&self, store: &Store, obj: ObjectId) -> bool {
+        self.from.is_some_and(|from| {
+            store.is_alive(obj) && store.model().is_subclass_of(store.class_of(obj), from)
+        })
+    }
+
+    /// Shows the list of `start`. The indexes, positions in the former list, are emptied at once,
+    /// and computed again by the next `prepare`.
+    fn start_from(&mut self, start: Option<ObjectId>, store: &Store) {
+        if start == self.start {
+            return;
+        }
+        self.start = start;
+        self.holder = self.find_holder(store);
+        self.base.clear();
+        self.sorted.clear();
+        self.rows.clear();
+        self.revision = None;
+    }
+
+    /// The object that holds the list, with the reference of the list; `None` if there is no
+    /// object to start from, or if an intermediate object is missing.
+    fn find_holder(&self, store: &Store) -> Option<(ObjectId, RefId)> {
+        let start = match self.from {
+            None => store.root()?,
+            // The configuration may have changed since the event: the class is checked again.
+            Some(_) => self.start.filter(|&obj| self.is_start(store, obj))?,
+        };
+        let (&list, intermediates) = self.data.split_last()?;
+        Some((reach(store, start, intermediates, &Edits::default())?, list))
+    }
+
+    /// `true` if the list is that of an object received, and none gave one.
+    pub(crate) fn waits_for_start(&self) -> bool {
+        self.from.is_some() && self.start.is_none()
     }
 
     /// The interface scrolls to the current row, once: the table was hidden when it received it.
@@ -506,6 +594,7 @@ impl TableView {
                     .collect(),
             ),
             filter: self.filter.clone(),
+            follow_selection: self.follow,
         }
     }
 
@@ -544,6 +633,8 @@ impl TableView {
             }
         }
         self.filter = saved.filter.clone();
+        // Only for a table that has the button.
+        self.follow = (self.follow).map(|declared| saved.follow_selection.unwrap_or(declared));
         // The indexes are computed by the first `prepare`, as at any opening; `layout` stays:
         // egui has not kept any width yet.
     }
@@ -572,11 +663,13 @@ impl TableView {
     }
 
     /// Takes the selection of `old`, the same table before the model or the configuration of the
-    /// application changed, by the `image` of its objects.
+    /// application changed, and the object from which its list starts, by the `image` of their
+    /// objects.
     pub(crate) fn carry(&mut self, old: &TableView, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
         // The problems are those of another model: none of them stays selected.
         if self.document == TableDocument::App {
             self.selection = old.selection.carried(image);
+            self.start = (self.from.and(old.start)).and_then(image);
         }
     }
 
@@ -597,9 +690,9 @@ impl TableView {
 
     // --- Actions (module `actions`) ---
 
-    /// The containment references from the root to the list.
-    pub(crate) fn data(&self) -> &[RefId] {
-        &self.data
+    /// The object that holds the list, and the reference of the list.
+    pub(crate) fn holder(&self) -> Option<(ObjectId, RefId)> {
+        self.holder
     }
 
     /// The entries of the toolbar.
@@ -821,21 +914,6 @@ fn column(model: &Model, spec: CheckedColumn, icons: Option<CellIcons>) -> Colum
     }
 }
 
-/// The object that holds the list at `data`, from the root, with the reference of the list, and
-/// the objects of the list; `None` and empty if an intermediate object is missing.
-fn list(document: &Document, data: &[RefId]) -> (Option<(ObjectId, RefId)>, Vec<ObjectId>) {
-    let Some((&last, intermediates)) = data.split_last() else {
-        return (None, Vec::new());
-    };
-    match object_at_path(document.store(), intermediates) {
-        Some(parent) => (
-            Some((parent, last)),
-            document.store().children(parent, last).to_vec(),
-        ),
-        None => (None, Vec::new()),
-    }
-}
-
 /// `true` if `obj` is in the list held by `holder`: alive, and contained by it. In O(1), even
 /// for a list of 100 000 objects. An identifier is never reused: a removed object cannot be
 /// mistaken for another one.
@@ -1022,6 +1100,12 @@ impl<'a> TableRef<'a> {
         self.table.shown().object_at(row)
     }
 
+    /// The state of the button "Follow selection": `true` while it is active, `None` without the
+    /// button. A click on it gives [`TableIntent::ToggleFollow`].
+    pub fn follow(&self) -> Option<bool> {
+        self.table.follow
+    }
+
     /// The text of the filter.
     pub fn filter(&self) -> &'a str {
         &self.table.filter
@@ -1054,6 +1138,8 @@ impl<'a> TableRef<'a> {
 
 #[cfg(test)]
 mod icon_tests;
+#[cfg(test)]
+mod received_tests;
 #[cfg(test)]
 mod selection_tests;
 #[cfg(test)]

@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.50", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.51", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -257,9 +257,9 @@ fn cases() -> Vec<Case> {
         (vec![("/window/content/children/1/widget/expandLevels", json!(99))],
          &["window.content.children[1].widget.expandLevels config-expand-levels"]),
         (vec![("/window/content/children/1/widget/followSelection", json!(true))],
-         &["window.content.children[1].widget.followSelection config-follow-without-receive"]),
+         &["window.content.children[1].widget.followSelection config-key-without-receive"]),
         (vec![("/window/content/children/2/widget/class", json!("X"))],
-         &["window.content.children[2].widget.class config-unknown-form-class"]),
+         &["window.content.children[2].widget.class config-unknown-widget-class"]),
         // The presentations: their class, label and table.
         (vec![("/presentations/items/0/class", json!("X"))],
          &["presentations.items[0].class config-unknown-presentation-class"]),

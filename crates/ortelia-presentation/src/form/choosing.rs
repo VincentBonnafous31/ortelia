@@ -136,18 +136,14 @@ impl<'a> FormRef<'a> {
         let ChooserSource::Origins(origins) = source else {
             return chooser::source_object(self.store, self.object?, source);
         };
-        let mut place = place;
-        let origin = loop {
-            let (store, obj) = self.at(place);
-            match chooser::matching_origin(store.model(), origins, store.class_of(obj)) {
-                Some(origin) => break origin,
-                None => place = self.container(place)?,
-            }
-        };
-        for &reference in &origin.path {
-            place = self.step(place, reference)?;
-        }
-        match place {
+        // As [`chooser::source_object`], in the working copy.
+        let holders = std::iter::successors(Some(place), |&at| self.container(at));
+        let reached = holders.into_iter().find_map(|holder| {
+            let (store, obj) = self.at(holder);
+            let origin = chooser::matching_origin(store.model(), origins, store.class_of(obj))?;
+            (origin.path.iter()).try_fold(holder, |at, &reference| self.step(at, reference))
+        });
+        match reached? {
             Place::Document(obj) => Some(obj),
             // An object of a draft is not in the document that the dialog shows.
             Place::Draft(..) => None,
