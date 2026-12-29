@@ -1029,7 +1029,7 @@ fn check_button(state: &mut AppState, button: TreeButton, is_checked: bool) {
 fn buttons_of_a_tree() {
     let (_dir, mut state) = directory();
     flip(&mut state, "arbre");
-    assert_eq!(settings(&state, "arbre").buttons.len(), 3);
+    assert_eq!(settings(&state, "arbre").buttons.len(), 4);
     assert_eq!(buttons(&state, "arbre"), (vec![], vec![]));
     check_button(&mut state, TreeButton::ExpandAll, true);
     assert_eq!(title(&state, "arbre"), "arbre *");
@@ -1040,26 +1040,33 @@ fn buttons_of_a_tree() {
     for button in [
         TreeButton::ExpandAll,
         TreeButton::CollapseAll,
+        TreeButton::Filter,
         TreeButton::Follow,
     ] {
         check_button(&mut state, button, true);
     }
     apply(&mut state, "arbre");
     let written = widget(&state, "arbre");
-    for key in ["expandAll", "collapseAll", "followSelection"] {
+    for key in ["expandAll", "collapseAll", "filter", "followSelection"] {
         assert_eq!(written[key], json!(true), "{key}");
     }
     let Some(ViewRef::Tree(tree)) = state.view("arbre") else {
         panic!("a tree")
     };
     assert!(tree.has_expand_all() && tree.has_collapse_all());
+    assert_eq!(tree.filter(), Some(""));
     assert_eq!(tree.follow(), Some(true));
 
     configure(&mut state, |json| {
         widget_of(json, "arbre")["followSelection"] = json!(false);
     });
     flip(&mut state, "arbre");
-    let all = ["Tout déplier", "Tout replier", "Suivre la sélection"];
+    let all = [
+        "Tout déplier",
+        "Tout replier",
+        "Filtrer",
+        "Suivre la sélection",
+    ];
     assert_eq!(buttons(&state, "arbre").0, all);
     check_button(&mut state, TreeButton::Follow, false);
     apply(&mut state, "arbre");
@@ -1072,7 +1079,7 @@ fn buttons_of_a_tree() {
     choose(&mut state, "arbre", ViewKind::Form);
     assert_eq!(settings(&state, "arbre").buttons, []);
     let lost = &settings(&state, "arbre").lost;
-    assert!(lost[0].contains("boutons de dépliage"), "{lost:?}");
+    assert!(lost[0].contains("boutons et filtre"), "{lost:?}");
 }
 
 /// Scenario "Sélection à part" of the buttons.

@@ -215,6 +215,18 @@ fn folding_buttons() {
     assert_eq!(buttons(""), (false, false));
 }
 
+/// Scenario "Filtre déclaré" of a tree.
+#[test]
+fn filter_of_a_tree() {
+    for (keys, declared) in [(r#", "filter": true"#, true), ("", false)] {
+        let content = tree_content(&format!(r#", "data": "/"{keys}"#));
+        let checked = with_channels(&[], &content)
+            .check(&directory_model())
+            .expect("check");
+        assert_eq!(checked_tree(&checked).filter, declared);
+    }
+}
+
 /// Scenario "Dépliage sur une table".
 #[test]
 fn folding_buttons_only_on_a_tree() {

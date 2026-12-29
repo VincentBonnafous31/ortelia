@@ -40,10 +40,11 @@ pub(crate) fn draw_tree_view(
     texts: &UiTexts,
     actions: &mut ViewActions<'_>,
 ) -> Vec<TreeIntent> {
-    let mut intents = draw_band(ui, tree, texts);
-    let band_clicked = !intents.is_empty();
+    let band = draw_band(ui, tree, texts);
+    // Not the typing of a filter, which keeps the focus.
+    let band_clicked = (band.iter()).any(|i| !matches!(i, TreeIntent::SetFilter(_)));
     let builder = UiBuilder::new().accessibility_role(Role::Tree);
-    let rows = ui
+    let mut intents = ui
         .scope_builder(builder, |ui| {
             // Labels wider than the view scroll sideways, as the columns of a table; the tree
             // scrolls its rows itself. The whole view, not shrunk to the rows: the scroll bar stays
@@ -54,12 +55,14 @@ pub(crate) fn draw_tree_view(
                 .inner
         })
         .inner;
-    intents.extend(rows);
+    // After those of the rows, which are the rows drawn before the filter or a fold.
+    intents.extend(band);
     intents
 }
 
-/// Draws the buttons that the tree declares, above its rows and outside the node `Tree`: those that
-/// unfold and fold on the left, "Follow selection" on the right. Nothing without button.
+/// Draws the buttons and the filter that the tree declares, above its rows and outside the node
+/// `Tree`: those that unfold and fold, then the filter on the left, "Follow selection" on the right.
+/// Nothing if it declares none.
 fn draw_band(ui: &mut egui::Ui, tree: TreeRef<'_>, texts: &UiTexts) -> Vec<TreeIntent> {
     let mut intents = Vec::new();
     let folding = [
@@ -74,7 +77,8 @@ fn draw_band(ui: &mut egui::Ui, tree: TreeRef<'_>, texts: &UiTexts) -> Vec<TreeI
             TreeIntent::CollapseAll,
         )),
     ];
-    if tree.follow().is_none() && folding.iter().all(Option::is_none) {
+    let has_button = tree.follow().is_some() || folding.iter().any(Option::is_some);
+    if !has_button && tree.filter().is_none() {
         return intents;
     }
     // A panel of the view, as the banner of a form: the rows below get exactly the height left,
@@ -106,6 +110,10 @@ fn draw_band(ui: &mut egui::Ui, tree: TreeRef<'_>, texts: &UiTexts) -> Vec<TreeI
                         if response.clicked() {
                             intents.push(intent);
                         }
+                    }
+                    if let Some(filter) = tree.filter() {
+                        let changed = rows::draw_band_filter(ui, filter, texts);
+                        intents.extend(changed.map(TreeIntent::SetFilter));
                     }
                 });
             });

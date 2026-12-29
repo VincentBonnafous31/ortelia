@@ -15,8 +15,12 @@
 //! The selection follows the rules of the table (module `selection`) on the rows shown. An
 //! object hidden under a folded node stays selected.
 //!
+//! A tree can have a filter of text (module `filter`), which keeps the nodes above the objects found.
+//!
 //! The rows are read by the interface as a table of one column; the tree with columns will add
 //! its cells (`TreeRef::cell`), computed in the same way.
+
+mod filter;
 
 use std::collections::HashSet;
 
@@ -34,6 +38,7 @@ use crate::object_icon::{IconImage, ObjectIcon, ObjectIcons};
 use crate::object_label::ObjectLabels;
 use crate::selection::{RowSelection, Selected, VisibleRows, next_row};
 use crate::validation::ValidationState;
+use filter::Filter;
 use ortelia_config::CheckedMenuEntry;
 
 /// What the user interface asks of a tree.
@@ -68,6 +73,8 @@ pub enum TreeIntent {
     /// A click on the button that puts the nodes back as at the opening. The selection does not
     /// change.
     CollapseAll,
+    /// The new text of the filter. The selection does not change.
+    SetFilter(String),
 }
 
 /// A node of the tree: an object, or the intermediate node of one of its references. A plain value,
@@ -152,7 +159,13 @@ pub struct TreeView {
     /// The buttons "Expand all" and "Collapse all" declared.
     expand_all: bool,
     collapse_all: bool,
-    /// The nodes unfolded.
+    /// The tree declares a filter.
+    has_filter: bool,
+    /// The text of the filter, as typed.
+    filter_text: String,
+    /// The filter; `None` while its text holds no word.
+    filter: Option<Filter>,
+    /// The nodes that the user unfolded; those of the filter are apart, see [`TreeView::unfolded`].
     expanded: HashSet<Node>,
     selection: RowSelection,
     /// The current row, if it is an intermediate node: the cursor of `selection` is then `None`.
@@ -221,6 +234,9 @@ impl TreeView {
             follow: view.follow_selection,
             expand_all: view.expand_all,
             collapse_all: view.collapse_all,
+            has_filter: view.filter,
+            filter_text: String::new(),
+            filter: None,
             expanded: HashSet::new(),
             selection: RowSelection::default(),
             current_list: None,
@@ -243,6 +259,9 @@ impl TreeView {
     pub fn relabel(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
         self.labels.relabel(app, model, lookup);
         label_groups(&mut self.children, model, lookup);
+        if let Some(filter) = &mut self.filter {
+            filter.forget_labels();
+        }
     }
 
     /// The identifier of the view.
@@ -256,14 +275,20 @@ impl TreeView {
     pub fn prepare(&mut self, document: &Document) -> Option<Event> {
         let store = document.store();
         let mut event = None;
-        if self.revision != Some(document.revision()) {
+        let is_new = self.revision != Some(document.revision());
+        if is_new {
             self.revision = Some(document.revision());
             self.start = object_at_path(document.store(), &self.data);
             self.expanded.retain(|node| store.is_alive(node.obj));
+            if let Some(filter) = &mut self.filter {
+                filter.unfolded.retain(|node| store.is_alive(node.obj));
+                filter.forget_labels();
+            }
             if let Some(start) = self.start
                 && self.unfolded_start != Some(start)
             {
-                self.unfold_first_levels(store, start, self.expand_levels);
+                let first = self.first_levels(store, start, self.expand_levels);
+                self.expanded.extend(first);
                 self.unfolded_start = Some(start);
             }
             // Alive, and still under the children declared: they change with the configuration.
@@ -274,13 +299,17 @@ impl TreeView {
             if changed {
                 event = Some(self.selection_event(store));
             }
+        }
+        // Stale at the same revision: the language changed.
+        if is_new || self.filter.as_ref().is_some_and(Filter::is_stale) {
+            self.search_again(store);
             self.compute_rows(store);
         }
         self.record(&event);
         event
     }
 
-    /// The visible rows: a walk, depth first, of the nodes unfolded only, with an explicit stack
+    /// The visible rows: a walk, depth first, of the nodes unfolded and kept by the filter only, with an explicit stack
     /// rather than a recursive function. A model can be deep, and the call stack of Rust, like
     /// that of C++, does not grow on demand. Called at a new revision and at each fold.
     fn compute_rows(&mut self, store: &Store) {
@@ -292,21 +321,28 @@ impl TreeView {
         let mut rows = Vec::new();
         // The start object may have been removed by a transaction not prepared yet.
         let start = self.start.filter(|&obj| store.is_alive(obj));
-        let start = start.map(|obj| (Node::object(obj), 0));
-        let mut stack: Vec<(Node, u32)> = start.into_iter().collect();
-        while let Some((node, depth)) = stack.pop() {
-            let expandable = self.children_of(store, node).next().is_some();
+        let filter = self.filter.as_ref();
+        let is_kept = |node: Node| filter.is_none_or(|filter| filter.keeps(node));
+        let start = start.map(Node::object).filter(|&node| is_kept(node));
+        // With each node, `true` if everything below the node above it is kept.
+        let mut stack: Vec<(Node, u32, bool)> =
+            start.map(|node| (node, 0, false)).into_iter().collect();
+        while let Some((node, depth, is_below_found)) = stack.pop() {
+            let keeps_all = is_below_found || filter.is_none_or(|filter| filter.is_found(node));
+            let shows = |child: &Node| keeps_all || is_kept(*child);
+            let expandable = self.children_of(store, node).any(|child| shows(&child));
             rows.push(TreeRow {
                 node,
                 depth,
                 expandable,
             });
-            if expandable && self.expanded.contains(&node) {
+            if expandable && self.unfolded().contains(&node) {
                 // Pushed in reverse, so that the first child is the next one taken.
                 stack.extend(
                     self.children_of(store, node)
                         .rev()
-                        .map(|child| (child, depth + 1)),
+                        .filter(shows)
+                        .map(|child| (child, depth + 1, keeps_all)),
                 );
             }
         }
@@ -320,19 +356,20 @@ impl TreeView {
         self.unfolded_start = None;
     }
 
-    /// Unfolds the nodes of the first `levels` levels that have children, from `start`.
+    /// The nodes of the first `levels` levels that have children, from `start`.
     /// The nodes of the last of these levels are not pushed: a list of 100 000 leaves is not
     /// walked.
-    fn unfold_first_levels(&mut self, store: &Store, start: ObjectId, levels: u32) {
+    fn first_levels(&self, store: &Store, start: ObjectId, levels: u32) -> HashSet<Node> {
+        let mut first = HashSet::new();
         if levels == 0 {
-            return;
+            return first;
         }
         let mut stack: Vec<(Node, u32)> = vec![(Node::object(start), 0)];
         while let Some((node, depth)) = stack.pop() {
             if self.children_of(store, node).next().is_none() {
                 continue;
             }
-            self.expanded.insert(node);
+            first.insert(node);
             if depth + 1 < levels {
                 stack.extend(
                     self.children_of(store, node)
@@ -340,6 +377,7 @@ impl TreeView {
                 );
             }
         }
+        first
     }
 
     /// The children of `node`, in their order: the objects of its list for an intermediate node;
@@ -432,6 +470,10 @@ impl TreeView {
                 self.fold_as_opened(store);
                 false
             }
+            TreeIntent::SetFilter(text) => {
+                self.set_filter(store, text);
+                false
+            }
         };
         // The current row is an object again.
         if self.selection.cursor().is_some() {
@@ -479,19 +521,21 @@ impl TreeView {
     }
 
     /// Unfolds the node of `row` if it is folded, folds it otherwise; nothing for a leaf. A
-    /// fold that hides the current row makes the node the current row. Never an event.
+    /// fold that hides the current row makes the node the current row; one that the filter hides
+    /// stays, for when the filter is cleared. Never an event.
     fn toggle(&mut self, store: &Store, row: TreeRow) {
         if !row.expandable {
             return;
         }
-        if self.expanded.remove(&row.node) {
+        if self.unfolded_mut().remove(&row.node) {
             if let Some(cursor) = self.cursor_node()
+                && self.is_kept(store, cursor.obj)
                 && self.nodes_above(store, cursor).any(|n| n == row.node)
             {
                 self.set_cursor_node(row.node);
             }
         } else {
-            self.expanded.insert(row.node);
+            self.unfolded_mut().insert(row.node);
         }
         self.compute_rows(store);
     }
@@ -499,18 +543,23 @@ impl TreeView {
     /// Unfolds the first `levels` levels, and them only.
     fn unfold_levels(&mut self, store: &Store, levels: u32) {
         // A new set rather than `clear`, which would keep the memory of a whole tree unfolded.
-        self.expanded = HashSet::new();
-        if let Some(start) = self.start.filter(|&obj| store.is_alive(obj)) {
-            self.unfold_first_levels(store, start, levels);
-        }
+        *self.unfolded_mut() = (self.start.filter(|&obj| store.is_alive(obj)))
+            .map(|start| self.first_levels(store, start, levels))
+            .unwrap_or_default();
         self.compute_rows(store);
     }
 
-    /// Unfolds the first levels only, as at the opening. If the current row is hidden, its nearest
+    /// Unfolds the first levels only, as at the opening, or as the filter did. If the current row is hidden, its nearest
     /// ancestor shown becomes the current row. Never an event.
     fn fold_as_opened(&mut self, store: &Store) {
-        self.unfold_levels(store, self.expand_levels);
-        let Some(mut node) = self.cursor_node() else {
+        if self.filter.is_some() {
+            self.unfold_leading();
+            self.compute_rows(store);
+        } else {
+            self.unfold_levels(store, self.expand_levels);
+        }
+        let kept = self.cursor_node().filter(|n| self.is_kept(store, n.obj));
+        let Some(mut node) = kept else {
             return;
         };
         // The farthest ancestor folded, up to the start object: the only one of them shown.
@@ -520,7 +569,7 @@ impl TreeView {
             let Some(above) = self.parent_of(store, node) else {
                 return;
             };
-            if !self.expanded.contains(&above) {
+            if !self.unfolded().contains(&above) {
                 folded = Some(above);
             }
             node = above;
@@ -552,7 +601,7 @@ impl TreeView {
 
     /// `true` if the node of `row` is shown unfolded: it has children, and is unfolded.
     fn is_unfolded(&self, row: TreeRow) -> bool {
-        row.expandable && self.expanded.contains(&row.node)
+        row.expandable && self.unfolded().contains(&row.node)
     }
 
     /// The arrow left: folds the current row if it is unfolded, else selects its parent alone;
@@ -655,16 +704,9 @@ impl TreeView {
                 objects.push(shown);
             }
         }
-        let start = self.start.map(Node::object);
         let mut unfolded = false;
         for &obj in &objects {
-            // The containers of `obj` up to the start object, which the tree shows: `obj` is
-            // reached from it.
-            let mut above = self.parent_of(store, Node::object(obj));
-            while let Some(node) = above {
-                unfolded |= self.expanded.insert(node);
-                above = (self.parent_of(store, node)).filter(|_| Some(node) != start);
-            }
+            unfolded |= self.unfold_above(store, Node::object(obj));
         }
         self.selection.replace_and_reveal(objects);
         // The rows change only if a node was unfolded.
@@ -699,7 +741,13 @@ impl TreeView {
         };
         let expanded = old.expanded.iter().filter_map(image_of).collect();
         let current_list = old.current_list.as_ref().and_then(image_of);
+        let filter = old.filter.as_ref().filter(|_| self.has_filter);
+        let filter = filter.map(|filter| filter.carried(image_of));
         self.expanded = expanded;
+        self.filter = filter;
+        if self.has_filter {
+            self.filter_text.clone_from(&old.filter_text);
+        }
         self.current_list = current_list;
         self.unfolded_start = old.unfolded_start.and_then(image);
         self.selection = old.selection.carried(image);
@@ -775,15 +823,16 @@ impl TreeView {
 
     /// Unfolds the node of `obj`, just created: the rows follow at the next revision.
     pub(crate) fn unfold(&mut self, obj: ObjectId) {
-        self.expanded.insert(Node::object(obj));
+        self.unfold_node(Node::object(obj));
     }
 
     /// The object `obj` was created by an action of the tree: the nodes above it unfold (its parent
-    /// may be a selected object under a folded node), and it becomes the selection, which scrolls
+    /// may be a selected object under a folded node), the filter is cleared, and it becomes the selection, which scrolls
     /// to it. The event of the selection.
     pub(crate) fn created(&mut self, store: &Store, obj: ObjectId) -> Event {
-        let above: Vec<Node> = self.nodes_above(store, Node::object(obj)).collect();
-        self.expanded.extend(above);
+        self.filter = None;
+        self.filter_text.clear();
+        self.unfold_above(store, Node::object(obj));
         self.current_list = None;
         self.selection.set_only(Some(obj))
     }
@@ -791,7 +840,7 @@ impl TreeView {
     /// The object that takes the place of the objects `deleted`, before their deletion. From the
     /// last of them in the order of the tree: its first next sibling that stays, else its last
     /// previous sibling that stays, else its nearest ancestor that stays. An object stays if
-    /// neither it nor one of its ancestors is deleted.
+    /// neither it nor one of its ancestors is deleted; a sibling hidden by the filter does not count.
     pub(crate) fn replacement(
         &self,
         deleted: &HashSet<ObjectId>,
@@ -807,6 +856,7 @@ impl TreeView {
             .children_of(store, self.parent_of(store, Node::object(last))?)
             .filter(|node| node.list.is_none())
             .map(|node| node.obj)
+            .filter(|&obj| obj == last || self.is_kept(store, obj))
             .collect();
         let position = siblings.iter().position(|&s| s == last)?;
         siblings[position + 1..]
@@ -1050,6 +1100,11 @@ impl<'a> TreeRef<'a> {
         self.tree.collapse_all
     }
 
+    /// The text of the filter; `None` for a tree without filter.
+    pub fn filter(&self) -> Option<&'a str> {
+        self.tree.has_filter.then_some(&self.tree.filter_text)
+    }
+
     /// The number of rows shown.
     pub fn row_count(&self) -> usize {
         self.tree.rows.len()
@@ -1177,6 +1232,8 @@ pub(crate) fn ancestors(store: &Store, obj: ObjectId) -> impl Iterator<Item = Ob
     std::iter::successors(Some(obj), |&o| store.container(o).map(|(parent, _)| parent))
 }
 
+#[cfg(test)]
+mod filter_tests;
 #[cfg(test)]
 mod group_tests;
 #[cfg(test)]

@@ -330,6 +330,7 @@ fn check_view(
                 follow_selection: tree.follow_selection,
                 expand_all: tree.expand_all,
                 collapse_all: tree.collapse_all,
+                filter: tree.filter,
                 context_menu: Vec::new(),
                 set,
             }))

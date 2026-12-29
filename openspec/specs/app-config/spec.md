@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.48`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.49`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.47"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.47` et `0.48`
+- **WHEN** `app.json` déclare `"formatVersion": "0.48"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.48` et `0.49`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -1834,3 +1834,10 @@ Le widget `Tree` SHALL accepter deux clés facultatives, `expandAll` et `collaps
 #### Scenario: Dépliage sur une table
 - **WHEN** le widget table de la vue `personnes` déclare `"expandAll": true`
 - **THEN** la lecture échoue avec une erreur qui cite `expandAll`
+
+### Requirement: Filtre déclaré d'un arbre
+Le widget `Tree` SHALL accepter la clé facultative `filter`, un booléen à `false` par défaut : à `true`, l'arbre a un filtre de texte (voir `tree-view`).
+
+#### Scenario: Filtre déclaré
+- **WHEN** le widget arbre de la vue `arbre` déclare `"filter": true`
+- **THEN** la vérification réussit, et l'arbre a un filtre ; sans la clé, il n'en a pas

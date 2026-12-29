@@ -141,6 +141,8 @@ Ordres de grandeur pour 100 000 personnes, dans WSL2 :
 | filtre | 2 ms | 200 ms |
 | dépliage de l'arbre | 1 ms | 200 ms |
 | dépliage de tout l'arbre | 4 ms | 200 ms |
+| premier filtre de l'arbre | 23 ms | 1 s |
+| filtre suivant | 6 ms | 200 ms |
 | validation du document | 8 ms | 200 ms |
 | table des problèmes, 100 000 lignes | 59 ms | 200 ms |
 | icône de colonne avec `Unique` | 57 ms | 200 ms |

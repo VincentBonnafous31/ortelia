@@ -22,7 +22,7 @@ fn model() -> Model {
 /// An application of [`MODEL`] with the given presentations.
 fn app(presentations: &str) -> AppFile {
     let text = format!(
-        r#"{{ "formatVersion": "0.48", "id": "a", "name": "A", "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.49", "id": "a", "name": "A", "icons": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "sources": [
                {{ "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/" }} ],

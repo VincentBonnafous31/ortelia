@@ -335,7 +335,7 @@ view-config-add-prefix = add
 view-config-delete-prefix = delete
 
 # The buttons of a tree, and why the following of the selection cannot be chosen.
-view-config-buttons = Buttons
+view-config-buttons = Band
 view-config-follow-refused = First share the selection of the tree with a view that sends its own
 view-config-existing-action = Existing action: { $action }
 view-config-new-action = Applying will create this action
@@ -362,7 +362,7 @@ view-config-lost-presentations = set of presentations
 view-config-lost-problems = table of the problems
 view-config-lost-levels = unfolded levels
 view-config-lost-follow = following of the selection
-view-config-lost-buttons = folding buttons
+view-config-lost-buttons = buttons and filter of the band
 view-config-lost-class = class of the form
 view-config-lost-banner = hidden banner
 view-config-lost-actions = Applying will remove these actions, which no longer suit: { $actions }

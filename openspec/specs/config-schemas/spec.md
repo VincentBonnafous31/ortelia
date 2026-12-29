@@ -178,11 +178,11 @@ Le schéma de `app.json` SHALL décrire un enfant d'arbre par la clé obligatoir
 - **THEN** la définition d'un enfant d'arbre a la clé obligatoire `path` et les clés facultatives `group`, `icon`, `inline`, `class` et `when`, et n'a pas de clé `reference`
 
 ### Requirement: Document d'une table et suivi de la sélection dans le schéma
-Le schéma de `app.json` SHALL décrire la clé facultative `document` du widget `Table`, un texte, et trois clés facultatives du widget `Tree`, des booléens : `followSelection`, `expandAll` et `collapseAll`. Il MUST NOT décrire ces clés pour les autres widgets.
+Le schéma de `app.json` SHALL décrire la clé facultative `document` du widget `Table`, un texte, et quatre clés facultatives du widget `Tree`, des booléens : `followSelection`, `expandAll`, `collapseAll` et `filter`. Il MUST NOT décrire ces clés pour les autres widgets d'une vue.
 
 #### Scenario: Clés dans le schéma
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** la définition du widget `Table` a la clé facultative `document`, celle du widget `Tree` les clés facultatives `followSelection`, `expandAll` et `collapseAll`, et celle du widget `Form` n'a aucune des quatre
+- **THEN** la définition du widget `Table` a la clé facultative `document`, celle du widget `Tree` les clés facultatives `followSelection`, `expandAll`, `collapseAll` et `filter`, et celle du widget `Form` n'a aucune des cinq
 
 ### Requirement: Modèle de la configuration conforme au schéma
 Le modèle `ortelia:app` et `schemas/app.schema.json` SHALL décrire les mêmes objets. Chaque genre d'objet du schéma MUST avoir sa classe, avec exactement ses clés, hérité compris ; une clé obligatoire correspond à une borne inférieure de 1, une liste à une borne supérieure de -1. Chaque énumération du schéma MUST avoir un énuméré de mêmes valeurs. Un test le vérifie.

@@ -133,6 +133,11 @@ impl RowSelection {
         self.cursor = obj;
     }
 
+    /// The interface scrolls to the current row, once.
+    pub(crate) fn reveal_cursor(&mut self) {
+        self.cursor_moves += 1;
+    }
+
     /// Selects nothing: the current row is not an object. With `scroll`, reached by an arrow, the
     /// interface scrolls to it. `true` if the selection changed.
     pub(crate) fn select_none(&mut self, scroll: bool) -> bool {

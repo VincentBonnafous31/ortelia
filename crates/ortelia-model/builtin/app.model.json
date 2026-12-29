@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.48" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.49" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -759,7 +759,8 @@
                 { "name": "expandLevels", "type": "Int", "defaultValue": "1" },
                 { "name": "followSelection", "type": "Boolean" },
                 { "name": "expandAll", "type": "Boolean", "defaultValue": "false" },
-                { "name": "collapseAll", "type": "Boolean", "defaultValue": "false" }
+                { "name": "collapseAll", "type": "Boolean", "defaultValue": "false" },
+                { "name": "filter", "type": "Boolean", "defaultValue": "false" }
               ],
               "references": [
                 { "name": "send", "type": "Channel", "containment": false },
