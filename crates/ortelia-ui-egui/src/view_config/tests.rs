@@ -6,7 +6,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, Node};
 use ortelia_presentation::{
     ActionKey, ActionPlace, AppState, ArrangeIntent, DataFile, Intent, SharedWith, Side,
-    ViewConfigIntent, ViewKind,
+    TreeButton, ViewConfigIntent, ViewKind,
 };
 use serde_json::Value as Json;
 
@@ -315,4 +315,27 @@ fn action_boxes() {
         is_checked: false,
     };
     assert_eq!(intents, one("personnes", unchecked));
+}
+
+/// Scenario "Case dessinée" of the buttons of a tree; the following of the selection, greyed out
+/// for a tree on its own.
+#[test]
+fn boxes_of_the_buttons_of_a_tree() {
+    let _lock = lock_app_tests();
+    let (_dir, mut state) = in_design(|_| {});
+    state.dispatch(Intent::view_config("arbre", ViewConfigIntent::Flip));
+    let alone = ViewConfigIntent::Selection(SharedWith::Nobody);
+    state.dispatch(Intent::view_config("arbre", alone));
+    let mut harness = drawn(state);
+    let follow = harness.get_by_role_and_label(Role::CheckBox, "Suivre la sélection");
+    assert!(follow.accesskit_node().is_disabled());
+    let intents = given(&mut harness, |h| {
+        h.get_by_role_and_label(Role::CheckBox, "Tout déplier")
+            .click_accesskit();
+    });
+    let checked = ViewConfigIntent::TreeButton {
+        button: TreeButton::ExpandAll,
+        is_checked: true,
+    };
+    assert_eq!(intents, one("arbre", checked));
 }

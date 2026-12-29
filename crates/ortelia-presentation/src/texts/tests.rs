@@ -180,6 +180,8 @@ impl Message<'static> {
             Message::TreeExpand,
             Message::TreeCollapse,
             Message::FollowSelection,
+            Message::ExpandAll,
+            Message::CollapseAll,
             Message::ProblemsSeverity,
             Message::ProblemsText,
             Message::ProblemsObject,

@@ -41,7 +41,7 @@ fn network(data: &Json, widget: &Json) -> (TempDir, AppState) {
         json!({ "_type_": "TextLabel", "key": key, "texts": [
             { "lang": "fr", "text": key }, { "lang": "en", "text": key } ] })
     };
-    let app = json!({ "formatVersion": "0.47", "id": "r", "name": "R",
+    let app = json!({ "formatVersion": "0.48", "id": "r", "name": "R",
         "icons": { "items": [ { "id": "station", "file": "station.svg" } ] },
         "actions": { "items": [
             { "_type_": "Create", "id": "station", "owner": "Reseau", "reference": "stations", "label": "ajouter-station" },
@@ -275,4 +275,36 @@ fn zone_with_an_error() {
     select_row(&mut state, 0);
     let marks: Vec<_> = (0..3).map(|row| tree(&state).marked(row)).collect();
     assert_eq!(marks, [Some(Severity::Error), None, Some(Severity::Error)]);
+}
+
+/// Scenarios "Réseau déplié", "Retour à l'ouverture" and "Nœud de départ replié à la main".
+#[test]
+fn everything_unfolded_then_folded() {
+    let (_dir, mut state) = open();
+    let opened = labels(&state);
+    assert_eq!(opened, ["Réseau", "Stations", "Zones d'alerte"]);
+    tree_intent(&mut state, TreeIntent::ExpandAll);
+    assert_eq!(labels(&state), ROWS);
+    tree_intent(&mut state, TreeIntent::CollapseAll);
+    assert_eq!(labels(&state), opened);
+    toggle(&mut state, "Réseau");
+    assert_eq!(labels(&state), ["Réseau"]);
+    tree_intent(&mut state, TreeIntent::CollapseAll);
+    assert_eq!(labels(&state), opened);
+    assert!(sent(&state).is_empty());
+}
+
+/// Scenario "Objet sélectionné caché".
+#[test]
+fn selected_object_hidden() {
+    let (_dir, mut state) = open();
+    tree_intent(&mut state, TreeIntent::ExpandAll);
+    let s2 = row(&state, "S2");
+    select_row(&mut state, s2);
+    assert_eq!(sent(&state), [1]);
+    tree_intent(&mut state, TreeIntent::CollapseAll);
+    assert_eq!(sent(&state), [1]);
+    assert_eq!(tree_view(&state).selection.selected().len(), 1);
+    tree_intent(&mut state, TreeIntent::SelectNext);
+    assert_eq!(highlighted(&state), ["Zones d'alerte"]);
 }

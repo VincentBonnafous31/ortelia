@@ -43,8 +43,7 @@ pub(crate) fn draw_band(
                 .sense(sense);
             let band = ui.scope_builder(builder, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let image = egui::Image::new(icon::CONFIGURE_URI)
-                        .fit_to_exact_size(egui::vec2(icon::ICON_SIZE, icon::ICON_SIZE));
+                    let image = icon::builtin(icon::CONFIGURE_URI);
                     let button = ui
                         .add(Button::selectable(band.is_flipped, image))
                         .on_hover_text(band.button)
@@ -178,6 +177,23 @@ fn draw_settings(
     if let Some(selection) = &settings.selection {
         let with = draw_list(ui, &names.selection, "selection", selection);
         chosen.extend(with.map(ViewConfigIntent::Selection));
+    }
+    if !settings.buttons.is_empty() {
+        ui.label(&names.buttons);
+        for shown in &settings.buttons {
+            let mut is_checked = shown.is_checked;
+            let checkbox = egui::Checkbox::new(&mut is_checked, &shown.label);
+            let mut response = ui.add_enabled(shown.refused.is_none(), checkbox);
+            if let Some(reason) = &shown.refused {
+                response = response.on_disabled_hover_text(reason);
+            }
+            if response.clicked() {
+                chosen.push(ViewConfigIntent::TreeButton {
+                    button: shown.button,
+                    is_checked,
+                });
+            }
+        }
     }
     if !settings.actions.is_empty() {
         draw_actions(ui, &settings.actions, names, chosen);

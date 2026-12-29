@@ -1,6 +1,6 @@
 //! Measure of the table view on a directory application, for the thresholds of the
 //! specification (sort and filter under 200 ms, preparation of the filter under a second), of the
-//! unfolding of the directory in the tree (under 200 ms), of the validation of the document
+//! unfolding of the directory then of the whole tree (under 200 ms), of the validation of the document
 //! (under 200 ms), of the writing of its first source (aim: under a second for 100 000
 //! persons), of the rebuild of the document of the problems after the name of each person
 //! was emptied (under 200 ms for 100 000 problems), of the icons of a column whose condition
@@ -113,6 +113,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     let dup = Intent::table(&view, TableIntent::SetFilter("dup".into()));
     steps.push(timed(&mut state, &view, "filter \"dup\"", Some(dup)));
     steps.extend(timed_unfolding(&mut state));
+    steps.extend(timed_unfolding_all(&mut state));
     // The application opened again by the service, which gives its document; that opening is
     // not timed.
     let context = AppContext::open(path).map_err(|error| vec![error.to_string()])?;
@@ -165,6 +166,26 @@ fn timed_unfolding(state: &mut AppState) -> Option<Step> {
         name: "unfolding of the directory in the tree",
         time,
         rows: Some(rows),
+    })
+}
+
+/// Times the button that unfolds the whole first tree view of the window, from its state at the
+/// opening. `None` without tree view.
+fn timed_unfolding_all(state: &mut AppState) -> Option<Step> {
+    let view = first_view(state, |view| matches!(view, ViewRef::Tree(_)))?;
+    state.dispatch(Intent::tree(&view, TreeIntent::CollapseAll));
+    state.prepare();
+    let start = Instant::now();
+    state.dispatch(Intent::tree(&view, TreeIntent::ExpandAll));
+    state.prepare();
+    let time = start.elapsed();
+    let Some(ViewRef::Tree(tree)) = state.view(&view) else {
+        return None;
+    };
+    Some(Step {
+        name: "unfolding of the whole tree",
+        time,
+        rows: Some(tree.row_count()),
     })
 }
 
@@ -460,10 +481,10 @@ mod tests {
         let steps = measure(&app_file(&folder)).unwrap_or_else(|errors| panic!("{errors:?}"));
         let rows: Vec<usize> = steps.iter().filter_map(|step| step.rows).collect();
         // 10 persons; `d` is in `Dupont`, `Durand`, `Richard`… and `dup` only in `Dupont`.
-        // Then the tree unfolded (the root, the directory and its 10 persons), no validation
+        // Then the tree unfolded (the root, the directory and its 10 persons), by a node then whole, no validation
         // problem, the 10 persons written, one problem per person once their names emptied, the
         // 10 persons with their icons, and after each of the two changes followed by the preview.
-        assert_eq!(rows, [10, 10, rows[2], 1, 12, 0, 10, 10, 10, 10, 10]);
+        assert_eq!(rows, [10, 10, rows[2], 1, 12, 12, 0, 10, 10, 10, 10, 10]);
         assert!(rows[2] < 10, "{rows:?}");
         let report = report(&steps);
         assert_eq!(report.lines().count(), 2 + steps.len(), "{report}");

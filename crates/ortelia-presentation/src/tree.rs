@@ -63,6 +63,11 @@ pub enum TreeIntent {
     /// A click on the button "Follow selection": makes it active if it is inactive, inactive
     /// otherwise. Neither the selection nor the nodes unfolded change; nothing is sent.
     ToggleFollow,
+    /// A click on the button that unfolds every node. The selection does not change.
+    ExpandAll,
+    /// A click on the button that puts the nodes back as at the opening. The selection does not
+    /// change.
+    CollapseAll,
 }
 
 /// A node of the tree: an object, or the intermediate node of one of its references. A plain value,
@@ -144,6 +149,9 @@ pub struct TreeView {
     /// `followSelection`); `Some(true)` while it is active, a selection received unfolds the
     /// parents of its objects and scrolls to them.
     follow: Option<bool>,
+    /// The buttons "Expand all" and "Collapse all" declared.
+    expand_all: bool,
+    collapse_all: bool,
     /// The nodes unfolded.
     expanded: HashSet<Node>,
     selection: RowSelection,
@@ -211,6 +219,8 @@ impl TreeView {
             children,
             expand_levels: view.expand_levels,
             follow: view.follow_selection,
+            expand_all: view.expand_all,
+            collapse_all: view.collapse_all,
             expanded: HashSet::new(),
             selection: RowSelection::default(),
             current_list: None,
@@ -253,7 +263,7 @@ impl TreeView {
             if let Some(start) = self.start
                 && self.unfolded_start != Some(start)
             {
-                self.unfold_first_levels(store, start);
+                self.unfold_first_levels(store, start, self.expand_levels);
                 self.unfolded_start = Some(start);
             }
             // Alive, and still under the children declared: they change with the configuration.
@@ -310,11 +320,11 @@ impl TreeView {
         self.unfolded_start = None;
     }
 
-    /// Unfolds the nodes of the first `expand_levels` levels that have children, from `start`.
+    /// Unfolds the nodes of the first `levels` levels that have children, from `start`.
     /// The nodes of the last of these levels are not pushed: a list of 100 000 leaves is not
     /// walked.
-    fn unfold_first_levels(&mut self, store: &Store, start: ObjectId) {
-        if self.expand_levels == 0 {
+    fn unfold_first_levels(&mut self, store: &Store, start: ObjectId, levels: u32) {
+        if levels == 0 {
             return;
         }
         let mut stack: Vec<(Node, u32)> = vec![(Node::object(start), 0)];
@@ -323,7 +333,7 @@ impl TreeView {
                 continue;
             }
             self.expanded.insert(node);
-            if depth + 1 < self.expand_levels {
+            if depth + 1 < levels {
                 stack.extend(
                     self.children_of(store, node)
                         .map(|child| (child, depth + 1)),
@@ -414,6 +424,14 @@ impl TreeView {
                 }
                 false
             }
+            TreeIntent::ExpandAll => {
+                self.unfold_levels(store, u32::MAX);
+                false
+            }
+            TreeIntent::CollapseAll => {
+                self.fold_as_opened(store);
+                false
+            }
         };
         // The current row is an object again.
         if self.selection.cursor().is_some() {
@@ -470,15 +488,53 @@ impl TreeView {
             if let Some(cursor) = self.cursor_node()
                 && self.nodes_above(store, cursor).any(|n| n == row.node)
             {
-                let is_list = row.node.list.is_some();
-                self.current_list = is_list.then_some(row.node);
-                self.selection
-                    .set_cursor((!is_list).then_some(row.node.obj));
+                self.set_cursor_node(row.node);
             }
         } else {
             self.expanded.insert(row.node);
         }
         self.compute_rows(store);
+    }
+
+    /// Unfolds the first `levels` levels, and them only.
+    fn unfold_levels(&mut self, store: &Store, levels: u32) {
+        // A new set rather than `clear`, which would keep the memory of a whole tree unfolded.
+        self.expanded = HashSet::new();
+        if let Some(start) = self.start.filter(|&obj| store.is_alive(obj)) {
+            self.unfold_first_levels(store, start, levels);
+        }
+        self.compute_rows(store);
+    }
+
+    /// Unfolds the first levels only, as at the opening. If the current row is hidden, its nearest
+    /// ancestor shown becomes the current row. Never an event.
+    fn fold_as_opened(&mut self, store: &Store) {
+        self.unfold_levels(store, self.expand_levels);
+        let Some(mut node) = self.cursor_node() else {
+            return;
+        };
+        // The farthest ancestor folded, up to the start object: the only one of them shown.
+        let start = self.start.map(Node::object);
+        let mut folded = None;
+        while Some(node) != start {
+            let Some(above) = self.parent_of(store, node) else {
+                return;
+            };
+            if !self.expanded.contains(&above) {
+                folded = Some(above);
+            }
+            node = above;
+        }
+        if let Some(node) = folded {
+            self.set_cursor_node(node);
+        }
+    }
+
+    /// Makes `node` the current row, without changing the selection.
+    fn set_cursor_node(&mut self, node: Node) {
+        let is_list = node.list.is_some();
+        self.current_list = is_list.then_some(node);
+        self.selection.set_cursor((!is_list).then_some(node.obj));
     }
 
     /// The node of the current row, shown or not.
@@ -982,6 +1038,16 @@ impl<'a> TreeRef<'a> {
     /// without the button. A click on it gives [`TreeIntent::ToggleFollow`].
     pub fn follow(&self) -> Option<bool> {
         self.tree.follow
+    }
+
+    /// `true` with the button "Expand all", which gives [`TreeIntent::ExpandAll`].
+    pub fn has_expand_all(&self) -> bool {
+        self.tree.expand_all
+    }
+
+    /// `true` with the button "Collapse all", which gives [`TreeIntent::CollapseAll`].
+    pub fn has_collapse_all(&self) -> bool {
+        self.tree.collapse_all
     }
 
     /// The number of rows shown.

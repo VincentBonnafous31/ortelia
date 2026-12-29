@@ -26,6 +26,8 @@ fn tree_view() {
             send: None,
             receive: vec![],
             follow_selection: None,
+            expand_all: false,
+            collapse_all: false,
             context_menu: vec![],
             presentations: None
         })
@@ -40,6 +42,8 @@ fn tree_view() {
             class: model.class_id("Racine").expect("Racine"),
             expand_levels: 2,
             follow_selection: None,
+            expand_all: false,
+            collapse_all: false,
             context_menu: vec![],
             set: SetId::DEFAULT
         })

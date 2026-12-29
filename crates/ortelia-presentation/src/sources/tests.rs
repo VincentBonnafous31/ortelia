@@ -514,7 +514,7 @@ fn reload_from_the_menu_of_the_table() {
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
     let model = crate::test_support::test_file("reseau-meteo/reseau.model.json");
-    let app = r#"{ "formatVersion": "0.47", "id": "test", "name": "Test", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.48", "id": "test", "name": "Test", "presentations": {}, "icons": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
             { "_type_": "File", "id": "stations", "format": "json", "file": "data/stations.json",

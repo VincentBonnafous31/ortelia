@@ -374,6 +374,10 @@ pub struct CheckedTreeView {
     /// The initial state of its button "Follow selection"; `None`: the tree has no such
     /// button (no `followSelection`).
     pub follow_selection: Option<bool>,
+    /// The tree has a button that unfolds everything.
+    pub expand_all: bool,
+    /// The tree has a button that puts its nodes back as at the opening.
+    pub collapse_all: bool,
     /// The entries of its context menu.
     pub context_menu: Vec<CheckedMenuEntry>,
     /// The set of presentations of its children, labels and icons.

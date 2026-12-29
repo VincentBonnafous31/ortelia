@@ -108,6 +108,9 @@ tree-expand = Expand
 tree-collapse = Collapse
 # The button of a tree that unfolds and selects the objects it receives, and its tooltip.
 tree-follow-selection = Follow selection
+# The buttons of a tree that unfold and fold everything, and their tooltips.
+tree-expand-all = Expand all
+tree-collapse-all = Collapse all
 
 ## Table of the problems
 
@@ -330,6 +333,10 @@ view-config-delete = Delete
 # The beginning of the identifier of an action created.
 view-config-add-prefix = add
 view-config-delete-prefix = delete
+
+# The buttons of a tree, and why the following of the selection cannot be chosen.
+view-config-buttons = Buttons
+view-config-follow-refused = First share the selection of the tree with a view that sends its own
 view-config-existing-action = Existing action: { $action }
 view-config-new-action = Applying will create this action
 view-config-same-shortcut = Two actions of this view would have the same shortcut, { $shortcut }
@@ -355,6 +362,7 @@ view-config-lost-presentations = set of presentations
 view-config-lost-problems = table of the problems
 view-config-lost-levels = unfolded levels
 view-config-lost-follow = following of the selection
+view-config-lost-buttons = folding buttons
 view-config-lost-class = class of the form
 view-config-lost-banner = hidden banner
 view-config-lost-actions = Applying will remove these actions, which no longer suit: { $actions }

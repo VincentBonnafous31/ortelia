@@ -3219,6 +3219,16 @@
               ],
               "default": null
             },
+            "expandAll": {
+              "description": "`true`: gives the tree a button that unfolds all its nodes. `false` by default.",
+              "type": "boolean",
+              "default": false
+            },
+            "collapseAll": {
+              "description": "`true`: gives the tree a button that puts its nodes back as when the application opens\n(`expandLevels`). `false` by default.",
+              "type": "boolean",
+              "default": false
+            },
             "contextMenu": {
               "description": "The entries of the menu opened by a right click. The menu shows the actions that apply\nto the selection.",
               "type": "array",

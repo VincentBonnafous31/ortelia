@@ -40,29 +40,8 @@ pub(crate) fn draw_tree_view(
     texts: &UiTexts,
     actions: &mut ViewActions<'_>,
 ) -> Vec<TreeIntent> {
-    // The button "Follow selection", above the rows, on the right; outside the node `Tree`.
-    let mut intents = Vec::new();
-    if let Some(active) = tree.follow() {
-        // A panel of the view, as the banner of a form: the rows below get exactly the height
-        // left, and scroll to a row within it.
-        egui::Panel::top(("tree_follow", tree.id()))
-            .resizable(false)
-            .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 2)))
-            .show(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                    let image = egui::Image::new(icon::FOLLOW_URI)
-                        .fit_to_exact_size(egui::vec2(icon::ICON_SIZE, icon::ICON_SIZE));
-                    let response = ui
-                        .add(egui::Button::selectable(active, image))
-                        .on_hover_text(&texts.follow_selection)
-                        // `selectable` gives the button its state for AccessKit (`Toggled`).
-                        .accessible_name(&texts.follow_selection);
-                    if response.clicked() {
-                        intents.push(TreeIntent::ToggleFollow);
-                    }
-                });
-            });
-    }
+    let mut intents = draw_band(ui, tree, texts);
+    let band_clicked = !intents.is_empty();
     let builder = UiBuilder::new().accessibility_role(Role::Tree);
     let rows = ui
         .scope_builder(builder, |ui| {
@@ -71,7 +50,7 @@ pub(crate) fn draw_tree_view(
             // at the bottom of the view.
             egui::ScrollArea::horizontal()
                 .auto_shrink(false)
-                .show(ui, |ui| draw_tree(ui, tree, texts, actions))
+                .show(ui, |ui| draw_tree(ui, tree, texts, actions, band_clicked))
                 .inner
         })
         .inner;
@@ -79,11 +58,69 @@ pub(crate) fn draw_tree_view(
     intents
 }
 
+/// Draws the buttons that the tree declares, above its rows and outside the node `Tree`: those that
+/// unfold and fold on the left, "Follow selection" on the right. Nothing without button.
+fn draw_band(ui: &mut egui::Ui, tree: TreeRef<'_>, texts: &UiTexts) -> Vec<TreeIntent> {
+    let mut intents = Vec::new();
+    let folding = [
+        tree.has_expand_all().then_some((
+            icon::EXPAND_ALL_URI,
+            &texts.expand_all,
+            TreeIntent::ExpandAll,
+        )),
+        tree.has_collapse_all().then_some((
+            icon::COLLAPSE_ALL_URI,
+            &texts.collapse_all,
+            TreeIntent::CollapseAll,
+        )),
+    ];
+    if tree.follow().is_none() && folding.iter().all(Option::is_none) {
+        return intents;
+    }
+    // A panel of the view, as the banner of a form: the rows below get exactly the height left,
+    // and scroll to a row within it.
+    egui::Panel::top(("tree_band", tree.id()))
+        .resizable(false)
+        .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 2)))
+        .show(ui, |ui| {
+            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(active) = tree.follow() {
+                    let response = ui
+                        .add(egui::Button::selectable(
+                            active,
+                            icon::builtin(icon::FOLLOW_URI),
+                        ))
+                        .on_hover_text(&texts.follow_selection)
+                        // `selectable` gives the button its state for AccessKit (`Toggled`).
+                        .accessible_name(&texts.follow_selection);
+                    if response.clicked() {
+                        intents.push(TreeIntent::ToggleFollow);
+                    }
+                }
+                ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
+                    for (uri, name, intent) in folding.into_iter().flatten() {
+                        // Without frame until hovered, as the button on the right.
+                        let button =
+                            egui::Button::new(icon::builtin(uri)).frame_when_inactive(false);
+                        let response = ui.add(button).on_hover_text(name).accessible_name(name);
+                        if response.clicked() {
+                            intents.push(intent);
+                        }
+                    }
+                });
+            });
+        });
+    intents
+}
+
+/// Draws the rows. After a click on the band (`band_clicked`), they take the focus: the arrows
+/// still move in them.
 fn draw_tree(
     ui: &mut egui::Ui,
     tree: TreeRef<'_>,
     texts: &UiTexts,
     actions: &mut ViewActions<'_>,
+    band_clicked: bool,
 ) -> Vec<TreeIntent> {
     let id = scope::id(ui.ctx(), ("tree", tree.id()));
     let scroll_to = rows::scroll_target(ui, id, tree.cursor_moves(), || tree.cursor_row());
@@ -106,7 +143,7 @@ fn draw_tree(
     .collect();
     // Read before the table borrows `ui`: Ctrl (Cmd on a Mac) and Shift of a click on a row.
     let modifiers = ui.input(|i| i.modifiers);
-    let mut clicked = false;
+    let mut clicked = band_clicked;
 
     let builder = TableBuilder::new(ui).id_salt(id).sense(Sense::click());
     let node = |row| tree.node(row);

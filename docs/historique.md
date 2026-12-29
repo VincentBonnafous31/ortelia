@@ -67,6 +67,7 @@ Construire une application plus riche dans le mode design, et coder ce qui manqu
 |---|---|---|
 | 1. Créer un modèle | un modèle déduit d'un fichier JSON, qui devient la source de l'application, ou tiré d'un JSON Schema ; texte des littéraux dans les fichiers ; fichier d'une source choisi dans la boîte du système | `import-json`, `import-json-schema`, `selecteur-fichier` |
 | 2. Première version | l'exemple `reseau-meteo` et son pas à pas ; après l'essai : une contrainte respectée quand une valeur manque, son message choisi parmi les textes, un nœud intermédiaire par liste dans un arbre, une table de contenu aux colonnes de la présentation, une fiche dessous ou à droite d'une table ou d'un arbre | `retours-meteo`, `noeuds-intermediaires`, `contenu-et-fiche` |
+| 3. Travail sur l'arbre | un bandeau aux boutons choisis en mode design : tout déplier, tout replier, suivre la sélection | `bandeau-arbre` |
 
 ## Les essais techniques
 

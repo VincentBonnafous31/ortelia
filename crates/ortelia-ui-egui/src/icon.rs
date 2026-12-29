@@ -35,16 +35,29 @@ pub(crate) const WARNING_MARK_URI: &str = "bytes://ortelia/builtin/warning.svg";
 pub(crate) const INFO_MARK_URI: &str = "bytes://ortelia/builtin/info.svg";
 /// The URI of the icon of the button "Follow selection" of a tree.
 pub(crate) const FOLLOW_URI: &str = "bytes://ortelia/builtin/follow.svg";
+/// The URIs of the icons of the buttons of a tree that unfold and fold everything.
+pub(crate) const EXPAND_ALL_URI: &str = "bytes://ortelia/builtin/expand-all.svg";
+pub(crate) const COLLAPSE_ALL_URI: &str = "bytes://ortelia/builtin/collapse-all.svg";
 /// The URI of the icon of the button that turns a view over, in design mode.
 pub(crate) const CONFIGURE_URI: &str = "bytes://ortelia/builtin/configure.svg";
 /// The icons of Ortelia itself: the marks, and the buttons of a tree and of a view.
-const BUILTIN: [(&str, &[u8]); 5] = [
+const BUILTIN: [(&str, &[u8]); 7] = [
     (ERROR_MARK_URI, include_bytes!("../icons/error.svg")),
     (WARNING_MARK_URI, include_bytes!("../icons/warning.svg")),
     (INFO_MARK_URI, include_bytes!("../icons/info.svg")),
     (FOLLOW_URI, include_bytes!("../icons/follow.svg")),
+    (EXPAND_ALL_URI, include_bytes!("../icons/expand-all.svg")),
+    (
+        COLLAPSE_ALL_URI,
+        include_bytes!("../icons/collapse-all.svg"),
+    ),
     (CONFIGURE_URI, include_bytes!("../icons/configure.svg")),
 ];
+
+/// The image of an icon of Ortelia, one of the URIs above, at the size of the icons.
+pub(crate) fn builtin(uri: &'static str) -> egui::Image<'static> {
+    egui::Image::new(uri).fit_to_exact_size(egui::vec2(ICON_SIZE, ICON_SIZE))
+}
 
 /// The URI of the mark of `severity`.
 pub(crate) fn mark_uri(severity: Severity) -> &'static str {

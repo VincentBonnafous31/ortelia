@@ -94,6 +94,9 @@ pub struct UiTexts {
     pub tree_collapse: String,
     /// The name and the tooltip of the button of a tree that follows the selection.
     pub follow_selection: String,
+    /// The names and the tooltips of the buttons of a tree that unfold and fold everything.
+    pub expand_all: String,
+    pub collapse_all: String,
     pub button_save: String,
     pub button_dont_save: String,
     pub title_save_failed: String,
@@ -198,6 +201,8 @@ impl UiTexts {
             tree_expand: text(Message::TreeExpand),
             tree_collapse: text(Message::TreeCollapse),
             follow_selection: text(Message::FollowSelection),
+            expand_all: text(Message::ExpandAll),
+            collapse_all: text(Message::CollapseAll),
             button_save: text(Message::Save),
             button_dont_save: text(Message::DontSave),
             title_save_failed: text(Message::SaveFailed),

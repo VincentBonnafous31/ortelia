@@ -9,8 +9,8 @@ use super::start::{begin, remodel, rows, save_design, stock};
 use super::*;
 use crate::test_support::widget_of;
 use crate::{
-    ArrangeIntent, DataFile, FileMode, FileSetting, SharedWith, Side, ViewConfigIntent, ViewKind,
-    ViewSettings,
+    ArrangeIntent, DataFile, FileMode, FileSetting, SharedWith, Side, TreeButton, ViewConfigIntent,
+    ViewKind, ViewRef, ViewSettings,
 };
 use ortelia_model::store::Position;
 
@@ -1003,4 +1003,118 @@ fn view_turned_over_arranged() {
     assert_eq!(settings(&state, "personnes").id, "gens");
     apply(&mut state, "personnes");
     assert!(shown(&state).contains("principal h(proprietes 350, gens 650)"));
+}
+
+/// The buttons of the tree `view`: the labels checked, and those greyed out with their reason.
+fn buttons(state: &AppState, view: &str) -> (Vec<String>, Vec<String>) {
+    let shown = &settings(state, view).buttons;
+    let checked = shown.iter().filter(|b| b.is_checked);
+    let refused = shown.iter().filter_map(|b| b.refused.clone());
+    (
+        checked.map(|b| b.label.clone()).collect(),
+        refused.collect(),
+    )
+}
+
+fn check_button(state: &mut AppState, button: TreeButton, is_checked: bool) {
+    send(
+        state,
+        "arbre",
+        ViewConfigIntent::TreeButton { button, is_checked },
+    );
+}
+
+/// Scenarios "Boutons cochés", "Bouton décoché", "Case remise" and "Autre genre".
+#[test]
+fn buttons_of_a_tree() {
+    let (_dir, mut state) = directory();
+    flip(&mut state, "arbre");
+    assert_eq!(settings(&state, "arbre").buttons.len(), 3);
+    assert_eq!(buttons(&state, "arbre"), (vec![], vec![]));
+    check_button(&mut state, TreeButton::ExpandAll, true);
+    assert_eq!(title(&state, "arbre"), "arbre *");
+    check_button(&mut state, TreeButton::ExpandAll, false);
+    assert_eq!(title(&state, "arbre"), "arbre");
+    assert_eq!(refusal(&state, "arbre"), "");
+
+    for button in [
+        TreeButton::ExpandAll,
+        TreeButton::CollapseAll,
+        TreeButton::Follow,
+    ] {
+        check_button(&mut state, button, true);
+    }
+    apply(&mut state, "arbre");
+    let written = widget(&state, "arbre");
+    for key in ["expandAll", "collapseAll", "followSelection"] {
+        assert_eq!(written[key], json!(true), "{key}");
+    }
+    let Some(ViewRef::Tree(tree)) = state.view("arbre") else {
+        panic!("a tree")
+    };
+    assert!(tree.has_expand_all() && tree.has_collapse_all());
+    assert_eq!(tree.follow(), Some(true));
+
+    configure(&mut state, |json| {
+        widget_of(json, "arbre")["followSelection"] = json!(false);
+    });
+    flip(&mut state, "arbre");
+    let all = ["Tout déplier", "Tout replier", "Suivre la sélection"];
+    assert_eq!(buttons(&state, "arbre").0, all);
+    check_button(&mut state, TreeButton::Follow, false);
+    apply(&mut state, "arbre");
+    assert_eq!(widget(&state, "arbre")["followSelection"], Json::Null);
+
+    flip(&mut state, "personnes");
+    assert_eq!(settings(&state, "personnes").buttons, []);
+    // Another kind takes the buttons away, and says so.
+    flip(&mut state, "arbre");
+    choose(&mut state, "arbre", ViewKind::Form);
+    assert_eq!(settings(&state, "arbre").buttons, []);
+    let lost = &settings(&state, "arbre").lost;
+    assert!(lost[0].contains("boutons de dépliage"), "{lost:?}");
+}
+
+/// Scenario "Sélection à part" of the buttons.
+#[test]
+fn follow_needs_a_shared_selection() {
+    let (_dir, mut state) = directory();
+    flip(&mut state, "arbre");
+    let shared = settings(&state, "arbre").selection.as_ref();
+    let shared = shared.expect("a selection").selected.clone();
+    check_button(&mut state, TreeButton::Follow, true);
+    share(&mut state, "arbre", SharedWith::Nobody);
+    let (checked, refused) = buttons(&state, "arbre");
+    assert_eq!(checked, [""; 0]);
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    share(&mut state, "arbre", shared);
+    let (checked, refused) = buttons(&state, "arbre");
+    assert_eq!(
+        (checked, refused),
+        (vec!["Suivre la sélection".into()], vec![])
+    );
+}
+
+/// A box that changes nothing leaves no mark: greyed out, or whose button was declared elsewhere.
+#[test]
+fn button_without_effect_not_marked() {
+    let (_dir, mut state) = directory();
+    flip(&mut state, "arbre");
+    let shared = settings(&state, "arbre").selection.as_ref();
+    let shared = shared.expect("a selection").selected.clone();
+    share(&mut state, "arbre", SharedWith::Nobody);
+    apply(&mut state, "arbre");
+    flip(&mut state, "arbre");
+    share(&mut state, "arbre", shared);
+    check_button(&mut state, TreeButton::Follow, true);
+    assert_eq!(title(&state, "arbre"), "arbre *");
+    share(&mut state, "arbre", SharedWith::Nobody);
+    assert_eq!(title(&state, "arbre"), "arbre");
+
+    check_button(&mut state, TreeButton::ExpandAll, true);
+    assert_eq!(title(&state, "arbre"), "arbre *");
+    configure(&mut state, |json| {
+        widget_of(json, "arbre")["expandAll"] = json!(true);
+    });
+    assert_eq!(title(&state, "arbre"), "arbre");
 }

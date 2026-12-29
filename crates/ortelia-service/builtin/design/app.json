@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.47",
+  "formatVersion": "0.48",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1376,6 +1376,12 @@
       { "_type_": "ElementLabel", "element": "Tree.followSelection", "texts": [
           { "lang": "fr", "text": "Suivre la sélection" },
           { "lang": "en", "text": "Follow the selection" } ] },
+      { "_type_": "ElementLabel", "element": "Tree.expandAll", "texts": [
+          { "lang": "fr", "text": "Bouton « Tout déplier »" },
+          { "lang": "en", "text": "“Expand all” button" } ] },
+      { "_type_": "ElementLabel", "element": "Tree.collapseAll", "texts": [
+          { "lang": "fr", "text": "Bouton « Tout replier »" },
+          { "lang": "en", "text": "“Collapse all” button" } ] },
       { "_type_": "ElementLabel", "element": "Tree.send", "texts": [
           { "lang": "fr", "text": "Canal envoyé" },
           { "lang": "en", "text": "Channel sent" } ] },
@@ -2290,6 +2296,8 @@
               { "label": "onglet-donnees", "elements": [
                   { "_type_": "Field", "path": "data" },
                   { "_type_": "Field", "path": "expandLevels" },
+                  { "_type_": "Field", "path": "expandAll" },
+                  { "_type_": "Field", "path": "collapseAll" },
                   { "_type_": "Field", "path": "followSelection" },
                   { "_type_": "Field", "path": "send" },
                   { "_type_": "Field", "path": "receive" },
