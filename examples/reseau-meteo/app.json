@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.55",
+  "formatVersion": "0.56",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -210,6 +210,13 @@
       { "_type_": "TextLabel", "key": "action-ajouter-camera", "texts": [{ "lang": "fr", "text": "Ajouter : Caméra" }] },
       { "_type_": "TextLabel", "key": "action-supprimer", "texts": [{ "lang": "fr", "text": "Supprimer" }] },
       { "_type_": "TextLabel", "key": "titre", "texts": [{ "lang": "fr", "text": "Réseau de stations météo" }] },
+      { "_type_": "TextLabel", "key": "filtre-en-service", "texts": [{ "lang": "fr", "text": "En service" }] },
+      { "_type_": "TextLabel", "key": "filtre-hors-service", "texts": [{ "lang": "fr", "text": "Hors service" }] },
+      { "_type_": "TextLabel", "key": "filtre-synoptiques", "texts": [{ "lang": "fr", "text": "Synoptiques en service" }] },
+      { "_type_": "TextLabel", "key": "filtre-releves", "texts": [{ "lang": "fr", "text": "Relevés" }] },
+      { "_type_": "TextLabel", "key": "filtre-lacunes", "texts": [{ "lang": "fr", "text": "Lacunes" }] },
+      { "_type_": "TextLabel", "key": "filtre-en-cours", "texts": [{ "lang": "fr", "text": "En cours" }] },
+      { "_type_": "TextLabel", "key": "filtre-orange-rouge", "texts": [{ "lang": "fr", "text": "Orange ou rouge" }] },
       { "_type_": "TextLabel", "key": "onglet-stations", "texts": [{ "lang": "fr", "text": "Stations" }] },
       { "_type_": "TextLabel", "key": "onglet-alertes", "texts": [{ "lang": "fr", "text": "Alertes" }] },
       { "_type_": "TextLabel", "key": "onglet-mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] }
@@ -326,6 +333,29 @@
           "movable": true,
           "columnChoice": true,
           "keepSettings": true,
+          "preparedFilters": [
+            {
+              "name": "en-service",
+              "label": "filtre-en-service",
+              "when": { "_type_": "Compare", "path": "active", "op": "EQ", "value": "true" }
+            },
+            {
+              "name": "hors-service",
+              "label": "filtre-hors-service",
+              "when": { "_type_": "Compare", "path": "active", "op": "EQ", "value": "false" }
+            },
+            {
+              "name": "synoptiques",
+              "label": "filtre-synoptiques",
+              "when": {
+                "_type_": "And",
+                "conditions": [
+                  { "_type_": "Compare", "path": "categorie", "op": "EQ", "value": "SYNOPTIQUE" },
+                  { "_type_": "Compare", "path": "active", "op": "EQ", "value": "true" }
+                ]
+              }
+            }
+          ],
           "columns": [
             { "path": "code" },
             { "path": "nom" },
@@ -397,7 +427,11 @@
         "resizable": true,
         "movable": true,
         "columnChoice": true,
-        "keepSettings": true
+        "keepSettings": true,
+        "preparedFilters": [
+          { "name": "releves", "label": "filtre-releves", "when": { "_type_": "InstanceOf", "class": "Releve" } },
+          { "name": "lacunes", "label": "filtre-lacunes", "when": { "_type_": "InstanceOf", "class": "Lacune" } }
+        ]
       } },
       { "class": "Maintenance", "icon": { "default": "cle-plate" } },
       { "class": "Panne", "icon": { "default": "eclair" } },
@@ -434,6 +468,18 @@
           "movable": true,
           "columnChoice": false,
           "keepSettings": true,
+          "preparedFilters": [
+            {
+              "name": "en-cours",
+              "label": "filtre-en-cours",
+              "when": { "_type_": "Not", "condition": { "_type_": "IsSet", "path": "fin" } }
+            },
+            {
+              "name": "orange-rouge",
+              "label": "filtre-orange-rouge",
+              "when": { "_type_": "In", "path": "niveau", "values": [{ "value": "ORANGE" }, { "value": "ROUGE" }] }
+            }
+          ],
           "columns": [
             { "path": "code" },
             { "path": "niveau", "icon": { "_type_": "ObjectIcon" } },

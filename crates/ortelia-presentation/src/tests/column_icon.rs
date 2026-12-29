@@ -11,7 +11,7 @@ use crate::configuration::tests::reopened;
 use crate::form::{ContentLine, FormCell, FormRef};
 use crate::test_support::{cells_of, column_of, form, icon_name, presentation_of, table};
 use crate::tests::config_paths::{
-    At, add, apply, choose_row, content, design, directory_with, entries, field, fill, follow,
+    At, add, apply, choose_entry, choose_row, content, design, directory_with, field, fill, follow,
     holder, no_problem, open, text, texts,
 };
 use crate::tests::content::run;
@@ -156,12 +156,7 @@ fn icons_made_without_json() {
     let condition = At::Row(ICON, "Compare", 0);
     open(editor, condition, "Chemin");
     choose_row(editor, &["situation"]);
-    let married = entries(editor, condition, "Valeur")
-        .iter()
-        .position(|v| v == "MARIE");
-    change(editor, condition, "Valeur", |form, field| {
-        form.choose_intent(field, married)
-    });
+    choose_entry(editor, condition, "Valeur", "MARIE");
     images::open(&mut state, At::Row(ICON, "IconRule", 0), "Icône");
     images::choose(&mut state, "mariage");
 

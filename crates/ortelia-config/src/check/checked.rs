@@ -255,6 +255,8 @@ pub enum CheckedLabel {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedTable {
     pub options: TableOptions,
+    /// Each name once, one active at most.
+    pub prepared_filters: Vec<CheckedPreparedFilter>,
     /// Each attribute once. Empty: those of a class without this section.
     pub columns: Vec<CheckedColumn>,
     /// The initial sort: columns of the table, or attributes of the class if it has none, each once.
@@ -266,6 +268,20 @@ impl CheckedTable {
     pub fn declared_columns(&self) -> Option<&[CheckedColumn]> {
         (!self.columns.is_empty()).then_some(&self.columns)
     }
+}
+
+/// A filter ready to be chosen in a view, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedPreparedFilter {
+    /// Not empty.
+    pub name: String,
+    /// The key of its text.
+    pub label: String,
+    /// Chosen at the opening.
+    pub active: bool,
+    /// The class whose objects the condition reads; an object of another class does not meet it.
+    pub class: ClassId,
+    pub condition: CheckedCondition,
 }
 
 /// What a table has around its rows, and what the user can change in it.

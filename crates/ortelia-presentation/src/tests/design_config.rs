@@ -270,23 +270,21 @@ fn form_of_a_table() {
         .find(|p| p.class == "Personne");
     let section = person.expect("Personne").table.as_ref().expect("table");
     let headers = |names: &[&str]| names.iter().map(|&n| n.to_owned()).collect::<Vec<_>>();
-    assert_eq!(
-        tables(&state),
-        [
-            (
-                headers(&[
-                    "Chemin",
-                    "Largeur",
-                    "Alignement",
-                    "Format",
-                    "Valeur masquée",
-                    "Masquée"
-                ]),
-                section.columns.len()
-            ),
-            (headers(&["Chemin", "Ordre"]), section.sort.len())
-        ]
-    );
+    let columns = headers(&[
+        "Chemin",
+        "Largeur",
+        "Alignement",
+        "Format",
+        "Valeur masquée",
+        "Masquée",
+    ]);
+    assert_eq!(tables(&state), [(columns, section.columns.len())]);
+    show_tab(&mut state, FORM, "Filtres préparés");
+    let filters = headers(&["Nom", "Libellé", "Actif à l'ouverture"]);
+    assert_eq!(tables(&state), [(filters, 0)]);
+    show_tab(&mut state, FORM, "Tri");
+    let sort = headers(&["Chemin", "Ordre"]);
+    assert_eq!(tables(&state), [(sort, section.sort.len())]);
 }
 
 /// Scenario "Widget d'une vue".

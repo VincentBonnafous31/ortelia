@@ -126,6 +126,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     steps.push(timed_problems(path)?);
     steps.push(timed_icons(path, &view)?);
     steps.extend(timed_column_filter(path, &view)?);
+    steps.push(timed_prepared_filter(path, &view)?);
     steps.push(timed_preview(path, &view)?);
     steps.push(timed_configuration(path, &view)?);
     Ok(steps)
@@ -440,6 +441,20 @@ fn timed_column_filter(path: &Path, view: &str) -> Result<[Step; 3], Vec<String>
         })),
     );
     Ok([opened, left_out, last])
+}
+
+/// Times the choice of a prepared filter, which reads its condition for every person.
+fn timed_prepared_filter(path: &Path, view: &str) -> Result<Step, Vec<String>> {
+    let when = serde_json::json!(
+        { "_type_": "Compare", "path": "situation", "op": "EQ", "value": "MARIE" });
+    let filters = serde_json::json!([ { "name": "maries", "label": "maries", "when": when } ]);
+    let mut state = opened_with(path, |app| {
+        tables_of_persons(app).for_each(|table| table["preparedFilters"] = filters.clone());
+    })?;
+    state.prepare();
+    let choose = Intent::table(view, TableIntent::ChooseFilter(Some(0)));
+    let name = "prepared filter chosen (situation)";
+    Ok(timed(&mut state, view, name, Some(choose)))
 }
 
 /// The row of the tree of the window of design whose label is `label`.

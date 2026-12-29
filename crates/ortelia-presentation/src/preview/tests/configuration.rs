@@ -10,8 +10,10 @@ use serde_json::{Value as Json, json};
 use super::*;
 use crate::session::SessionFile;
 use crate::test_support::{
-    assert_parts, directory_edited, presentation_of, send_to_table, split, table_view,
+    assert_parts, declare_prepared_filters, directory_edited, presentation_of, send_to_table,
+    split, table_view,
 };
+use crate::tests::label_editor::label;
 use crate::{FilterIntent, FormCell};
 
 const APP: &str = "app.json";
@@ -470,6 +472,32 @@ fn filter_of_a_column_kept() {
     let toggle = TableIntent::Filter(FilterIntent::Toggle { column });
     send_to_table(&mut state, "personnes", toggle);
     assert_ne!(opening(&state), before);
+}
+
+/// Scenarios "Filtre préparé gardé" and "Filtre rendu actif".
+#[test]
+fn choice_of_a_prepared_filter_kept() {
+    let dir = directory_edited(|app| declare_prepared_filters(app, ""));
+    let mut state = enter(&dir);
+    let choose = TableIntent::ChooseFilter(Some(1));
+    send_to_table(&mut state, "personnes", choose);
+    // The text of the filter chosen, and the number of rows.
+    let shown = |state: &AppState| {
+        let table = table_view(state, "personnes");
+        let filter = &table.prepared_filters()[table.chosen_filter().expect("a filter")];
+        (filter.text().to_owned(), table.row_count())
+    };
+    configure(&mut state, |json| {
+        columns(json)[0]["width"] = json!(222);
+        label(json, "maries")["texts"][0]["text"] = json!("Mariées et mariés");
+    });
+    assert_eq!(shown(&state), ("Mariées et mariés".to_owned(), 3));
+
+    configure(&mut state, |json| {
+        let table = &mut presentation_of(json, "Personne")["table"];
+        table["preparedFilters"][0]["active"] = json!(true);
+    });
+    assert_eq!(shown(&state), ("Joignables".to_owned(), 6));
 }
 
 /// The merge of the columns: one added, one removed, another moved.

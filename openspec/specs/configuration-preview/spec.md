@@ -45,7 +45,7 @@ Quand ni le modèle, ni la classe racine, ni les sources ne changent, un changem
 - **THEN** `personnes.json` est écrit sans question, et `app.json` n'est pas écrit
 
 ### Requirement: Réglages de l'utilisateur et valeurs déclarées
-Quand la configuration change, une valeur déclarée qui change SHALL l'emporter sur le réglage de l'utilisateur, et tout autre réglage SHALL être gardé. Sont comparés un à un, par l'identifiant de leur vue ou de leur split : la liste ordonnée des colonnes, la largeur de chaque colonne, son masquage, le tri, les parts d'un split, l'activité du suivi de la sélection et la taille de la fenêtre. Les filtres, celui de chaque colonne compris, et la langue choisie SHALL être gardés. L'état de session enregistré ensuite SHALL porter les valeurs montrées.
+Quand la configuration change, une valeur déclarée qui change SHALL l'emporter sur le réglage de l'utilisateur, et tout autre réglage SHALL être gardé. Sont comparés un à un, par l'identifiant de leur vue ou de leur split : la liste ordonnée des colonnes, la largeur de chaque colonne, son masquage, le tri, les parts d'un split, l'activité du suivi de la sélection, le filtre préparé choisi et la taille de la fenêtre. Le filtre de texte, celui de chaque colonne et la langue choisie SHALL être gardés. L'état de session enregistré ensuite SHALL porter les valeurs montrées.
 
 #### Scenario: Largeur déclarée changée
 - **WHEN** l'utilisateur a élargi `nom` à 200 points et `prenom` à 180, puis que la largeur déclarée de `nom` passe de 140 à 150
@@ -74,6 +74,14 @@ Quand la configuration change, une valeur déclarée qui change SHALL l'emporter
 #### Scenario: Colonne filtrée gardée
 - **WHEN** la table ne garde que `MARIE` pour `situation`, puis que la largeur de `nom` est changée en mode design et appliquée
 - **THEN** la table montre les mêmes lignes, et `situation` est toujours filtrée
+
+#### Scenario: Filtre préparé gardé
+- **WHEN** l'utilisateur a choisi le filtre préparé `maries`, puis que son libellé et la largeur de `nom` sont changés en mode design et appliqués
+- **THEN** `maries` est toujours choisi, sous son nouveau libellé
+
+#### Scenario: Filtre rendu actif
+- **WHEN** l'utilisateur a choisi le filtre préparé `maries`, puis que `joignables` est déclaré actif à l'ouverture en mode design et appliqué
+- **THEN** `joignables` est choisi
 
 ### Requirement: Vues reprises
 Une vue qui garde son identifiant et son genre de widget SHALL garder sa sélection, ses nœuds dépliés, l'objet qu'elle montre et ses onglets courants, tant qu'elle peut encore les montrer. Toute autre vue SHALL être comme à l'ouverture.

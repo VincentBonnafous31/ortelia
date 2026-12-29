@@ -114,6 +114,8 @@ pub enum Message<'a> {
     FilterHint,
     ClearFilter,
     ClearFilters,
+    PreparedFilter,
+    AllRows,
     FilterColumn,
     SearchValues,
     AllValues,
@@ -470,6 +472,8 @@ impl Message<'_> {
             Message::FilterHint => "filter-hint",
             Message::ClearFilter => "filter-clear",
             Message::ClearFilters => "filter-clear-all",
+            Message::PreparedFilter => "filter-prepared",
+            Message::AllRows => "filter-all-rows",
             Message::FilterColumn => "filter-column",
             Message::SearchValues => "filter-search",
             Message::AllValues => "filter-all",
@@ -745,6 +749,8 @@ impl Message<'_> {
             | Message::FilterHint
             | Message::ClearFilter
             | Message::ClearFilters
+            | Message::PreparedFilter
+            | Message::AllRows
             | Message::FilterColumn
             | Message::SearchValues
             | Message::AllValues

@@ -141,6 +141,7 @@ Ordres de grandeur pour 100 000 personnes, dans WSL2 :
 | filtre | 2 ms | 200 ms |
 | filtre d'une colonne, ouverture (100 000 valeurs différentes) | 32 ms | 200 ms |
 | filtre d'une colonne, valeur cochée ou décochée | 4 ms | 200 ms |
+| filtre préparé choisi | 2 ms | 200 ms |
 | dépliage de l'arbre | 1 ms | 200 ms |
 | dépliage de tout l'arbre | 4 ms | 200 ms |
 | premier filtre de l'arbre | 23 ms | 1 s |

@@ -381,6 +381,12 @@ pub enum ConfigError {
     HiddenColumn { class: String, path: String },
     /// All the columns of the table of `class` are hidden at first.
     NoShownColumn { class: String },
+    /// A prepared filter of the table of `class` has an empty name.
+    UnnamedPreparedFilter { class: String },
+    /// Two prepared filters of the table of `class` have the same name.
+    DuplicatePreparedFilter { class: String, name: String },
+    /// The prepared filter `name` is active, after another one of the same table.
+    SecondActiveFilter { class: String, name: String },
     /// A link of the path of a child of the tree of a presentation names no reference of the
     /// class reached (`owner`).
     UnknownTreeChild {

@@ -35,7 +35,7 @@ fn inherited_model() -> Arc<Model> {
 /// An application of languages `fr` and `en` with the labels `labels`, whose window shows the
 /// table of `/annuaire/personnes`.
 fn app(labels: Value) -> Value {
-    json!({ "formatVersion": "0.55", "id": "a", "name": "A", "presentations": {}, "icons": {}, "actions": {},
+    json!({ "formatVersion": "0.56", "id": "a", "name": "A", "presentations": {}, "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": labels },
         "model": { "file": "m.model.json", "root": "Racine" },
         "window": { "content": { "_type_": "View", "id": "v",
@@ -453,6 +453,16 @@ fn unused_text() {
     let key = "annuaire-ttire".to_owned();
     assert_eq!(warnings(&found), [ConfigWarning::UnusedText { key }]);
     assert_cites(&found.warnings[0].to_string(), &["annuaire-ttire"]);
+}
+
+/// Scenario "Libellé cité" of the prepared filters.
+#[test]
+fn text_cited_by_a_prepared_filter() {
+    let mut app = app(json!([text("nommes", &[("fr", "x"), ("en", "y")])]));
+    app["presentations"]["items"] = json!([ { "class": "Personne", "table": { "preparedFilters": [
+        { "name": "n", "label": "nommes", "when": { "_type_": "IsSet", "path": "nom" } } ] } } ]);
+    let found = check_with(&app, &directory_model()).expect("check");
+    assert_eq!(found.warnings, []);
 }
 
 /// Scenarios "Titre d'un groupe de formulaire" and "Titre de la fenêtre": the keys of the title

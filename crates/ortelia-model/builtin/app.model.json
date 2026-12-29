@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.55" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.56" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -289,8 +289,20 @@
                 { "name": "keepSettings", "type": "Boolean", "defaultValue": "true" }
               ],
               "references": [
+                { "name": "preparedFilters", "type": "PreparedFilter", "upperBound": -1 },
                 { "name": "columns", "type": "Column", "upperBound": -1 },
                 { "name": "sort", "type": "SortCriterion", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "PreparedFilter",
+              "attributes": [
+                { "name": "name", "type": "String", "lowerBound": 1 },
+                { "name": "active", "type": "Boolean", "defaultValue": "false" }
+              ],
+              "references": [
+                { "name": "label", "type": "TextLabel", "lowerBound": 1, "containment": false },
+                { "name": "when", "type": "Condition", "lowerBound": 1 }
               ]
             },
             {

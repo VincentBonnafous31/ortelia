@@ -166,6 +166,17 @@ pub(crate) struct FilterBar {
     pub(crate) follow_clicked: bool,
 }
 
+/// The room left on the current line of a band, whose `ui` wraps. If it is less than `least`, the
+/// band goes to its next line first, unless nothing is drawn on the current one yet.
+pub(crate) fn band_room(ui: &mut egui::Ui, least: f32) -> f32 {
+    // In a `ui` that wraps, `available_width` is that of a whole line, wherever the cursor is.
+    let least = least.min(ui.available_width() - WIDTH_TOLERANCE);
+    if ui.available_size_before_wrap().x < least {
+        ui.end_row();
+    }
+    ui.available_size_before_wrap().x
+}
+
 /// Draws what a table has after its buttons, on the same line if there is room: its filter, then
 /// on the right the counter of its rows, and after it the button "Follow selection", in its state
 /// `follow`. `ui` wraps.
@@ -185,12 +196,10 @@ pub(crate) fn draw_filter_bar(
         None => CLEAR_RESERVE,
     } + follow.map_or(0.0, |_| FOLLOW_RESERVE);
     let least = filter.map_or(0.0, |_| FILTER_MIN_WIDTH) + reserve;
-    if ui.available_width() < least {
-        ui.end_row();
-    }
+    let room = band_room(ui, least);
     if let Some(filter) = filter {
         // Narrower after the buttons, so that the counter stays on the line.
-        let width = (ui.available_width() - reserve).clamp(FILTER_MIN_WIDTH, FILTER_WIDTH);
+        let width = (room - reserve).clamp(FILTER_MIN_WIDTH, FILTER_WIDTH);
         bar.filter = draw_filter(ui, filter, width, texts, false);
     }
     if counter.is_some() || follow.is_some() {

@@ -8,14 +8,14 @@ use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 
 use super::actions::{ActionScope, MenuPlace, check_entries};
 use super::checked::{
-    CheckedColumn, CheckedLabel, CheckedMenuEntry, CheckedPresentation, CheckedTable,
-    CheckedTreeChild, CheckedView, CheckedWindow, TableOptions,
+    CheckedColumn, CheckedLabel, CheckedMenuEntry, CheckedPreparedFilter, CheckedPresentation,
+    CheckedTable, CheckedTreeChild, CheckedView, CheckedWindow, TableOptions,
 };
 use super::paths::find_class;
 use super::{nearest_section, tree_children};
 use crate::app::{
-    ColumnDef, LabelDef, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, PresentationDef, SortOrder, TableDef,
-    TreeChildDef,
+    ColumnDef, LabelDef, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, PreparedFilterDef, PresentationDef,
+    SortOrder, TableDef, TreeChildDef,
 };
 use crate::chooser::Choosers;
 use crate::creator::CheckedCreator;
@@ -615,7 +615,8 @@ fn tree_child_links(
     Some(links)
 }
 
-/// Checks the columns and the sort of the table of `class`. `None` if an error was found.
+/// Checks the columns, the sort and the prepared filters of the table of `class`. `None` if an
+/// error was found.
 fn check_table(
     model: &Model,
     class: ClassId,
@@ -722,6 +723,7 @@ fn check_table(
         }
         criteria.push((shown, criterion.order));
     }
+    let prepared_filters = check_prepared_filters(model, class, &def.prepared_filters, errors);
     let header = def.header.unwrap_or(true);
     (errors.len() == error_count).then_some(CheckedTable {
         options: TableOptions {
@@ -736,9 +738,49 @@ fn check_table(
             column_choice: header && def.column_choice,
             keep_settings: def.keep_settings.unwrap_or(true),
         },
+        prepared_filters,
         columns: checked,
         sort: criteria,
     })
+}
+
+/// Checks the prepared filters of the table of `class`: a name of its own for each one, one active
+/// at most, and their conditions. Gives those without error.
+fn check_prepared_filters(
+    model: &Model,
+    class: ClassId,
+    defs: &[PreparedFilterDef],
+    errors: &mut Errors<'_>,
+) -> Vec<CheckedPreparedFilter> {
+    let class_name = model.class(class).name();
+    let mut checked = Vec::new();
+    for (index, def) in defs.iter().enumerate() {
+        let place = format!("table.preparedFilters[{index}]");
+        let condition =
+            check_condition_at(model, class, &def.when, &format!("{place}.when"), errors);
+        let errors = &mut errors.at(&place);
+        let before = &defs[..index];
+        let named = || (class_name.to_owned(), def.name.clone());
+        if def.name.is_empty() {
+            let class = class_name.to_owned();
+            errors.push("name", ConfigError::UnnamedPreparedFilter { class });
+        } else if before.iter().any(|other| other.name == def.name) {
+            let (class, name) = named();
+            errors.push("name", ConfigError::DuplicatePreparedFilter { class, name });
+        }
+        if def.active && before.iter().any(|other| other.active) {
+            let (class, name) = named();
+            errors.push("active", ConfigError::SecondActiveFilter { class, name });
+        }
+        checked.extend(condition.map(|condition| CheckedPreparedFilter {
+            name: def.name.clone(),
+            label: def.label.clone(),
+            active: def.active,
+            class,
+            condition,
+        }));
+    }
+    checked
 }
 
 /// Checks the icon `icon` of `column`, a column of a table of `class` at `place` in its

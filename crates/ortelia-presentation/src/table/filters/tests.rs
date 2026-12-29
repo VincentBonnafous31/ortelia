@@ -16,7 +16,7 @@ use crate::tests::label_editor::edit_json;
 use crate::{AppState, Intent, TableIntent};
 
 const MARRIED: &str = "Marié(e)";
-const EVERYONE: usize = 10;
+pub(crate) const EVERYONE: usize = 10;
 
 /// A table of the persons whose columns are filtered.
 fn filtered() -> Json {
@@ -42,7 +42,7 @@ fn ask(state: &mut AppState, intent: FilterIntent) {
 }
 
 /// Opens the filter of the column `name`.
-fn open_filter(state: &mut AppState, name: &str) {
+pub(crate) fn open_filter(state: &mut AppState, name: &str) {
     let column = position(state, name);
     ask(state, FilterIntent::Toggle { column });
     assert_eq!(opened(state).column(), column);
@@ -67,7 +67,7 @@ fn bounds(state: &AppState) -> ([BoundView<'_>; 2], ValueChoice) {
 }
 
 /// The values listed by the filter open, with their numbers of rows and their boxes.
-fn listed(state: &AppState) -> Vec<(String, usize, bool)> {
+pub(crate) fn listed(state: &AppState) -> Vec<(String, usize, bool)> {
     let values = values(state);
     let choice = |place| {
         let choice = values.value(place).expect("listed");
@@ -91,7 +91,7 @@ fn keep_only(state: &mut AppState, name: &str, label: &str) {
     ask(state, FilterIntent::Close);
 }
 
-fn set_bound(state: &mut AppState, bound: Bound, text: &str) {
+pub(crate) fn set_bound(state: &mut AppState, bound: Bound, text: &str) {
     let text = text.to_owned();
     ask(state, FilterIntent::SetBound { bound, text });
 }
@@ -103,7 +103,7 @@ fn keep_tall(state: &mut AppState) {
     ask(state, FilterIntent::Close);
 }
 
-fn persons(state: &AppState) -> Vec<String> {
+pub(crate) fn persons(state: &AppState) -> Vec<String> {
     let mut names = texts(state, "nom");
     names.sort();
     names
@@ -122,7 +122,7 @@ fn set(state: &mut AppState, name: &str, attribute: &str, value: Value<'_>) {
 }
 
 /// Gives `situation`, a position in its enum, to the person `name`.
-fn set_situation(state: &mut AppState, name: &str, situation: u32) {
+pub(crate) fn set_situation(state: &mut AppState, name: &str, situation: u32) {
     set(state, name, "situation", Value::Enum(situation));
 }
 

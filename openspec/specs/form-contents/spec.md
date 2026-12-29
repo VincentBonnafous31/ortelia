@@ -686,7 +686,7 @@ L'interface SHALL dessiner la fiche sous la table ou l'arbre, ou à sa droite si
 - **THEN** le premier champ de la fiche est à droite de la table, à la hauteur de son haut, et la table garde sa hauteur
 
 ### Requirement: Options d'un contenu en table
-Un contenu en table SHALL avoir les options de la section `table` qu'une vue table de la même liste lirait, dans le jeu de présentations du formulaire (voir « Options d'une table » de `table-view`), qu'il ait une ligne par objet désigné (`rowPer`) ou non. Les options `movable`, `columnFilter`, `columnChoice` et `keepSettings` SHALL y être sans effet : ses colonnes sont des champs de saisie, que l'utilisateur ne déplace, ne filtre ni ne choisit. La boîte qui crée un objet SHALL avoir les options par défaut.
+Un contenu en table SHALL avoir les options de la section `table` qu'une vue table de la même liste lirait, dans le jeu de présentations du formulaire (voir « Options d'une table » de `table-view`), qu'il ait une ligne par objet désigné (`rowPer`) ou non. Les options `movable`, `columnFilter`, `columnChoice` et `keepSettings` et les filtres préparés SHALL y être sans effet : ses colonnes sont des champs de saisie, que l'utilisateur ne déplace, ne filtre ni ne choisit, et ses lignes celles d'une copie de travail. La boîte qui crée un objet SHALL avoir les options par défaut.
 
 #### Scenario: Même options que la vue table
 - **WHEN** dans une application d'essai, la section table de `Intervention` déclare `filter` et `counter`, et que le formulaire de `Station` montre ses interventions en table
@@ -705,7 +705,7 @@ Un contenu en table SHALL avoir les options de la section `table` qu'une vue tab
 - **THEN** cette table a la seule colonne `date`
 
 #### Scenario: Compteur d'un contenu sans filtre
-- **WHEN** la section table de `Intervention` déclare `counter` et `columnFilter` sans `filter`, et que le formulaire de `Station` montre ses trois interventions en table
+- **WHEN** la section table de `Intervention` déclare `counter`, `columnFilter` et un filtre préparé `active`, sans `filter`, et que le formulaire de `Station` montre ses trois interventions en table
 - **THEN** cette table annonce `3`
 
 ### Requirement: En-tête masqué d'un contenu en table

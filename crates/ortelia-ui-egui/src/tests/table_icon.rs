@@ -28,7 +28,7 @@ fn color(icon: &str) -> &str {
 }
 
 /// A condition comparing `path` to `value`.
-fn equal(path: &str, value: &str) -> Json {
+pub(crate) fn equal(path: &str, value: &str) -> Json {
     json!({ "_type_": "Compare", "path": path, "op": "EQ", "value": value })
 }
 

@@ -290,6 +290,33 @@ pub fn presentation_of<'a>(
         .unwrap_or_else(|| panic!("no presentation of {class}"))
 }
 
+/// A condition comparing `path` to `value`.
+pub fn equal(path: &str, value: &str) -> serde_json::Value {
+    serde_json::json!({ "_type_": "Compare", "path": path, "op": "EQ", "value": value })
+}
+
+/// Gives to the table of the persons, in the `app.json` `app`, the prepared filters `joignables`
+/// (six persons) then `maries` (three), with their texts; `active`: the name of the one chosen at
+/// the opening, if any.
+pub fn declare_prepared_filters(app: &mut serde_json::Value, active: &str) {
+    let filter = |name: &str, path: &str, value: &str| {
+        serde_json::json!({ "name": name, "label": name, "active": name == active,
+            "when": equal(path, value) })
+    };
+    presentation_of(app, "Personne")["table"]["preparedFilters"] = serde_json::json!([
+        filter("joignables", "contact_autorise", "true"),
+        filter("maries", "situation", "MARIE"),
+    ]);
+    for (lang, name, text) in [
+        ("fr", "joignables", "Joignables"),
+        ("en", "joignables", "Can be called"),
+        ("fr", "maries", "Mariés"),
+        ("en", "maries", "Married"),
+    ] {
+        add_label(app, lang, name, text);
+    }
+}
+
 /// Describes `nombre_enfants` of `Personne` with the value 0 shown by the key `enfants-aucun`,
 /// of text `None` in English and, if `french`, `Aucun` in French.
 pub fn describe_children(app: &mut serde_json::Value, french: bool) {

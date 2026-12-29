@@ -315,7 +315,7 @@ Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont 
 - **THEN** le widget d'un champ accepte `{ "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree" }, "side": "right" }`, et refuse le même objet sans `viewer`, ou avec un `viewer` de `_type_` `TextField`
 
 ### Requirement: Options d'une table dans le schéma
-Le schéma de `app.json` SHALL décrire la section `table` d'une présentation avec les clés facultatives `filter`, `columnFilter`, `counter`, `objectIcon`, `header`, `sortable`, `resizable`, `movable`, `columnChoice` et `keepSettings`, des booléens, `columns` et `sort`, des listes, et refuser une autre clé. Une colonne SHALL y accepter `hidden`, un booléen. Les classes `TableSection` et `Column` du modèle `ortelia:app` SHALL avoir les mêmes propriétés, avec leur valeur par défaut.
+Le schéma de `app.json` SHALL décrire la section `table` d'une présentation avec les clés facultatives `filter`, `columnFilter`, `counter`, `objectIcon`, `header`, `sortable`, `resizable`, `movable`, `columnChoice` et `keepSettings`, des booléens, `preparedFilters`, `columns` et `sort`, des listes, et refuser une autre clé. Une colonne SHALL y accepter `hidden`, un booléen. Un filtre préparé SHALL y demander `name`, `label` et `when`, et accepter `active`. Les classes `TableSection`, `PreparedFilter` et `Column` du modèle `ortelia:app` SHALL avoir les mêmes propriétés, avec leur valeur par défaut.
 
 #### Scenario: Section table
 - **WHEN** on lit `schemas/app.schema.json`
@@ -324,3 +324,7 @@ Le schéma de `app.json` SHALL décrire la section `table` d'une présentation a
 #### Scenario: Gestes et colonne masquée
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** la section `table` accepte `{ "sortable": false, "columnFilter": true, "columnChoice": true, "columns": [ { "path": "nom", "hidden": true } ] }`, et refuse `{ "sortable": "non" }`
+
+#### Scenario: Filtre préparé
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la section `table` accepte `{ "preparedFilters": [ { "name": "a", "label": "b", "active": true, "when": { "_type_": "IsSet", "path": "nom" } } ] }`, et refuse le même filtre sans `when`

@@ -17,7 +17,8 @@ fn measure_of_the_directory_example() {
     // tree unfolded (the root, the directory and its 10 persons), by a node then whole, then
     // filtered, no validation problem, the 10 persons written, one problem per person once their
     // names emptied, the 10 persons with their icons, then with the filter of their names, one left
-    // out then kept again, and after each of the two changes followed by the preview.
+    // out then kept again, the 3 married ones, and the 10 persons after each of the two changes
+    // followed by the preview.
     assert_eq!(
         rows,
         [
@@ -36,6 +37,7 @@ fn measure_of_the_directory_example() {
             10,
             9,
             10,
+            3,
             10,
             10
         ]

@@ -7,7 +7,7 @@ Enregistrer à la fermeture la disposition choisie par l'utilisateur (taille de 
 ## Requirements
 
 ### Requirement: Contenu de l'état de session
-L'état de session d'une application SHALL contenir la taille de la fenêtre, en points ; pour chaque vue table, désignée par son identifiant : l'ordre des colonnes, désignées par leur chemin, la largeur de chacune, si elle est masquée quand l'utilisateur l'a montrée ou masquée autrement que sa présentation, son filtre si elle en a un, le tri (chemin et sens de chaque critère, dans l'ordre) et le texte du filtre ; et pour chaque split, désigné par son identifiant, les parts de ses enfants, dans l'ordre. Il SHALL être calculé par la couche de présentation, sans interface.
+L'état de session d'une application SHALL contenir la taille de la fenêtre, en points ; pour chaque vue table, désignée par son identifiant : l'ordre des colonnes, désignées par leur chemin, la largeur de chacune, si elle est masquée quand l'utilisateur l'a montrée ou masquée autrement que sa présentation, son filtre si elle en a un, le tri (chemin et sens de chaque critère, dans l'ordre), le texte du filtre et, si elle a des filtres préparés, le nom de celui qui est choisi, vide pour « Toutes les lignes » ; et pour chaque split, désigné par son identifiant, les parts de ses enfants, dans l'ordre. Il SHALL être calculé par la couche de présentation, sans interface.
 
 #### Scenario: Disposition modifiée
 - **WHEN** l'annuaire est ouvert, qu'on déplace la colonne `date_naissance` en première position, élargit `nom` à 200 points, trie par `situation` croissant puis `nom` décroissant, filtre sur `dup`, que la fenêtre mesure 1200 × 800 points et que la présentation reçoit pour le split `principal` les parts 0,7 et 0,3
@@ -32,6 +32,10 @@ L'état de session d'une application SHALL contenir la taille de la fenêtre, en
 #### Scenario: Filtres des colonnes
 - **WHEN** la table des personnes écarte `MARIE` de `situation`, et garde les tailles à partir de `1,8`
 - **THEN** l'état de session dit que `situation` garde tout sauf `MARIE`, le nom du littéral, et que `taille` a la borne basse `1.8`, écrite comme dans les fichiers de données ; il ne dit rien des autres colonnes
+
+#### Scenario: Filtre préparé
+- **WHEN** la table des personnes a un filtre préparé `maries`, et que l'utilisateur le choisit, puis choisit « Toutes les lignes »
+- **THEN** l'état de session donne `maries`, puis un nom vide ; il ne dit rien d'un filtre préparé pour une table qui n'en a pas
 
 ### Requirement: Taille de la fenêtre suivie
 L'interface SHALL signaler à la présentation, par une intention, chaque nouvelle taille de la fenêtre, en points, à partir de la première action de l'utilisateur dans la fenêtre (pointeur, molette, clavier), tant que la fenêtre n'est ni maximisée, ni en plein écran, ni réduite, et que sa surface n'est pas nulle ; jamais une taille inchangée. La présentation SHALL ignorer une taille non finie, et SHALL ramener la taille enregistrée dans les bornes de `window` (200 à 10 000 points).
@@ -94,7 +98,7 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 - **THEN** l'enregistrement journalise un avertissement qui cite le chemin, et ne panique pas
 
 ### Requirement: Restauration à l'ouverture
-À l'ouverture d'une application avec état de session, si son fichier d'état existe, la présentation SHALL restaurer la taille de la fenêtre ; pour chaque vue table de l'application dont l'identifiant y figure, l'ordre des colonnes, leurs largeurs, celles qui sont masquées, leurs filtres, le tri et le filtre enregistrés ; et pour chaque split dont l'identifiant y figure, les parts enregistrées. Sans fichier, elle s'ouvre avec la disposition de `app.json`, sans avertissement. L'exécutable `ortelia` ouvre toujours avec état de session.
+À l'ouverture d'une application avec état de session, si son fichier d'état existe, la présentation SHALL restaurer la taille de la fenêtre ; pour chaque vue table de l'application dont l'identifiant y figure, l'ordre des colonnes, leurs largeurs, celles qui sont masquées, leurs filtres, le tri, le filtre et le choix d'un filtre préparé enregistrés ; et pour chaque split dont l'identifiant y figure, les parts enregistrées. Sans fichier, elle s'ouvre avec la disposition de `app.json`, sans avertissement. L'exécutable `ortelia` ouvre toujours avec état de session.
 
 #### Scenario: Disposition retrouvée
 - **WHEN** l'état de session de l'annuaire enregistre les colonnes `prenom` puis `nom` en tête, `nom` à 180 points, le tri `nom` décroissant, le filtre `dup`, une fenêtre de 1200 × 800 points et les parts 0,7 et 0,3 pour le split `principal`, et que l'annuaire est ouvert avec état de session
@@ -116,8 +120,12 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 - **WHEN** la table ne garde que `MARIE` pour `situation` et les tailles à partir de `1,8`, puis que l'application est fermée et rouverte
 - **THEN** elle montre les mêmes lignes, et les deux colonnes sont filtrées
 
+#### Scenario: Filtre préparé restauré
+- **WHEN** la table des personnes a les filtres préparés `joignables` et `maries`, ce dernier actif à l'ouverture, que l'utilisateur choisit `joignables`, ferme l'application et la rouvre
+- **THEN** `joignables` est choisi ; et si l'utilisateur avait choisi « Toutes les lignes », la table montre les dix personnes
+
 ### Requirement: Éléments disparus ignorés
-`app.json` a pu changer depuis l'enregistrement : une vue, un split, une colonne ou un critère de tri enregistrés qui ne désignent aucune vue table de l'application, aucun split, ou aucune colonne de sa table, SHALL être ignorés, de même qu'une vue, un split, une colonne ou un critère en double (le premier compte). Il en est de même du filtre enregistré pour une table qui n'a plus de filtre, de celui d'une colonne masquée, ou que son type actuel ne permet pas, de ceux des colonnes d'une table qui ne se filtre plus par colonne, et du tri, de l'ordre, des largeurs et du masquage des colonnes enregistrés pour une table qui ne permet plus de les changer (voir `table-view`). Si toutes les colonnes restantes sont masquées, celles que la présentation montre SHALL l'être. Le reste de l'état SHALL être restauré, sans erreur ni avertissement à l'écran.
+`app.json` a pu changer depuis l'enregistrement : une vue, un split, une colonne ou un critère de tri enregistrés qui ne désignent aucune vue table de l'application, aucun split, ou aucune colonne de sa table, SHALL être ignorés, de même qu'une vue, un split, une colonne ou un critère en double (le premier compte). Il en est de même du filtre enregistré pour une table qui n'a plus de filtre, de celui d'une colonne masquée, ou que son type actuel ne permet pas, de ceux des colonnes d'une table qui ne se filtre plus par colonne, d'un filtre préparé que sa table n'a plus, et du tri, de l'ordre, des largeurs et du masquage des colonnes enregistrés pour une table qui ne permet plus de les changer (voir `table-view`). Si toutes les colonnes restantes sont masquées, celles que la présentation montre SHALL l'être. Le reste de l'état SHALL être restauré, sans erreur ni avertissement à l'écran.
 
 #### Scenario: Colonne disparue
 - **WHEN** l'état enregistré de la vue `personnes` cite une colonne `surnom`, que la présentation n'a pas
@@ -166,6 +174,10 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 #### Scenario: Borne devenue illisible
 - **WHEN** l'état enregistré donne à `taille` la borne basse `grand`
 - **THEN** la colonne `taille` n'est pas filtrée, et le reste de l'état est restauré
+
+#### Scenario: Filtre préparé disparu
+- **WHEN** l'état enregistré choisit le filtre préparé `veufs`, que la section table de `Personne` ne déclare plus, et que `maries` y est actif à l'ouverture
+- **THEN** `maries` est choisi
 
 ### Requirement: Colonnes nouvelles ajoutées
 Une colonne de la table absente de l'état enregistré de sa vue SHALL être ajoutée après les colonnes restaurées, dans l'ordre de la présentation, avec la largeur de la présentation, montrée ou masquée comme elle la déclare.

@@ -9,8 +9,8 @@ use super::{CELL_ICON_ROOM, CellView, TableView};
 use crate::format::Cell;
 use crate::object_icon::ObjectIcon;
 use crate::test_support::{
-    column_of, directory_edited, directory_edited_with, icon_name, numbered_persons, open_dir,
-    presentation_of, row_of, set_person,
+    column_of, directory_edited, directory_edited_with, equal, icon_name, numbered_persons,
+    open_dir, presentation_of, row_of, set_person,
 };
 use crate::{AppState, Corner, Intent, TableIntent};
 use ortelia_config::Align;
@@ -45,11 +45,6 @@ fn set_columns(app: &mut Json, columns: &[(&str, Json)]) {
             column[key] = value.clone();
         }
     }
-}
-
-/// A condition comparing `path` to `value`.
-fn equal(path: &str, value: &str) -> Json {
-    json!({ "_type_": "Compare", "path": path, "op": "EQ", "value": value })
 }
 
 /// The keys of a column whose icon is `mariage` for a person married, then `autre` for
