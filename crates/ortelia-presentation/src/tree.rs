@@ -38,7 +38,7 @@ use crate::images::Images;
 use crate::labels::LabelLookup;
 use crate::object_at_path;
 use crate::object_icon::{IconImage, ObjectIcon, ObjectIcons};
-use crate::object_label::ObjectLabels;
+use crate::object_label::{ObjectLabel, ObjectLabels};
 use crate::selection::{RowSelection, Selected, VisibleRows, next_row};
 use crate::validation::ValidationState;
 use filter::Filter;
@@ -1084,7 +1084,7 @@ pub struct NodeView {
     pub icon: Option<ObjectIcon>,
     /// The most severe problem of its branch, painted on its icon.
     pub marked: Option<Severity>,
-    pub label: String,
+    pub label: ObjectLabel,
     pub selected: bool,
 }
 
@@ -1189,15 +1189,20 @@ impl<'a> TreeRef<'a> {
             .is_some_and(|&r| self.tree.is_unfolded(r))
     }
 
+    /// The text of the label of the row `row` (see [`NodeView::label`]); empty past the last row.
+    pub fn label(&self, row: usize) -> String {
+        self.object_label(row).text().to_owned()
+    }
+
     /// The label of the object of the row `row`, computed now, preceded by `* ` for an object
     /// that holds the branch of a modified source, and followed by the name of its file for a
     /// model imported.
-    pub fn label(&self, row: usize) -> String {
+    fn object_label(&self, row: usize) -> ObjectLabel {
         let Some(r) = self.tree.rows.get(row) else {
-            return String::new();
+            return ObjectLabel::default();
         };
         if let Some(group) = self.group(r.node) {
-            return group.label.clone();
+            return ObjectLabel::plain(group.label.clone());
         }
         let obj = r.node.obj;
         #[cfg(test)]
@@ -1205,12 +1210,14 @@ impl<'a> TreeRef<'a> {
             .computed_labels
             .set(self.tree.computed_labels.get() + 1);
         let label = with_entry_name(
-            self.tree.labels.text(self.store, obj),
+            self.tree.labels.label(self.store, obj),
             (self.images).and_then(|images| images.context.imported_entry_name(obj)),
         );
         // Common to both languages, like the asterisk of the title: a few objects at most.
         if self.modified.contains(&obj) {
-            format!("* {label}")
+            let mut marked = ObjectLabel::plain("* ".to_owned());
+            marked.append(label);
+            marked
         } else {
             label
         }
@@ -1245,7 +1252,7 @@ impl<'a> TreeRef<'a> {
             expanded: self.expanded(row),
             icon: self.icon(row),
             marked: self.marked(row),
-            label: self.label(row),
+            label: self.object_label(row),
             selected: self.is_selected(row),
         })
     }
@@ -1281,11 +1288,11 @@ impl<'a> TreeRef<'a> {
 /// The label of an object followed by the name of the file it was read from, if it is a model
 /// imported (`Modèle (ortelia:metamodel)`): common to both languages, like the `* ` of a
 /// modified source.
-pub(crate) fn with_entry_name(label: String, name: Option<&str>) -> String {
-    match name {
-        Some(name) => format!("{label} ({name})"),
-        None => label,
+pub(crate) fn with_entry_name(mut label: ObjectLabel, name: Option<&str>) -> ObjectLabel {
+    if let Some(name) = name {
+        label.append(ObjectLabel::plain(format!(" ({name})")));
     }
+    label
 }
 
 /// `obj`, then its container, up to the root.

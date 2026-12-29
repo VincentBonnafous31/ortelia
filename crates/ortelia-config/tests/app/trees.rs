@@ -433,7 +433,10 @@ fn valid_template() {
             model.class(personne).attribute(name).expect(name),
         ))
     };
-    let expected = vec![attr("prenom"), CheckedPiece::Text(" ".into()), attr("nom")];
+    let expected = vec![CheckedPart {
+        italic: false,
+        pieces: vec![attr("prenom"), CheckedPiece::Text(" ".into()), attr("nom")],
+    }];
     assert_eq!(
         checked.presentations()[&personne].label,
         Some(CheckedLabel::Template(CheckedTemplate {
@@ -516,6 +519,55 @@ fn braces_of_a_template() {
     with_template(Some("{{{nom}}}"), None)
         .check(&directory_model())
         .expect("doubled braces");
+}
+
+/// Scenarios "Partie en italique", "Balise non fermée", "Balise fermée sans être ouverte",
+/// "Balises imbriquées" and "Attribut inconnu en italique".
+#[test]
+fn italics_of_a_template() {
+    let checked = with_template(Some("{nom} <i><- {prenom}</i>"), None)
+        .check(&directory_model())
+        .expect("a part in italics");
+    let personne = directory_model().class_id("Personne").expect("Personne");
+    let Some(CheckedLabel::Template(template)) = &checked.presentations()[&personne].label else {
+        panic!("a template");
+    };
+    let parts = template.by_language[0].as_ref().expect("a French text");
+    assert!(!parts[0].italic && parts[1].italic, "{parts:?}");
+    assert!(
+        matches!(
+            parts[1].pieces[..],
+            [CheckedPiece::Text(_), CheckedPiece::Value(_)]
+        ),
+        "{parts:?}"
+    );
+
+    for (text, tag) in [
+        ("{nom} <i>{prenom}", "<i>"),
+        ("{nom}</i>", "</i>"),
+        ("<i>{nom} <i>{prenom}</i></i>", "<i>"),
+    ] {
+        let errors = template_errors(Some(text), None);
+        assert_eq!(
+            errors,
+            [ConfigError::InvalidTemplate {
+                class: "Personne".into(),
+                key: "libelle-personne".into(),
+                lang: "fr".into(),
+                text: tag.into(),
+            }],
+            "{text}"
+        );
+    }
+    assert_eq!(
+        template_errors(Some("{nom} <i>{first}</i>"), None),
+        [ConfigError::UnknownTemplateAttribute {
+            class: "Personne".into(),
+            key: "libelle-personne".into(),
+            lang: "fr".into(),
+            path: "first".into(),
+        }]
+    );
 }
 
 /// Scenario "Attribut hérité" of the label.

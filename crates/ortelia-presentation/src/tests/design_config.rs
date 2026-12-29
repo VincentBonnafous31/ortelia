@@ -82,7 +82,11 @@ pub(crate) fn elements(state: &AppState) -> Vec<String> {
         .filter_map(|row| tree.node(row))
         .map(|node| {
             let star = if node.selected { "*" } else { "" };
-            format!("{}{}{star}", "  ".repeat(node.depth as usize), node.label)
+            format!(
+                "{}{}{star}",
+                "  ".repeat(node.depth as usize),
+                node.label.text()
+            )
         })
         .collect()
 }

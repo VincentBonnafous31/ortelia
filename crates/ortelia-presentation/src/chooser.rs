@@ -848,7 +848,7 @@ impl<'a> ChooserRef<'a> {
             icon: self.names.icons.icon(store, obj, Some(self.images)),
             marked: None,
             label: crate::tree::with_entry_name(
-                self.names.labels.text(store, obj),
+                self.names.labels.label(store, obj),
                 context.imported_entry_name(obj),
             ),
             selected: self

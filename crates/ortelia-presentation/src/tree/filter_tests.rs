@@ -9,7 +9,10 @@ use super::TreeIntent;
 use super::selection_tests::{click_tree, highlighted};
 use super::tests::{labels, row, selected, toggle, tree, tree_intent, tree_view};
 use crate::intent::LinkFate;
-use crate::test_support::{folder, open_dir};
+use crate::test_support::{
+    add_label, directory_edited, folder, open_dir, presentation_of, widget_of,
+};
+use crate::tests::saving::apply_first_name;
 use crate::{AppState, Intent};
 
 const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
@@ -35,7 +38,7 @@ pub(super) fn open_with(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     };
     let action = |id: &str| json!({ "_type_": "Item", "action": id });
     let by_code = |class: &str| json!({ "class": class, "label": { "path": "code" } });
-    let mut app = json!({ "formatVersion": "0.51", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.52", "id": "r", "name": "R",
         "icons": { "items": [] }, "channels": [],
         "actions": { "items": [
             { "_type_": "Create", "id": "station", "owner": "Reseau", "reference": "stations", "label": "a" },
@@ -75,6 +78,35 @@ const FOLDED: [&str; 3] = ["Réseau", "Stations", "Zones"];
 
 pub(super) fn filter(state: &mut AppState, text: &str) {
     tree_intent(state, TreeIntent::SetFilter(text.into()));
+}
+
+/// Scenarios "Filtre d'un arbre" and "Nœud d'une source modifiée" (`object-labels`).
+#[test]
+fn labels_with_a_part_in_italics() {
+    let dir = directory_edited(|app| {
+        presentation_of(app, "Personne")["label"] = json!({ "text": "libelle-personne" });
+        presentation_of(app, "Annuaire")["label"] = json!({ "text": "libelle-annuaire" });
+        for lang in ["fr", "en"] {
+            add_label(app, lang, "libelle-personne", "{nom} <i><- {prenom}</i>");
+            add_label(app, lang, "libelle-annuaire", "Annuaire <i>(contacts)</i>");
+        }
+        widget_of(app, "arbre")["filter"] = json!(true);
+    });
+    let mut state = open_dir(&dir);
+    filter(&mut state, "marie");
+    assert_eq!(
+        labels(&state),
+        ["Racine", "Annuaire (contacts)", "Dupont <- Marie"]
+    );
+
+    filter(&mut state, "");
+    apply_first_name(&mut state);
+    let label = tree(&state).node(1).expect("a node").label;
+    assert_eq!(
+        label.parts(),
+        [("* Annuaire ", false), ("(contacts)", true)]
+    );
+    assert_eq!(labels(&state)[2], "Dupont <- Anne");
 }
 
 /// Scenarios "Station trouvée", "Contenu d'un objet trouvé" and "Rien de trouvé".

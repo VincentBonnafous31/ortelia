@@ -39,7 +39,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle-attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.51", "id": "m", "name": "M", "icons": {}, "actions": {},
+    json!({ "formatVersion": "0.52", "id": "m", "name": "M", "icons": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }], "items": [
             { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
                 { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ] },
@@ -146,8 +146,8 @@ fn reference_shown_by_a_presentation() {
     let Some(CheckedLabel::Template(template)) = &checked.presentations()[&attribute].label else {
         panic!("a template");
     };
-    let pieces = template.by_language[0].as_ref().expect("text");
-    assert_eq!(pieces[3], CheckedPiece::Value(r#type));
+    let parts = template.by_language[0].as_ref().expect("text");
+    assert_eq!(parts[0].pieces[3], CheckedPiece::Value(r#type));
 }
 
 /// Scenario « Case pour une référence ».

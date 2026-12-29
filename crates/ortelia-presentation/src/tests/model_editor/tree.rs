@@ -50,6 +50,37 @@ fn attributes_and_references() {
     assert_eq!(shown[annuaire + 2], "Classe : Personne");
 }
 
+/// Scenarios "Classe qui hérite", "Super-classe retirée" and "Super-classe en anglais".
+#[test]
+fn super_class_in_the_label_of_a_class() {
+    let mut state = open_editor();
+    select(&mut state, "Classe : Personne");
+    let personne = row(&state, "Classe : Personne");
+    let label = |state: &AppState| tree(state).node(personne).expect("a node").label;
+    let alone = [("Classe : Personne", false)];
+    assert_eq!(label(&state).parts(), alone);
+
+    choose(&mut state, "Super-classe", "Classe : Annuaire");
+    form_intent(&mut state, FormIntent::Apply);
+    let annuaire = ("<- Annuaire", true);
+    assert_eq!(
+        label(&state).parts(),
+        [("Classe : Personne ", false), annuaire]
+    );
+    state.dispatch(Intent::SetLanguage("en".into()));
+    state.prepare();
+    assert_eq!(
+        label(&state).parts(),
+        [("Class: Personne ", false), annuaire]
+    );
+    state.dispatch(Intent::SetLanguage("fr".into()));
+    state.prepare();
+
+    choose(&mut state, "Super-classe", "");
+    form_intent(&mut state, FormIntent::Apply);
+    assert_eq!(label(&state).parts(), alone);
+}
+
 /// Scenarios "Libellés en anglais", and "Gabarit traduit" (`object-labels`).
 #[test]
 fn labels_in_english() {

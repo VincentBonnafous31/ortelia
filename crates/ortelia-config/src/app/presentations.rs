@@ -134,8 +134,9 @@ pub struct LabelDef {
     pub path: Option<String>,
     /// The key of a template in `labels`: a text where `{name}` stands for the value of the
     /// attribute `name` of the class, inherited ones included, not a boolean; `{{` and `}}`
-    /// write a brace. An object without a value for any attribute of its template is named by
-    /// the label of its class.
+    /// write a brace. A part between `<i>` and `</i>` is in italics in a tree, and disappears
+    /// when no attribute that it cites has a value. An object without a value for any attribute
+    /// of its template is named by the label of its class.
     #[serde(default)]
     pub text: Option<String>,
 }

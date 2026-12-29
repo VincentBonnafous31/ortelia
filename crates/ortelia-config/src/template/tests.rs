@@ -11,7 +11,7 @@ fn attribute(s: &str) -> Piece {
 }
 
 fn error(template: &str) -> String {
-    parse(template).expect_err("refused").fragment
+    parse_parts(template).expect_err("refused").fragment
 }
 
 #[test]
@@ -48,7 +48,27 @@ fn doubled_braces() {
     assert_eq!(parse("{{}}"), Ok(vec![text("{}")]));
 }
 
-/// Scenarios « Gabarit de l'annuaire » and « Accolades doublées » (`configuration-editor`).
+#[test]
+fn parts_in_italics() {
+    let part = |italic, pieces: &[Piece]| Part {
+        italic,
+        pieces: pieces.to_vec(),
+    };
+    assert_eq!(
+        parse_parts("{nom} <i><- {prenom}</i>"),
+        Ok(vec![
+            part(false, &[attribute("nom"), text(" ")]),
+            part(true, &[text("<- "), attribute("prenom")]),
+            part(false, &[]),
+        ])
+    );
+    // Only the two exact tags: any other `<` is a plain character.
+    let plain = "a < b <I> <b>é</b> <i";
+    assert_eq!(parse_parts(plain), Ok(vec![part(false, &[text(plain)])]));
+}
+
+/// Scenarios « Gabarit de l'annuaire », « Accolades doublées » and « Partie en italique »
+/// (`configuration-editor`).
 #[test]
 fn name_renamed() {
     let renamed = |text| rename_in_template(text, "prenom", "prenoms");
@@ -60,7 +80,16 @@ fn name_renamed() {
         renamed("{{prenom}} {prenom}").as_deref(),
         Some("{{prenom}} {prenoms}")
     );
+    assert_eq!(
+        renamed("{nom} <i><- {prenom}</i>").as_deref(),
+        Some("{nom} <i><- {prenoms}</i>")
+    );
+    assert_eq!(
+        renamed("{prenom} <i>{{{nom}}}</i><i></i>").as_deref(),
+        Some("{prenoms} <i>{{{nom}}}</i><i></i>")
+    );
     assert_eq!(renamed("{nom} prenom {{prenom}}"), None);
+    assert_eq!(renamed("{nom} <i>prenom</i>"), None);
     assert_eq!(renamed("{prenom"), None);
 }
 
@@ -73,4 +102,9 @@ fn faulty_parts() {
     assert_eq!(error("{}"), "{}");
     assert_eq!(error("{nom{x}"), "{nom");
     assert_eq!(error("{"), "{");
+    assert_eq!(error("{nom} <i>{prenom}"), "<i>");
+    assert_eq!(error("{nom}</i>"), "</i>");
+    assert_eq!(error("{nom}</i> <i>{prenom}</i>"), "</i>");
+    assert_eq!(error("<i>{nom} <i>{prenom}</i></i>"), "<i>");
+    assert_eq!(error("<i>{nom</i>"), "{nom");
 }

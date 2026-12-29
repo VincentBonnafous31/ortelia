@@ -75,7 +75,7 @@ fn class_lists(harness: &Harness<'_, Recorder>) -> Vec<egui::Rect> {
 #[test]
 fn rows_shifted() {
     let harness = driver(metamodel_showing(
-        "Classe : Class",
+        "Classe : Class <- ModelElement",
         "Contrainte : cycleHeritage",
     ));
     let lists = class_lists(&harness);
@@ -114,7 +114,7 @@ fn add_from_the_interface() {
 
 /// The names of the buttons of the rows of `bornes`, in the language `lang`.
 fn buttons_of_bornes(lang: &str) -> Harness<'static, Recorder> {
-    let mut state = metamodel_showing("Classe : Feature", "Contrainte : bornes");
+    let mut state = metamodel_showing("Classe : Feature <- ModelElement", "Contrainte : bornes");
     state.dispatch(Intent::SetLanguage(lang.into()));
     state.prepare();
     driver(state)
@@ -158,7 +158,10 @@ fn first_value<'h>(harness: &'h Harness<'_, Recorder>) -> egui_kittest::Node<'h>
 /// focus and the text typed.
 #[test]
 fn typing_in_a_row_keeps_the_focus() {
-    let mut harness = driver(metamodel_showing("Classe : Feature", "Contrainte : bornes"));
+    let mut harness = driver(metamodel_showing(
+        "Classe : Feature <- ModelElement",
+        "Contrainte : bornes",
+    ));
     first_value(&harness).click();
     harness.run();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::A);

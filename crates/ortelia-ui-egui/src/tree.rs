@@ -8,9 +8,10 @@
 
 use crate::scope;
 use egui::scroll_area::ScrollAreaOutput;
-use egui::{Id, Layout, Role, Sense, UiBuilder};
+use egui::text::LayoutJob;
+use egui::{FontSelection, Id, Layout, RichText, Role, Sense, UiBuilder, WidgetText};
 use egui_extras::{Column, TableBuilder};
-use ortelia_presentation::{NodeView, TreeIntent, TreeRef, UiTexts};
+use ortelia_presentation::{NodeView, ObjectLabel, TreeIntent, TreeRef, UiTexts};
 
 use crate::actions::ViewActions;
 use crate::icon;
@@ -264,11 +265,33 @@ fn draw_node(ui: &mut egui::Ui, node: &NodeView, texts: &UiTexts) -> bool {
     // Not selectable: a selectable label would take the click from the row. Neither cut nor
     // wrapped: its whole width widens the column.
     ui.add(
-        egui::Label::new(node.label.as_str())
+        egui::Label::new(label_text(ui, &node.label))
             .extend()
             .selectable(false),
     );
     toggled
+}
+
+/// The text of a label, whose parts in italics are slanted by egui: they need no other font.
+/// Their colour is that of the row, as for a plain text.
+fn label_text(ui: &egui::Ui, label: &ObjectLabel) -> WidgetText {
+    if !label.has_italics() {
+        return label.text().into();
+    }
+    let mut job = LayoutJob::default();
+    for (part, italic) in label.parts() {
+        let mut text = RichText::new(part);
+        if italic {
+            text = text.italics();
+        }
+        text.append_to(
+            &mut job,
+            ui.style(),
+            FontSelection::Default,
+            ui.text_valign(),
+        );
+    }
+    job.into()
 }
 
 #[cfg(test)]

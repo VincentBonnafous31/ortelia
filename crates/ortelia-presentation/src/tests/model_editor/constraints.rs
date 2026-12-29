@@ -53,7 +53,7 @@ fn class_super_class_of_itself() {
             "Espace de travail",
             "* Modèle",
             "Package : annuaire",
-            "Classe : Personne"
+            "Classe : Personne <- Personne"
         ]
     );
 }

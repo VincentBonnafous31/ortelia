@@ -441,8 +441,9 @@ pub(crate) fn row_name(form: FormRef<'_>, cell: &ContentCell, row: &RowLine) -> 
     match shown.cell {
         FormCell::Link(link) => {
             let text = shown.form.link_choice(link).text;
-            // The label of a class says its kind, in both languages.
+            // The label of a class says its kind, in both languages, and its super class.
             let name = text.rsplit(": ").next().unwrap_or_default();
+            let name = name.split(" <- ").next().unwrap_or_default();
             name.to_owned()
         }
         FormCell::Widget(widget) => match shown.form.value(widget) {

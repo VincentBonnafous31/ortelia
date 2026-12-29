@@ -444,7 +444,7 @@ fn network_and_redeclared_attribute() {
     assert!(
         marked(&state)
             .iter()
-            .any(|row| row == "Classe : Thermometre")
+            .any(|row| row == "Classe : Thermometre <- Capteur")
     );
 }
 

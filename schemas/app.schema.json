@@ -1001,7 +1001,7 @@
           "default": null
         },
         "text": {
-          "description": "The key of a template in `labels`: a text where `{name}` stands for the value of the\nattribute `name` of the class, inherited ones included, not a boolean; `{{` and `}}`\nwrite a brace. An object without a value for any attribute of its template is named by\nthe label of its class.",
+          "description": "The key of a template in `labels`: a text where `{name}` stands for the value of the\nattribute `name` of the class, inherited ones included, not a boolean; `{{` and `}}`\nwrite a brace. A part between `<i>` and `</i>` is in italics in a tree, and disappears\nwhen no attribute that it cites has a value. An object without a value for any attribute\nof its template is named by the label of its class.",
           "type": [
             "string",
             "null"

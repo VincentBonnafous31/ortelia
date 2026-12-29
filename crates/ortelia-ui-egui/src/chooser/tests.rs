@@ -25,7 +25,7 @@ const OPEN: &str = "Choisir…";
 
 /// The editor on the metamodel, its form showing the constraint `facetteMotif` of `DataType`.
 pub(crate) fn pattern_constraint() -> AppState {
-    metamodel_showing("Classe : DataType", "Contrainte : facetteMotif")
+    metamodel_showing("Classe : DataType <- Type", "Contrainte : facetteMotif")
 }
 
 /// The intent of the button of the field `Chemin` whose text is `value`, in a row of the content
@@ -223,7 +223,7 @@ fn rows_of_the_dialog() {
     dialog.get_by_label("Chemin");
     let rows = dialog_rows(&harness);
     let labels: Vec<&str> = rows.iter().map(|(label, _)| label.as_str()).collect();
-    assert_eq!(labels[0], "Classe : DataType");
+    assert_eq!(labels[0], "Classe : DataType <- Type");
     assert!(labels.contains(&"Attribut pattern : String"), "{labels:?}");
     let base_type = labels
         .iter()
@@ -380,7 +380,7 @@ fn open_super_class(harness: &mut Harness<'_, Recorder>) {
 /// offset under the same identifier.
 #[test]
 fn current_value_in_view() {
-    let state = metamodel_showing("Classe : Not", "Classe : Not");
+    let state = metamodel_showing("Classe : Not <- Condition", "Classe : Not <- Condition");
     let mut harness = dispatcher_of(Harness::builder().with_size(WINDOW), state);
     harness.run();
     open_super_class(&mut harness);
@@ -411,7 +411,7 @@ fn current_value_in_view() {
     assert!(
         labels_in_view(&harness)
             .iter()
-            .all(|l| l != "Classe : Feature")
+            .all(|l| l != "Classe : Feature <- ModelElement")
     );
     harness.key_press(Key::Escape);
     harness.run();
@@ -419,7 +419,7 @@ fn current_value_in_view() {
 
     let row = |state: &AppState| match state.view("arbre") {
         Some(ViewRef::Tree(tree)) => (0..tree.row_count())
-            .find(|&row| tree.label(row) == "Classe : Attribute")
+            .find(|&row| tree.label(row) == "Classe : Attribute <- Feature")
             .expect("Attribute"),
         _ => panic!("no tree"),
     };
@@ -439,7 +439,7 @@ fn current_value_in_view() {
     assert!(
         labels_in_view(&harness)
             .iter()
-            .any(|l| l == "Classe : Feature"),
+            .any(|l| l == "Classe : Feature <- ModelElement"),
         "{:?}",
         labels_in_view(&harness)
     );
