@@ -1012,7 +1012,7 @@
       "additionalProperties": false
     },
     "TableDef": {
-      "description": "The tables of a class, in the views and in the forms: what they have around their rows, what the\nuser can change in them, their columns and their initial sort. In a list of several classes, one section gives the options:\nthat of the class of the list, or else the first one of its concrete classes.",
+      "description": "The tables of a class, in the views and in the forms: what they have around their rows, what the\nuser can change in them, their columns and their initial sort. In a list of several classes, one\nsection gives the options and the prepared filters: that of the class of the list, or else the\nfirst one of its concrete classes.",
       "type": "object",
       "properties": {
         "filter": {
@@ -1080,6 +1080,13 @@
           ],
           "default": null
         },
+        "preparedFilters": {
+          "description": "Filters ready to be chosen, one at a time, in a list above a view: in this order, after \"All\nrows\".",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PreparedFilterDef"
+          }
+        },
         "columns": {
           "description": "Without column, those of a class without this section: in a view its attributes, in a form\nthe fields of its own form.",
           "type": "array",
@@ -1097,163 +1104,37 @@
       },
       "additionalProperties": false
     },
-    "ColumnDef": {
-      "description": "A column of a table.",
+    "PreparedFilterDef": {
+      "description": "A filter ready to be chosen: the rows whose object meets a condition.",
       "type": "object",
       "properties": {
-        "path": {
-          "description": "The name of an attribute of the class, inherited ones included.",
+        "name": {
+          "description": "Its name, not empty and distinct from those of the other filters of the table: the session\nstate cites it.",
           "type": "string"
         },
-        "width": {
-          "description": "The width of the column, in points (20 to 2000). By default, a width for its type.",
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint32",
-          "minimum": 0,
-          "default": null
+        "label": {
+          "description": "The key of its text in `labels`.",
+          "type": "string"
         },
-        "align": {
-          "description": "By default, numbers are aligned to the right, booleans and dates centred, and texts to\nthe left.",
-          "anyOf": [
-            {
-              "$ref": "#/definitions/Align"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "format": {
-          "description": "For a date or a date-time, an LDML pattern: `dd/MM/yyyy`, `d MMMM yyyy HH:mm`…",
-          "type": [
-            "string",
-            "null"
-          ],
-          "default": null
-        },
-        "icon": {
-          "description": "The icon of its cells, at their left edge. By default, none.",
-          "anyOf": [
-            {
-              "$ref": "#/definitions/ColumnIconDef"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "hideValue": {
-          "description": "`true`: its cells show their icon only, and their value in a tooltip. The sort and the\nfilter still use the value. The column must have an icon.",
+        "active": {
+          "description": "`true`: the filter is chosen at the opening. One of the table at most.",
           "type": "boolean",
           "default": false
         },
-        "hidden": {
-          "description": "`true`: the column is not shown at first. The user shows it if the table has\n`columnChoice`. Not all the columns of a table.",
-          "type": "boolean",
-          "default": false
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ]
-    },
-    "Align": {
-      "description": "The alignment of the values of a column.",
-      "type": "string",
-      "enum": [
-        "left",
-        "center",
-        "right"
-      ]
-    },
-    "ColumnIconDef": {
-      "description": "The icon of the cells of a column, whose kind is given by `_type_`.",
-      "oneOf": [
-        {
-          "description": "The icon of the object of the row, given by the presentation of its class, as in a tree.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "ObjectIcon"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_"
-          ]
-        },
-        {
-          "description": "An icon of the column, with at least one of its keys. Its conditions are on the object of\nthe row, whether the table shows their attributes or not.",
-          "type": "object",
-          "properties": {
-            "_type_": {
-              "type": "string",
-              "const": "ConditionalIcon"
-            },
-            "image": {
-              "description": "The attribute of type text that holds the path of the SVG file of each object, relative to\nthe folder of the file of its source: its image is the icon of the object. An attribute of\nthe class, or reached through single references joined by points. The rules, then the\ndefault, hold for an object without a readable file.",
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
-            },
-            "default": {
-              "description": "The identifier of the icon shown when no rule holds. Absent: no icon then.",
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
-            },
-            "rules": {
-              "description": "Rules, in order: the icon of the first one whose condition holds replaces the default.",
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/IconRuleDef"
-              }
-            },
-            "decorations": {
-              "description": "Decorations: for each one whose condition holds, a small icon drawn in its corner, over\nthe icon, in this order.",
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/DecorationDef"
-              }
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "_type_"
-          ]
-        }
-      ]
-    },
-    "IconRuleDef": {
-      "description": "A rule of an icon.",
-      "type": "object",
-      "properties": {
         "when": {
-          "description": "The condition, on the objects of the class.",
+          "description": "The condition, on the objects of the class. In a list of several classes, an object of\nanother class does not meet it.",
           "allOf": [
             {
               "$ref": "#/definitions/ConditionDef"
             }
           ]
-        },
-        "icon": {
-          "description": "The identifier of the icon shown when it holds.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
       "required": [
-        "when",
-        "icon"
+        "name",
+        "label",
+        "when"
       ]
     },
     "ConditionDef": {
@@ -1578,6 +1459,165 @@
       "additionalProperties": false,
       "required": [
         "reference"
+      ]
+    },
+    "ColumnDef": {
+      "description": "A column of a table.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "The name of an attribute of the class, inherited ones included.",
+          "type": "string"
+        },
+        "width": {
+          "description": "The width of the column, in points (20 to 2000). By default, a width for its type.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "default": null
+        },
+        "align": {
+          "description": "By default, numbers are aligned to the right, booleans and dates centred, and texts to\nthe left.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Align"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "format": {
+          "description": "For a date or a date-time, an LDML pattern: `dd/MM/yyyy`, `d MMMM yyyy HH:mm`…",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "icon": {
+          "description": "The icon of its cells, at their left edge. By default, none.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ColumnIconDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hideValue": {
+          "description": "`true`: its cells show their icon only, and their value in a tooltip. The sort and the\nfilter still use the value. The column must have an icon.",
+          "type": "boolean",
+          "default": false
+        },
+        "hidden": {
+          "description": "`true`: the column is not shown at first. The user shows it if the table has\n`columnChoice`. Not all the columns of a table.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    },
+    "Align": {
+      "description": "The alignment of the values of a column.",
+      "type": "string",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "ColumnIconDef": {
+      "description": "The icon of the cells of a column, whose kind is given by `_type_`.",
+      "oneOf": [
+        {
+          "description": "The icon of the object of the row, given by the presentation of its class, as in a tree.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ObjectIcon"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        },
+        {
+          "description": "An icon of the column, with at least one of its keys. Its conditions are on the object of\nthe row, whether the table shows their attributes or not.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ConditionalIcon"
+            },
+            "image": {
+              "description": "The attribute of type text that holds the path of the SVG file of each object, relative to\nthe folder of the file of its source: its image is the icon of the object. An attribute of\nthe class, or reached through single references joined by points. The rules, then the\ndefault, hold for an object without a readable file.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "default": {
+              "description": "The identifier of the icon shown when no rule holds. Absent: no icon then.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "rules": {
+              "description": "Rules, in order: the icon of the first one whose condition holds replaces the default.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/IconRuleDef"
+              }
+            },
+            "decorations": {
+              "description": "Decorations: for each one whose condition holds, a small icon drawn in its corner, over\nthe icon, in this order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/DecorationDef"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        }
+      ]
+    },
+    "IconRuleDef": {
+      "description": "A rule of an icon.",
+      "type": "object",
+      "properties": {
+        "when": {
+          "description": "The condition, on the objects of the class.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          ]
+        },
+        "icon": {
+          "description": "The identifier of the icon shown when it holds.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "when",
+        "icon"
       ]
     },
     "DecorationDef": {

@@ -10,13 +10,14 @@ use tempfile::TempDir;
 
 use crate::form::{FieldValue, FormCell, FormIntent};
 use crate::test_support::{
-    cells_of, click as click_person, click_box, form, outline, presentation_of, problems_shown,
-    row_name, select_named_row, show_tab, shown_labels, table,
+    cells_of, click as click_person, click_box, declare_prepared_filters, form, outline,
+    presentation_of, problems_shown, row_name, select_named_row, send_to_table, show_tab,
+    shown_labels, table,
 };
 use crate::tests::column_icon::change;
 use crate::tests::config_paths::{
-    At, add, apply, choose_row, content, design, directory, directory_with, field, follow, holder,
-    no_problem, open, row, text,
+    At, add, apply, choose_entry, choose_row, content, design, directory, directory_with, field,
+    fill, follow, holder, no_problem, open, row, text, texts, type_at,
 };
 use crate::tests::content::run;
 use crate::tests::creator::create_text;
@@ -26,10 +27,11 @@ use crate::tests::design_config::{
 };
 use crate::tests::label_editor::edit_json;
 use crate::tests::model_editor::{
-    FORM, attr, choose, create_in, form_intent, menu, problems, select, type_and_leave,
+    FORM, attr, choose, create_in, form_intent, menu, problems, rename, select, type_and_leave,
+    unfold,
 };
 use crate::tree::tests::{labels, row as tree_row, tree};
-use crate::{AppState, ContentCell, FormRef, Intent, TreeButtons, TreeDetail};
+use crate::{AppState, ContentCell, FormRef, Intent, TableIntent, TreeButtons, TreeDetail};
 
 const ROOT: &str = "Présentation : Racine";
 const DIRECTORY: &str = "Présentation : Annuaire";
@@ -122,6 +124,7 @@ fn presentation_of_a_class() {
             "Déplacer",
             "Choisir les colonnes",
             "Garder les réglages",
+            "|Colonnes*|Filtres préparés|Tri|",
             "<Colonnes>",
         ]
     );
@@ -129,6 +132,7 @@ fn presentation_of_a_class() {
         columns_of(editor, "columns").first().map(String::as_str),
         Some("Chemin")
     );
+    show_tab(editor, FORM, "Tri");
     assert_eq!(content(editor, "sort").label(), Some("Tri"));
 }
 
@@ -958,6 +962,59 @@ fn columns_to_filter() {
     });
     applied(&mut state);
     assert!(table(&state).has_column_filters());
+}
+
+/// The place of the prepared filters in the form of a table section.
+const FILTERS: &str = "preparedFilters";
+
+/// Scenario "Filtre préparé déclaré".
+#[test]
+fn prepared_filter_declared() {
+    let (_dir, mut state) = directory();
+    assert!(table(&state).prepared_filters().is_empty());
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    show_tab(editor, FORM, "Filtres préparés");
+    add(editor, FILTERS, 0, "PreparedFilter");
+    let filter = At::Row(FILTERS, "PreparedFilter", 0);
+    type_at(editor, filter, "Nom", "maries");
+    create_text(editor, filter, "Libellé", "maries");
+    fill(editor, "when", 0, "Compare");
+    let condition = At::Row("when", "Compare", 0);
+    open(editor, condition, "Chemin");
+    choose_row(editor, &["situation"]);
+    choose_entry(editor, condition, "Valeur", "MARIE");
+    // The text has no English yet: a note, which does not prevent the preview.
+    apply(editor);
+    follow(&mut state);
+    assert_eq!(state.preview_stale(), None);
+    let filters = table(&state).prepared_filters();
+    assert_eq!((filters.len(), filters[0].text()), (1, "Essai"));
+    assert_eq!(table(&state).row_count(), 10);
+    let choose = TableIntent::ChooseFilter(Some(0));
+    send_to_table(&mut state, "personnes", choose);
+    assert_eq!(table(&state).row_count(), 3);
+}
+
+/// Scenario "Attribut renommé".
+#[test]
+fn attribute_of_a_prepared_filter_renamed() {
+    let (_dir, mut state) = directory_with(|dir| {
+        edit_json(&dir.join("app.json"), |app| {
+            declare_prepared_filters(app, "maries")
+        });
+    });
+    let editor = design(&mut state);
+    unfold(editor, "Classe : Personne");
+    let label = "Attribut situation : SituationFamiliale";
+    rename(editor, label, "Feature", "statut");
+    let paths = texts(editor, "Compare", "path");
+    assert!(paths.contains(&"statut".to_owned()), "{paths:?}");
+    assert!(!paths.contains(&"situation".to_owned()), "{paths:?}");
+    no_problem(editor);
+    follow(&mut state);
+    assert_eq!(state.preview_stale(), None);
+    assert_eq!(table(&state).row_count(), 3);
 }
 
 /// Scenario "Colonne masquée au départ" (`configuration-editor`).

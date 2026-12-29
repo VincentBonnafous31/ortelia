@@ -38,9 +38,10 @@ use window::{check_window, collect_views, tab_titles};
 pub(crate) use actions::repeated_shortcuts;
 pub use checked::{
     CheckedAction, CheckedActionKind, CheckedChannel, CheckedColumn, CheckedContent, CheckedLabel,
-    CheckedMenuEntry, CheckedModelImports, CheckedPresentation, CheckedSource, CheckedSplit,
-    CheckedTabStack, CheckedTable, CheckedTableView, CheckedTitle, CheckedTreeChild,
-    CheckedTreeView, CheckedView, CheckedWindow, SourceOp, TableDocument, TableOptions, TargetPath,
+    CheckedMenuEntry, CheckedModelImports, CheckedPreparedFilter, CheckedPresentation,
+    CheckedSource, CheckedSplit, CheckedTabStack, CheckedTable, CheckedTableView, CheckedTitle,
+    CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow, SourceOp, TableDocument,
+    TableOptions, TargetPath,
 };
 pub(crate) use paths::{
     PathError, find_class, follow, follow_segments, path_segments, resolve_target,
@@ -163,11 +164,15 @@ impl CheckedApp {
             .filter_map(move |class| self.table_of(model, set, class))
     }
 
-    /// The options of a table that shows a list of objects of `class`: those of a single section,
-    /// the first one of [`CheckedApp::list_tables`].
-    pub fn table_options(&self, model: &Model, set: SetId, class: ClassId) -> TableOptions {
-        let mut tables = self.list_tables(model, set, class);
-        (tables.next()).map_or_else(TableOptions::default, |table| table.options)
+    /// The only one of [`CheckedApp::list_tables`] that gives its options and its prepared filters
+    /// to a table that shows a list of objects of `class`: the first one.
+    pub fn list_table<'a>(
+        &'a self,
+        model: &'a Model,
+        set: SetId,
+        class: ClassId,
+    ) -> Option<&'a CheckedTable> {
+        self.list_tables(model, set, class).next()
     }
 
     /// The form of `class`; `None`: it is deduced from the model.
@@ -398,8 +403,9 @@ impl AppFile {
         check_languages(&languages, errors);
         let set_defs = self.set_presentations();
         // The keys of the texts cited: by the forms of every set, by the titles of the window and
-        // of its tabs, by the actions, the sources, the creators and the menus, by the templates, by the values described, and
-        // by the messages of the constraints of the model.
+        // of its tabs, by the actions, the sources, the creators and the menus, by the templates,
+        // by the values described, by the prepared filters, and by the messages of the constraints
+        // of the model.
         let mut cited: HashSet<&str> = set_defs
             .iter()
             .flat_map(|defs| form_label_keys(defs))
@@ -424,6 +430,12 @@ impl AppFile {
                 .flat_map(|p| &p.features)
                 .flat_map(|f| &f.values)
                 .map(|v| v.label.as_str()),
+        );
+        cited.extend(
+            all_presentations()
+                .filter_map(|p| p.table.as_ref())
+                .flat_map(|table| &table.prepared_filters)
+                .map(|filter| filter.label.as_str()),
         );
         cited.extend(model.constraints().iter().filter_map(|c| c.message()));
         let labels = check_labels(

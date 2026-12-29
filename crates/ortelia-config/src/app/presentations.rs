@@ -187,8 +187,9 @@ pub struct TreeChildDef {
 }
 
 /// The tables of a class, in the views and in the forms: what they have around their rows, what the
-/// user can change in them, their columns and their initial sort. In a list of several classes, one section gives the options:
-/// that of the class of the list, or else the first one of its concrete classes.
+/// user can change in them, their columns and their initial sort. In a list of several classes, one
+/// section gives the options and the prepared filters: that of the class of the list, or else the
+/// first one of its concrete classes.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -227,6 +228,10 @@ pub struct TableDef {
     /// filters). `true` by default.
     #[serde(default)]
     pub keep_settings: Option<bool>,
+    /// Filters ready to be chosen, one at a time, in a list above a view: in this order, after "All
+    /// rows".
+    #[serde(default)]
+    pub prepared_filters: Vec<PreparedFilterDef>,
     /// Without column, those of a class without this section: in a view its attributes, in a form
     /// the fields of its own form.
     #[serde(default)]
@@ -235,6 +240,24 @@ pub struct TableDef {
     /// first one first.
     #[serde(default)]
     pub sort: Vec<SortDef>,
+}
+
+/// A filter ready to be chosen: the rows whose object meets a condition.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PreparedFilterDef {
+    /// Its name, not empty and distinct from those of the other filters of the table: the session
+    /// state cites it.
+    pub name: String,
+    /// The key of its text in `labels`.
+    pub label: String,
+    /// `true`: the filter is chosen at the opening. One of the table at most.
+    #[serde(default)]
+    pub active: bool,
+    /// The condition, on the objects of the class. In a list of several classes, an object of
+    /// another class does not meet it.
+    pub when: ConditionDef,
 }
 
 /// A column of a table.

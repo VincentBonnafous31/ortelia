@@ -999,7 +999,9 @@ impl Builder<'_, '_> {
         let display = match &content.widget {
             CheckedContentWidget::Table { toolbar, row_per } => Display::Table(TableHead {
                 label,
-                options: self.app.table_options(self.model, self.set, target),
+                options: (self.app.list_table(self.model, self.set, target))
+                    .map(|table| table.options)
+                    .unwrap_or_default(),
                 first_sorts: (self.app.list_tables(self.model, self.set, target))
                     .map(|table| table.sort.clone())
                     .collect(),

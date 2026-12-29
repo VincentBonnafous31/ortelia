@@ -33,6 +33,7 @@ fn state(order: SortOrder) -> SessionFile {
                     order,
                 }]),
                 filter: "dup".to_owned(),
+                prepared_filter: Some("maries".to_owned()),
                 follow_selection: Some(false),
             }),
         }],
@@ -235,7 +236,7 @@ fn unknown_keys() {
                                  "table": { "columns": [ { "path": "nom", "width": 180,
                                                            "visible": true } ],
                                             "sort": [ { "path": "nom", "order": "desc" } ],
-                                            "filter": "dup",
+                                            "filter": "dup", "preparedFilter": "maries",
                                             "followSelection": false } } ],
                     "containers": [ { "id": "principal", "grid": { "active": 0 },
                                       "split": { "weights": [0.7, 0.3], "collapsed": 1 } } ] }"#;

@@ -30,6 +30,7 @@ const PAIRS: Pairs = Pairs {
         ("LabelDef", "LabelSection"),
         ("TableDef", "TableSection"),
         ("ColumnDef", "Column"),
+        ("PreparedFilterDef", "PreparedFilter"),
         ("SortDef", "SortCriterion"),
         ("FormDef", "FormSection"),
         ("TabDef", "Tab"),

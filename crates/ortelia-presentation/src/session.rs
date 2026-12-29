@@ -145,6 +145,9 @@ pub struct TableSession {
     /// empty (the user removed the sort).
     pub sort: Option<Vec<SortSession>>,
     pub filter: String,
+    /// The name of the prepared filter chosen, empty for every row, if it has such filters.
+    #[serde(rename = "preparedFilter", skip_serializing_if = "Option::is_none")]
+    pub prepared_filter: Option<String>,
     /// The state of its button "Follow selection", if it has it.
     #[serde(rename = "followSelection", skip_serializing_if = "Option::is_none")]
     pub follow_selection: Option<bool>,
@@ -198,8 +201,8 @@ pub struct SortSession {
 /// The state of an application whose configuration changed: `user`, its state just before;
 /// `before` and `after`, those that the former and the new `app.json` declare. A value whose
 /// declaration changed is that of `after`; any other is that of the user. The views and the
-/// containers are those of `after`; the filters, the language, the locations of the sources and
-/// the window of design have no declaration, and stay.
+/// containers are those of `after`; the filters of text and of the columns, the language, the
+/// locations of the sources and the window of design have no declaration, and stay.
 pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> SessionFile {
     let window = after.window.as_ref().map(|after| {
         let user = user.window.clone().unwrap_or_default();
@@ -312,6 +315,11 @@ fn merge_tables(user: TableSession, before: &TableSession, after: &TableSession)
         columns,
         sort: kept(user.sort, &before.sort, &after.sort),
         filter: user.filter,
+        prepared_filter: kept(
+            user.prepared_filter,
+            &before.prepared_filter,
+            &after.prepared_filter,
+        ),
         follow_selection: kept(
             user.follow_selection,
             &before.follow_selection,

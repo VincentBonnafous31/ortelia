@@ -199,6 +199,17 @@ pub(crate) fn link(state: &mut AppState, at: At<'_>, label: &str, entry: &str) {
     run(state, intent);
 }
 
+/// Chooses the entry `entry` in the list of the field `label` at `at`.
+pub(crate) fn choose_entry(state: &mut AppState, at: At<'_>, label: &str, entry: &str) {
+    let place = entries(state, at, label).iter().position(|e| e == entry);
+    let place = place.unwrap_or_else(|| panic!("no entry {entry}"));
+    let intent = field(state, at, label, |form, cell| match cell {
+        FormCell::Widget(widget) => form.choose_intent(form.shown_field(widget), Some(place)),
+        other => panic!("{other:?}"),
+    });
+    run(state, intent);
+}
+
 /// Types `text` in the field `label` at `at`, then leaves it.
 pub(crate) fn type_at(state: &mut AppState, at: At<'_>, label: &str, text: &str) {
     let intents = field(state, at, label, |form, cell| match cell {
@@ -489,11 +500,7 @@ fn visible_condition() {
     open(editor, at, "Chemin");
     choose_row(editor, &["contact_autorise"]);
     assert_eq!(entries(editor, at, "Valeur"), ["vrai", "faux"]);
-    let intent = field(editor, at, "Valeur", |form, cell| match cell {
-        FormCell::Widget(widget) => form.choose_intent(form.shown_field(widget), Some(0)),
-        other => panic!("{other:?}"),
-    });
-    run(editor, intent);
+    choose_entry(editor, at, "Valeur", "vrai");
     apply(editor);
     no_problem(editor);
     follow(&mut state);
@@ -745,7 +752,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.55", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.56", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

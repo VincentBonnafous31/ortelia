@@ -226,6 +226,7 @@ fn build_table(state: &mut AppState) {
     type_at(state, column(0), "Largeur", "140");
     type_at(state, column(1), "Largeur", "120");
     type_at(state, column(2), "Format", "dd/MM/yyyy");
+    show_tab(state, FORM, "Tri");
     for (n, name) in ["nom", "prenom"].into_iter().enumerate() {
         add_row(state, "sort", 0, "SortCriterion");
         let place = At::Row("sort", "SortCriterion", n);

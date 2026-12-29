@@ -45,7 +45,8 @@ pub enum FilterIntent {
     KeepAbsent { kept: bool },
     /// Removes the filter open, and closes it.
     Clear,
-    /// Removes every filter of the table, that of its text included, and closes the one open.
+    /// Removes every filter of the table, that of its text and the prepared one included, and
+    /// closes the one open.
     ClearAll,
 }
 
@@ -436,9 +437,11 @@ impl TableView {
         }
     }
 
-    /// Removes every filter, that of the text included, and closes the one open.
+    /// Removes every filter, that of the text and the prepared one included, and closes the one
+    /// open.
     pub(super) fn clear_filters(&mut self) {
         self.filter.clear();
+        self.prepared.choose(None);
         for column in &mut self.columns {
             column.filter = None;
         }
@@ -506,9 +509,12 @@ impl TableView {
         self.columns.iter().filter(filtered)
     }
 
-    /// `true` if a filter is active, that of the text included, but for that of the column `but`.
+    /// `true` if a filter is active, that of the text and the prepared one included, but for that
+    /// of the column `but`.
     fn is_filtered_but(&self, but: Option<Shown>) -> bool {
-        !FilterWords::new(&self.filter).is_empty() || self.filtered_columns(but).next().is_some()
+        !FilterWords::new(&self.filter).is_empty()
+            || self.prepared.chosen().is_some()
+            || self.filtered_columns(but).next().is_some()
     }
 
     /// The rows sorted that the filters keep, but for that of the column `but`.
@@ -521,11 +527,14 @@ impl TableView {
         if !words.is_empty() && self.filter_texts.is_none() {
             self.filter_texts = Some(self.row_texts(store));
         }
+        self.prepared.prepare(store, &self.base);
+        let answers = self.prepared.answers();
         let texts = self.filter_texts.as_deref().filter(|_| !words.is_empty());
         let columns: Vec<&Column> = self.filtered_columns(but).collect();
         let kept = |&row: &u32| {
             let row = row as usize;
-            texts.is_none_or(|texts| words.all_in(&texts[row]))
+            answers.is_none_or(|answers| answers[row])
+                && texts.is_none_or(|texts| words.all_in(&texts[row]))
                 && columns
                     .iter()
                     .all(|column| column.keeps(store, self.base[row]))
@@ -684,7 +693,8 @@ impl<'a> OpenFilterRef<'a> {
         self.column.filter.is_some()
     }
 
-    /// `true` if another filter of the table is active, that of its text included.
+    /// `true` if another filter of the table is active, that of its text and the prepared one
+    /// included.
     pub fn has_others(&self) -> bool {
         self.table.table.is_filtered_but(Some(self.open.column))
     }
@@ -750,4 +760,4 @@ impl<'a> FilterValues<'a> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

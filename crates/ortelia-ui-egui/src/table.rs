@@ -1,5 +1,6 @@
-//! The drawing of a table view: its band (buttons, filter, counter), the headers (sort, drag and
-//! drop, filter of the column), the cells. A table that declares nothing for its band has none.
+//! The drawing of a table view: its band (buttons, prepared filters, filter, counter), the headers
+//! (sort, drag and drop, filter of the column), the cells. A table that declares nothing for its
+//! band has none.
 //!
 //! Drawing only: the texts, the order and the widths come from the presentation, and every
 //! interaction becomes an intent of the table, returned to the caller, which addresses it to
@@ -10,7 +11,7 @@ use crate::column_filter::{self, FUNNEL_ROOM};
 use crate::icon::{self, ICON_SIZE};
 use crate::rows::{self, Arrows, HEADER_HEIGHT, RowsDrawn, WIDTH_TOLERANCE};
 use crate::scope;
-use egui::{Id, Layout, Response, Role, Sense, Vec2, WidgetInfo};
+use egui::{ComboBox, Id, Layout, Response, Role, Sense, Vec2, WidgetInfo};
 use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
     Align, CELL_ICON_ROOM, Cell, CellView, FilterIntent, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
@@ -19,6 +20,9 @@ use ortelia_presentation::{
 
 /// The height of a row, in points.
 const ROW_HEIGHT: f32 = 20.0;
+
+/// The width of the list of the prepared filters.
+const PREPARED_WIDTH: f32 = 160.0;
 
 /// The payload of the drag of a header: its table, by its egui identifier, and the position of
 /// its column. The payload is shared by the whole window: a header dropped on a header of
@@ -58,9 +62,9 @@ pub(crate) fn draw_table_view(
     }
 }
 
-/// The buttons of the toolbar, the field of the filter, its clear button, and on the right the
-/// counter of the rows and the button "Follow selection". Nothing for a table that has none of
-/// them.
+/// The buttons of the toolbar, the list of the prepared filters, the field of the filter, its clear
+/// button, and on the right the counter of the rows and the button "Follow selection". Nothing for
+/// a table that has none of them.
 fn draw_band(
     ui: &mut egui::Ui,
     table: TableRef<'_>,
@@ -70,15 +74,20 @@ fn draw_band(
     let mut intents = Vec::new();
     let (filter, counter, follow) = (table.filter(), table.counter(), table.follow());
     let has_toolbar = !actions.toolbar.is_empty();
-    if !has_toolbar && filter.is_none() && counter.is_none() && follow.is_none() {
+    let has_prepared = !table.prepared_filters().is_empty();
+    let has_bar = filter.is_some() || counter.is_some() || follow.is_some();
+    if !has_toolbar && !has_prepared && !has_bar {
         return intents;
     }
     // Wrapped: in a narrow view, a button of the toolbar that does not fit goes to the next line
     // rather than being cut, and so do the filter and the counter after too wide a toolbar.
     ui.horizontal_wrapped(|ui| {
         actions.draw_toolbar(ui);
-        if has_toolbar && filter.is_some() {
+        if has_toolbar && (has_prepared || filter.is_some()) {
             ui.separator();
+        }
+        if has_prepared {
+            intents.extend(draw_prepared_filters(ui, table, texts));
         }
         let bar = rows::draw_filter_bar(ui, filter, counter, follow, texts);
         intents.extend(bar.filter.map(TableIntent::SetFilter));
@@ -86,6 +95,38 @@ fn draw_band(
     });
     ui.add_space(4.0);
     intents
+}
+
+/// The list of the prepared filters, on the one chosen: "All rows" first, then each of them. A
+/// label too long for the list is cut, and shown whole under the pointer.
+fn draw_prepared_filters(
+    ui: &mut egui::Ui,
+    table: TableRef<'_>,
+    texts: &UiTexts,
+) -> Option<TableIntent> {
+    let filters = table.prepared_filters();
+    let chosen = table.chosen_filter();
+    let label = chosen.map_or(texts.all_rows.as_str(), |place| filters[place].text());
+    let mut choice = chosen;
+    let width = rows::band_room(ui, PREPARED_WIDTH).min(PREPARED_WIDTH);
+    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    // In a `Ui` of its own: the list cuts its label at the room it has, its width being the least.
+    let list = ui.allocate_ui(size, |ui| {
+        ComboBox::from_id_salt("prepared_filters")
+            .width(width)
+            .truncate()
+            .selected_text(label)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, None, &texts.all_rows);
+                for (place, filter) in filters.iter().enumerate() {
+                    ui.selectable_value(&mut choice, Some(place), filter.text());
+                }
+            })
+    });
+    (list.inner.response)
+        .on_hover_text(label)
+        .accessible_name(&texts.prepared_filter);
+    (choice != chosen).then_some(TableIntent::ChooseFilter(choice))
 }
 
 /// Draws the table: only the visible rows are asked of the presentation.

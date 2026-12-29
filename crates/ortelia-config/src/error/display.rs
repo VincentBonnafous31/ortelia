@@ -525,6 +525,19 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: all the columns of its table are `hidden`"
             ),
+            ConfigError::UnnamedPreparedFilter { class } => write!(
+                f,
+                "presentation of `{class}`: a prepared filter has an empty name"
+            ),
+            ConfigError::DuplicatePreparedFilter { class, name } => write!(
+                f,
+                "presentation of `{class}`: two prepared filters are named `{name}`"
+            ),
+            ConfigError::SecondActiveFilter { class, name } => write!(
+                f,
+                "presentation of `{class}`: prepared filter `{name}`: another one is already \
+                 `active`"
+            ),
             ConfigError::IconImage {
                 class,
                 location,

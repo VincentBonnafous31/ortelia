@@ -2,15 +2,15 @@
 //! alone (specification `table-view`): its band, its headers and the icons of its objects.
 
 use egui::accesskit::Role;
-use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::{Harness, Node};
 use ortelia_presentation::{AppState, Intent, TableIntent};
 use serde_json::{Value as Json, json};
 
 use crate::icon::ICON_SIZE;
 use crate::layout::tests::{designed, right_click_at};
 use crate::rows::ICON_COLUMN;
-use crate::tests::table_icon::app_with_table;
+use crate::tests::table_icon::{app_with_table, equal};
 use crate::tests::{
     Recorder, assert_near, cell, directory_copy, directory_with, dispatcher_of, drag, edited,
     filter_fields, lock_app_tests, recorder_of, table_intents, test_file,
@@ -30,13 +30,21 @@ fn live(options: &Json) -> Harness<'static, Recorder> {
     harness
 }
 
-fn state(options: &Json) -> AppState {
+/// The `app.json` of the directory whose window is this table.
+fn app(options: &Json) -> Json {
     let mut table = json!({ "columns": [ { "path": "nom" } ], "sort": [ { "path": "nom" } ] });
     for (key, value) in options.as_object().expect("options") {
         table[key] = value.clone();
     }
-    let app = app_with_table(table);
+    app_with_table(table)
+}
+
+fn opened(app: &Json) -> AppState {
     directory_with(&app.to_string(), &test_file("annuaire/personnes.json"))
+}
+
+fn state(options: &Json) -> AppState {
+    opened(&app(options))
 }
 
 /// The top of the header of the names.
@@ -62,6 +70,126 @@ fn band() {
     both.get_by_label("10 / 10");
     let filter = filter_fields(&both).next().expect("a filter").rect();
     assert!(filter.top() >= header_top(&without) - 4.0);
+}
+
+/// Two prepared filters of the persons, under texts of the directory.
+fn prepared() -> Json {
+    let filter = |name: &str, label: &str, value: &str| json!({ "name": name, "label": label, "when": equal("situation", value) });
+    json!([
+        filter("maries", "personne-identite", "MARIE"),
+        filter("seuls", "annuaire-titre", "CELIBATAIRE")
+    ])
+}
+
+/// The list of the prepared filters.
+fn filter_list<'h>(harness: &'h Harness<'_, Recorder>) -> Node<'h> {
+    harness.get_by_role_and_label(Role::ComboBox, "Filtre préparé")
+}
+
+/// What the list of the prepared filters shows, if there is one.
+fn chosen_filter(harness: &Harness<'_, Recorder>) -> Option<String> {
+    let list = harness.query_by_role_and_label(Role::ComboBox, "Filtre préparé")?;
+    list.accesskit_node().value()
+}
+
+/// Scenarios "Choix dans la liste" and "Table sans filtre préparé".
+#[test]
+fn prepared_filter_chosen() {
+    assert_eq!(chosen_filter(&live(&json!({ "filter": true }))), None);
+
+    let mut harness =
+        live(&json!({ "filter": true, "counter": true, "preparedFilters": prepared() }));
+    assert_eq!(
+        chosen_filter(&harness).as_deref(),
+        Some("Toutes les lignes")
+    );
+    let filter = filter_fields(&harness).next().expect("a filter").rect();
+    let list = filter_list(&harness);
+    assert!(list.rect().right() < filter.left(), "before the filter");
+    list.click();
+    harness.run();
+    harness.get_by_label("Toutes les lignes");
+    harness.get_by_label("Identité").click();
+    harness.run();
+    assert_eq!(
+        table_intents(&harness),
+        [TableIntent::ChooseFilter(Some(0))]
+    );
+    assert_eq!(chosen_filter(&harness).as_deref(), Some("Identité"));
+    harness.get_by_label("3 / 10");
+    let every_row = harness.query_by_label("Toutes les lignes");
+    assert!(every_row.is_none(), "the list is closed");
+}
+
+const LONG: &str = "Personnes mariées et joignables par téléphone";
+
+/// The persons in a window of width `width`, whose table has the options `options` and a prepared
+/// filter chosen, of label [`LONG`].
+fn long_filter(width: f32, mut options: Json) -> Harness<'static, Recorder> {
+    options["preparedFilters"] = prepared();
+    options["preparedFilters"][0]["active"] = json!(true);
+    let mut app = app(&options);
+    let labels = app["labels"]["items"].as_array_mut().expect("labels");
+    let mut labels = labels.iter_mut();
+    let label = labels.find(|label| label["key"] == "personne-identite");
+    label.expect("the label")["texts"][0]["text"] = json!(LONG);
+    let builder = Harness::builder().with_size([width, 300.0]);
+    let mut harness = dispatcher_of(builder, opened(&app));
+    harness.run();
+    harness
+}
+
+/// Requirement "Liste des filtres préparés": a label too long is cut, in a wide view as in one
+/// narrower than the list, where the list starts the band all the same; it is whole under the
+/// pointer.
+#[test]
+fn long_label_of_a_prepared_filter() {
+    let short = live(&json!({ "preparedFilters": prepared() }));
+    let short = filter_list(&short).rect();
+    for width in [800.0, 120.0] {
+        let mut harness = long_filter(width, json!({}));
+        let list = filter_list(&harness).rect();
+        assert!(list.right() <= width, "{list:?}");
+        assert!(list.width() <= short.width() + 1.0, "{list:?}, {short:?}");
+        assert_near(list.top(), short.top());
+        assert!(harness.query_by_label(LONG).is_none());
+        filter_list(&harness).hover();
+        harness.run_steps(60);
+        harness.get_by_label(LONG);
+    }
+}
+
+/// Scenario "Bandeau étroit": the list, the filter and the counter are on one line if they fit
+/// there, and none over another.
+#[test]
+fn list_filter_and_counter() {
+    let options = json!({ "filter": true, "counter": true });
+    for (width, one_line) in [(700.0, true), (420.0, true), (300.0, false), (180.0, false)] {
+        let harness = long_filter(width, options.clone());
+        let list = filter_list(&harness).rect();
+        let filter = filter_fields(&harness).next().expect("a filter").rect();
+        let counter = harness.get_by_label("3 / 10").rect();
+        assert!(
+            filter.right() <= counter.left(),
+            "{width}: {filter:?}, {counter:?}"
+        );
+        assert!(counter.right() <= width, "{width}: {counter:?}");
+        let apart = if one_line {
+            list.right() <= filter.left()
+        } else {
+            list.bottom() <= filter.top()
+        };
+        assert!(apart, "{width}: {list:?}, {filter:?}");
+    }
+}
+
+/// The list alone makes a band, and stays before the headers.
+#[test]
+fn band_of_the_prepared_filters_alone() {
+    let without = header_top(&persons(&json!({})));
+    let harness = persons(&json!({ "preparedFilters": prepared() }));
+    assert!(chosen_filter(&harness).is_some());
+    assert!(header_top(&harness) > without + 10.0);
 }
 
 /// Scenario "Table sans en-tête".

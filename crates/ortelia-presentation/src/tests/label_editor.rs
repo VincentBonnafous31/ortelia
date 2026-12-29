@@ -83,7 +83,7 @@ pub(crate) fn to_translate(state: &AppState) -> Vec<String> {
 }
 
 /// The label of the element or of the key `name` in `json`.
-fn label<'a>(json: &'a mut Json, name: &str) -> &'a mut Json {
+pub(crate) fn label<'a>(json: &'a mut Json, name: &str) -> &'a mut Json {
     let items = json["labels"]["items"].as_array_mut().expect("labels");
     (items.iter_mut())
         .find(|l| l["element"] == name || l["key"] == name)

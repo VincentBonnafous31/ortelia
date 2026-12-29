@@ -24,6 +24,8 @@ impl Message<'static> {
             Message::FilterHint,
             Message::ClearFilter,
             Message::ClearFilters,
+            Message::PreparedFilter,
+            Message::AllRows,
             Message::FilterColumn,
             Message::SearchValues,
             Message::AllValues,

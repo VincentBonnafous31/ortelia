@@ -885,6 +885,7 @@ fn table_of_a_presentation() {
             "movable",
             "columnChoice",
             "keepSettings",
+            "preparedFilters",
             "columns",
             "sort"
         ]
@@ -896,8 +897,16 @@ fn table_of_a_presentation() {
         kind == "boolean" || kind[0] == "boolean"
     };
     let options = keys(table).into_iter();
-    let mut options = options.filter(|key| !["columns", "sort"].contains(key));
+    let mut options = options.filter(|key| !["preparedFilters", "columns", "sort"].contains(key));
     assert!(options.all(boolean));
+    // Scenario "Filtre préparé".
+    let filter = &schema["definitions"]["PreparedFilterDef"];
+    assert_eq!(keys(filter), ["name", "label", "active", "when"]);
+    assert_eq!(
+        filter["required"],
+        serde_json::json!(["name", "label", "when"])
+    );
+    assert_eq!(filter["additionalProperties"], false);
     let hidden = &schema["definitions"]["ColumnDef"]["properties"]["hidden"];
     assert_eq!(hidden["type"], "boolean");
 }

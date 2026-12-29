@@ -6,8 +6,9 @@ use serde_json::json;
 
 use super::*;
 use crate::test_support::{
-    annuaire, click, click_with, column_of, directory_copy, directory_edited, form, open_dir,
-    open_directory, outline, presentation_of, remove_labels, row_of, selected_names, send_to_table,
+    annuaire, click, click_with, column_of, declare_prepared_filters, directory_copy,
+    directory_edited, form, open_dir, open_directory, outline, presentation_of, remove_labels,
+    row_of, selected_names, send_to_table,
 };
 use crate::tree::tests::{labels as tree_labels, row as tree_row, tree, tree_intent};
 use crate::{AttrId, FilterIntent, FormIntent, MainContent, TableIntent, TreeIntent, ViewRef};
@@ -481,6 +482,21 @@ fn filter_of_a_column_cleared() {
     assert!(!table.is_filtered(column) && table.open_filter().is_none());
     let created = new_person(&state);
     assert!((0..table.row_count()).any(|row| table.object(row) == Some(created)));
+}
+
+/// Scenario "Filtre préparé enlevé".
+#[test]
+fn prepared_filter_removed() {
+    let mut state = open_dir(&directory_edited(|app| {
+        declare_prepared_filters(app, "maries");
+    }));
+    assert_eq!(table(&state).row_count(), 3);
+    act(&mut state, TABLE, ADD);
+    let table = table(&state);
+    assert_eq!((table.chosen_filter(), table.row_count()), (None, 11));
+    let created = new_person(&state);
+    let row = (0..11).find(|&row| table.object(row) == Some(created));
+    assert!(table.is_selected(row.expect("its row")));
 }
 
 /// Scenario "Filtre effacé".

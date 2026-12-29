@@ -96,7 +96,7 @@ pub use object_label::ObjectLabel;
 pub use sources::{FileFilter, FileMode, FileRequest};
 pub use table::{
     Bound, BoundView, CELL_ICON_ROOM, CellView, Column, FilterContent, FilterIntent, FilterValues,
-    OpenFilterRef, TableIntent, TableRef, TableView, ValueChoice,
+    OpenFilterRef, PreparedFilter, TableIntent, TableRef, TableView, ValueChoice,
 };
 pub use texts::TextLanguage;
 pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};

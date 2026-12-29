@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.55", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.56", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -143,6 +143,9 @@ fn cases() -> Vec<Case> {
         chooser
     };
     let condition = |path: &str| json!({ "_type_": "IsSet", "path": path });
+    let prepared = |name: &str| {
+        json!({ "name": name, "label": "titre", "active": true, "when": condition("nom") })
+    };
     let element = |name: &str| json!({ "_type_": "ElementLabel", "element": name, "texts": [] });
     let text = |key: &str, text: &str| {
         json!({ "_type_": "TextLabel", "key": key, "texts": [ { "lang": "fr", "text": text } ] })
@@ -298,6 +301,15 @@ fn cases() -> Vec<Case> {
         (vec![("/presentations/items/1/table/columns/0/hidden", json!(true)),
               ("/presentations/items/1/table/columns/1/hidden", json!(true))],
          &["presentations.items[1].table.columns config-no-shown-column"]),
+        (vec![("/presentations/items/1/table/preparedFilters", json!([prepared("")]))],
+         &["presentations.items[1].table.preparedFilters[0].name config-unnamed-prepared-filter"]),
+        (vec![("/presentations/items/1/table/preparedFilters",
+               json!([prepared("a"), prepared("a")]))],
+         &["presentations.items[1].table.preparedFilters[1].name config-duplicate-prepared-filter",
+           "presentations.items[1].table.preparedFilters[1].active config-second-active-filter"]),
+        (vec![("/presentations/items/1/table/preparedFilters",
+                  json!([{ "name": "a", "label": "l", "when": condition("x") }]))],
+         &["presentations.items[1].table.preparedFilters[0].when.path config-condition"]),
         (vec![("/presentations/items/1/table/columns/1/icon", json!({ "_type_": "ConditionalIcon" }))],
          &["presentations.items[1].table.columns[1].icon config-empty-column-icon"]),
         (vec![("/presentations/items/1/table/columns/1/icon", json!({ "_type_": "ConditionalIcon", "default": "x",

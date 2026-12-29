@@ -300,6 +300,84 @@ fn gestures_of_a_table() {
     assert_eq!(options(fixed), [false, false, false, true, true, false]);
 }
 
+/// A section `table` with the given prepared filters.
+fn with_filters(filters: &str) -> String {
+    format!(r#"[ {{ "class": "Personne", "table": {{ "preparedFilters": {filters} }} }} ]"#)
+}
+
+/// Scenario "Filtres déclarés".
+#[test]
+fn prepared_filters() {
+    let filters = r#"[
+        { "name": "joignables", "label": "joignables", "when":
+            { "_type_": "Compare", "path": "contact_autorise", "op": "EQ", "value": "true" } },
+        { "name": "maries", "label": "maries", "active": true, "when":
+            { "_type_": "Compare", "path": "situation", "op": "EQ", "value": "MARIE" } } ]"#;
+    let table = checked_table(&format!(r#"{{ "preparedFilters": {filters} }}"#));
+    let class = directory_model().class_id("Personne");
+    let read: Vec<_> = (table.prepared_filters.iter())
+        .map(|filter| (filter.name.as_str(), filter.label.as_str(), filter.active))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("joignables", "joignables", false),
+            ("maries", "maries", true)
+        ]
+    );
+    assert!((table.prepared_filters.iter()).all(|filter| Some(filter.class) == class));
+}
+
+/// Scenarios "Nom en double", "Nom vide" and "Deux filtres actifs".
+#[test]
+fn wrong_prepared_filters() {
+    let filter = |name: &str, active: bool| {
+        format!(
+            r#"{{ "name": "{name}", "label": "l", "active": {active},
+                "when": {{ "_type_": "IsSet", "path": "nom" }} }}"#
+        )
+    };
+    let errors = |first: String, second: String| {
+        presentation_errors(&with_filters(&format!("[ {first}, {second} ]")))
+    };
+    let (class, name) = ("Personne".to_owned(), "maries".to_owned());
+    let found = errors(filter("maries", false), filter("maries", false));
+    let expected = ConfigError::DuplicatePreparedFilter {
+        class: class.clone(),
+        name: name.clone(),
+    };
+    assert_eq!(found, [expected]);
+    let message = found[0].to_string();
+    assert!(message.contains("Personne") && message.contains("maries"));
+
+    let found = errors(filter("joignables", true), filter("maries", true));
+    let expected = ConfigError::SecondActiveFilter {
+        class: class.clone(),
+        name,
+    };
+    assert_eq!(found, [expected]);
+    let message = found[0].to_string();
+    assert!(message.contains("Personne") && message.contains("maries"));
+
+    let found = errors(filter("", false), filter("maries", false));
+    assert_eq!(found, [ConfigError::UnnamedPreparedFilter { class }]);
+    assert!(found[0].to_string().contains("Personne"));
+}
+
+/// Scenario "Condition fausse".
+#[test]
+fn condition_of_a_prepared_filter() {
+    let filters = r#"[
+        { "name": "a", "label": "l", "when": { "_type_": "IsSet", "path": "nom" } },
+        { "name": "b", "label": "l", "when": { "_type_": "IsSet", "path": "surnom" } } ]"#;
+    let errors = presentation_errors(&with_filters(filters));
+    let [ConfigError::Condition { class, error }] = errors.as_slice() else {
+        panic!("{errors:?}");
+    };
+    assert_eq!(class, "Personne");
+    assert_eq!(error.location, "table.preparedFilters[1].when");
+}
+
 /// Scenario "Colonne masquée au départ".
 #[test]
 fn hidden_column() {

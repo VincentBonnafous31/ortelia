@@ -28,6 +28,9 @@ pub struct UiTexts {
     pub bound_from: String,
     pub bound_to: String,
     pub clear_filters: String,
+    /// The list of the prepared filters of a table: its name, and the choice of every row.
+    pub prepared_filter: String,
+    pub all_rows: String,
     /// The last entry of the menu of the columns of a table.
     pub reset_columns: String,
     /// The menu « Fichier ».
@@ -163,6 +166,8 @@ impl UiTexts {
             bound_from: text(Message::BoundFrom),
             bound_to: text(Message::BoundTo),
             clear_filters: text(Message::ClearFilters),
+            prepared_filter: text(Message::PreparedFilter),
+            all_rows: text(Message::AllRows),
             reset_columns: text(Message::ResetColumns),
             menu_file: text(Message::MenuFile),
             menu_view: text(Message::MenuView),

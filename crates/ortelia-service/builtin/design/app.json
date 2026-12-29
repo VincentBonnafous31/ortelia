@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.55",
+  "formatVersion": "0.56",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -440,6 +440,9 @@
       { "_type_": "TextLabel", "key": "libelle-config-column", "texts": [
           { "lang": "fr", "text": "Colonne : {path}" },
           { "lang": "en", "text": "Column: {path}" } ] },
+      { "_type_": "TextLabel", "key": "libelle-config-prepared-filter", "texts": [
+          { "lang": "fr", "text": "Filtre préparé : {name}" },
+          { "lang": "en", "text": "Prepared filter: {name}" } ] },
       { "_type_": "TextLabel", "key": "libelle-config-sort-criterion", "texts": [
           { "lang": "fr", "text": "Tri : {path}" },
           { "lang": "en", "text": "Sort: {path}" } ] },
@@ -845,12 +848,30 @@
       { "_type_": "ElementLabel", "element": "TableSection.keepSettings", "texts": [
           { "lang": "fr", "text": "Garder les réglages" },
           { "lang": "en", "text": "Keep settings" } ] },
+      { "_type_": "ElementLabel", "element": "TableSection.preparedFilters", "texts": [
+          { "lang": "fr", "text": "Filtres préparés" },
+          { "lang": "en", "text": "Prepared filters" } ] },
       { "_type_": "ElementLabel", "element": "TableSection.columns", "texts": [
           { "lang": "fr", "text": "Colonnes" },
           { "lang": "en", "text": "Columns" } ] },
       { "_type_": "ElementLabel", "element": "TableSection.sort", "texts": [
           { "lang": "fr", "text": "Tri" },
           { "lang": "en", "text": "Sort" } ] },
+      { "_type_": "ElementLabel", "element": "PreparedFilter", "texts": [
+          { "lang": "fr", "text": "Filtre préparé" },
+          { "lang": "en", "text": "Prepared filter" } ] },
+      { "_type_": "ElementLabel", "element": "PreparedFilter.name", "texts": [
+          { "lang": "fr", "text": "Nom" },
+          { "lang": "en", "text": "Name" } ] },
+      { "_type_": "ElementLabel", "element": "PreparedFilter.label", "texts": [
+          { "lang": "fr", "text": "Libellé" },
+          { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "PreparedFilter.active", "texts": [
+          { "lang": "fr", "text": "Actif à l'ouverture" },
+          { "lang": "en", "text": "Active at first" } ] },
+      { "_type_": "ElementLabel", "element": "PreparedFilter.when", "texts": [
+          { "lang": "fr", "text": "Condition" },
+          { "lang": "en", "text": "Condition" } ] },
       { "_type_": "ElementLabel", "element": "Column", "texts": [
           { "lang": "fr", "text": "Colonne" },
           { "lang": "en", "text": "Column" } ] },
@@ -1544,6 +1565,15 @@
       { "_type_": "TextLabel", "key": "onglet-table", "texts": [
           { "lang": "fr", "text": "Table" },
           { "lang": "en", "text": "Table" } ] },
+      { "_type_": "TextLabel", "key": "onglet-colonnes", "texts": [
+          { "lang": "fr", "text": "Colonnes" },
+          { "lang": "en", "text": "Columns" } ] },
+      { "_type_": "TextLabel", "key": "onglet-filtres-prepares", "texts": [
+          { "lang": "fr", "text": "Filtres préparés" },
+          { "lang": "en", "text": "Prepared filters" } ] },
+      { "_type_": "TextLabel", "key": "onglet-tri", "texts": [
+          { "lang": "fr", "text": "Tri" },
+          { "lang": "en", "text": "Sort" } ] },
       { "_type_": "TextLabel", "key": "onglet-comportement", "texts": [
           { "lang": "fr", "text": "Comportement des champs" },
           { "lang": "en", "text": "Field behavior" } ] },
@@ -2430,6 +2460,19 @@
       ]
     },
     {
+      "class": "PreparedFilter",
+      "label": { "text": "libelle-config-prepared-filter" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "name" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "active" },
+          { "_type_": "Field", "path": "when" }
+        ]
+      }
+    },
+    {
       "class": "SortCriterion",
       "label": { "text": "libelle-config-sort-criterion" },
       "features": [ { "path": "path", "chooser": "propriete-montree" } ]
@@ -2693,9 +2736,19 @@
           { "_type_": "Field", "path": "movable" },
           { "_type_": "Field", "path": "columnChoice" },
           { "_type_": "Field", "path": "keepSettings" },
-          { "_type_": "Field", "path": "columns",
-            "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable" } } },
-          { "_type_": "Field", "path": "sort", "widget": { "_type_": "ContentTable" } }
+          { "_type_": "Tabs", "tabs": [
+              { "label": "onglet-colonnes", "elements": [
+                  { "_type_": "Field", "path": "columns",
+                    "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable" } } }
+                ] },
+              { "label": "onglet-filtres-prepares", "elements": [
+                  { "_type_": "Field", "path": "preparedFilters",
+                    "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable" } } }
+                ] },
+              { "label": "onglet-tri", "elements": [
+                  { "_type_": "Field", "path": "sort", "widget": { "_type_": "ContentTable" } }
+                ] }
+            ] }
         ]
       }
     },

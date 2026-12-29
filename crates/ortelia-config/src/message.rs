@@ -429,6 +429,17 @@ impl ToUserMessage for ConfigError {
             ConfigError::NoShownColumn { class } => {
                 m("config-no-shown-column").text("class", class)
             }
+            ConfigError::UnnamedPreparedFilter { class } => {
+                m("config-unnamed-prepared-filter").text("class", class)
+            }
+            ConfigError::DuplicatePreparedFilter { class, name } => {
+                m("config-duplicate-prepared-filter")
+                    .text("class", class)
+                    .text("name", name)
+            }
+            ConfigError::SecondActiveFilter { class, name } => m("config-second-active-filter")
+                .text("class", class)
+                .text("name", name),
             ConfigError::UnknownTreeChild {
                 class,
                 path,
@@ -1247,6 +1258,17 @@ pub fn samples() -> Vec<UserMessage> {
         },
         ConfigError::NoShownColumn {
             class: class.clone(),
+        },
+        ConfigError::UnnamedPreparedFilter {
+            class: class.clone(),
+        },
+        ConfigError::DuplicatePreparedFilter {
+            class: class.clone(),
+            name: s("maries"),
+        },
+        ConfigError::SecondActiveFilter {
+            class: class.clone(),
+            name: s("maries"),
         },
         ConfigError::UnknownTreeChild {
             class: s("Racine"),

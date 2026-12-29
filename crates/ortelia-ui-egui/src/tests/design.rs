@@ -772,13 +772,17 @@ fn act_on_columns(
     let Some(TreeDetail::Object { form, .. }) = form.row_detail(classes) else {
         panic!("a class selected");
     };
-    let tabs = (form.form().expect("a form").cells.iter()).find_map(|cell| match cell {
-        FormCell::Tabs(tabs) => Some(tabs),
-        _ => None,
-    });
-    let section = form.content_form(content(&tabs.expect("the tabs").tabs[2].grid));
+    fn tab(grid: &FormGrid, tab: usize) -> &FormGrid {
+        let tabs = grid.cells.iter().find_map(|cell| match cell {
+            FormCell::Tabs(tabs) => Some(tabs),
+            _ => None,
+        });
+        &tabs.expect("the tabs").tabs[tab].grid
+    }
+    let section = form.content_form(content(tab(form.form().expect("a form"), 2)));
     let section = section.object.expect("the table");
-    let intent = act(section, content(section.form().expect("its form")));
+    let columns = content(tab(section.form().expect("its form"), 0));
+    let intent = act(section, columns);
     state.dispatch(Intent::Design(Box::new(intent)));
     harness.run();
 }
