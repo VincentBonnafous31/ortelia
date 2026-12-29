@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.50",
+  "formatVersion": "0.51",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1331,6 +1331,12 @@
       { "_type_": "ElementLabel", "element": "Table.document", "texts": [
           { "lang": "fr", "text": "Document" },
           { "lang": "en", "text": "Document" } ] },
+      { "_type_": "ElementLabel", "element": "Table.from", "texts": [
+          { "lang": "fr", "text": "Classe de l'objet reçu" },
+          { "lang": "en", "text": "Class of the object received" } ] },
+      { "_type_": "ElementLabel", "element": "Table.followSelection", "texts": [
+          { "lang": "fr", "text": "Suivre la sélection" },
+          { "lang": "en", "text": "Follow the selection" } ] },
       { "_type_": "ElementLabel", "element": "Table.data", "texts": [
           { "lang": "fr", "text": "Données" },
           { "lang": "en", "text": "Data" } ] },
@@ -2276,7 +2282,9 @@
           { "_type_": "Tabs", "tabs": [
               { "label": "onglet-donnees", "elements": [
                   { "_type_": "Field", "path": "document" },
+                  { "_type_": "Field", "path": "from" },
                   { "_type_": "Field", "path": "data" },
+                  { "_type_": "Field", "path": "followSelection" },
                   { "_type_": "Field", "path": "send" },
                   { "_type_": "Field", "path": "receive" },
                   { "_type_": "Field", "path": "presentations" }
@@ -2878,7 +2886,10 @@
       ],
       "result": "Path" },
     { "_type_": "TreeChooser", "id": "donnees-table", "presentations": "choix-branche",
-      "origins": [ { "class": "Application", "path": "model.root" } ],
+      "origins": [
+        { "class": "Table", "path": "from" },
+        { "class": "Application", "path": "model.root" }
+      ],
       "selectable": [
         { "class": "Reference",
           "when": { "_type_": "And", "conditions": [

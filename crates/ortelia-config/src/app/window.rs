@@ -254,14 +254,20 @@ impl Widget {
 // a `data` in an empty view, like any misspelt key.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TableWidget {
     /// The document shown: `ortelia:problems`, the problems of validation of the application,
     /// computed by Ortelia, whose list is `/problems`; without it, the document of the
     /// application.
     #[serde(default)]
     pub document: Option<String>,
-    /// The data shown: `/r1/…/rn`, containment references from the root, the last one a list.
+    /// The name of a class, abstract or not: `data` then starts from the object of this class that
+    /// the table receives, and the table is empty without one. The table must receive a channel.
+    /// Without it, `data` starts from the root.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// The data shown: `/r1/…/rn`, containment references from the root, or from the object
+    /// received (`from`), the last one a list.
     pub data: String,
     /// The channel on which the table sends its selection, at each change.
     #[serde(default)]
@@ -269,13 +275,17 @@ pub struct TableWidget {
     /// The channels whose selections the table receives, sent by other widgets.
     #[serde(default)]
     pub receive: Vec<String>,
+    /// Gives the table a button "Follow selection", active if `true`: while it is active, a
+    /// selection received scrolls to its first object. The table must receive a channel.
+    #[serde(default)]
+    pub follow_selection: Option<bool>,
     /// The entries shown above the table, on the line of its filter: a button per action, a
     /// drop-down button per menu, a line per separator.
     #[serde(default)]
     pub toolbar: Vec<MenuEntryDef>,
     /// The entries of the menu opened by a right click. The menu shows the actions that apply
     /// to the selection.
-    #[serde(default, rename = "contextMenu")]
+    #[serde(default)]
     pub context_menu: Vec<MenuEntryDef>,
     /// The name of the set of presentations whose sections it uses (labels, icons, columns,
     /// forms, children, descriptions); without it, the default set.

@@ -15,6 +15,11 @@ pub enum ViewText<'a> {
     Form,
     Empty,
     Data,
+    /// The list `data` of the object selected, of the class `class`.
+    DataOfSelected {
+        class: &'a str,
+        data: &'a str,
+    },
     File,
     /// The source that fills the data of the view.
     Source {
@@ -63,13 +68,14 @@ pub enum ViewText<'a> {
     SameShortcut {
         shortcut: &'a str,
     },
-    /// The buttons of a tree, and why the following of the selection cannot be chosen.
+    /// The buttons of a view, and why the following of the selection cannot be chosen.
     Buttons,
     FollowRefused,
     /// Why a setting is refused.
     NoRoot,
     NoList,
     DataGone,
+    DataNotReceived,
     FileNameEmpty,
     FileNameInvalid,
     FileExists {
@@ -114,6 +120,7 @@ impl ViewText<'_> {
             ViewText::Form => "view-config-form",
             ViewText::Empty => "view-config-empty",
             ViewText::Data => "view-config-data",
+            ViewText::DataOfSelected { .. } => "view-config-data-of-selected",
             ViewText::File => "view-config-file",
             ViewText::Source { .. } => "view-config-source",
             ViewText::NewFile => "view-config-new-file",
@@ -145,6 +152,7 @@ impl ViewText<'_> {
             ViewText::NoRoot => "view-config-no-root",
             ViewText::NoList => "view-config-no-list",
             ViewText::DataGone => "view-config-data-gone",
+            ViewText::DataNotReceived => "view-config-data-not-received",
             ViewText::FileNameEmpty => "view-config-file-name-empty",
             ViewText::FileNameInvalid => "view-config-file-name-invalid",
             ViewText::FileExists { .. } => "view-config-file-exists",
@@ -174,6 +182,10 @@ impl ViewText<'_> {
             ViewText::ActionBox { action, place } => {
                 args.set("place", *place);
                 ("action", *action)
+            }
+            ViewText::DataOfSelected { class, data } => {
+                args.set("data", *data);
+                ("class", *class)
             }
             ViewText::Add { name } => ("name", *name),
             ViewText::AddIn { name, owner, list } => {
@@ -207,6 +219,10 @@ impl ViewText<'_> {
             ViewText::Form,
             ViewText::Empty,
             ViewText::Data,
+            ViewText::DataOfSelected {
+                class: "Capteur",
+                data: "/mesures (Mesure)",
+            },
             ViewText::File,
             ViewText::Source {
                 source: "personnes",
@@ -251,6 +267,7 @@ impl ViewText<'_> {
             ViewText::NoRoot,
             ViewText::NoList,
             ViewText::DataGone,
+            ViewText::DataNotReceived,
             ViewText::FileNameEmpty,
             ViewText::FileNameInvalid,
             ViewText::FileExists {

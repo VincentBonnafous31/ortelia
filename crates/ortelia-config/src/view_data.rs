@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 
 use crate::check::{
-    CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedTableView, ShownData, holder_of,
+    CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedTableView, ShownData,
     repeated_shortcuts, resolve_target, tree_shows, widget_accepts,
 };
 use crate::sets::SetId;
@@ -17,9 +17,12 @@ use crate::shortcut::Shortcut;
 /// references would have more of them than can be counted.
 const MAX_PATHS: usize = 500;
 
-/// Data that a view can show: a path of containment references from the root.
+/// Data that a view can show: a path of containment references from the root, or from an object
+/// that the view receives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ViewData {
+    /// The class of the object received from which the path starts; `None` for the root.
+    pub from: Option<ClassId>,
     /// As in `app.json`: `/`, or `/r1/…/rn`.
     pub path: String,
     /// All single but the last.
@@ -36,6 +39,7 @@ impl ViewData {
     /// hundred paths at most, the shortest.
     pub fn all(model: &Model, root: ClassId) -> Vec<ViewData> {
         let start = ViewData {
+            from: None,
             path: "/".to_owned(),
             refs: Vec::new(),
             class: root,
@@ -54,6 +58,33 @@ impl ViewData {
         found.sort_by(|(a, _), (b, _)| a.cmp(b));
         found.into_iter().map(|(_, data)| data).collect()
     }
+
+    /// The lists that a table can show of an object that it receives, in the order of the model:
+    /// each containment list that none of `from_root` reaches, from the class that declares it.
+    pub fn of_received(model: &Model, from_root: &[ViewData]) -> Vec<ViewData> {
+        let is_reached = |list| from_root.iter().any(|data| data.refs.last() == Some(&list));
+        let mut lists: Vec<ViewData> = Vec::new();
+        for class in model.classes() {
+            for list in class.references() {
+                // An inherited one is that of the class that declares it.
+                let is_declared_here = list.id().owner() == class.id();
+                if list.is_containment()
+                    && list.is_many()
+                    && is_declared_here
+                    && !is_reached(list.id())
+                {
+                    lists.push(ViewData {
+                        from: Some(class.id()),
+                        path: format!("/{}", list.name()),
+                        refs: vec![list.id()],
+                        class: list.target(),
+                        is_list: true,
+                    });
+                }
+            }
+        }
+        lists
+    }
 }
 
 /// What the object of `data` contains, with the ranks; nothing for a list.
@@ -66,6 +97,7 @@ fn inside(model: &Model, (rank, data): &(Vec<usize>, ViewData)) -> Vec<(Vec<usiz
         .filter(|(_, r)| r.is_containment() && !data.refs.contains(&r.id()))
         .map(|(place, reference)| {
             let inner = ViewData {
+                from: None,
                 path: format!("{parent}/{}", reference.name()),
                 refs: [data.refs.as_slice(), &[reference.id()]].concat(),
                 class: reference.target(),
@@ -81,8 +113,8 @@ fn inside(model: &Model, (rank, data): &(Vec<usize>, ViewData)) -> Vec<(Vec<usiz
 pub enum FilledBy<'a> {
     /// The source of this identifier, whose branch holds them all.
     Source(&'a str),
-    /// No source holds them all, and none can be added: sources fill a part of them, or they
-    /// cannot be the target of a source.
+    /// No source holds them all, and none can be added: sources fill a part of them, they cannot be
+    /// the target of a source, or they are those of an object received.
     Nothing,
     /// No source, but one can be added.
     Addable,
@@ -110,6 +142,9 @@ struct ShownList {
 impl CheckedApp {
     /// What fills `data`, data of this application.
     pub fn filled_by(&self, model: &Model, data: &ViewData) -> FilledBy<'_> {
+        if data.from.is_some() {
+            return FilledBy::Nothing;
+        }
         let files = self.sources.iter().map(|s| (&s.id, &s.target));
         let imports = self.model_imports.iter().map(|s| (&s.id, &s.target));
         let mut partly = false;
@@ -136,10 +171,7 @@ impl CheckedApp {
         table: &CheckedTableView,
         data: &ViewData,
     ) -> Vec<usize> {
-        let shown = ShownData::List {
-            data: &data.refs,
-            class: data.class,
-        };
+        let shown = self.shown_list(model, data);
         let mut lost = Vec::new();
         let menu = CheckedMenuEntry::actions(&table.context_menu);
         for index in CheckedMenuEntry::actions(&table.toolbar)
@@ -147,12 +179,16 @@ impl CheckedApp {
             .chain(menu)
         {
             let kind = self.actions[index].kind;
-            if !lost.contains(&index) && !widget_accepts(&self.sets, self.root, model, shown, kind)
-            {
+            if !lost.contains(&index) && !widget_accepts(&self.sets, model, shown, kind) {
                 lost.push(index);
             }
         }
         lost
+    }
+
+    /// The list `data`, as a table shows it.
+    fn shown_list(&self, model: &Model, data: &ViewData) -> ShownData {
+        ShownData::list(&data.refs, data.from.or(self.root), model)
     }
 
     /// The shortcut that two actions of the indexes `cited` would share in a widget.
@@ -164,7 +200,8 @@ impl CheckedApp {
     /// The actions useful to a view of `data`, a table for a list, else a tree of the set `set`,
     /// which it accepts: a creation for each concrete class of each list shown, then one deletion,
     /// of the class of these lists if they have the same. None for a tree without list, nor for
-    /// data that a read-only source fills. `cited`: the actions of the view, taken first.
+    /// data from the root that a read-only source fills. `cited`: the actions of the view, taken
+    /// first.
     pub fn proposed_actions(
         &self,
         model: &Model,
@@ -172,20 +209,25 @@ impl CheckedApp {
         set: SetId,
         cited: &[usize],
     ) -> Vec<ProposedAction> {
-        if (self.read_only_targets()).any(|target| data.refs.starts_with(target)) {
+        if data.from.is_none()
+            && (self.read_only_targets()).any(|target| data.refs.starts_with(target))
+        {
             return Vec::new();
         }
-        let lists = if data.is_list {
-            let holder = holder_of(&data.refs, model, self.root);
-            (holder.zip(data.refs.last().copied()).into_iter())
-                .map(|(owner, reference)| ShownList {
+        let shown = if data.is_list {
+            self.shown_list(model, data)
+        } else {
+            ShownData::Tree(set)
+        };
+        let lists = match shown {
+            ShownData::List { list, holder } => (holder.into_iter())
+                .map(|owner| ShownList {
                     owner,
-                    reference,
+                    reference: list,
                     can_create: true,
                 })
-                .collect()
-        } else {
-            self.lists_of_tree(model, data, set)
+                .collect(),
+            ShownData::Tree(set) => self.lists_of_tree(model, data, set),
         };
         let mut kinds = Vec::new();
         for &ShownList {
@@ -205,22 +247,13 @@ impl CheckedApp {
             kinds.push(CheckedActionKind::Delete { class });
         }
 
-        let shown = if data.is_list {
-            ShownData::List {
-                data: &data.refs,
-                class: data.class,
-            }
-        } else {
-            ShownData::Tree(set)
-        };
         let mut proposed: Vec<ProposedAction> = Vec::new();
         // An action does what one line says.
         let mut taken: HashSet<usize> = HashSet::new();
         for kind in kinds {
             let action = self.action_for(model, kind, cited, |index| {
                 let found = self.actions[index].kind;
-                !taken.contains(&index)
-                    && widget_accepts(&self.sets, self.root, model, shown, found)
+                !taken.contains(&index) && widget_accepts(&self.sets, model, shown, found)
             });
             taken.extend(action);
             proposed.push(ProposedAction { kind, action });

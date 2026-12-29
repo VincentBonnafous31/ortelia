@@ -37,19 +37,11 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-4. **Vue Mesures** :
-   - une table qui suit la sélection : son chemin part de l'objet reçu, et non de la racine ;
-   - des colonnes venant des sous-classes (la valeur d'un relevé, la cause d'une lacune) ;
-   - le filtre par colonne ;
-   - un essai avec de gros volumes.
-5. **Vue Interventions** :
-   - une table qui rassemble les listes de plusieurs objets ;
-   - une colonne lue sur le parent (le nom de la station) ;
-   - le regroupement des lignes.
-6. **Unités** : conversion, et choix de l'unité affichée ou saisie.
-7. **Courbe** : axe du temps, seuils, sélection partagée.
-8. **Plusieurs fenêtres** pour une application, la sélection restant commune.
-9. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
+4. **Table** : les vues Mesures et Interventions, et tout ce qu'une table doit savoir faire ([détail](#table)).
+5. **Unités** : conversion, et choix de l'unité affichée ou saisie.
+6. **Courbe** : axe du temps, seuils, sélection partagée.
+7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
+8. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
 
 ## Ensuite : application de logs
 
@@ -118,16 +110,22 @@ Afficher de gros volumes de logs, en lecture seule : une table des lignes (heure
 
 ## Table
 
-- **Ajouter, retirer ou masquer une colonne sans le mode design**.
-- **Déclarer ce qu'une table permet** : trier, redimensionner, déplacer, ajouter ou retirer une colonne ; montrer l'en-tête et les lignes ; garder les réglages.
-- **Défiler jusqu'à la sélection reçue**, au choix.
+Étape 4 de l'application en cours, un changement par ligne, dans cet ordre :
 
-- choix d'affichage du bandeau (filtre, nombre d'élement). Afficher ou masquer le nombre d'élement, activer ou pas le filtre rapide, ajout la possibilité d'ajouter des filtres plus évolué base sur des conditions
-- ajouter des actions d'export configurable: csv, xml, json
+1. **Colonnes des sous-classes** : la valeur d'un relevé, la cause d'une lacune, dans la table des mesures.
+2. **Options de la table**, dans la section table de la présentation, comme les colonnes : elles valent pour toutes les tables de la classe.
+   - le bandeau : filtre rapide, nombre d'éléments ;
+   - l'icône de l'objet, l'en-tête, les lignes ;
+   - ce que l'utilisateur peut faire : trier, redimensionner, déplacer une colonne ; garder ces réglages.
 
-- ajouter un style d'une ligne ou cellule suivant une condition (a voir pour définir un style à partir d'un CSS)
-
-- **Filtre et icône de l'objet dans la section table** : les options `filter` et `objectIcon` du widget **Table du contenu** se déclarent dans la section table de la présentation, comme les colonnes, et valent pour toutes les tables de la classe. Le widget ne les redéfinit plus.
+   Les options `filter` et `objectIcon` du widget **Table du contenu** y passent, et le widget ne les redéfinit plus.
+3. **Colonnes au choix de l'utilisateur** : en ajouter, en retirer ou en masquer une sans le mode design.
+4. **Filtres** : par colonne, puis préparés dans la configuration, à partir de conditions.
+5. **Styles** d'une ligne ou d'une cellule suivant une condition : couleur du texte et du fond, gras, italique, souligné, police. Un style a un nom et se déclare dans `app.json`, avec le vocabulaire de CSS ; les règles qui le choisissent sont celles des icônes. Ortelia ne lit pas de fichier CSS.
+6. **Gros volumes** : mesurer l'ouverture, le tri, le filtre et le défilement avec 100 000 lignes, filtres et styles compris ; ne pas calculer les lignes d'une table cachée par un onglet.
+7. **Export** en CSV, XML et JSON, par une action.
+8. **Listes rassemblées** : les interventions de toutes les stations dans une table, avec une colonne lue sur le parent, le nom de la station.
+9. **Regroupement des lignes**.
 
 ## Formulaire
 

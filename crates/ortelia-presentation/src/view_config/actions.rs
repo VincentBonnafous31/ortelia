@@ -13,8 +13,8 @@ use ortelia_model::metamodel::ClassId;
 use ortelia_model::store::{ObjectId, StoreError};
 
 use super::{
-    Scope, ViewKind, action_list, child_with_id, create_action, create_item, free_name, has_id,
-    reference, set_text,
+    Plan, Scope, ViewKind, action_list, child_with_id, create_action, create_item, free_name,
+    has_id, reference, set_text,
 };
 use crate::AppState;
 use crate::actions::shortcut_text;
@@ -498,7 +498,7 @@ pub(super) type ClassObjects = HashMap<String, ObjectId>;
 
 impl ActionsPlan {
     /// The full names of the classes that the actions to create designate.
-    fn classes(&self) -> impl Iterator<Item = &String> {
+    pub(super) fn classes(&self) -> impl Iterator<Item = &String> {
         self.created.iter().flat_map(|action| {
             let (owner, class) = match &action.kind {
                 NewKind::Create { owner, class, .. } => (Some(owner), class.as_ref()),
@@ -576,9 +576,9 @@ impl NewAction {
 }
 
 impl AppState {
-    /// The objects of the classes that `plan` names, in this application, that of the window of
-    /// design; `None` if one is missing.
-    pub(super) fn class_objects(&self, plan: &ActionsPlan) -> Option<ClassObjects> {
+    /// The objects of the classes that `plan` designates, in this application, that of the window
+    /// of design; `None` if one is missing.
+    pub(super) fn class_objects(&self, plan: &Plan) -> Option<ClassObjects> {
         let mut found = ClassObjects::new();
         if plan.classes().next().is_none() {
             return Some(found);

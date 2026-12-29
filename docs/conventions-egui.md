@@ -33,6 +33,7 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - `TableBuilder::body.rows(..)` ne dessine que les lignes visibles. egui garde les largeurs sous l'`id_salt` de la table.
 - **Sélection.** `row.set_selected(..)` *avant* les cellules, `row.response().clicked()` *après* elles. Les textes des cellules sont des `Label::selectable(false)` : un label sélectionnable prend le clic, et la ligne ne le voit pas. Ctrl est `modifiers.command`.
 - **Focus.** Une zone focalisable qui ne sent pas les clics (`Sense::focusable_noninteractive()`) doit être enregistrée à chaque image, sinon egui lui retire le focus. `Memory::set_focus_lock_filter` lui garde les flèches ; il ne prend effet qu'une image après la prise du focus.
+- **Hauteur.** `TableBuilder` donne au moins 200 points aux lignes qui défilent : dans une vue, toujours `min_scrolled_height(0.0)`, sinon les dernières sont coupées.
 - **Défilement.** `scroll_to_row(row, None)`, une seule fois, quand un compteur de la présentation change (`rows::counter_changed`).
 - **Arbre.** C'est une table d'une colonne dans une `ScrollArea::horizontal` : un long libellé fait défiler au lieu d'être coupé. `draw_node_rows` est partagée par l'arbre d'une vue, la boîte de choix et un contenu en arbre. Le triangle est un bouton : la ligne ne voit pas son clic.
 - **Cellule à icône.** Une colonne à icône garde `CELL_ICON_ROOM` points à gauche, icône ou non, pour que les textes restent alignés.
@@ -74,6 +75,7 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 
 - `egui_tiles` ne fait que placer : `is_tile_draggable` renvoie faux et `simplification_options` renvoie `SimplificationOptions::OFF`, sinon il fusionne deux splits de même direction ou supprime celui qui n'a qu'un enfant.
 - L'arbre est reconstruit à chaque `AppState::generation`. L'onglet actif d'une pile est remis à celui de la présentation avant chaque image ; après elle, une différence est un clic.
+- egui_tiles n'a qu'une taille minimale, commune aux largeurs et aux hauteurs : `layout/limits.rs` corrige les parts après un déplacement, pour garder deux lignes.
 - egui_tiles ne dit pas quand une séparation est relâchée : `SplitReleased` est émis à la première image sans bouton enfoncé.
 
 ## Glisser-déposer

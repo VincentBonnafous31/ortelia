@@ -89,8 +89,10 @@ Tout se fait dans la fenêtre de l'application :
 
 - **clic droit** dans une vue : ajouter une vue d'un côté ou dans un onglet, la supprimer, égaliser les tailles, garder la taille de la fenêtre ;
 - **glisser** le bandeau d'une vue ou le titre d'un onglet : près d'un bord pour la mettre à côté, au milieu pour l'empiler ;
-- **tirer** une séparation ;
+- **tirer** une séparation : elle s'arrête quand une table ou un arbre n'a plus que deux lignes ;
 - **le bouton du bandeau** retourne la vue sur ses réglages : son genre, ses données, le fichier qui les remplit, les vues avec qui elle partage sa sélection, les boutons et le filtre d'un arbre, ses actions.
+
+Une table montre une liste de l'application, ou une liste de l'objet sélectionné dans une autre vue : ces données-là se présentent comme `Capteur de la sélection : /mesures (Mesure)`, et demandent une sélection partagée. La table est vide quand l'objet choisi n'a pas cette liste. La case **Suivre la sélection** lui donne un bouton, et elle défile alors jusqu'à la ligne choisie ailleurs.
 
 Dans la fenêtre de design, la case **Montrer l'onglet de l'objet sélectionné** d'une pile d'onglets fait passer devant l'onglet dont une vue montre l'objet choisi ailleurs, dans un arbre par exemple. L'onglet courant reste s'il le montre déjà.
 
@@ -371,15 +373,16 @@ Fenêtre principale.
 2. Clic droit dans l'arbre, **Vue : reseau > Ajouter une vue > à droite** : identifiant `stations`, genre **Table**, données `/stations`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Station` et `Supprimer`. Appliquer.
 3. Clic droit dans la table, **Vue : stations > Ajouter une vue > à droite** : identifiant `fiche`, genre **Formulaire**, sélection partagée. Appliquer.
 4. **Vue : stations > Ajouter une vue > dans un onglet** : identifiant `alertes`, genre **Table**, données `/zones`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Zone d'alerte` et `Supprimer`. Appliquer.
-5. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
-6. Tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
+5. **Vue : alertes > Ajouter une vue > dans un onglet** : identifiant `mesures`, genre **Table**, données `Capteur de la sélection : /mesures (Mesure)`, sélection partagée. Appliquer. La table reste vide jusqu'au choix d'un capteur.
+6. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
+7. Tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
 
 ### 7. Finir la fenêtre
 
 1. Nœud **Application** : nom `Réseau de stations météo`. Appliquer.
 2. Nœud **Fenêtre** : bouton `+` du titre, clé `titre`, texte `Réseau de stations météo` ; largeur `1300`, hauteur `800`. Appliquer.
-3. Nœuds **Vue : stations** et **Vue : alertes** : bouton `+` de **Titre de l'onglet**, clés `onglet-stations` et `onglet-alertes`, textes `Stations` et `Alertes`. Appliquer après chacun.
-4. Nœud **Onglets : onglets-1** : cocher **Montrer l'onglet de l'objet sélectionné**. Appliquer. Un clic sur une zone d'alerte dans l'arbre fait passer devant l'onglet `Alertes`.
+3. Nœuds **Vue : stations**, **Vue : alertes** et **Vue : mesures** : bouton `+` de **Titre de l'onglet**, clés `onglet-stations`, `onglet-alertes` et `onglet-mesures`, textes `Stations`, `Alertes` et `Mesures`. Appliquer après chacun.
+4. Nœud **Onglets : onglets-1** : cocher **Montrer l'onglet de l'objet sélectionné**. Appliquer. Un clic sur une zone d'alerte dans l'arbre fait passer devant l'onglet `Alertes`, un clic sur un capteur l'onglet `Mesures`, qui montre les siennes.
 
 ### 8. Enregistrer et essayer
 

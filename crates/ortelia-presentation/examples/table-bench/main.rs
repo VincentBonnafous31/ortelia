@@ -25,7 +25,7 @@ use ortelia_model::metamodel::ClassId;
 use ortelia_model::store::ObjectId;
 use ortelia_model::validation::validate;
 use ortelia_presentation::{
-    AppState, FormCell, FormIntent, Intent, MainContent, TableIntent, TreeButton, TreeIntent,
+    AppState, FormCell, FormIntent, Intent, MainContent, TableIntent, TreeIntent, ViewButton,
     ViewConfigIntent, ViewRef,
 };
 use ortelia_service::app::AppContext;
@@ -198,8 +198,8 @@ fn timed_tree_filters(path: &Path) -> Vec<Step> {
     let Some(view) = first_view(&state, |view| matches!(view, ViewRef::Tree(_))) else {
         return Vec::new();
     };
-    let check = ViewConfigIntent::TreeButton {
-        button: TreeButton::Filter,
+    let check = ViewConfigIntent::Button {
+        button: ViewButton::Filter,
         is_checked: true,
     };
     for intent in [ViewConfigIntent::Flip, check, ViewConfigIntent::Apply] {

@@ -266,13 +266,7 @@ fn check_view(
             // An abstract class is accepted: the objects shown will have a concrete subclass.
             let class = match &form.class {
                 None => None,
-                Some(name) => {
-                    let unknown = || ConfigError::UnknownFormClass {
-                        view: id.clone(),
-                        class: name.clone(),
-                    };
-                    Some(find_class(model, name, "class", errors, unknown)?)
-                }
+                Some(name) => Some(find_widget_class(&id, name, "class", model, errors)?),
             };
             Ok(CheckedView::Form {
                 id,
@@ -282,9 +276,7 @@ fn check_view(
             })
         }
         Widget::Table(table) => match table.document.as_deref() {
-            None => check_table_data(&id, &table.data, model, root?)
-                .map(|table| CheckedView::Table(CheckedTableView { set, ..table }))
-                .map_err(|e| ("data", e)),
+            None => return check_app_table(id, table, set, model, root, errors),
             Some(name) if name == BuiltinModel::Problems.name() => {
                 return check_problems_table(id, table, errors);
             }
@@ -310,13 +302,8 @@ fn check_view(
                 );
             }
             // A button that would never do anything would mislead.
-            let follow_ok = tree.follow_selection.is_none() || !tree.receive.is_empty();
-            if !follow_ok {
-                errors.push(
-                    "followSelection",
-                    ConfigError::FollowWithoutReceive { view: id.clone() },
-                );
-            }
+            let follow = ("followSelection", tree.follow_selection.is_some());
+            let follow_ok = check_receives(&id, &[follow], &tree.receive, errors);
             let (data, class) = check_tree_data(&id, &tree.data, model, root?)
                 .map_err(|e| errors.push("data", e))
                 .ok()?;
@@ -340,6 +327,70 @@ fn check_view(
     checked.map_err(|(key, e)| errors.push(key, e)).ok()
 }
 
+/// The class `name` that the key `key` of the widget of the view `view` designates.
+fn find_widget_class(
+    view: &str,
+    name: &str,
+    key: &str,
+    model: &Model,
+    errors: &mut Errors<'_>,
+) -> Option<ClassId> {
+    find_class(model, name, key, errors, || {
+        ConfigError::UnknownWidgetClass {
+            view: view.to_owned(),
+            class: name.to_owned(),
+        }
+    })
+}
+
+/// Checks that a widget receives a channel, if it declares one of `keys`, which have no effect
+/// without one: each key, with `true` if it is declared. `false` after an error.
+fn check_receives(
+    view: &str,
+    keys: &[(&str, bool)],
+    receive: &[String],
+    errors: &mut Errors<'_>,
+) -> bool {
+    if !receive.is_empty() {
+        return true;
+    }
+    for &(key, _) in keys.iter().filter(|(_, is_declared)| *is_declared) {
+        let (view, name) = (view.to_owned(), key.to_owned());
+        errors.push(key, ConfigError::KeyWithoutReceive { view, key: name });
+    }
+    !keys.iter().any(|(_, is_declared)| *is_declared)
+}
+
+/// Checks a table view of the document of the application. `None` if an error was found, or if
+/// its data cannot be followed for lack of a root (an error already reported).
+fn check_app_table(
+    view: String,
+    table: &TableWidget,
+    set: SetId,
+    model: &Model,
+    root: Option<ClassId>,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedView> {
+    let keys = [
+        ("followSelection", table.follow_selection.is_some()),
+        ("from", table.from.is_some()),
+    ];
+    let receives = check_receives(&view, &keys, &table.receive, errors);
+    let from = match &table.from {
+        None => None,
+        Some(name) => Some(find_widget_class(&view, name, "from", model, errors)?),
+    };
+    let checked = check_table_data(&view, &table.data, model, from.or(root)?)
+        .map_err(|e| errors.push("data", e))
+        .ok()?;
+    receives.then_some(CheckedView::Table(CheckedTableView {
+        from,
+        follow_selection: table.follow_selection,
+        set,
+        ..checked
+    }))
+}
+
 /// Checks a table view of the document of the problems: no key that would make it receive a
 /// selection, propose actions or take columns from a set of presentations, and its data
 /// followed in the model of that document. `None` if an error was found.
@@ -350,7 +401,9 @@ fn check_problems_table(
 ) -> Option<CheckedView> {
     let error_count = errors.len();
     let refused = [
+        ("from", table.from.is_some()),
         ("receive", !table.receive.is_empty()),
+        ("followSelection", table.follow_selection.is_some()),
         ("toolbar", !table.toolbar.is_empty()),
         ("contextMenu", !table.context_menu.is_empty()),
         ("presentations", table.presentations.is_some()),
@@ -399,17 +452,17 @@ fn check_tree_data(
     Ok((data, last.target()))
 }
 
-/// Follows the data of a view from the class of the root, with the errors of a view.
+/// Follows the data of a view from the class `start`, with the errors of a view.
 fn follow_data(
     view: &str,
     data_path: &str,
     model: &Model,
-    root: ClassId,
+    start: ClassId,
 ) -> Result<Vec<RefId>, ConfigError> {
     let view = view.to_owned();
     // The objects shown are not created by the view: an abstract type can be traversed, its
     // object having a concrete class.
-    follow(model, root, data_path, true).map_err(|error| match error {
+    follow(model, start, data_path, true).map_err(|error| match error {
         PathError::Invalid => ConfigError::InvalidData {
             view,
             data: data_path.to_owned(),
@@ -432,15 +485,16 @@ fn follow_data(
     })
 }
 
-/// Checks the data of a table view: a path like a target, whose last reference is a list.
+/// Checks the data of a table view, from the class `start`: a path like a target, whose last
+/// reference is a list.
 fn check_table_data(
     view: &str,
     data_path: &str,
     model: &Model,
-    root: ClassId,
+    start: ClassId,
 ) -> Result<CheckedTableView, ConfigError> {
     let id = view.to_owned();
-    let data = follow_data(view, data_path, model, root)?;
+    let data = follow_data(view, data_path, model, start)?;
     let last = model.reference(*data.last().expect("at least one segment"));
     if !last.is_many() {
         return Err(ConfigError::DataNotList {
@@ -452,7 +506,9 @@ fn check_table_data(
         id,
         document: TableDocument::App,
         class: last.target(),
+        from: None,
         data,
+        follow_selection: None,
         toolbar: Vec::new(),
         context_menu: Vec::new(),
         set: SetId::DEFAULT,
@@ -461,24 +517,36 @@ fn check_table_data(
 
 /// What a widget that proposes actions shows.
 #[derive(Clone, Copy)]
-pub(crate) enum ShownData<'a> {
-    /// A table: its list, and the class of its objects.
-    List { data: &'a [RefId], class: ClassId },
+pub(crate) enum ShownData {
+    /// A table: its list, and the class of the object that holds it, if known.
+    List {
+        list: RefId,
+        holder: Option<ClassId>,
+    },
     /// A tree, by its set of presentations.
     Tree(SetId),
+}
+
+impl ShownData {
+    /// The list at `data` from an object of the class `start`.
+    pub(crate) fn list(data: &[RefId], start: Option<ClassId>, model: &Model) -> ShownData {
+        ShownData::List {
+            list: *data.last().expect("at least one segment"),
+            holder: holder_of(data, model, start),
+        }
+    }
 }
 
 /// `true` if a widget can propose an action of kind `kind`: a table one that applies to its list,
 /// a tree any one, unless it hides the object created.
 pub(crate) fn widget_accepts(
     sets: &[CheckedSet],
-    root: Option<ClassId>,
     model: &Model,
-    shown: ShownData<'_>,
+    shown: ShownData,
     kind: CheckedActionKind,
 ) -> bool {
     match (shown, kind) {
-        (ShownData::List { data, class }, kind) => table_accepts(data, class, kind, model, root),
+        (ShownData::List { list, holder }, kind) => table_accepts(list, holder, kind, model),
         (
             ShownData::Tree(set),
             CheckedActionKind::Create {
@@ -489,24 +557,19 @@ pub(crate) fn widget_accepts(
     }
 }
 
-/// `true` if an action of kind `kind` can apply to the list `data` of a table, of objects of the
-/// class `shown`: a creation in its list, held by an object of the owner of the action; a
+/// `true` if an action of kind `kind` can apply to the list `list` of a table, held by an object of
+/// the class `holder`: a creation in its list, held by an object of the owner of the action; a
 /// deletion of a class related to the class of the list. An action of the window applies anywhere.
 fn table_accepts(
-    data: &[RefId],
-    shown: ClassId,
+    list: RefId,
+    holder: Option<ClassId>,
     kind: CheckedActionKind,
     model: &Model,
-    root: Option<ClassId>,
 ) -> bool {
     match kind {
         CheckedActionKind::Create {
             owner, reference, ..
-        } => {
-            let list = *data.last().expect("at least one segment");
-            let holder = holder_of(data, model, root);
-            list == reference && holder.is_some_and(|holder| model.is_subclass_of(holder, owner))
-        }
+        } => list == reference && holder.is_some_and(|holder| model.is_subclass_of(holder, owner)),
         CheckedActionKind::Delete { class: None }
         | CheckedActionKind::Source { .. }
         | CheckedActionKind::SaveAll
@@ -515,6 +578,7 @@ fn table_accepts(
         | CheckedActionKind::SyncLabels
         | CheckedActionKind::ImportModel => true,
         CheckedActionKind::Delete { class: Some(class) } => {
+            let shown = model.reference(list).target();
             model.is_subclass_of(class, shown) || model.is_subclass_of(shown, class)
         }
     }

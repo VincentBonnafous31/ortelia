@@ -401,6 +401,24 @@ fn data_of_a_table() {
     assert_eq!(text(editor, at, "Données"), "/annuaire/personnes");
 }
 
+/// Scenario "Données d'une table sans classe de départ": from the root, then, once a class of the
+/// object received is chosen, without applying, from this class.
+#[test]
+fn data_of_the_object_received() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    select_view(editor, "personnes");
+    let at = At::Shown;
+    open(editor, at, "Données");
+    assert_eq!(rows(editor)[0], "Racine");
+    apply_intent(editor, ChooserIntent::Cancel);
+    choose(editor, "Classe de l'objet reçu", "Classe : Annuaire");
+    open(editor, at, "Données");
+    assert_eq!(rows(editor), ["Annuaire", "  personnes"]);
+    choose_row(editor, &["personnes"]);
+    assert_eq!(text(editor, at, "Données"), "/personnes");
+}
+
 /// Scenario "Racine choisie": the root row, then a single reference.
 #[test]
 fn data_of_a_tree() {
@@ -727,7 +745,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.50", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.51", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

@@ -154,7 +154,7 @@ impl fmt::Display for ConfigError {
             ConfigError::DataNotList { view, segment } => {
                 write!(f, "view `{view}`: `{segment}` is not a list")
             }
-            ConfigError::UnknownFormClass { view, class } => {
+            ConfigError::UnknownWidgetClass { view, class } => {
                 write!(f, "view `{view}`: no class `{class}` in the model")
             }
             ConfigError::TreeDataList { view, segment } => write!(
@@ -173,9 +173,9 @@ impl fmt::Display for ConfigError {
                 f,
                 "view `{view}`: a table of the document of the problems cannot have `{key}`"
             ),
-            ConfigError::FollowWithoutReceive { view } => write!(
+            ConfigError::KeyWithoutReceive { view, key } => write!(
                 f,
-                "view `{view}`: `followSelection` needs a channel received by the tree"
+                "view `{view}`: `{key}` needs a channel received by the view"
             ),
             ConfigError::DuplicateChannel { channel } => {
                 write!(f, "channels: `{channel}` is declared twice")

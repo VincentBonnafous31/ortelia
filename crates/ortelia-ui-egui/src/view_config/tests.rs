@@ -6,7 +6,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, Node};
 use ortelia_presentation::{
     ActionKey, ActionPlace, AppState, ArrangeIntent, DataFile, Intent, SharedWith, Side,
-    TreeButton, ViewConfigIntent, ViewKind,
+    ViewButton, ViewConfigIntent, ViewKind,
 };
 use serde_json::Value as Json;
 
@@ -333,8 +333,8 @@ fn boxes_of_the_buttons_of_a_tree() {
         h.get_by_role_and_label(Role::CheckBox, "Tout déplier")
             .click_accesskit();
     });
-    let checked = ViewConfigIntent::TreeButton {
-        button: TreeButton::ExpandAll,
+    let checked = ViewConfigIntent::Button {
+        button: ViewButton::ExpandAll,
         is_checked: true,
     };
     assert_eq!(intents, one("arbre", checked));

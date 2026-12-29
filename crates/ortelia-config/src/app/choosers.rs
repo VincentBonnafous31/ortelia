@@ -60,7 +60,8 @@ pub struct TreeChooserDef {
     #[serde(default)]
     pub source: Option<String>,
     /// Where to look for the object at the top of its tree, from the object of the field: the
-    /// nearest container of one of these classes, itself included.
+    /// nearest container, itself included, of one of these classes and whose path reaches an
+    /// object.
     #[serde(default)]
     pub origins: Vec<OriginDef>,
     /// The classes whose objects can be chosen, at least one: an object of one of them, or of a

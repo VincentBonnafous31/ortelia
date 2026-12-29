@@ -124,9 +124,11 @@ fn table_view() {
             title: None,
             widget: Widget::Table(TableWidget {
                 document: None,
+                from: None,
                 data: "/annuaire/personnes".into(),
                 send: None,
                 receive: vec![],
+                follow_selection: None,
                 toolbar: vec![],
                 context_menu: vec![],
                 presentations: None
@@ -210,7 +212,7 @@ fn form_of_an_unknown_class() {
     ]));
     assert_eq!(
         errors,
-        [ConfigError::UnknownFormClass {
+        [ConfigError::UnknownWidgetClass {
             view: "proprietes".into(),
             class: "Persone".into()
         }]

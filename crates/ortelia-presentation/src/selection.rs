@@ -133,9 +133,9 @@ impl RowSelection {
         self.cursor = obj;
     }
 
-    /// The interface scrolls to the current row, once.
+    /// The interface scrolls to the current row, once, if there is one.
     pub(crate) fn reveal_cursor(&mut self) {
-        self.cursor_moves += 1;
+        self.cursor_moves += u64::from(self.cursor.is_some());
     }
 
     /// Selects nothing: the current row is not an object. With `scroll`, reached by an arrow, the

@@ -187,11 +187,9 @@ fn arrow_down_below_the_last_visible_row() {
     assert!(cell.bottom() <= bottom + 0.5, "{cell:?}, bottom {bottom}");
 }
 
-/// Scenario "Pas de défilement" (`table-view`): two tables of 50 persons, `a` sending on `c` and
-/// `b` receiving it, side by side; `a` sends the fiftieth person.
-#[test]
-fn no_scroll_on_reception() {
-    let _lock = lock_app_tests();
+/// Two tables of 50 persons side by side, `a` sending on `c` and `b` receiving it, with the keys
+/// `keys` too, in a window of size `size`, after `a` sent the fiftieth person.
+fn fiftieth_person_sent(keys: serde_json::Value, size: egui::Vec2) -> Harness<'static, OrteliaApp> {
     let mut app: serde_json::Value =
         serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
     app["channels"] = serde_json::json!([{ "id": "c" }]);
@@ -205,20 +203,72 @@ fn no_scroll_on_reception() {
     app["window"]["content"] = serde_json::json!({
         "_type_": "Split", "id": "principal", "direction": "horizontal", "children": [
             table("a", serde_json::json!({ "send": "c" })),
-            table("b", serde_json::json!({ "receive": ["c"] })),
+            table("b", keys),
         ]
     });
     let state = directory_with(&app.to_string(), &numbered_persons(50));
-    let mut harness = driver(state, SMALL);
+    let mut harness = driver(state, size);
     harness
         .state_mut()
         .state
         .dispatch(Intent::table("a", click_row(49, false, false)));
-    harness.run();
+    // A scroll is animated: a few frames of 0.25 s.
+    for _ in 0..6 {
+        harness.run();
+    }
     let Some(ViewRef::Table(b)) = harness.state().state.view("b") else {
         panic!("the table b")
     };
     assert!(b.is_selected(49));
+    harness
+}
+
+/// Scenarios "Ligne reçue montrée" and "Suivi inactif" (`table-view`), and the button "Follow
+/// selection" of the table alone that declares it.
+#[test]
+fn scroll_of_a_table_that_follows() {
+    let _lock = lock_app_tests();
+    let last_rows = |harness: &Harness<'_, OrteliaApp>| {
+        (name_cells(harness).iter())
+            .filter(|cell| cell.accesskit_node().value().as_deref() == Some("Nom 49"))
+            .filter(|cell| cell.rect().bottom() <= visible_bottom(harness))
+            .count()
+    };
+    let keys = |follow: bool| serde_json::json!({ "receive": ["c"], "followSelection": follow });
+    let mut harness = fiftieth_person_sent(keys(true), SMALL);
+    assert_eq!(last_rows(&harness), 1);
+    harness
+        .get_by_role_and_label(Role::Button, "Suivre la sélection")
+        .click();
+    harness.run();
+    let Some(ViewRef::Table(b)) = harness.state().state.view("b") else {
+        panic!("the table b")
+    };
+    assert_eq!(b.follow(), Some(false));
+    let harness = fiftieth_person_sent(keys(false), SMALL);
+    assert_eq!(last_rows(&harness), 0);
+}
+
+/// Scenario "Table basse" (`table-view`): the rows scroll in the height of the view, however low.
+#[test]
+fn scroll_of_a_low_table() {
+    let _lock = lock_app_tests();
+    let keys = serde_json::json!({ "receive": ["c"], "followSelection": true });
+    let harness = fiftieth_person_sent(keys, egui::vec2(800.0, 170.0));
+    let bottom = visible_bottom(&harness);
+    let last = (name_cells(&harness).into_iter())
+        .filter(|cell| cell.accesskit_node().value().as_deref() == Some("Nom 49"))
+        .map(|cell| cell.rect())
+        .find(|rect| rect.left() > 400.0)
+        .expect("the row received");
+    assert!(last.bottom() <= bottom, "{last:?}, bottom {bottom}");
+}
+
+/// Scenario "Pas de défilement" (`table-view`).
+#[test]
+fn no_scroll_on_reception() {
+    let _lock = lock_app_tests();
+    let harness = fiftieth_person_sent(serde_json::json!({ "receive": ["c"] }), SMALL);
     // The first row of each table is still drawn, and visible.
     let first: Vec<Node<'_>> = name_cells(&harness)
         .into_iter()

@@ -32,7 +32,7 @@ use crate::selection::Selected;
 use crate::sources::SourceFlags;
 use crate::state::{DialogKind, OpenedApp};
 use crate::texts::{Catalog, Message, TextLanguage};
-use crate::{AppState, Intent, LinkFate, broker, object_at_path, sources};
+use crate::{AppState, Intent, LinkFate, broker, sources};
 
 /// The references to the deleted objects listed in the dialog of a deletion, at most; a last
 /// line gives the number of the others.
@@ -187,9 +187,10 @@ pub(crate) enum ActionTarget {
 
 /// The widget that proposes an action, as the action sees it.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum ActionScope<'a> {
-    /// A table: the creations go in its list, at `data`.
-    Table { data: &'a [RefId] },
+pub(crate) enum ActionScope {
+    /// A table: the creations go in its list, this reference of this object; `None` if the object
+    /// that would hold it is missing.
+    Table { list: Option<(ObjectId, RefId)> },
     /// A tree: the creations go under the object selected, or in the list of the intermediate
     /// node selected.
     Tree,
@@ -201,7 +202,7 @@ pub(crate) enum ActionScope<'a> {
 /// toolbar computes it at each frame. `flags`: what the document does not say of the sources.
 pub(crate) fn target(
     action: CheckedActionKind,
-    scope: ActionScope<'_>,
+    scope: ActionScope,
     selected: Selected<'_>,
     context: &AppContext,
     flags: SourceFlags<'_>,
@@ -217,10 +218,9 @@ pub(crate) fn target(
         } => {
             let parent = match scope {
                 // The object that holds the list, whatever the selection.
-                ActionScope::Table { data } => {
-                    let (&last, path) = data.split_last()?;
-                    let parent = object_at_path(document.store(), path)?;
-                    (last == reference).then_some(parent)?
+                ActionScope::Table { list } => {
+                    let (parent, list) = list?;
+                    (list == reference).then_some(parent)?
                 }
                 ActionScope::Tree => match selected {
                     // An intermediate node: only the creations in its list.
@@ -274,7 +274,7 @@ pub(crate) fn target(
 /// asks it at each frame, maybe for 100 000 objects selected.
 pub(crate) fn applies(
     action: CheckedActionKind,
-    scope: ActionScope<'_>,
+    scope: ActionScope,
     selected: Selected<'_>,
     context: &AppContext,
     flags: SourceFlags<'_>,
@@ -396,7 +396,7 @@ struct Referrer {
 /// The actions of a view of `app`, and the selection that they see: for a right click on `row`
 /// if `context` is `Some(row)`.
 struct ViewActions<'a> {
-    scope: ActionScope<'a>,
+    scope: ActionScope,
     selected: Selected<'a>,
     toolbar: &'a [CheckedMenuEntry],
     context_menu: &'a [CheckedMenuEntry],
@@ -408,7 +408,9 @@ fn view_actions<'a>(
 ) -> Option<ViewActions<'a>> {
     match content {
         ViewContent::Table(table) => Some(ViewActions {
-            scope: ActionScope::Table { data: table.data() },
+            scope: ActionScope::Table {
+                list: table.holder(),
+            },
             selected: match context {
                 Some(row) => table.selected_after_context_click(row),
                 None => table.selected(),

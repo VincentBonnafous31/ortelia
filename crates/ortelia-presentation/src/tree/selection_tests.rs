@@ -13,7 +13,7 @@ use crate::AppState;
 use crate::test_support::{click, form, name_of, person};
 
 /// A click on the row `label` of the tree, with Ctrl (`toggle`) or Shift (`range`).
-pub(super) fn click_tree(state: &mut AppState, label: &str, toggle: bool, range: bool) {
+pub(crate) fn click_tree(state: &mut AppState, label: &str, toggle: bool, range: bool) {
     let row = row(state, label);
     tree_intent(state, TreeIntent::ClickRow { row, toggle, range });
 }

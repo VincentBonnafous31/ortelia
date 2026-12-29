@@ -101,7 +101,7 @@ impl ToUserMessage for ConfigError {
             ConfigError::DataNotList { view, segment } => m("config-data-not-list")
                 .text("view", view)
                 .text("segment", segment),
-            ConfigError::UnknownFormClass { view, class } => m("config-unknown-form-class")
+            ConfigError::UnknownWidgetClass { view, class } => m("config-unknown-widget-class")
                 .text("view", view)
                 .text("class", class),
             ConfigError::TreeDataList { view, segment } => m("config-tree-data-list")
@@ -117,9 +117,9 @@ impl ToUserMessage for ConfigError {
             ConfigError::ProblemsTableKey { view, key } => m("config-problems-table-key")
                 .text("view", view)
                 .text("key", key),
-            ConfigError::FollowWithoutReceive { view } => {
-                m("config-follow-without-receive").text("view", view)
-            }
+            ConfigError::KeyWithoutReceive { view, key } => m("config-key-without-receive")
+                .text("view", view)
+                .text("key", key),
             ConfigError::DuplicateChannel { channel } => {
                 m("config-duplicate-channel").text("channel", channel)
             }
@@ -851,7 +851,7 @@ impl ToUserMessage for PatternError {
 /// One example of each error and warning of `app.json`, for the tests of the catalogs in
 /// ortelia-presentation (feature `test-support`). A variant added to `ConfigError` or
 /// `ConfigWarning` must get its example here, next to its message in `config.ftl`.
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 pub fn samples() -> Vec<UserMessage> {
     let s = |text: &str| text.to_owned();
     let (class, path, location) = (s("Personne"), s("nom"), s("form.elements[0]"));
@@ -928,7 +928,7 @@ pub fn samples() -> Vec<UserMessage> {
             view: s("personnes"),
             segment: s("annuaire"),
         },
-        ConfigError::UnknownFormClass {
+        ConfigError::UnknownWidgetClass {
             view: s("proprietes"),
             class: s("Persone"),
         },
@@ -948,7 +948,10 @@ pub fn samples() -> Vec<UserMessage> {
             view: s("problemes"),
             key: s("receive"),
         },
-        ConfigError::FollowWithoutReceive { view: s("arbre") },
+        ConfigError::KeyWithoutReceive {
+            view: s("arbre"),
+            key: s("followSelection"),
+        },
         ConfigError::DuplicateChannel {
             channel: s("personne"),
         },

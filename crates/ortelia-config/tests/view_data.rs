@@ -26,7 +26,7 @@ fn data(model: &Model, app: &CheckedApp, path: &str) -> ViewData {
 /// An application of the model `model`, of root `root`, with the sources and the content given.
 fn app(root: &str, sources: Value, content: Value) -> Value {
     json!({
-        "formatVersion": "0.50", "id": "a", "name": "A",
+        "formatVersion": "0.51", "id": "a", "name": "A",
         "presentations": {}, "icons": {}, "actions": {},
         "model": { "file": "a.model.json", "root": root },
         "sources": sources,
@@ -108,6 +108,67 @@ fn data_accepted() {
             };
             assert_eq!((refs, class), (data.refs, data.class));
         }
+    }
+}
+
+/// Scenario "Mesures proposées": the lists that no path from the root reaches, each from the class
+/// that declares it, are accepted by the check, with the actions proposed for them.
+#[test]
+fn data_of_an_object_received() {
+    let network = compile(&test_file("reseau-meteo/reseau.model.json"));
+    let received = |model: &Model, root: &str| {
+        let from_root = ViewData::all(model, model.class_id(root).expect("the root"));
+        ViewData::of_received(model, &from_root)
+    };
+    let written = |model: &Model, root: &str| -> Vec<String> {
+        (received(model, root).iter())
+            .map(|data| {
+                let from = data.from.expect("a class");
+                let (from, class) = (model.class_name(from), model.class_name(data.class));
+                format!("{from}: {} ({class})", data.path)
+            })
+            .collect()
+    };
+    let lists = written(&network, "Reseau");
+    assert!(
+        lists.contains(&"Capteur: /mesures (Mesure)".to_owned()),
+        "{lists:?}"
+    );
+    assert!(
+        !lists.iter().any(|list| list.contains("/stations")),
+        "{lists:?}"
+    );
+    // The lists inherited are those of the class above.
+    let model = compile(LISTS);
+    assert_eq!(
+        written(&model, "Racine"),
+        [
+            "Groupe: /membres (Personne)",
+            "Service: /services (Service)"
+        ]
+    );
+    assert_eq!(written(&directory_model(), "Racine"), [""; 0]);
+
+    for data in received(&network, "Reseau") {
+        let from = network.class_name(data.from.expect("a class"));
+        let mut app = app(
+            "Reseau",
+            json!([]),
+            view(json!({ "_type_": "Table", "from": from, "data": data.path, "receive": ["c"] })),
+        );
+        app["channels"] = json!([ { "id": "c" } ]);
+        let checked = check_with(&app, &network).expect("accepted");
+        assert_eq!(checked.filled_by(&network, &data), FilledBy::Nothing);
+        let proposed = checked.proposed_actions(&network, &data, SetId::DEFAULT, &[]);
+        let is_creation = |kind| {
+            matches!(kind, CheckedActionKind::Create { reference, .. }
+            if Some(&reference) == data.refs.last())
+        };
+        assert!(proposed.iter().any(|proposed| is_creation(proposed.kind)));
+        let Some(CheckedContent::View(CheckedView::Table(table))) = checked.window.content else {
+            panic!("a table");
+        };
+        assert_eq!((table.data, table.class), (data.refs, data.class));
     }
 }
 

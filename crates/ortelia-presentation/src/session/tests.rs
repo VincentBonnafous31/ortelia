@@ -30,6 +30,7 @@ fn state(order: SortOrder) -> SessionFile {
                     order,
                 }]),
                 filter: "dup".to_owned(),
+                follow_selection: Some(false),
             }),
         }],
         containers: vec![ContainerSession {
@@ -231,7 +232,8 @@ fn unknown_keys() {
                                  "table": { "columns": [ { "path": "nom", "width": 180,
                                                            "visible": true } ],
                                             "sort": [ { "path": "nom", "order": "desc" } ],
-                                            "filter": "dup" } } ],
+                                            "filter": "dup",
+                                            "followSelection": false } } ],
                     "containers": [ { "id": "principal", "grid": { "active": 0 },
                                       "split": { "weights": [0.7, 0.3], "collapsed": 1 } } ] }"#;
     let (file, log, _dir) = load_text(text);

@@ -116,13 +116,23 @@ impl WindowLayout {
                 && let Some(rank) = stack.children.iter().position(shows)
             {
                 stack.choose_rank(rank, store);
-                for view in stack.children[rank].views_mut() {
-                    if showing.contains(&view.id()) {
-                        view.reveal_current();
-                    }
-                }
             }
         });
+    }
+
+    /// Gives `event` to the view `id`, if there is one: `true` if it shows one of the objects. A
+    /// view that a tab hides scrolls to the current row, if the event gives it one, when it is
+    /// shown again.
+    pub(crate) fn receive(&mut self, id: &str, event: &Event, store: &Store) -> bool {
+        let is_shown = self.root.as_ref().is_some_and(|root| root.shows(id));
+        let Some(view) = self.view_mut(id) else {
+            return false;
+        };
+        let shows = view.receive(event, store);
+        if !is_shown {
+            view.reveal_current();
+        }
+        shows
     }
 
     /// Gives each tab stack that `old` did not have, a stack renamed, the current tab of the one
@@ -421,6 +431,15 @@ impl LayoutNode {
         self.children().iter().find_map(|child| child.find(id))
     }
 
+    /// `true` if the content `id` is on the screen: no tab hides it.
+    fn shows(&self, id: &str) -> bool {
+        let shown = match self {
+            LayoutNode::TabStack(stack) => std::slice::from_ref(&stack.children[stack.current]),
+            node => node.children(),
+        };
+        self.id() == id || shown.iter().any(|child| child.shows(id))
+    }
+
     /// The split or the tab stack that holds the content `id`, and the rank of `id` there.
     pub(crate) fn holder(&self, id: &str) -> Option<(&LayoutNode, usize)> {
         let children = self.children();
@@ -635,6 +654,15 @@ impl ViewNode {
             ViewContent::Form(form) => form.receive(event, store),
             ViewContent::Tree(tree) => tree.receive(event, store),
             ViewContent::Empty => false,
+        }
+    }
+
+    /// The event of the current selection of the widget, if it can send one.
+    pub(crate) fn selection_event(&self, store: &Store) -> Option<Event> {
+        match &self.content {
+            ViewContent::Table(table) => Some(table.selection_event()),
+            ViewContent::Tree(tree) => Some(tree.selection_event(store)),
+            ViewContent::Form(_) | ViewContent::Empty => None,
         }
     }
 

@@ -424,9 +424,11 @@ fn keys_of_a_view_and_its_widgets() {
         [
             "_type_",
             "document",
+            "from",
             "data",
             "send",
             "receive",
+            "followSelection",
             "toolbar",
             "contextMenu",
             "presentations"

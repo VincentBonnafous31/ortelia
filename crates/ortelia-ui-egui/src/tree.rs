@@ -14,7 +14,7 @@ use ortelia_presentation::{NodeView, TreeIntent, TreeRef, UiTexts};
 
 use crate::actions::ViewActions;
 use crate::icon;
-use crate::rows::{self, Arrows};
+use crate::rows::{self, Arrows, RowsDrawn};
 
 /// The height of a row, in points: that of a row of a table.
 pub(crate) const ROW_HEIGHT: f32 = 20.0;
@@ -39,8 +39,9 @@ pub(crate) fn draw_tree_view(
     tree: TreeRef<'_>,
     texts: &UiTexts,
     actions: &mut ViewActions<'_>,
-) -> Vec<TreeIntent> {
+) -> RowsDrawn<TreeIntent> {
     let band = draw_band(ui, tree, texts);
+    let least_bottom = rows::least_bottom(ui, ui.cursor().top(), ROW_HEIGHT);
     // Not the typing of a filter, which keeps the focus.
     let band_clicked = (band.iter()).any(|i| !matches!(i, TreeIntent::SetFilter(_)));
     let builder = UiBuilder::new().accessibility_role(Role::Tree);
@@ -57,7 +58,10 @@ pub(crate) fn draw_tree_view(
         .inner;
     // After those of the rows, which are the rows drawn before the filter or a fold.
     intents.extend(band);
-    intents
+    RowsDrawn {
+        intents,
+        least_bottom,
+    }
 }
 
 /// Draws the buttons and the filter that the tree declares, above its rows and outside the node
@@ -88,18 +92,10 @@ fn draw_band(ui: &mut egui::Ui, tree: TreeRef<'_>, texts: &UiTexts) -> Vec<TreeI
         .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 2)))
         .show(ui, |ui| {
             ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(active) = tree.follow() {
-                    let response = ui
-                        .add(egui::Button::selectable(
-                            active,
-                            icon::builtin(icon::FOLLOW_URI),
-                        ))
-                        .on_hover_text(&texts.follow_selection)
-                        // `selectable` gives the button its state for AccessKit (`Toggled`).
-                        .accessible_name(&texts.follow_selection);
-                    if response.clicked() {
-                        intents.push(TreeIntent::ToggleFollow);
-                    }
+                if let Some(active) = tree.follow()
+                    && rows::draw_follow_button(ui, active, texts)
+                {
+                    intents.push(TreeIntent::ToggleFollow);
                 }
                 ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
                     for (uri, name, intent) in folding.into_iter().flatten() {
@@ -153,7 +149,11 @@ fn draw_tree(
     let modifiers = ui.input(|i| i.modifiers);
     let mut clicked = band_clicked;
 
-    let builder = TableBuilder::new(ui).id_salt(id).sense(Sense::click());
+    let builder = TableBuilder::new(ui)
+        .id_salt(id)
+        .sense(Sense::click())
+        // The height of the view, however low: by default, the rows would go below it.
+        .min_scrolled_height(0.0);
     let node = |row| tree.node(row);
     draw_node_rows(builder, tree.row_count(), scroll_to, texts, node, |click| {
         let NodeClick {

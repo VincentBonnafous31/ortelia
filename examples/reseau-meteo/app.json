@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.50",
+  "formatVersion": "0.51",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -211,7 +211,8 @@
       { "_type_": "TextLabel", "key": "action-supprimer", "texts": [{ "lang": "fr", "text": "Supprimer" }] },
       { "_type_": "TextLabel", "key": "titre", "texts": [{ "lang": "fr", "text": "Réseau de stations météo" }] },
       { "_type_": "TextLabel", "key": "onglet-stations", "texts": [{ "lang": "fr", "text": "Stations" }] },
-      { "_type_": "TextLabel", "key": "onglet-alertes", "texts": [{ "lang": "fr", "text": "Alertes" }] }
+      { "_type_": "TextLabel", "key": "onglet-alertes", "texts": [{ "lang": "fr", "text": "Alertes" }] },
+      { "_type_": "TextLabel", "key": "onglet-mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] }
     ]
   },
   "icons": {
@@ -506,6 +507,18 @@
                           { "_type_": "Item", "action": "ajouter-zone-alerte" },
                           { "_type_": "Item", "action": "supprimer" }
                         ]
+                      }
+                    },
+                    {
+                      "_type_": "View",
+                      "id": "mesures",
+                      "title": "onglet-mesures",
+                      "widget": {
+                        "_type_": "Table",
+                        "from": "Capteur",
+                        "data": "/mesures",
+                        "send": "selection",
+                        "receive": ["selection"]
                       }
                     }
                   ]

@@ -300,6 +300,8 @@ view-config-form = Form
 view-config-empty = Empty
 view-config-data = Data
 view-config-file = File
+# A list of the object selected in another view, of the class $class.
+view-config-data-of-selected = Selected { $class }: { $data }
 
 # The source that fills the data of the view.
 view-config-source = Source “{ $source }”
@@ -334,9 +336,9 @@ view-config-delete = Delete
 view-config-add-prefix = add
 view-config-delete-prefix = delete
 
-# The buttons of a tree, and why the following of the selection cannot be chosen.
+# The buttons of a tree or of a table, and why the following of the selection cannot be chosen.
 view-config-buttons = Band
-view-config-follow-refused = First share the selection of the tree with a view that sends its own
+view-config-follow-refused = First share the selection of this view with a view that sends its own
 view-config-existing-action = Existing action: { $action }
 view-config-new-action = Applying will create this action
 view-config-same-shortcut = Two actions of this view would have the same shortcut, { $shortcut }
@@ -345,6 +347,7 @@ view-config-same-shortcut = Two actions of this view would have the same shortcu
 view-config-no-root = First choose the root class in the design window
 view-config-no-list = No list can be reached from the root class
 view-config-data-gone = These data no longer exist
+view-config-data-not-received = These data are those of the selection: share that of this view with a view that sends its own
 view-config-file-name-empty = Give the file a name
 view-config-file-name-invalid = This file name is not valid
 view-config-file-exists = The file { $file } already exists
