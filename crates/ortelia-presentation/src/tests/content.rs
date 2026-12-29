@@ -28,13 +28,12 @@ use crate::tests::model_editor::{
 use crate::tree::tests::{row as tree_row, tree_intent};
 use crate::{AppState, FormIntent, Intent, TreeIntent};
 
-/// The content field of the form `view`: its first.
-/// The first content of the view `view` shown in rows or in a table, with the form that shows it:
-/// that of the view, or of an object that it contains.
+/// The first content of the view `view` shown in rows or in a table, but one with a row per object,
+/// with the form that shows it: that of the view, or of an object that it contains.
 fn content_in<'a>(state: &'a AppState, view: &str) -> (FormRef<'a>, &'a ContentCell) {
     (cells_of(form(state, view)).into_iter())
         .find_map(|(form, cell)| match cell {
-            FormCell::Content(content) if !content.is_form() && !content.has_row_form() => {
+            FormCell::Content(content) if !content.is_form() && content.row_per().is_none() => {
                 Some((form, content))
             }
             _ => None,
@@ -306,7 +305,7 @@ const FIXED: &str = r#"[ { "name": "f", "members": [ { "name": "a" }, { "name": 
 /// The application: the tree `arbre` from the root, and the form `proprietes` of `Group`, whose
 /// declared form shows the content field `field`.
 fn groups_app(field: &str) -> TempDir {
-    let app = json!({ "formatVersion": "0.46", "id": "t", "name": "T", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.47", "id": "t", "name": "T", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "groups", "format": "json", "file": "groups.json",

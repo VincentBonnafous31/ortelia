@@ -6,7 +6,7 @@ use ortelia_model::value::Value;
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
-use super::{TreeIntent, TreeRef, TreeView};
+use super::{Node, TreeIntent, TreeRef, TreeView};
 use crate::layout::ViewContent;
 use crate::test_support::{
     add_label, annuaire, capture_log, declared, directory_edited_with, folder, lock_log_tests,
@@ -250,7 +250,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
             { "name": "badges", "type": "Badge", "upperBound": -1 } ] },
         { "name": "Badge", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
     let data = r#"{ "employes": [ { "nom": "Leroy", "badges": [ { "code": "B1" } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.46", "id": "e", "name": "E", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.47", "id": "e", "name": "E", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "e", "format": "json", "file": "e.json", "target": "/" } ],
         "presentations": { "items": [
@@ -272,7 +272,7 @@ fn tree_inherited_despite_a_presentation_without_tree() {
 /// An application of the network model, from its data file, whose window is the tree view
 /// `arbre` from the root, three levels unfolded; with the given presentations.
 fn network(presentations: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.46", "id": "r", "name": "R", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.47", "id": "r", "name": "R", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [ { "_type_": "File", "id": "r", "format": "json", "file": "reseau.json", "target": "/" } ],
         "presentations": { "items": presentations },
@@ -445,8 +445,11 @@ fn branch_replaced() {
     assert_eq!(labels(&state), ["Racine", "Annuaire", "A", "B", "C"]);
     // The removed persons left the nodes unfolded.
     let tree = tree_view(&state);
-    assert!(old.iter().all(|p| !tree.expanded.contains(p)));
-    assert!(tree.expanded.contains(&annuaire));
+    assert!(
+        old.iter()
+            .all(|p| !tree.expanded.contains(&Node::object(*p)))
+    );
+    assert!(tree.expanded.contains(&Node::object(annuaire)));
 }
 
 /// Scenario "Deux niveaux dans l'annuaire".

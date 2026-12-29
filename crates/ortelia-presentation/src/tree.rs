@@ -8,6 +8,10 @@
 //! rows the interface asks for, the visible ones only: unfolding a list of 100 000 objects costs
 //! a walk of the list, not 100 000 labels.
 //!
+//! A child declared with `group` puts its objects under an intermediate node, named by the label of
+//! the reference. This node is not an object ([`Node`]): the tree keeps it apart from its
+//! selection, which is empty while the node is highlighted.
+//!
 //! The selection follows the rules of the table (module `selection`) on the rows shown. An
 //! object hidden under a folded node stays selected.
 //!
@@ -16,7 +20,7 @@
 
 use std::collections::HashSet;
 
-use ortelia_config::{CheckedApp, CheckedTreeView};
+use ortelia_config::{CheckedApp, CheckedTreeView, IconId, SetId};
 use ortelia_model::document::Document;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
@@ -26,9 +30,9 @@ use crate::broker::Event;
 use crate::images::Images;
 use crate::labels::LabelLookup;
 use crate::object_at_path;
-use crate::object_icon::{ObjectIcon, ObjectIcons};
+use crate::object_icon::{IconImage, ObjectIcon, ObjectIcons};
 use crate::object_label::ObjectLabels;
-use crate::selection::{RowSelection, Selected, VisibleRows};
+use crate::selection::{RowSelection, Selected, VisibleRows, next_row};
 use crate::validation::ValidationState;
 use ortelia_config::CheckedMenuEntry;
 
@@ -61,10 +65,50 @@ pub enum TreeIntent {
     ToggleFollow,
 }
 
+/// A node of the tree: an object, or the intermediate node of one of its references. A plain value,
+/// used as a key, like a `record` in Java.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Node {
+    obj: ObjectId,
+    /// The reference whose objects are under this node; `None`: the node of `obj` itself.
+    list: Option<RefId>,
+}
+
+impl Node {
+    fn object(obj: ObjectId) -> Node {
+        Node { obj, list: None }
+    }
+
+    fn list(obj: ObjectId, reference: RefId) -> Node {
+        Node {
+            obj,
+            list: Some(reference),
+        }
+    }
+}
+
+/// The objects of a reference, among the children of the objects of a class.
+#[derive(Debug, Clone)]
+struct ChildList {
+    reference: RefId,
+    /// The intermediate node they are under; `None`: they are right under the object.
+    group: Option<Group>,
+}
+
+/// An intermediate node.
+#[derive(Debug, Clone)]
+struct Group {
+    /// The name of the reference: finds the node again once the model has changed.
+    name: String,
+    /// The label of the reference, in the current language.
+    label: String,
+    icon: Option<IconId>,
+}
+
 /// A visible row of the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct TreeRow {
-    obj: ObjectId,
+    node: Node,
     /// 0 for the start object.
     depth: u32,
     /// `true` if the node has at least one child.
@@ -74,11 +118,12 @@ struct TreeRow {
 /// The rows of a tree, as the selection sees them.
 impl VisibleRows for Vec<TreeRow> {
     fn object_at(&self, row: usize) -> Option<ObjectId> {
-        self.get(row).map(|r| r.obj)
+        let node = self.get(row)?.node;
+        node.list.is_none().then_some(node.obj)
     }
 
     fn row_of(&self, obj: ObjectId) -> Option<usize> {
-        self.iter().position(|r| r.obj == obj)
+        self.iter().position(|r| r.node == Node::object(obj))
     }
 }
 
@@ -88,8 +133,9 @@ pub struct TreeView {
     id: String,
     /// The single containment references from the root to the start object.
     data: Vec<RefId>,
-    /// The child references of each class of the model, by the index of the class.
-    children: Vec<Vec<RefId>>,
+    /// The child references of each class of the model, by the index of the class; none for a
+    /// class whose objects the tree cannot show.
+    children: Vec<Vec<ChildList>>,
     labels: ObjectLabels,
     /// The icons of the same classes; they do not depend on the language.
     icons: ObjectIcons,
@@ -98,9 +144,11 @@ pub struct TreeView {
     /// `followSelection`); `Some(true)` while it is active, a selection received unfolds the
     /// parents of its objects and scrolls to them.
     follow: Option<bool>,
-    /// The nodes unfolded, by object.
-    expanded: HashSet<ObjectId>,
+    /// The nodes unfolded.
+    expanded: HashSet<Node>,
     selection: RowSelection,
+    /// The current row, if it is an intermediate node: the cursor of `selection` is then `None`.
+    current_list: Option<Node>,
     /// The entries of the context menu.
     context_menu: Vec<CheckedMenuEntry>,
     /// The start object whose first levels were unfolded: at the first preparation that found
@@ -136,17 +184,25 @@ impl TreeView {
         model: &Model,
         lookup: &mut LabelLookup<'_>,
     ) -> TreeView {
-        let children: Vec<Vec<RefId>> = model
+        let mut children: Vec<Vec<ChildList>> = model
             .classes()
             .iter()
-            .map(|class| app.tree_children(model, view.set, class.id()))
+            .map(|class| child_lists(app, model, view.set, class.id()))
             .collect();
         let classes = reachable_classes(model, [view.class], |class| {
             let refs = &children[class.index()];
             refs.iter()
-                .map(|&r| (model.reference(r).target(), true))
+                .map(|child| (model.reference(child.reference).target(), true))
                 .collect()
         });
+        let mut shown = vec![false; children.len()];
+        for class in &classes {
+            shown[class.index()] = true;
+        }
+        for (lists, _) in children.iter_mut().zip(shown).filter(|(_, shown)| !shown) {
+            lists.clear();
+        }
+        label_groups(&mut children, model, lookup);
         TreeView {
             id: view.id.clone(),
             data: view.data.clone(),
@@ -157,6 +213,7 @@ impl TreeView {
             follow: view.follow_selection,
             expanded: HashSet::new(),
             selection: RowSelection::default(),
+            current_list: None,
             context_menu: view.context_menu.clone(),
             unfolded_start: None,
             revision: None,
@@ -175,6 +232,7 @@ impl TreeView {
     /// selection stay.
     pub fn relabel(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
         self.labels.relabel(app, model, lookup);
+        label_groups(&mut self.children, model, lookup);
     }
 
     /// The identifier of the view.
@@ -191,7 +249,7 @@ impl TreeView {
         if self.revision != Some(document.revision()) {
             self.revision = Some(document.revision());
             self.start = object_at_path(document.store(), &self.data);
-            self.expanded.retain(|&obj| store.is_alive(obj));
+            self.expanded.retain(|node| store.is_alive(node.obj));
             if let Some(start) = self.start
                 && self.unfolded_start != Some(start)
             {
@@ -202,6 +260,7 @@ impl TreeView {
             let mut selection = std::mem::take(&mut self.selection);
             let changed = selection.retain_alive(&|obj| self.can_show(store, obj));
             self.selection = selection;
+            self.current_list = (self.current_list).filter(|node| self.can_show(store, node.obj));
             if changed {
                 event = Some(self.selection_event(store));
             }
@@ -223,18 +282,19 @@ impl TreeView {
         let mut rows = Vec::new();
         // The start object may have been removed by a transaction not prepared yet.
         let start = self.start.filter(|&obj| store.is_alive(obj));
-        let mut stack: Vec<(ObjectId, u32)> = start.map(|obj| (obj, 0)).into_iter().collect();
-        while let Some((obj, depth)) = stack.pop() {
-            let expandable = self.children_of(store, obj).next().is_some();
+        let start = start.map(|obj| (Node::object(obj), 0));
+        let mut stack: Vec<(Node, u32)> = start.into_iter().collect();
+        while let Some((node, depth)) = stack.pop() {
+            let expandable = self.children_of(store, node).next().is_some();
             rows.push(TreeRow {
-                obj,
+                node,
                 depth,
                 expandable,
             });
-            if expandable && self.expanded.contains(&obj) {
+            if expandable && self.expanded.contains(&node) {
                 // Pushed in reverse, so that the first child is the next one taken.
                 stack.extend(
-                    self.children_of(store, obj)
+                    self.children_of(store, node)
                         .rev()
                         .map(|child| (child, depth + 1)),
                 );
@@ -257,41 +317,89 @@ impl TreeView {
         if self.expand_levels == 0 {
             return;
         }
-        let mut stack: Vec<(ObjectId, u32)> = vec![(start, 0)];
-        while let Some((obj, depth)) = stack.pop() {
-            if self.children_of(store, obj).next().is_none() {
+        let mut stack: Vec<(Node, u32)> = vec![(Node::object(start), 0)];
+        while let Some((node, depth)) = stack.pop() {
+            if self.children_of(store, node).next().is_none() {
                 continue;
             }
-            self.expanded.insert(obj);
+            self.expanded.insert(node);
             if depth + 1 < self.expand_levels {
-                stack.extend(self.children_of(store, obj).map(|child| (child, depth + 1)));
+                stack.extend(
+                    self.children_of(store, node)
+                        .map(|child| (child, depth + 1)),
+                );
             }
         }
     }
 
-    /// The children of `obj`, in their order.
+    /// The children of `node`, in their order: the objects of its list for an intermediate node;
+    /// for an object, the objects of each of its references, or their intermediate node.
     // An iterator, not a `Vec`: nothing is allocated, and `.rev()` walks the children from the
     // last, like a `ListIterator` from the end in Java.
     fn children_of<'a>(
         &'a self,
         store: &'a Store,
-        obj: ObjectId,
-    ) -> impl DoubleEndedIterator<Item = ObjectId> + 'a {
-        self.children[store.class_of(obj).index()]
-            .iter()
-            .flat_map(move |&reference| store.children(obj, reference).iter().copied())
+        node: Node,
+    ) -> impl DoubleEndedIterator<Item = Node> + 'a {
+        let Node { obj, list } = node;
+        let objects = move |reference: Option<RefId>| {
+            let objects = reference.map_or(&[][..], |r| store.children(obj, r));
+            objects.iter().map(|&child| Node::object(child))
+        };
+        let lists = match list {
+            Some(_) => &[][..],
+            None => &self.children[store.class_of(obj).index()][..],
+        };
+        let of_lists = lists.iter().flat_map(move |child| {
+            let reference = child.reference;
+            let (group, shown) = match child.group {
+                Some(_) => (Some(Node::list(obj, reference)), None),
+                None => (None, Some(reference)),
+            };
+            group.into_iter().chain(objects(shown))
+        });
+        of_lists.chain(objects(list))
+    }
+
+    /// The child `reference` of the objects of the class of `parent`; `None` if the tree does not
+    /// show it.
+    fn child_list(&self, store: &Store, parent: ObjectId, reference: RefId) -> Option<&ChildList> {
+        let lists = &self.children[store.class_of(parent).index()];
+        lists.iter().find(|child| child.reference == reference)
+    }
+
+    /// The node right above `node`, shown or not; `None` for the root.
+    fn parent_of(&self, store: &Store, node: Node) -> Option<Node> {
+        if node.list.is_some() {
+            return Some(Node::object(node.obj));
+        }
+        let (parent, reference) = store.container(node.obj)?;
+        let child = self.child_list(store, parent, reference);
+        Some(match child.and_then(|child| child.group.as_ref()) {
+            Some(_) => Node::list(parent, reference),
+            None => Node::object(parent),
+        })
+    }
+
+    /// The nodes above `node`, the nearest first, up to the root.
+    fn nodes_above<'a>(&'a self, store: &'a Store, node: Node) -> impl Iterator<Item = Node> + 'a {
+        std::iter::successors(self.parent_of(store, node), |&n| self.parent_of(store, n))
     }
 
     /// Applies an intent of the user interface: the rows follow at once after a fold. The
     /// event of the new selection, if the intent changed it.
     pub fn apply(&mut self, intent: TreeIntent, store: &Store) -> Option<Event> {
         let changed = match intent {
-            TreeIntent::ClickRow { row, toggle, range } => {
-                self.selection.click(&self.rows, row, toggle, range)
-            }
-            TreeIntent::SelectNext => self.selection.step(&self.rows, true),
-            TreeIntent::SelectPrevious => self.selection.step(&self.rows, false),
-            TreeIntent::ContextClick { row } => self.selection.context_click(&self.rows, row),
+            TreeIntent::ClickRow { row, toggle, range } => match self.list_at(row) {
+                Some(list) => self.select_list(list, false),
+                None => self.selection.click(&self.rows, row, toggle, range),
+            },
+            TreeIntent::SelectNext => self.step(true),
+            TreeIntent::SelectPrevious => self.step(false),
+            TreeIntent::ContextClick { row } => match self.list_at(row) {
+                Some(list) => self.select_list(list, false),
+                None => self.selection.context_click(&self.rows, row),
+            },
             TreeIntent::Toggle { row } => {
                 if let Some(&row) = self.rows.get(row) {
                     self.toggle(store, row);
@@ -307,9 +415,49 @@ impl TreeView {
                 false
             }
         };
+        // The current row is an object again.
+        if self.selection.cursor().is_some() {
+            self.current_list = None;
+        }
         let event = changed.then(|| self.selection_event(store));
         self.record(&event);
         event
+    }
+
+    /// The intermediate node of the row at `row`; `None` for an object.
+    fn list_at(&self, row: usize) -> Option<Node> {
+        let node = self.rows.get(row)?.node;
+        node.list.is_some().then_some(node)
+    }
+
+    /// Makes the intermediate node `list` the current row, and empties the selection. With
+    /// `scroll`, reached by an arrow, the interface scrolls to it. `true` if the selection changed.
+    fn select_list(&mut self, list: Node, scroll: bool) -> bool {
+        self.current_list = Some(list);
+        self.selection.select_none(scroll)
+    }
+
+    /// Selects `node` alone, reached by an arrow. `true` if the selection changed.
+    fn select_node(&mut self, node: Node) -> bool {
+        match node.list {
+            Some(_) => self.select_list(node, true),
+            None => self.selection.select_only(node.obj),
+        }
+    }
+
+    /// An arrow up or down, as in a table. `true` if the selection changed.
+    fn step(&mut self, forward: bool) -> bool {
+        let row = next_row(self.cursor_row().map(|(row, _)| row), forward);
+        match row.and_then(|row| self.rows.get(row)) {
+            Some(&row) => self.select_node(row.node),
+            None => false,
+        }
+    }
+
+    /// The intermediate node highlighted: the current row, while no object is selected.
+    fn selected_list(&self) -> Option<Node> {
+        self.current_list
+            .filter(|_| self.selection.selected().is_empty())
     }
 
     /// Unfolds the node of `row` if it is folded, folds it otherwise; nothing for a leaf. A
@@ -318,27 +466,37 @@ impl TreeView {
         if !row.expandable {
             return;
         }
-        if self.expanded.remove(&row.obj) {
-            if let Some(cursor) = self.selection.cursor()
-                && is_below(store, cursor, row.obj)
+        if self.expanded.remove(&row.node) {
+            if let Some(cursor) = self.cursor_node()
+                && self.nodes_above(store, cursor).any(|n| n == row.node)
             {
-                self.selection.set_cursor(row.obj);
+                let is_list = row.node.list.is_some();
+                self.current_list = is_list.then_some(row.node);
+                self.selection
+                    .set_cursor((!is_list).then_some(row.node.obj));
             }
         } else {
-            self.expanded.insert(row.obj);
+            self.expanded.insert(row.node);
         }
         self.compute_rows(store);
     }
 
+    /// The node of the current row, shown or not.
+    fn cursor_node(&self) -> Option<Node> {
+        self.current_list
+            .or_else(|| self.selection.cursor().map(Node::object))
+    }
+
     /// The row of the current row, if it is shown.
     fn cursor_row(&self) -> Option<(usize, TreeRow)> {
-        let row = self.rows.row_of(self.selection.cursor()?)?;
+        let node = self.cursor_node()?;
+        let row = self.rows.iter().position(|r| r.node == node)?;
         Some((row, self.rows[row]))
     }
 
     /// `true` if the node of `row` is shown unfolded: it has children, and is unfolded.
     fn is_unfolded(&self, row: TreeRow) -> bool {
-        row.expandable && self.expanded.contains(&row.obj)
+        row.expandable && self.expanded.contains(&row.node)
     }
 
     /// The arrow left: folds the current row if it is unfolded, else selects its parent alone;
@@ -351,9 +509,9 @@ impl TreeView {
             self.toggle(store, row);
             return false;
         }
-        match store.container(row.obj) {
+        match self.parent_of(store, row.node) {
             // The parent of a row shown is shown.
-            Some((parent, _)) if row.depth > 0 => self.selection.select_only(parent),
+            Some(parent) if row.depth > 0 => self.select_node(parent),
             _ => false,
         }
     }
@@ -372,7 +530,7 @@ impl TreeView {
             return false;
         }
         match self.rows.get(index + 1) {
-            Some(child) => self.selection.select_only(child.obj),
+            Some(&child) => self.select_node(child.node),
             None => false,
         }
     }
@@ -386,16 +544,16 @@ impl TreeView {
             return Event::select(selected.iter().copied().collect());
         }
         let mut objects = Vec::with_capacity(selected.len());
-        let mut stack: Vec<ObjectId> = self.start.into_iter().collect();
-        while let Some(obj) = stack.pop() {
-            if selected.contains(&obj) {
-                objects.push(obj);
+        let mut stack: Vec<Node> = self.start.map(Node::object).into_iter().collect();
+        while let Some(node) = stack.pop() {
+            if node.list.is_none() && selected.contains(&node.obj) {
+                objects.push(node.obj);
                 if objects.len() == selected.len() {
                     break;
                 }
             }
             // Pushed in reverse, so that the first child is the next one taken.
-            stack.extend(self.children_of(store, obj).rev());
+            stack.extend(self.children_of(store, node).rev());
         }
         Event::select(objects)
     }
@@ -406,6 +564,7 @@ impl TreeView {
     /// unfolds, nothing scrolls. While it is active, see [`TreeView::receive_followed`]. Nothing
     /// is ever sent back.
     pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+        self.current_list = None;
         if self.follow == Some(true) {
             self.receive_followed(event, store);
             return;
@@ -440,16 +599,15 @@ impl TreeView {
                 objects.push(shown);
             }
         }
-        let start = self.start;
+        let start = self.start.map(Node::object);
         let mut unfolded = false;
         for &obj in &objects {
             // The containers of `obj` up to the start object, which the tree shows: `obj` is
             // reached from it.
-            for parent in ancestors(store, obj).skip(1) {
-                unfolded |= self.expanded.insert(parent);
-                if Some(parent) == start {
-                    break;
-                }
+            let mut above = self.parent_of(store, Node::object(obj));
+            while let Some(node) = above {
+                unfolded |= self.expanded.insert(node);
+                above = (self.parent_of(store, node)).filter(|_| Some(node) != start);
             }
         }
         self.selection.replace_and_reveal(objects);
@@ -461,8 +619,32 @@ impl TreeView {
 
     /// Takes the nodes unfolded and the selection of `old`, the same tree before the model of
     /// the application changed, by the `image` of their objects.
-    pub(crate) fn carry(&mut self, old: &TreeView, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
-        self.expanded = old.expanded.iter().filter_map(|&obj| image(obj)).collect();
+    /// An intermediate node is found again by the name of its reference.
+    pub(crate) fn carry(
+        &mut self,
+        old: &TreeView,
+        store: &Store,
+        image: &dyn Fn(ObjectId) -> Option<ObjectId>,
+    ) {
+        let image_of = |node: &Node| {
+            let obj = image(node.obj)?;
+            let Some(list) = node.list else {
+                return Some(Node::object(obj));
+            };
+            // A reference belongs to one class: its name is the same wherever it is found.
+            let old_group = (old.children.iter().flatten())
+                .find(|child| child.reference == list)
+                .and_then(|child| child.group.as_ref())?;
+            let lists = &self.children[store.class_of(obj).index()];
+            let same = |child: &&ChildList| {
+                (child.group.as_ref()).is_some_and(|group| group.name == old_group.name)
+            };
+            Some(Node::list(obj, lists.iter().find(same)?.reference))
+        };
+        let expanded = old.expanded.iter().filter_map(image_of).collect();
+        let current_list = old.current_list.as_ref().and_then(image_of);
+        self.expanded = expanded;
+        self.current_list = current_list;
         self.unfolded_start = old.unfolded_start.and_then(image);
         self.selection = old.selection.carried(image);
     }
@@ -495,7 +677,7 @@ impl TreeView {
             let Some((parent, reference)) = store.container(current) else {
                 return false;
             };
-            if !self.children[store.class_of(parent).index()].contains(&reference) {
+            if self.child_list(store, parent, reference).is_none() {
                 return false;
             }
             current = parent;
@@ -512,14 +694,22 @@ impl TreeView {
 
     /// The selection, as an action sees it.
     pub(crate) fn selected(&self) -> Selected<'_> {
-        self.selection.current()
+        match self.selected_list().and_then(list_selected) {
+            Some(list) => list,
+            None => self.selection.current(),
+        }
     }
 
     /// The selection that a right click on the row `row` (shown) will give; `None` for a click
     /// outside the rows: the selection as it is.
     pub(crate) fn selected_after_context_click(&self, row: Option<usize>) -> Selected<'_> {
-        let obj = row.and_then(|row| self.rows.object_at(row));
-        self.selection.after_context_click(obj)
+        let Some(row) = row else {
+            return self.selected();
+        };
+        match self.list_at(row).and_then(list_selected) {
+            Some(list) => list,
+            None => self.selection.after_context_click(self.rows.object_at(row)),
+        }
     }
 
     /// The objects selected, in the order of the tree, depth first.
@@ -529,14 +719,16 @@ impl TreeView {
 
     /// Unfolds the node of `obj`, just created: the rows follow at the next revision.
     pub(crate) fn unfold(&mut self, obj: ObjectId) {
-        self.expanded.insert(obj);
+        self.expanded.insert(Node::object(obj));
     }
 
-    /// An object was created under `parent` by an action of the tree: `parent` and its ancestors
-    /// unfold (`parent` may be a selected object under a folded node), and the object becomes the
-    /// selection, which scrolls to it. The event of the selection.
-    pub(crate) fn created(&mut self, store: &Store, parent: ObjectId, obj: ObjectId) -> Event {
-        self.expanded.extend(ancestors(store, parent));
+    /// The object `obj` was created by an action of the tree: the nodes above it unfold (its parent
+    /// may be a selected object under a folded node), and it becomes the selection, which scrolls
+    /// to it. The event of the selection.
+    pub(crate) fn created(&mut self, store: &Store, obj: ObjectId) -> Event {
+        let above: Vec<Node> = self.nodes_above(store, Node::object(obj)).collect();
+        self.expanded.extend(above);
+        self.current_list = None;
         self.selection.set_only(Some(obj))
     }
 
@@ -555,7 +747,11 @@ impl TreeView {
             .rfind(|obj| deleted.contains(obj))?;
         let stays = |obj: ObjectId| ancestors(store, obj).all(|a| !deleted.contains(&a));
         let (parent, _) = store.container(last)?;
-        let siblings: Vec<ObjectId> = self.children_of(store, parent).collect();
+        let siblings: Vec<ObjectId> = self
+            .children_of(store, self.parent_of(store, Node::object(last))?)
+            .filter(|node| node.list.is_none())
+            .map(|node| node.obj)
+            .collect();
         let position = siblings.iter().position(|&s| s == last)?;
         siblings[position + 1..]
             .iter()
@@ -575,6 +771,7 @@ impl TreeView {
 
     /// Selects `obj` alone, or nothing, after a deletion. The event of the selection.
     pub(crate) fn select_after_deletion(&mut self, obj: Option<ObjectId>) -> Event {
+        self.current_list = None;
         self.selection.set_only(obj)
     }
 
@@ -608,6 +805,51 @@ impl TreeView {
     pub(crate) fn computed_labels(&self) -> usize {
         self.computed_labels.get()
     }
+}
+
+/// The children of the objects of `class` in a tree of the set `set`. The labels of the intermediate
+/// nodes are still empty: see [`label_groups`].
+fn child_lists(app: &CheckedApp, model: &Model, set: SetId, class: ClassId) -> Vec<ChildList> {
+    let declared = app.tree_section(model, set, class);
+    // A child without `group` and a child deduced from the model are the same.
+    let group_of = |reference: RefId| {
+        let child = declared?
+            .iter()
+            .find(|c| c.links.last() == Some(&reference))?;
+        child.group.then(|| Group {
+            name: model.reference(reference).name().to_owned(),
+            label: String::new(),
+            icon: child.icon,
+        })
+    };
+    let references = app.tree_children(model, set, class).into_iter();
+    references
+        .map(|reference| ChildList {
+            reference,
+            group: group_of(reference),
+        })
+        .collect()
+}
+
+/// Gives the intermediate nodes of `children`, by class, the label of their reference in the
+/// language of `lookup`.
+fn label_groups(children: &mut [Vec<ChildList>], model: &Model, lookup: &mut LabelLookup<'_>) {
+    for (class, lists) in model.classes().iter().zip(children) {
+        for child in lists {
+            if let Some(group) = &mut child.group {
+                group.label = lookup.reference(class.id(), child.reference);
+            }
+        }
+    }
+}
+
+/// The intermediate node `node`, as an action sees it; `None` for an object.
+fn list_selected(node: Node) -> Option<Selected<'static>> {
+    let reference = node.list?;
+    Some(Selected::List {
+        parent: node.obj,
+        reference,
+    })
 }
 
 /// `true` if `ancestor` contains `obj`, at any depth, and is not `obj` itself.
@@ -724,8 +966,11 @@ impl<'a> TreeRef<'a> {
     /// The most severe problem of the object of the row `row` and its descendants, folded or
     /// not: the mark its icon carries; `None` without problem in its branch.
     pub fn marked(&self, row: usize) -> Option<Severity> {
-        let (obj, state) = self.object(row).zip(self.validation)?;
-        state.mark(obj)
+        let (row, state) = self.tree.rows.get(row).zip(self.validation)?;
+        match row.node.list {
+            Some(list) => state.mark_of_list(row.node.obj, list),
+            None => state.mark(row.node.obj),
+        }
     }
 
     /// The identifier of the view: a key for the state the interface keeps.
@@ -769,16 +1014,20 @@ impl<'a> TreeRef<'a> {
         let Some(r) = self.tree.rows.get(row) else {
             return String::new();
         };
+        if let Some(group) = self.group(r.node) {
+            return group.label.clone();
+        }
+        let obj = r.node.obj;
         #[cfg(test)]
         self.tree
             .computed_labels
             .set(self.tree.computed_labels.get() + 1);
         let label = with_entry_name(
-            self.tree.labels.text(self.store, r.obj),
-            (self.images).and_then(|images| images.context.imported_entry_name(r.obj)),
+            self.tree.labels.text(self.store, obj),
+            (self.images).and_then(|images| images.context.imported_entry_name(obj)),
         );
         // Common to both languages, like the asterisk of the title: a few objects at most.
-        if self.modified.contains(&r.obj) {
+        if self.modified.contains(&obj) {
             format!("* {label}")
         } else {
             label
@@ -788,8 +1037,20 @@ impl<'a> TreeRef<'a> {
     /// The icon of the object of the row `row` and its decorations, computed now; `None` without
     /// an icon nor a decoration, or past the last row.
     pub fn icon(&self, row: usize) -> Option<ObjectIcon> {
-        let r = self.tree.rows.get(row)?;
-        self.tree.icons.icon(self.store, r.obj, self.images)
+        let node = self.tree.rows.get(row)?.node;
+        if let Some(group) = self.group(node) {
+            return group.icon.map(|icon| ObjectIcon {
+                icon: Some(IconImage::Declared(icon)),
+                decorations: Vec::new(),
+            });
+        }
+        self.tree.icons.icon(self.store, node.obj, self.images)
+    }
+
+    /// The intermediate node `node`; `None` for an object.
+    fn group(&self, node: Node) -> Option<&'a Group> {
+        let child = (self.tree).child_list(self.store, node.obj, node.list?)?;
+        child.group.as_ref()
     }
 
     /// The row `row` as the interface draws it, its label and icon computed now; `None` past
@@ -807,15 +1068,20 @@ impl<'a> TreeRef<'a> {
         })
     }
 
-    /// The object of the row `row`; `None` past the last row.
+    /// The object of the row `row`; `None` for an intermediate node, and past the last row.
     pub fn object(&self, row: usize) -> Option<ObjectId> {
         self.tree.rows.object_at(row)
     }
 
-    /// `true` if the object of the row `row` is selected: the row is highlighted.
+    /// `true` if the row `row` is highlighted: its object is selected, or it is the intermediate
+    /// node selected.
     pub fn is_selected(&self, row: usize) -> bool {
-        self.object(row)
-            .is_some_and(|obj| self.tree.selection.contains(obj))
+        match self.tree.list_at(row) {
+            Some(list) => self.tree.selected_list() == Some(list),
+            None => self
+                .object(row)
+                .is_some_and(|obj| self.tree.selection.contains(obj)),
+        }
     }
 
     /// The number of the moves of the current row by the arrows: when it changes, the interface
@@ -845,6 +1111,8 @@ pub(crate) fn ancestors(store: &Store, obj: ObjectId) -> impl Iterator<Item = Ob
     std::iter::successors(Some(obj), |&o| store.container(o).map(|(parent, _)| parent))
 }
 
+#[cfg(test)]
+mod group_tests;
 #[cfg(test)]
 mod selection_tests;
 #[cfg(test)]

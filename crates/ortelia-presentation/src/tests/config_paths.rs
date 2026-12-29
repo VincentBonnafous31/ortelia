@@ -93,18 +93,10 @@ pub(crate) fn holder<'a>(state: &'a AppState, name: &str) -> FormRef<'a> {
     content_in(state, name).0
 }
 
-/// The lines of the content `name`; in a table, each row is followed by those of its detail,
-/// selected or not.
+/// The lines of the content `name`.
 fn all_lines(state: &AppState, name: &str) -> Vec<ContentLine> {
     let (form, cell) = content_in(state, name);
-    let mut all = Vec::new();
-    for line in form.content_lines(cell).iter() {
-        all.push(line.clone());
-        if let ContentLine::Row(row) = line {
-            all.extend(row.detail.iter().flat_map(|(_, lines)| lines.clone()));
-        }
-    }
-    all
+    form.content_lines(cell).into_owned()
 }
 
 pub(crate) fn row(
@@ -277,8 +269,7 @@ pub(crate) fn no_problem(state: &AppState) {
 
 // --- Chosen in the dialogs ---
 
-/// Every path of the configuration has a chooser, but the key of an origin and the column of a
-/// content, a property of the classes of another field.
+/// Every path of the configuration has a chooser, but the key of an origin.
 #[test]
 fn every_path_has_a_chooser() {
     let (_dir, mut state) = directory();
@@ -295,7 +286,7 @@ fn every_path_has_a_chooser() {
             }
         }
     }
-    assert_eq!(missing, ["ShownColumn.path", "Origin.path"]);
+    assert_eq!(missing, ["Origin.path"]);
 }
 
 /// Scenarios "Colonne d'une présentation" and "Colonne ajoutée sans saisie".
@@ -736,7 +727,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.46", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.47", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

@@ -225,7 +225,7 @@ impl<'a> Placer<'a> {
                     return Inner::Nothing;
                 };
                 let key = (store.class_of(obj), kind);
-                let Some(grid) = form.view.object_grid(key.0, &key.1) else {
+                let Some(grid) = form.view.object_grid(key.0, key.1) else {
                     return Inner::Nothing;
                 };
                 Inner::Object(key, self.place(grid, Some(object), Some(&path)))
@@ -440,10 +440,10 @@ impl<'a> FormRef<'a> {
             let object = (shown.content())
                 .and_then(|(path, cell)| self.object_in(cell, &path, around.place));
             found.push(shown);
-            // Under the box of the object, the tree or the table, its form.
+            // Beside the box of the object, the tree or the table, its form.
             if let (Some((place, path)), Inner::Object((class, kind), layout)) =
                 (object, &layout.inner[index])
-                && let Some(grid) = self.view.object_grid(*class, kind)
+                && let Some(grid) = self.view.object_grid(*class, *kind)
             {
                 let around = Around {
                     place: Some(place),

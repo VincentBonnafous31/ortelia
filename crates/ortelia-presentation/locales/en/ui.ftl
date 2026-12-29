@@ -35,14 +35,12 @@ menu-bar-default = Default bar
 menu-bar-default-tip = Writes in the configuration the menus that Ortelia shows without a declared bar, with their actions and their texts
 # In a form view without class, as long as it shows no object.
 form-select-object = Select an object to see its properties
-# Under a tree of a form, without item selected.
-content-select-node = Select an item to see its settings
-# Under a table of a form whose row selected is shown in a form.
-content-select-row-form = Select a row to see its settings
-# Under a table that shows every setting of the row selected.
+# Beside a tree of a form, without item selected.
+content-select-node = Select an item to see its properties
+# Beside a table of a form whose row selected is shown in a form.
+content-select-row-form = Select a row to see its properties
+# Beside a table that shows every setting of the row selected.
 content-no-other-setting = Nothing else to set
-# Under a table of a form without row selected: what is shown there for a row.
-content-select-row = Select a row to see: { $fields }
 chooser-choose = Choose
 chooser-cancel = Cancel
 chooser-open = Choose…

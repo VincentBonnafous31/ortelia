@@ -27,7 +27,7 @@ use crate::validation::Feature;
 pub use check::{
     ClassNames, ResolvedAttribute, check_condition, check_condition_in, resolve_attribute,
 };
-pub use eval::{Evaluator, holds, reach};
+pub use eval::{Evaluator, holds, is_violated, reach};
 pub use file::{
     AmongDef, CompareAttributesDef, CompareDef, CompareOp, ConditionDef, ConditionListDef,
     CycleDef, InDef, InValueDef, InstanceOfDef, IsSetDef, NotDef, UniqueDef, in_allowed,

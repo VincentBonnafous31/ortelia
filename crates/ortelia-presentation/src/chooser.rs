@@ -272,7 +272,10 @@ fn shown_classes(
     crate::tree::reachable_classes(model, starts, |class| match &children[class.index()] {
         ClassChildren::Declared(section) => section
             .iter()
-            .filter_map(|child| Some((target(*child.links.last()?), !child.inline)))
+            .filter_map(|child| {
+                let target = child.class.unwrap_or(target(*child.links.last()?));
+                Some((target, !child.inline))
+            })
             .collect(),
         ClassChildren::Contained(refs) => refs.iter().map(|&r| (target(r), true)).collect(),
     })
@@ -403,7 +406,11 @@ impl<'a> Walker<'a> {
             let Some(holder) = reach(self.store, obj, via, &Edits::default()) else {
                 continue;
             };
-            for reached in self.reached(holder, last) {
+            let model = self.store.model();
+            let shown = |&obj: &ObjectId| {
+                (child.class).is_none_or(|c| model.is_subclass_of(self.store.class_of(obj), c))
+            };
+            for reached in self.reached(holder, last).into_iter().filter(shown) {
                 if !child.inline {
                     children.push(reached);
                 } else if reached != row && !inlined.contains(&reached) {

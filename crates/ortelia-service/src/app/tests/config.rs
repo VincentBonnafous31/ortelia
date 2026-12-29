@@ -223,8 +223,8 @@ fn design_application_as_data() {
     let context = on_the_design().open_cleanly();
     let store = context.document().store();
     let app = application(&context);
-    assert_eq!(children(store, app, "presentationSets").len(), 5);
-    assert_eq!(children(store, app, "choosers").len(), 15);
+    assert_eq!(children(store, app, "presentationSets").len(), 6);
+    assert_eq!(children(store, app, "choosers").len(), 16);
 }
 
 /// Scenario "Canal inconnu": the name is kept, and reported by the validation.

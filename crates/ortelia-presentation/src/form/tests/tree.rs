@@ -64,8 +64,8 @@ fn text_json(path: &str) -> Json {
 }
 
 fn tree_json(path: &str) -> Json {
-    json!({ "_type_": "Field", "path": path, "widget": { "_type_": "ContentTree",
-        "fill": { "label": "fill", "class": "Text", "attribute": "path", "chooser": "names" } } })
+    json!({ "_type_": "Field", "path": path, "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree",
+        "fill": { "label": "fill", "class": "Text", "attribute": "path", "chooser": "names" } } } })
 }
 
 /// The application, whose page `p` has the content `page`, and whose form of `Page` has the
@@ -83,7 +83,7 @@ fn pages_app(elements: &Json, page: &Json, read_only: bool) -> TempDir {
         { "_type_": "Field", "path": "title" },
         { "_type_": "Field", "path": "blocks" },
         { "_type_": "Field", "path": "columns", "widget": { "_type_": "ContentTable" } } ] });
-    let app = json!({ "formatVersion": "0.46", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.47", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }], "items": texts },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "pages", "format": "json", "file": "pages.json",
@@ -320,7 +320,7 @@ fn nodes_of_a_content() {
     let Some(TreeDetail::Invite(text)) = shown.tree_detail(cell) else {
         panic!("an invitation");
     };
-    assert_eq!(text, "Sélectionnez un élément pour voir ses réglages");
+    assert_eq!(text, "Sélectionnez un élément pour voir ses propriétés");
 }
 
 /// Scenarios "Libellé avant Appliquer" and "Champ sélectionné".

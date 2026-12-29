@@ -23,8 +23,8 @@ use crate::declared::Declared;
 use crate::error::ConfigError;
 use crate::features::check_features;
 use crate::form::{
-    CheckedGrid, ContentRefusal, FieldWidget, FillFault, ShownColumnFault, TableField, check_form,
-    content_in_rows, deduced_form, fields, has_column, shows, table_fields,
+    CheckedGrid, ContentRefusal, FillFault, TableField, check_form, content_in_rows, deduced_form,
+    fields, has_column, table_fields,
 };
 use crate::icon::{CheckedColumnIcon, ColumnIconDef, IconTable, check_condition_at};
 use crate::labels::Labels;
@@ -64,9 +64,8 @@ pub(super) fn in_set(set: Option<&str>, error: ConfigError) -> ConfigError {
     }
 }
 
-/// Checks the forms of the rows of each table of a content (`ContentTable`): one of them shows each
-/// column that the table chooses, and they give a column, at least if one of them has something to
-/// show under the table for the row selected. A form is the same in the set that declares it and
+/// Checks the forms of the rows of each table of a content: they give a column, or the section
+/// `table` of one of the classes does, at least if one of them shows a content, which has none. A form is the same in the set that declares it and
 /// in those that take it from this one, but the forms of its rows may change: it is checked in
 /// each of them, and reported once.
 pub(super) fn check_table_rows(
@@ -83,56 +82,37 @@ pub(super) fn check_table_rows(
             };
             let users = form_users(sets, model, index, class);
             for table in table_fields(form) {
-                let TableField { location, path, .. } = table;
+                let TableField {
+                    location,
+                    table_place,
+                    path,
+                    per_object,
+                    ..
+                } = table;
                 let Some(reference) = model.class(class).reference(path) else {
                     continue;
                 };
                 let target = model.reference(reference).target();
-                let place = format!("{}.{location}", presentation_place(index, i));
-                let wrong_column = |fault: ShownColumnFault| ConfigError::ContentShownColumn {
-                    class: model.class(class).name().to_owned(),
-                    location: location.clone(),
-                    path: path.to_owned(),
-                    fault,
-                };
-                if !table.columns.is_empty()
-                    && fields(form).iter().filter(|(_, f)| f.path == path).count() > 1
-                {
-                    errors
-                        .at(&format!("{place}.widget"))
-                        .push("columns", wrong_column(ShownColumnFault::ListShownTwice));
-                }
-                // The forms of the rows, by set. Without form checked, no set: an unknown column
-                // is reported once.
-                let forms: Vec<Vec<_>> = (users.iter())
-                    .map(|&set| {
-                        (model.concrete_classes_of(target))
-                            .map(|row| (row, row_form(sets, model, set, row.id())))
-                            .collect()
-                    })
-                    .collect();
-                for (column, shown) in table.columns.iter().enumerate() {
-                    let shows = |rows: &Vec<(_, Cow<'_, CheckedGrid>)>| {
-                        (rows.iter()).any(|(_, form)| shows(model, form, &shown.path))
+                let refused = users.iter().find_map(|&set| {
+                    let rows: Vec<_> = (model.concrete_classes_of(target))
+                        .map(|row| (row, row_form(sets, model, set, row.id())))
+                        .collect();
+                    let has_section = |row| {
+                        nearest_section(sets, model, set, row, |p| p.table.as_ref()).is_some()
                     };
-                    if !forms.iter().all(shows) {
-                        let column = format!("{place}.widget.columns[{column}]");
-                        let fault = ShownColumnFault::NotShown {
-                            column: shown.path.clone(),
-                        };
-                        errors.at(&column).push("path", wrong_column(fault));
-                    }
-                }
-                let refused = forms.iter().find_map(|rows| {
-                    if rows.iter().any(|(_, form)| has_column(form)) {
+                    if (rows.iter()).any(|(row, form)| {
+                        has_column(form) || (!per_object && has_section(row.id()))
+                    }) {
                         return None;
                     }
                     (rows.iter()).find_map(|(row, form)| Some((*row, content_in_rows(form)?)))
                 });
                 if let Some((row, content)) = refused {
                     let content = format!("{}.{}", row.name(), model.reference(content).name());
-                    errors.at(&place).push(
-                        "widget",
+                    let (at, key) = table_place.rsplit_once('.').unwrap_or_default();
+                    let at = format!("{}.{at}", presentation_place(index, i));
+                    errors.at(&at).push(
+                        key,
                         ConfigError::ContentTarget {
                             class: model.class(class).name().to_owned(),
                             location: location.clone(),
@@ -162,7 +142,7 @@ fn form_users(sets: &[CheckedSet], model: &Model, declaring: usize, class: Class
         .collect()
 }
 
-/// Checks the trees of a content (`ContentTree`) in the sets of presentations that the form views
+/// Checks the trees of a content in the sets of presentations that the form views
 /// of the window read: under each object that such a tree can show, only single containment
 /// references, as in a tree of the window; and the class of the objects that it can lack is one
 /// that it can show. Each error is reported once per field.
@@ -190,14 +170,21 @@ pub(super) fn check_content_trees(
             let mut users = form_users(sets, model, index, class);
             users.retain(|set| read.contains(set));
             for (location, field) in fields(form) {
-                let Some(FieldWidget::ContentTree(tree)) = &field.widget else {
+                let Some(widget) = &field.widget else {
+                    continue;
+                };
+                let Some(tree) = widget.tree() else {
                     continue;
                 };
                 let Some(reference) = model.class(class).reference(&field.path) else {
                     continue;
                 };
                 let target = model.reference(reference).target();
-                let place = format!("{}.{}.widget", presentation_place(index, i), location);
+                let place = format!(
+                    "{}.{}",
+                    presentation_place(index, i),
+                    widget.viewer_place(&location)
+                );
                 let class_name = || model.class(class).name().to_owned();
                 let trees = users
                     .iter()
@@ -302,7 +289,7 @@ pub(super) fn check_content_toolbars(
                         class: model.class(class).name(),
                         location: &field.location,
                     };
-                    let at = format!("{}.{}.widget", presentation_place(set, i), field.location);
+                    let at = format!("{}.{}", presentation_place(set, i), field.table_place);
                     let errors = &mut errors.at(&at);
                     check_entries(place, "toolbar", field.toolbar, true, scope, errors)
                 })
@@ -396,7 +383,7 @@ pub(super) fn check_presentations(
         let tree = def
             .tree
             .as_ref()
-            .and_then(|tree| check_tree_children(model, class, &tree.children, errors));
+            .and_then(|tree| check_tree_children(model, class, &tree.children, icons, errors));
         let features = check_features(scope, class, &def.features, errors);
         let icon = def.icon.as_ref().and_then(|icon| {
             let empty = ConfigError::EmptyIconSection {
@@ -474,11 +461,13 @@ fn check_label(
 }
 
 /// Checks the children of the tree of `class`: each one a path of references, each path once,
-/// and the condition `when` against `class`. `None` if an error was found.
+/// its class below the target of this path, its icon declared, and the condition `when` against
+/// `class`. `None` if an error was found.
 fn check_tree_children(
     model: &Model,
     class: ClassId,
     children: &[TreeChildDef],
+    icons: &mut IconTable,
     errors: &mut Errors<'_>,
 ) -> Option<Vec<CheckedTreeChild>> {
     let error_count = errors.len();
@@ -489,6 +478,10 @@ fn check_tree_children(
         let when = child.when.as_ref().and_then(|def| {
             check_condition_at(model, class, def, &format!("{place}.when"), errors)
         });
+        let icon = child
+            .icon
+            .as_ref()
+            .and_then(|id| icons.cite(model, class, &place, "icon", id, &mut errors.at(&place)));
         let Some(links) = links else {
             continue;
         };
@@ -503,9 +496,28 @@ fn check_tree_children(
             );
             continue;
         }
+        let only = child.class.as_ref().and_then(|name| {
+            let target = model.reference(*links.last()?).target();
+            let only = model
+                .class_id(name)
+                .filter(|&c| model.is_subclass_of(c, target));
+            if only.is_none() {
+                let error = ConfigError::TreeChildClass {
+                    class: model.class(class).name().to_owned(),
+                    path: child.path.clone(),
+                    only: name.clone(),
+                    target: model.class(target).name().to_owned(),
+                };
+                errors.at(&place).push("class", error);
+            }
+            only
+        });
         checked.push(CheckedTreeChild {
             links,
+            group: child.group,
+            icon,
             inline: child.inline,
+            class: only,
             when,
         });
     }
@@ -513,7 +525,7 @@ fn check_tree_children(
 }
 
 /// Checks the children of the trees of the window: in the presentations a tree view of the window
-/// reads, each child is a single containment reference, without `inline` nor `when`. The other
+/// reads, each child is a single containment reference, without `inline`, `class` nor `when`. The other
 /// children are for the tree of a choice dialog, whose objects are not those of the window: a
 /// tree of the window shares its selection, creates and deletes.
 pub(super) fn check_window_trees(

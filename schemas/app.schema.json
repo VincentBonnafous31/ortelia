@@ -2026,7 +2026,7 @@
           ]
         },
         {
-          "description": "A table of the objects of a list of contained objects, one row per object. Its columns are\nthe fields of the forms of their classes: two fields of the same property, or of the\nsame declared label, share a column. The contents of these forms, except those with the\nwidget `ContentColumns`, are shown under the table, for the row selected. With `rowPer`, a\nrow per object to designate, and the whole form of the row selected.",
+          "description": "A table of the objects of a list of contained objects, one row per object. The columns of a\nclass are those of the section `table` of its presentation, as in a table of the window, or\nelse the fields of its form; then its contents with the widget `ContentColumns`. Two fields\nof the same property, or of the same declared label, share a column.",
           "type": "object",
           "properties": {
             "_type_": {
@@ -2051,19 +2051,12 @@
               }
             },
             "rowPer": {
-              "description": "The name of a single non-containment reference of the class of the objects: the table has\none row per object that it can designate, even without object in the list. The first\nchange of a row adds its object; an object left with this reference only is removed. The\ncontents with the widget `ContentForm` are check boxes in the cells, and the whole form\nof the row selected is shown under the table. The list has no order, and a single\nconcrete class.",
+              "description": "The name of a single non-containment reference of the class of the objects: the table has\none row per object that it can designate, even without object in the list. The first\nchange of a row adds its object; an object left with this reference only is removed. The\ncontents with the widget `ContentForm` are check boxes in the cells. The list has no order,\nand a single concrete class. Without effect in the form of an object contained.",
               "type": [
                 "string",
                 "null"
               ],
               "default": null
-            },
-            "columns": {
-              "description": "The columns of the table, in order; the other properties of the row selected, with its\ncontents, are then in its form, under the table. Without it, a column per property that\nthe forms of the classes of the objects show. Not with `rowPer`.",
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/ShownColumnDef"
-              }
             }
           },
           "additionalProperties": false,
@@ -2118,7 +2111,7 @@
           ]
         },
         {
-          "description": "The objects of a list of contained objects, and what they contain, in a tree: under each\none, the children that the section `tree` of its class declares, as in a tree of the\nwindow. Under the tree, the form of the object selected. In a row, the objects are shown\nin rows.",
+          "description": "The objects of a list of contained objects, and what they contain, in a tree: under each\none, the children that the section `tree` of its class declares, as in a tree of the\nwindow. In a row, the objects are shown in rows.",
           "type": "object",
           "properties": {
             "_type_": {
@@ -2148,6 +2141,37 @@
           "additionalProperties": false,
           "required": [
             "_type_"
+          ]
+        },
+        {
+          "description": "A table or a tree of a list of contained objects and, beside it, the form of the object\nselected, without what the table or the tree shows already. In a row, the objects are shown\nin rows.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ContentWithForm"
+            },
+            "viewer": {
+              "description": "What shows the list.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ContentViewer"
+                }
+              ]
+            },
+            "side": {
+              "description": "The place of the form of the object selected.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/FormSide"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "viewer"
           ]
         }
       ]
@@ -2231,20 +2255,6 @@
         }
       ]
     },
-    "ShownColumnDef": {
-      "description": "A column of the table of a content.",
-      "type": "object",
-      "properties": {
-        "path": {
-          "description": "The name of an attribute, of a non-containment reference or of a content with the widget\n`ContentColumns` of the objects of the list: the properties of the same name, or with the\nsame label key, of several classes share the column. The form of one of these\nclasses shows it.",
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ]
-    },
     "FillDef": {
       "description": "The objects that a tree of a content can lack: one per answer of a chooser. Its button adds an\nobject for each answer that no object of the tree has yet.",
       "type": "object",
@@ -2272,6 +2282,91 @@
         "class",
         "attribute",
         "chooser"
+      ]
+    },
+    "ContentViewer": {
+      "description": "The widgets that show a list and let one of its objects be selected, chosen by `_type_`.",
+      "oneOf": [
+        {
+          "description": "As the widget `ContentTable` of a field.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ContentTable"
+            },
+            "filter": {
+              "description": "`true`: a text above the table filters its rows.",
+              "type": "boolean",
+              "default": false
+            },
+            "objectIcon": {
+              "description": "`true`: each row begins with the icon of its object, as in a tree.",
+              "type": "boolean",
+              "default": false
+            },
+            "toolbar": {
+              "description": "The entries shown after the buttons of the table, as those of the toolbar of a table of\nthe window: actions of the window only, for the rows are not the selection of a view.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/MenuEntryDef"
+              }
+            },
+            "rowPer": {
+              "description": "The name of a single non-containment reference of the class of the objects: the table has\none row per object that it can designate, even without object in the list. The first\nchange of a row adds its object; an object left with this reference only is removed. The\ncontents with the widget `ContentForm` are check boxes in the cells. The list has no order,\nand a single concrete class. Without effect in the form of an object contained.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        },
+        {
+          "description": "As the widget `ContentTree` of a field.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ContentTree"
+            },
+            "fill": {
+              "description": "A button that adds the objects that the tree lacks. Without it, no such button.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FillDef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "prefill": {
+              "description": "`ortelia:menu-bar`: for the menu bar of a window only, a button writes the default menu\nbar. Without it, no such button.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        }
+      ]
+    },
+    "FormSide": {
+      "description": "Where the form of the object selected is, from the table or the tree.",
+      "type": "string",
+      "enum": [
+        "below",
+        "right"
       ]
     },
     "CellDef": {
@@ -2345,10 +2440,31 @@
           "description": "Names of references separated by points (`superClass.attributes`): each one a reference\nof the class reached by the previous ones, inherited ones included, all single but the\nlast. In a tree of the window, a single containment reference of the class; a path\nthrough other references is only for the tree of a choice dialog.",
           "type": "string"
         },
+        "group": {
+          "description": "`true`: the objects reached are under an intermediate node, named by the label of the\nreference. For a tree view only: without effect elsewhere. `false` by default.",
+          "type": "boolean",
+          "default": false
+        },
+        "icon": {
+          "description": "The icon of the intermediate node (`group`): the `id` of a declared icon.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "inline": {
           "description": "`true`: the objects reached are not shown, their own children take their place. For the\ntree of a choice dialog only. `false` by default.",
           "type": "boolean",
           "default": false
+        },
+        "class": {
+          "description": "The class of the objects shown, among those reached: the target of the last reference, or\na subclass. For the tree of a choice dialog only.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         },
         "when": {
           "description": "The condition under which the child is followed, checked against the class of the\npresentation and evaluated on the object of the node. For the tree of a choice dialog\nonly.",

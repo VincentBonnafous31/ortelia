@@ -288,7 +288,7 @@ impl IconTable {
 
     /// The icon `id`, now cited; if there is none, an error on the key `key` of the object that
     /// `errors` is at, which names `class` and `location`.
-    fn cite(
+    pub(crate) fn cite(
         &mut self,
         model: &Model,
         class: ClassId,

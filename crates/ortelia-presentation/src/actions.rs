@@ -190,7 +190,8 @@ pub(crate) enum ActionTarget {
 pub(crate) enum ActionScope<'a> {
     /// A table: the creations go in its list, at `data`.
     Table { data: &'a [RefId] },
-    /// A tree: the creations go under the object selected.
+    /// A tree: the creations go under the object selected, or in the list of the intermediate
+    /// node selected.
     Tree,
 }
 
@@ -221,7 +222,14 @@ pub(crate) fn target(
                     let parent = object_at_path(document.store(), path)?;
                     (last == reference).then_some(parent)?
                 }
-                ActionScope::Tree => selected.single()?,
+                ActionScope::Tree => match selected {
+                    // An intermediate node: only the creations in its list.
+                    Selected::List {
+                        parent,
+                        reference: list,
+                    } => (list == reference).then_some(parent)?,
+                    _ => selected.single()?,
+                },
             };
             // Nothing is created in the branch of a source in read-only mode.
             let applies = store.is_alive(parent)
@@ -613,9 +621,7 @@ impl AppState {
                 tracing::info!(action, view, "object created");
                 let event = match &mut node.content {
                     ViewContent::Table(table) => table.created(obj),
-                    ViewContent::Tree(tree) => {
-                        tree.created(context.document().store(), parent, obj)
-                    }
+                    ViewContent::Tree(tree) => tree.created(context.document().store(), obj),
                     ViewContent::Form(_) | ViewContent::Empty => return,
                 };
                 broker::publish(layout, broker, context.document().store(), view, &event);

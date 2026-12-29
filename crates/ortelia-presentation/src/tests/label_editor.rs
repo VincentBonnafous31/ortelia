@@ -399,7 +399,7 @@ fn labels_of_the_directory() {
     assert_eq!(languages.len(), 2);
     assert_eq!(form(&state, FORM).content_filter(&cell), None);
     // Scenario "Table sans contenu" (`form-contents`).
-    assert_eq!(form(&state, FORM).table_detail(&cell), None);
+    assert!(form(&state, FORM).row_detail(&cell).is_none());
     assert_eq!(label_rows(&state).1.len(), 21);
     assert_eq!(headers(&state), [NAME, "fr", "en"]);
     let name = row_of(&state, "Personne.nom");

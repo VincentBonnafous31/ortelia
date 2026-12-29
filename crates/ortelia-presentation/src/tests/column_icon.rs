@@ -1,4 +1,4 @@
-//! Tests of the icon of a column made in design mode, in the detail of the table of the columns
+//! Tests of the icon of a column made in design mode, in the form of the row selected of the table of the columns
 //! (specification `configuration-editor`, requirement « Formulaire d'une table »), on a copy of
 //! the directory.
 
@@ -7,22 +7,22 @@ use std::path::Path;
 use serde_json::json;
 use tempfile::TempDir;
 
-use crate::chooser::tests::model;
 use crate::configuration::tests::reopened;
-use crate::form::{ContentLine, FormCell, FormRef, Slot, TableDetail};
-use crate::test_support::{column_of, icon_name, presentation_of, table};
+use crate::form::{ContentLine, FormCell, FormRef};
+use crate::test_support::{cells_of, column_of, form, icon_name, presentation_of, table};
 use crate::tests::config_paths::{
-    At, add, apply, choose_row, content, design, directory_with, entries, field, follow, holder,
-    no_problem, open, text, texts,
+    At, add, apply, choose_row, content, design, directory_with, entries, field, fill, follow,
+    holder, no_problem, open, text, texts,
 };
 use crate::tests::content::run;
 use crate::tests::design_config::{PERSON, TABLE, show_presentation};
 use crate::tests::image_chooser as images;
 use crate::tests::label_editor::edit_json;
-use crate::tests::model_editor::{rename, unfold};
-use crate::{AppState, Intent};
+use crate::tests::model_editor::{FORM, rename, unfold};
+use crate::{AppState, Intent, TreeDetail};
 
 const COLUMNS: &str = "columns";
+const ICON: &str = "icon";
 
 /// The directory in design mode, changed by `edit` before, the table of `Personne` shown in the
 /// form.
@@ -42,7 +42,7 @@ fn place(state: &AppState, path: &str) -> usize {
     found.unwrap_or_else(|| panic!("no column {path}"))
 }
 
-/// Selects the column `path`: the window of design shows its detail.
+/// Selects the column `path`: the window of design shows its form.
 fn select_column(state: &mut AppState, path: &str) {
     let place = place(state, path);
     let cell = content(state, COLUMNS);
@@ -51,23 +51,9 @@ fn select_column(state: &mut AppState, path: &str) {
     run(state, intent);
 }
 
-/// Gives the class `class` to the first empty reference of the detail of the column selected.
+/// Gives an icon of class `class` to the column selected.
 fn fill_detail(state: &mut AppState, class: &str) {
-    let cell = content(state, COLUMNS);
-    let class = model(state).class_id(class).expect("class");
-    let form = holder(state, COLUMNS);
-    let Some(TableDetail::Contents(contents)) = form.table_detail(&cell) else {
-        panic!("no column selected")
-    };
-    let mut lines = contents.iter().flat_map(|content| content.lines.iter());
-    let empty = lines.find_map(|line| match *line {
-        ContentLine::Empty {
-            parent, reference, ..
-        } => Some(Slot::Empty { parent, reference }),
-        _ => None,
-    });
-    let intent = form.class_intent(&cell, empty.expect("an empty reference"), Some(class));
-    run(state, intent);
+    fill(state, ICON, 0, class);
 }
 
 /// Changes the field `label` of the object at `at` by the intent that `act` makes.
@@ -84,20 +70,24 @@ pub(crate) fn change(
     run(state, intent);
 }
 
-/// The contents of the detail: their labels, and the texts of the buttons that add.
+/// The contents in the form of the column selected: their labels, and the texts of the buttons that
+/// add.
 fn detail(state: &AppState) -> Vec<(String, Vec<String>)> {
-    match holder(state, COLUMNS).table_detail(&content(state, COLUMNS)) {
-        Some(TableDetail::Contents(contents)) => (contents.iter())
-            .map(|content| {
-                let buttons = content.lines.iter().filter_map(|line| match line {
-                    ContentLine::Add(add) => Some(add.label.clone().unwrap_or_default()),
-                    _ => None,
-                });
-                (content.label.to_owned(), buttons.collect())
-            })
-            .collect(),
-        other => panic!("{other:?}"),
-    }
+    let cells = cells_of(form(state, FORM));
+    (1..cells.len())
+        .filter_map(|place| match (cells[place - 1].1, cells[place]) {
+            (FormCell::Label(label), (form, FormCell::Content(content))) => {
+                let buttons = (form.content_lines(content).iter())
+                    .filter_map(|line| match line {
+                        ContentLine::Add(add) => Some(add.label.clone().unwrap_or_default()),
+                        _ => None,
+                    })
+                    .collect();
+                Some((label.clone(), buttons))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The icon of each cell of the column of header `header` in the main window, with the text of its
@@ -134,9 +124,8 @@ fn opened_again(dir: &TempDir, mut state: AppState) -> AppState {
 fn icon_of_the_object_chosen() {
     let (_dir, mut state) = columns(|_| {});
     let editor = design(&mut state);
-    let invite = "Sélectionnez une ligne pour voir : Icône".to_owned();
-    let shown = holder(editor, COLUMNS).table_detail(&content(editor, COLUMNS));
-    assert_eq!(shown, Some(TableDetail::Invite(invite)));
+    let shown = holder(editor, COLUMNS).row_detail(&content(editor, COLUMNS));
+    assert!(matches!(shown, Some(TreeDetail::Invite(_))));
     select_column(editor, "nom");
     assert_eq!(detail(editor), [("Icône".to_owned(), vec![])]);
     fill_detail(editor, "ObjectIcon");
@@ -162,9 +151,9 @@ fn icons_made_without_json() {
     fill_detail(editor, "ConditionalIcon");
     let buttons = vec!["Règles".to_owned(), "Décorations".to_owned()];
     assert_eq!(detail(editor), [("Icône".to_owned(), buttons)]);
-    add(editor, COLUMNS, 0, "IconRule");
+    add(editor, ICON, 0, "IconRule");
     fill_detail(editor, "Compare");
-    let condition = At::Row(COLUMNS, "Compare", 0);
+    let condition = At::Row(ICON, "Compare", 0);
     open(editor, condition, "Chemin");
     choose_row(editor, &["situation"]);
     let married = entries(editor, condition, "Valeur")
@@ -173,7 +162,7 @@ fn icons_made_without_json() {
     change(editor, condition, "Valeur", |form, field| {
         form.choose_intent(field, married)
     });
-    images::open(&mut state, At::Row(COLUMNS, "IconRule", 0), "Icône");
+    images::open(&mut state, At::Row(ICON, "IconRule", 0), "Icône");
     images::choose(&mut state, "mariage");
 
     let editor = design(&mut state);
@@ -183,10 +172,9 @@ fn icons_made_without_json() {
     change(editor, column, "Valeur masquée", |form, field| {
         form.toggle_intent(field)
     });
-    // The columns come in their order: `contact_autorise` is before `situation`.
     images::open(
         &mut state,
-        At::Row(COLUMNS, "ConditionalIcon", 0),
+        At::Row(ICON, "ConditionalIcon", 0),
         "Icône par défaut",
     );
     images::choose(&mut state, "oui");

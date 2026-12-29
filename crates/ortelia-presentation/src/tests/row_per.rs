@@ -7,7 +7,7 @@ use ortelia_model::value::Value;
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
-use crate::form::{ContentCell, FormCell, FormRef, RowLine, TableDetail};
+use crate::form::{ContentCell, FormCell, FormRef, RowLine};
 use crate::test_support::{cells_of, folder, form, open_dir};
 use crate::tests::content::run;
 use crate::tree::tests::tree_intent;
@@ -36,7 +36,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 /// The application, the root selected: three themes, and the notes `notes`. `element`: the only
 /// one of the form of the root.
 fn application(element: Json, notes: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.46", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.47", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -74,7 +74,8 @@ fn application(element: Json, notes: Json) -> (TempDir, AppState) {
 
 fn notes_table() -> Json {
     json!({ "_type_": "Field", "path": "notes",
-        "widget": { "_type_": "ContentTable", "rowPer": "cible" } })
+        "widget": { "_type_": "ContentWithForm",
+            "viewer": { "_type_": "ContentTable", "rowPer": "cible" } } })
 }
 
 /// The table of the notes, with the form that shows it.
@@ -201,8 +202,8 @@ fn row_kept_when_the_document_changes() {
     assert_eq!(row(&state, 2).object, before);
 }
 
-/// In the form of an object contained, the table is an ordinary one: it shows the contents of the
-/// row selected, not its form.
+/// In the form of an object contained, the table is an ordinary one: it has a row per object, and
+/// the form of its row selected.
 #[test]
 fn table_of_an_object_contained() {
     let page = json!({ "_type_": "Field", "path": "page", "widget": { "_type_": "ContentForm" } });
@@ -210,10 +211,8 @@ fn table_of_an_object_contained() {
     let (_dir, mut state) = application(page, notes.clone());
     let detail = |state: &AppState| {
         let (form, cell) = table(state);
-        assert!(!form.has_row_form(cell));
         assert_eq!(form.table_rows(cell).len(), 1);
-        assert!(form.row_detail(cell).is_none());
-        matches!(form.table_detail(cell), Some(TableDetail::Contents(_)))
+        matches!(form.row_detail(cell), Some(TreeDetail::Object { .. }))
     };
     assert!(!detail(&state));
     select(&mut state, 0);
@@ -222,7 +221,6 @@ fn table_of_an_object_contained() {
     let (_dir, mut state) = application(notes_table(), notes);
     select(&mut state, 1);
     let (form, cell) = table(&state);
-    assert!(form.table_detail(cell).is_none());
     assert!(matches!(
         form.row_detail(cell),
         Some(TreeDetail::Object { .. })

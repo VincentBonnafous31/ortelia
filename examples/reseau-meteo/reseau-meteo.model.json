@@ -1,0 +1,223 @@
+{
+  "formatVersion": "0.10",
+  "packages": [
+    {
+      "name": "reseau",
+      "classes": [
+        {
+          "name": "Reseau",
+          "attributes": [{ "name": "nom", "lowerBound": 1, "type": "String" }],
+          "references": [
+            { "name": "stations", "upperBound": -1, "type": "Station" },
+            { "name": "zones", "upperBound": -1, "type": "ZoneAlerte" }
+          ]
+        },
+        {
+          "name": "Station",
+          "attributes": [
+            { "name": "code", "lowerBound": 1, "identifier": true, "type": "Code" },
+            { "name": "nom", "lowerBound": 1, "type": "String" },
+            { "name": "latitude", "unit": "deg", "type": "Latitude" },
+            { "name": "longitude", "unit": "deg", "type": "Longitude" },
+            { "name": "altitude", "unit": "m", "type": "Int" },
+            { "name": "mise_en_service", "type": "Date" },
+            { "name": "active", "defaultValue": "true", "type": "Boolean" },
+            { "name": "categorie", "type": "CategorieStation" },
+            { "name": "description", "type": "String" }
+          ],
+          "references": [
+            { "name": "equipements", "upperBound": -1, "type": "Equipement" },
+            { "name": "interventions", "upperBound": -1, "type": "Intervention" }
+          ],
+          "constraints": [
+            {
+              "name": "code_unique",
+              "severity": "ERROR",
+              "message": "contrainte-code-unique",
+              "condition": { "_type_": "Unique", "path": "code" }
+            },
+            {
+              "name": "position",
+              "severity": "WARNING",
+              "message": "contrainte-position",
+              "condition": {
+                "_type_": "And",
+                "conditions": [{ "_type_": "IsSet", "path": "latitude" }, { "_type_": "IsSet", "path": "longitude" }]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ZoneAlerte",
+          "attributes": [
+            { "name": "code", "lowerBound": 1, "identifier": true, "type": "Code" },
+            { "name": "niveau", "type": "NiveauAlerte" },
+            { "name": "debut", "type": "DateTime" },
+            { "name": "fin", "type": "DateTime" }
+          ],
+          "references": [
+            { "name": "emprise", "lowerBound": 1, "type": "Emprise" },
+            { "name": "mailles", "upperBound": -1, "type": "Maille" }
+          ],
+          "constraints": [
+            {
+              "name": "code_unique",
+              "severity": "ERROR",
+              "message": "contrainte-code-unique",
+              "condition": { "_type_": "Unique", "path": "code" }
+            },
+            {
+              "name": "periode",
+              "severity": "ERROR",
+              "message": "contrainte-periode",
+              "condition": { "_type_": "CompareAttributes", "path": "fin", "op": "GT", "other": "debut" }
+            }
+          ]
+        },
+        {
+          "name": "Equipement",
+          "abstract": true,
+          "attributes": [
+            { "name": "numero_serie", "lowerBound": 1, "type": "String" },
+            { "name": "modele", "type": "String" },
+            { "name": "installe_le", "type": "Date" }
+          ]
+        },
+        {
+          "name": "Intervention",
+          "abstract": true,
+          "attributes": [
+            { "name": "date", "lowerBound": 1, "type": "Date" },
+            { "name": "technicien", "type": "String" },
+            { "name": "compte_rendu", "type": "String" }
+          ]
+        },
+        { "name": "Emprise", "abstract": true },
+        {
+          "name": "Maille",
+          "attributes": [
+            { "name": "numero", "lowerBound": 1, "type": "Int" },
+            { "name": "statut", "type": "StatutMaille" },
+            { "name": "acquise_le", "type": "DateTime" }
+          ],
+          "references": [{ "name": "coins", "upperBound": -1, "type": "Point" }]
+        },
+        {
+          "name": "Thermometre",
+          "superClass": "Capteur",
+          "attributes": [
+            { "name": "plage_min", "unit": "degC", "type": "Float" },
+            { "name": "plage_max", "unit": "degC", "type": "Float" }
+          ],
+          "constraints": [
+            {
+              "name": "plage",
+              "severity": "ERROR",
+              "message": "contrainte-plage",
+              "condition": { "_type_": "CompareAttributes", "path": "plage_max", "op": "GT", "other": "plage_min" }
+            }
+          ]
+        },
+        {
+          "name": "Anemometre",
+          "superClass": "Capteur",
+          "attributes": [{ "name": "hauteur_mat", "unit": "m", "type": "Float" }]
+        },
+        {
+          "name": "Pluviometre",
+          "superClass": "Capteur",
+          "attributes": [{ "name": "surface_cm2", "unit": "cm2", "type": "Float" }]
+        },
+        {
+          "name": "Camera",
+          "superClass": "Equipement",
+          "attributes": [
+            { "name": "resolution", "type": "String" },
+            { "name": "orientation_deg", "unit": "deg", "type": "Float" }
+          ]
+        },
+        {
+          "name": "Maintenance",
+          "superClass": "Intervention",
+          "attributes": [{ "name": "duree_h", "unit": "h", "type": "Float" }]
+        },
+        {
+          "name": "Panne",
+          "superClass": "Intervention",
+          "attributes": [{ "name": "gravite", "type": "Gravite" }, { "name": "resolue", "type": "Boolean" }]
+        },
+        { "name": "Etalonnage", "superClass": "Intervention", "attributes": [{ "name": "ecart", "type": "Float" }] },
+        {
+          "name": "Polygone",
+          "superClass": "Emprise",
+          "references": [{ "name": "sommets", "upperBound": -1, "type": "Point" }]
+        },
+        {
+          "name": "Cercle",
+          "superClass": "Emprise",
+          "attributes": [{ "name": "rayon_km", "unit": "km", "type": "Float" }],
+          "references": [{ "name": "centre", "lowerBound": 1, "type": "Point" }]
+        },
+        {
+          "name": "Point",
+          "attributes": [
+            { "name": "lat", "unit": "deg", "type": "Latitude" },
+            { "name": "lon", "unit": "deg", "type": "Longitude" }
+          ]
+        },
+        {
+          "name": "Capteur",
+          "abstract": true,
+          "superClass": "Equipement",
+          "attributes": [{ "name": "frequence_s", "unit": "s", "type": "Int" }],
+          "references": [{ "name": "mesures", "upperBound": -1, "type": "Mesure" }]
+        },
+        {
+          "name": "Mesure",
+          "abstract": true,
+          "attributes": [{ "name": "instant", "lowerBound": 1, "type": "DateTime" }],
+          "references": [{ "name": "annotations", "upperBound": -1, "type": "Annotation" }]
+        },
+        {
+          "name": "Releve",
+          "superClass": "Mesure",
+          "attributes": [{ "name": "valeur", "type": "Float" }, { "name": "qualite", "type": "Qualite" }]
+        },
+        {
+          "name": "Lacune",
+          "superClass": "Mesure",
+          "attributes": [{ "name": "fin", "type": "DateTime" }, { "name": "cause", "type": "String" }]
+        },
+        {
+          "name": "Annotation",
+          "attributes": [
+            { "name": "auteur", "type": "String" },
+            { "name": "texte", "type": "String" },
+            { "name": "creee_le", "type": "DateTime" }
+          ]
+        }
+      ],
+      "enums": [
+        {
+          "name": "CategorieStation",
+          "literals": [{ "name": "SYNOPTIQUE" }, { "name": "CLIMATOLOGIQUE" }, { "name": "AUTOMATIQUE" }]
+        },
+        {
+          "name": "NiveauAlerte",
+          "literals": [{ "name": "VERT" }, { "name": "JAUNE" }, { "name": "ORANGE" }, { "name": "ROUGE" }]
+        },
+        {
+          "name": "StatutMaille",
+          "literals": [{ "name": "A_ACQUERIR" }, { "name": "PROGRAMMEE" }, { "name": "ACQUISE" }, { "name": "REJETEE" }]
+        },
+        { "name": "Gravite", "literals": [{ "name": "MINEURE" }, { "name": "MAJEURE" }, { "name": "CRITIQUE" }] },
+        { "name": "Qualite", "literals": [{ "name": "BONNE" }, { "name": "DOUTEUSE" }, { "name": "FAUSSE" }] }
+      ],
+      "dataTypes": [
+        { "name": "Code", "pattern": "^[A-Z0-9-]+$", "maxLength": 16, "baseType": "String" },
+        { "name": "Latitude", "min": -90, "max": 90, "baseType": "Float" },
+        { "name": "Longitude", "min": -180, "max": 180, "baseType": "Float" }
+      ]
+    }
+  ]
+}

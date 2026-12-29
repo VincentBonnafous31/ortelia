@@ -8,12 +8,19 @@ use ortelia_model::value::Value;
 
 use super::choosing::Place;
 use super::content::Owner;
-use super::tree::TreeAction;
+use super::table::TablePlaces;
+use super::tree::{TreeAction, TreePlaces};
 use super::{FormIntent, FormView, Resolution, typing};
 use crate::format::Read;
 use crate::label_sync::Followed;
 use crate::menu_entries::LostEntries;
 use crate::renames::{Follower, Renaming};
+
+/// The state of a table or of a tree, by places, while Apply replaces its objects.
+enum Places {
+    Table(TablePlaces),
+    Tree(TreePlaces),
+}
 
 impl FormView {
     /// Applies an intent of the form. `document` is changed by [`FormIntent::Apply`] only, and
@@ -561,13 +568,20 @@ impl FormView {
         }
         followed.create_label(&mut edit);
         drop(edit);
-        // The contents of the form of a row or of a node are found by it: the tables that show one
-        // come first, then the trees, then what these forms may hold.
+        // The contents of the form of a row or of a node are found by it: the outermost ones come
+        // first.
         self.reselect_rows(document.store());
-        let (rows, others) =
-            (places.into_iter()).partition(|places| self.row_table(places.path()).is_some());
-        self.restore_tables(document, rows);
-        self.restore_trees(document.store(), trees);
-        self.restore_tables(document, others);
+        self.trees.clear();
+        let depth = |path: &super::ContentPath| path.references().len();
+        let tables = (places.into_iter()).map(|t| (depth(t.path()), Places::Table(t)));
+        let trees = (trees.into_iter()).map(|t| (depth(t.path()), Places::Tree(t)));
+        let mut contents: Vec<(usize, Places)> = tables.chain(trees).collect();
+        contents.sort_by_key(|&(depth, _)| depth);
+        for (_, places) in contents {
+            match places {
+                Places::Table(places) => self.restore_table(document, places),
+                Places::Tree(places) => self.restore_tree(document.store(), &places),
+            }
+        }
     }
 }

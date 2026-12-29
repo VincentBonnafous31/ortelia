@@ -54,7 +54,8 @@ mod view_moves;
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
 pub use ortelia_config::{
-    Align, Corner, Direction, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut, ShortcutKey,
+    Align, Corner, Direction, FormSide, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut,
+    ShortcutKey,
 };
 pub use ortelia_model::document::OwnedValue;
 pub use ortelia_model::metamodel::{AttrId, ClassId, RefId};
@@ -71,11 +72,11 @@ pub use design::DesignWindow;
 pub use form::{
     AddButton, AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell,
     ContentForm, ContentId, ContentLine, ContentPath, ContentTree, CreationField, CreatorButton,
-    DetailContent, DropMark, DropPlace, FieldCell, FieldKind, FieldValue, FormCell, FormGrid,
-    FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef, FormTab, LinkCell, LinkEntry,
-    LinkTarget, MenuBarButton, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons,
-    RowLine, Slot, TableButtons, TableCell, TableColumn, TableDetail, TabsCell, TabsKey,
-    TabsLayout, TreeAction, TreeArrow, TreeButtons, TreeDetail, TreePointer,
+    DropMark, DropPlace, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent,
+    FormLayout, FormProblemSet, FormProblems, FormRef, FormTab, LinkCell, LinkEntry, LinkTarget,
+    MenuBarButton, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons, RowLine, Slot,
+    TableButtons, TableCell, TableColumn, TabsCell, TabsKey, TabsLayout, TreeAction, TreeArrow,
+    TreeButtons, TreeDetail, TreePointer,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};

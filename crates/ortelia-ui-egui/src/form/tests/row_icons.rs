@@ -8,8 +8,8 @@ use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
 use super::content::{column, fields, focused_field, type_at};
-use super::detail::items_with;
 use super::form;
+use super::row_form::items_with;
 use crate::icon::ICON_SIZE;
 use crate::tests::Recorder;
 
@@ -20,7 +20,7 @@ fn two_items(icons: bool) -> Harness<'static, Recorder> {
         let presentations = app["presentations"]["items"]
             .as_array_mut()
             .expect("presentations");
-        presentations[0]["form"]["elements"][0]["widget"]["objectIcon"] = json!(icons);
+        presentations[0]["form"]["elements"][0]["widget"]["viewer"]["objectIcon"] = json!(icons);
         presentations.push(json!({ "class": "Item", "icon": { "rules": [ {
             "when": { "_type_": "Compare", "path": "name", "op": "EQ", "value": "I001" },
             "icon": "x" } ] } }));

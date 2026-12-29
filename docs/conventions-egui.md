@@ -52,7 +52,7 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - **Boutons après un champ** (`…`, `+`, calendrier) : le widget est dessiné dans la largeur disponible moins celle des boutons ; la largeur minimale de la cellule les compte.
 - **Erreur d'un champ** : cadre tracé après le dessin, hors du widget (`rect_stroke`, `StrokeKind::Outside`), messages en infobulle, y compris pour un champ désactivé (`on_disabled_hover_text`).
 - **Ligne de contenu** : chaque champ est une boîte de taille connue d'avance (`allocate_ui_with_layout`), pour que `horizontal_wrapped` passe à la ligne avant lui.
-- **Contenu en table ou en arbre** : il défile seul. S'il a un détail sous lui, il prend la moitié de la partie visible du formulaire, ou davantage si le reste laisse de la place libre (`Filling`, mesuré à l'image précédente). Rien ne rétrécit tant qu'un bouton de la souris est enfoncé.
+- **Contenu en table ou en arbre** : il défile seul. S'il a une fiche sous lui, il prend la moitié de la partie visible du formulaire, ou davantage si le reste laisse de la place libre (`Filling`, mesuré à l'image précédente). Avec une fiche à sa droite, chacun prend la moitié de la largeur. Rien ne rétrécit tant qu'un bouton de la souris est enfoncé.
 - **Tab dans une table** : le `TableBuilder` a `Sense::CLICK`, sans focus, et les boutons d'une cellule aussi ; sinon Tab s'arrêterait sur chacun.
 - **Sélection d'une ligne** : au moment où l'on presse le bouton ou que le widget *prend* le focus (`gained_focus`), jamais tant qu'il l'*a* (`has_focus`).
 

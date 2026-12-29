@@ -7,9 +7,7 @@ use std::fmt;
 use ortelia_model::condition::ConditionError;
 use ortelia_model::json_error::JsonError;
 
-use crate::form::{
-    ContentRefusal, FillFault, Prefill, RowPerFault, ShownColumnFault, ToolbarFault,
-};
+use crate::form::{ContentRefusal, FillFault, Prefill, RowPerFault, ToolbarFault};
 use crate::pattern::PatternError;
 
 /// The kind of a declaration of `app.json` that needs a model or a root object.
@@ -404,8 +402,16 @@ pub enum ConfigError {
     FeatureReference { class: String, path: String },
     /// A path appears twice among the children of the tree of a presentation.
     DuplicateTreeChild { class: String, path: String },
+    /// The class `only` of a child of a tree is not `target`, the class of the objects of its
+    /// path, nor one of its subclasses.
+    TreeChildClass {
+        class: String,
+        path: String,
+        only: String,
+        target: String,
+    },
     /// A child of the tree of a presentation that a tree view of the window reads is not a
-    /// single containment reference, or has `inline` or `when`.
+    /// single containment reference, or has `inline`, `class` or `when`.
     WindowTreeChild {
         view: String,
         class: String,
@@ -433,7 +439,7 @@ pub enum ConfigError {
     },
     /// An element `Tabs` without tab.
     NoTab { class: String, location: String },
-    /// The widget `ContentTable`, `ContentColumns`, `ContentForm` or `ContentTree` of a field cannot show its
+    /// The widget of a content of a field cannot show its
     /// containment reference.
     ContentTarget {
         class: String,
@@ -485,13 +491,6 @@ pub enum ConfigError {
         location: String,
         path: String,
         fault: RowPerFault,
-    },
-    /// The key `columns` of a widget `ContentTable` is not accepted.
-    ContentShownColumn {
-        class: String,
-        location: String,
-        path: String,
-        fault: ShownColumnFault,
     },
     /// The key `prefill` of a widget is not the name of what Ortelia fills.
     UnknownPrefill {

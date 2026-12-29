@@ -52,7 +52,7 @@ Une présentation nouvelle SHALL pouvoir être remplie en une seule fois : la cl
 - **THEN** la configuration n'a pas d'erreur, l'arbre de la fenêtre principale nomme les personnes par leur nom, et sa table a la seule colonne `Prénom`
 
 ### Requirement: Propriétés d'une présentation en table
-L'onglet « Comportement des champs » SHALL montrer les descripteurs de propriété en table, avec les en-têtes « Chemin », « Modifiable », « Sélecteur » et « Créateur ». Sous elle, le détail du descripteur sélectionné SHALL montrer ses valeurs décrites.
+L'onglet « Comportement des champs » SHALL montrer les descripteurs de propriété en table, avec les en-têtes « Chemin », « Modifiable », « Sélecteur » et « Créateur ». Sous elle, la fiche du descripteur sélectionné SHALL montrer ses valeurs décrites.
 
 #### Scenario: Champ rendu non modifiable
 - **WHEN** dans une copie de l'annuaire en mode design, on ajoute un descripteur à `Personne`, choisit `inscription` pour chemin, met « Modifiable » à faux, puis applique
@@ -160,3 +160,17 @@ Cocher une case de la table des classes SHALL montrer l'onglet de la section cr�
 #### Scenario: Case décochée
 - **WHEN** l'on décoche ensuite la case `Table` de cette ligne
 - **THEN** l'onglet « Formulaire » est toujours montré
+
+### Requirement: Nœud intermédiaire dans la fenêtre de design
+La ligne d'un enfant d'arbre SHALL montrer, après son chemin, une case « Nœud intermédiaire », et, quand elle est cochée, l'icône de ce nœud, choisie par son image.
+
+#### Scenario: Case cochée
+- **WHEN** dans l'arbre de la présentation d'`Annuaire`, on coche « Nœud intermédiaire » de l'enfant `personnes`, puis que l'on applique
+- **THEN** le champ de l'icône paraît, et l'arbre de l'application montre les personnes sous un nœud au libellé de la référence
+
+### Requirement: Contenu et fiche choisis
+Dans la fenêtre de design, le widget d'un champ SHALL pouvoir être « Contenu et fiche ». Ses réglages SHALL proposer « Table du contenu » ou « Arbre du contenu » pour montrer la liste, avec leurs propres réglages, et la place de la fiche, « En dessous » ou « À droite ». Les réglages d'une table du contenu MUST NOT proposer de colonnes.
+
+#### Scenario: Fiche à droite
+- **WHEN** dans une application d'essai en mode design, on donne au champ d'une liste le widget « Contenu et fiche », avec une table, à droite, puis que l'on applique
+- **THEN** la configuration n'a pas d'erreur, et la fenêtre principale montre la table, et à sa droite la fiche de la ligne sélectionnée

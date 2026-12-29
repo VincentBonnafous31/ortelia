@@ -300,20 +300,23 @@ La grille garde toutes ses cellules ; `FormLayout` place celles qui sont montré
 
 ### Contenus
 
-Un champ peut désigner une référence de contenance. Le contenu se montre de quatre façons, sur le même brouillon et les mêmes intentions :
+Un champ peut désigner une référence de contenance. Le contenu se montre de cinq façons, sur le même brouillon et les mêmes intentions :
 
 | Widget | Montre |
 |---|---|
 | aucun | des lignes compactes, en retrait de leur profondeur, avec la classe et les champs de chaque objet |
-| `ContentTable` | une table : une colonne par champ, tri, filtre, et le détail de la ligne sélectionnée dessous |
-| `ContentTree` | un arbre à réordonner, et le formulaire du nœud sélectionné dessous |
+| `ContentTable` | une table, avec tri et filtre |
+| `ContentTree` | un arbre à réordonner |
+| `ContentWithForm` | l'une des deux, et la fiche de l'objet sélectionné, dessous ou à droite |
 | `ContentForm` | le formulaire complet d'un objet unique, sous une case qui le crée ou le retire |
 
 - Le contenu est copié dans un brouillon au premier changement. Un champ a un propriétaire (`Owner`), l'objet montré ou une ligne : les widgets, les listes et la validation sont les mêmes partout.
 - Changer la classe d'un objet garde les valeurs et les enfants compatibles, ou l'enveloppe (une condition devient l'opérande d'un `Not`).
 - `Edit::apply_drafts` applique ensemble les brouillons d'un formulaire et refait les liens vers la copie de chaque objet : renommer une langue garde les textes qui la citent.
 - Un contenu est désigné par son chemin depuis l'objet montré (`ContentPath`), qui ne change ni à la copie, ni à Appliquer. L'interface nomme ses widgets par l'objet, non par la place : un tri ne mêle pas les saisies.
-- `ContentTable` a des options qui font les écrans du mode design : `columns` (colonnes choisies, le reste dans un formulaire sous la table), `rowPer` (une ligne par objet qu'une référence peut désigner, qu'il existe déjà ou non), `ContentColumns` (une colonne par objet désigné, comme une par langue).
+- Les colonnes d'une table viennent de la section table de la présentation de la classe des lignes, la même que lit une vue table ; à défaut, des champs de son formulaire. Une cellule est toujours un champ que l'on modifie.
+- La fiche (`FormRef::row_detail`, `tree_detail`) est le formulaire de la classe, sans ce que la table ou l'arbre montre déjà. Elle peut montrer elle-même une table et sa fiche : l'état de chaque table est rangé par son chemin.
+- Deux options font les écrans du mode design : `rowPer` (une ligne par objet qu'une référence peut désigner, qu'il existe déjà ou non) et `ContentColumns` (une colonne par objet désigné, comme une par langue).
 
 ### Champs d'une condition
 

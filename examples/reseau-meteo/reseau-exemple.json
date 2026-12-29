@@ -1,5 +1,5 @@
 {
-  "nom": "Réseau d'essai",
+  "nom": "Réseau breton",
   "stations": [
     {
       "code": "BRS-01",
@@ -10,82 +10,794 @@
       "mise_en_service": "1985-03-12",
       "active": true,
       "categorie": "SYNOPTIQUE",
-      "description": "Station côtière, exposée aux vents d'ouest.\nCapteurs relevés toutes les 10 minutes.",
+      "description": "Station côtière, exposée aux vents d'ouest.\nCapteurs relevés toutes les heures.",
       "equipements": [
         {
           "_type_": "Thermometre",
           "numero_serie": "T-17",
           "modele": "PT100",
-          "installe_le": "2019-06-01",
-          "frequence_s": 600,
+          "installe_le": "2018-03-07",
+          "frequence_s": 3600,
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
-            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 11.0, "qualite": "BONNE" },
-            { "_type_": "Releve", "instant": "2026-03-12T10:10:00Z", "valeur": 11.4, "qualite": "BONNE" },
-            { "_type_": "Releve", "instant": "2026-03-12T10:20:00.123456Z", "valeur": 12, "qualite": "DOUTEUSE" },
-            {
-              "_type_": "Lacune",
-              "instant": "2026-03-12T10:30:00Z",
-              "fin": "2026-03-12T11:30:00Z",
-              "cause": "Coupure d'alimentation",
-              "annotations": [
-                { "auteur": "J. Le Gall", "texte": "Disjoncteur réarmé sur place.", "creee_le": "2026-03-12T12:05:00+01:00" }
-              ]
-            },
-            { "_type_": "Releve", "instant": "2026-03-12T11:40:00Z", "valeur": null, "qualite": "FAUSSE" }
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 10.1, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 10.6, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 11.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 11.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 12.9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 13.1, "qualite": "BONNE" }
           ]
         },
         {
-          "numero_serie": "A-03",
           "_type_": "Anemometre",
-          "modele": "Vaisala WMT700",
-          "frequence_s": 60,
-          "hauteur_mat": 10.0,
+          "numero_serie": "A-18",
+          "modele": "Alizia 312",
+          "installe_le": "2015-10-21",
+          "frequence_s": 3600,
+          "hauteur_mat": 10,
           "mesures": [
-            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 7.2 }
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9.9, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 8.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 9.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 9.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 8.5, "qualite": "BONNE" }
           ]
         },
         {
           "_type_": "Pluviometre",
-          "numero_serie": "P-11",
+          "numero_serie": "P-19",
+          "modele": "Précis 3030",
+          "installe_le": "2021-11-17",
           "frequence_s": 3600,
           "surface_cm2": 400,
-          "mesures": []
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 0.1, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 0.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 2, "qualite": "BONNE" },
+            {
+              "_type_": "Lacune",
+              "instant": "2026-03-12T09:00:00Z",
+              "fin": "2026-03-12T11:00:00Z",
+              "cause": "Liaison interrompue",
+              "annotations": [
+                { "auteur": "M. Kerjean", "texte": "Rétabli à distance.", "creee_le": "2026-03-12T11:20:00Z" }
+              ]
+            },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 1.8, "qualite": "BONNE" }
+          ]
         },
         {
           "_type_": "Camera",
-          "numero_serie": "C-02",
+          "numero_serie": "C-20",
+          "modele": "Panorama 2",
+          "installe_le": "2018-12-24",
           "resolution": "1920x1080",
-          "orientation_deg": 270.0
+          "orientation_deg": 90
         }
       ],
       "interventions": [
-        { "_type_": "Maintenance", "date": "2025-11-04", "technicien": "M. Kerjean", "duree_h": 2.5, "compte_rendu": "Nettoyage de l'abri." },
-        { "_type_": "Panne", "date": "2026-01-15", "gravite": "MAJEURE", "resolue": true },
-        { "_type_": "Etalonnage", "date": "2026-02-20", "technicien": "M. Kerjean", "ecart": -0.12 }
+        {
+          "_type_": "Maintenance",
+          "date": "2025-11-04",
+          "technicien": "A. Morvan",
+          "compte_rendu": "Nettoyage de l'abri.",
+          "duree_h": 2.5
+        },
+        {
+          "_type_": "Panne",
+          "date": "2026-01-15",
+          "technicien": "M. Kerjean",
+          "compte_rendu": "Capteur remplacé.",
+          "gravite": "MAJEURE",
+          "resolue": true
+        },
+        { "_type_": "Etalonnage", "date": "2026-02-20", "technicien": "A. Morvan", "ecart": 0.08 }
       ]
     },
     {
       "code": "QMP-02",
       "nom": "Quimper",
       "latitude": 47.9753,
-      "longitude": -4.1680,
+      "longitude": -4.168,
       "altitude": 91,
       "mise_en_service": "1992-07-01",
       "active": false,
       "categorie": "AUTOMATIQUE",
+      "description": "Arrêtée depuis la panne d'alimentation du 2 mars.",
       "equipements": [
         {
           "_type_": "Thermometre",
-          "numero_serie": "T-42",
-          "frequence_s": 600,
+          "numero_serie": "T-21",
+          "modele": "PT100",
+          "installe_le": "2016-02-19",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
+          "mesures": []
+        },
+        {
+          "_type_": "Pluviometre",
+          "numero_serie": "P-22",
+          "modele": "Précis 3030",
+          "installe_le": "2022-05-07",
+          "frequence_s": 3600,
+          "surface_cm2": 400,
+          "mesures": []
+        }
+      ],
+      "interventions": [
+        {
+          "_type_": "Panne",
+          "date": "2026-03-02",
+          "technicien": "A. Morvan",
+          "compte_rendu": "Alimentation à changer.",
+          "gravite": "CRITIQUE",
+          "resolue": false
+        }
+      ]
+    },
+    {
+      "code": "LAN-03",
+      "nom": "Lannion",
+      "latitude": 48.7544,
+      "longitude": -3.4716,
+      "altitude": 85,
+      "mise_en_service": "1994-05-18",
+      "active": true,
+      "categorie": "SYNOPTIQUE",
+      "equipements": [
+        {
+          "_type_": "Thermometre",
+          "numero_serie": "T-23",
+          "modele": "PT100",
+          "installe_le": "2015-06-02",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
           "mesures": [
-            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 10.1, "qualite": "BONNE" }
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9.8, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 10.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 11.2, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 12, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 12.6, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 13.6, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Anemometre",
+          "numero_serie": "A-24",
+          "modele": "WMT700",
+          "installe_le": "2022-01-24",
+          "frequence_s": 3600,
+          "hauteur_mat": 10,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 7.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 8.6, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 8.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 6.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 7.9, "qualite": "BONNE" }
+          ]
+        }
+      ],
+      "interventions": [
+        {
+          "_type_": "Maintenance",
+          "date": "2025-11-04",
+          "technicien": "A. Morvan",
+          "compte_rendu": "Contrôle annuel.",
+          "duree_h": 2
+        }
+      ]
+    },
+    {
+      "code": "SBC-04",
+      "nom": "Saint-Brieuc",
+      "latitude": 48.5378,
+      "longitude": -2.8544,
+      "altitude": 136,
+      "mise_en_service": "1985-11-04",
+      "active": true,
+      "categorie": "SYNOPTIQUE",
+      "equipements": [
+        {
+          "_type_": "Thermometre",
+          "numero_serie": "T-25",
+          "modele": "PT100",
+          "installe_le": "2021-08-10",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 10.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 10.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 11.4, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 12.4, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 13.1, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Anemometre",
+          "numero_serie": "A-26",
+          "modele": "WMT700",
+          "installe_le": "2018-07-09",
+          "frequence_s": 3600,
+          "hauteur_mat": 10,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 6.6, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 7.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 9, "qualite": "BONNE" },
+            {
+              "_type_": "Lacune",
+              "instant": "2026-03-12T09:00:00Z",
+              "fin": "2026-03-12T11:00:00Z",
+              "cause": "Coupure d'alimentation",
+              "annotations": [
+                { "auteur": "M. Kerjean", "texte": "Rétabli à distance.", "creee_le": "2026-03-12T11:20:00Z" }
+              ]
+            },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 6.8, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Pluviometre",
+          "numero_serie": "P-27",
+          "modele": "Précis 3030",
+          "installe_le": "2022-06-10",
+          "frequence_s": 3600,
+          "surface_cm2": 1000,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 0, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 0, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 0.2, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 1.5, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 1.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 1.3, "qualite": "BONNE" }
+          ]
+        }
+      ],
+      "interventions": [
+        {
+          "_type_": "Maintenance",
+          "date": "2025-11-04",
+          "technicien": "M. Kerjean",
+          "compte_rendu": "Nettoyage de l'abri.",
+          "duree_h": 2.5
+        },
+        { "_type_": "Etalonnage", "date": "2026-01-15", "technicien": "A. Morvan", "ecart": 0.08 }
+      ]
+    },
+    {
+      "code": "DNR-05",
+      "nom": "Dinard",
+      "latitude": 48.5877,
+      "longitude": -2.08,
+      "altitude": 65,
+      "mise_en_service": "1950-01-01",
+      "active": true,
+      "categorie": "CLIMATOLOGIQUE",
+      "description": "Longue série de températures, sans interruption depuis 1950.",
+      "equipements": [
+        {
+          "_type_": "Thermometre",
+          "numero_serie": "T-28",
+          "modele": "PT100",
+          "installe_le": "2018-12-11",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 10.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 11.2, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 12.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 12.9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 13.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 13.9, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Anemometre",
+          "numero_serie": "A-29",
+          "modele": "WMT700",
+          "installe_le": "2021-08-09",
+          "frequence_s": 3600,
+          "hauteur_mat": 10,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9.6, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 10.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 7.8, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 9.9, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 10.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 8, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Pluviometre",
+          "numero_serie": "P-30",
+          "modele": "Précis 3030",
+          "installe_le": "2019-12-10",
+          "frequence_s": 3600,
+          "surface_cm2": 400,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 1.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 0.9, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 0.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 0.6, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 1.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 0, "qualite": "BONNE" }
+          ]
+        }
+      ],
+      "interventions": [
+        {
+          "_type_": "Maintenance",
+          "date": "2025-11-04",
+          "technicien": "M. Kerjean",
+          "compte_rendu": "Contrôle annuel.",
+          "duree_h": 2
+        },
+        {
+          "_type_": "Maintenance",
+          "date": "2026-01-15",
+          "technicien": "J. Le Gall",
+          "compte_rendu": "Remplacement de la batterie.",
+          "duree_h": 2
+        }
+      ]
+    },
+    {
+      "code": "RNS-06",
+      "nom": "Rennes",
+      "latitude": 48.0695,
+      "longitude": -1.7348,
+      "altitude": 36,
+      "mise_en_service": "1944-10-01",
+      "active": true,
+      "categorie": "SYNOPTIQUE",
+      "equipements": [
+        {
+          "_type_": "Thermometre",
+          "numero_serie": "T-31",
+          "modele": "PT100",
+          "installe_le": "2015-01-05",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 11.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 11.9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 12.4, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 13, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 14, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 14.6, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Anemometre",
+          "numero_serie": "A-32",
+          "modele": "WMT700",
+          "installe_le": "2020-10-08",
+          "frequence_s": 3600,
+          "hauteur_mat": 10,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 11.9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 11.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 12.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 12.2, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 10.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 12.5, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Pluviometre",
+          "numero_serie": "P-33",
+          "modele": "Précis 3030",
+          "installe_le": "2015-09-10",
+          "frequence_s": 3600,
+          "surface_cm2": 400,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 1.8, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 1.5, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 1.4, "qualite": "BONNE" },
+            {
+              "_type_": "Lacune",
+              "instant": "2026-03-12T09:00:00Z",
+              "fin": "2026-03-12T11:00:00Z",
+              "cause": "Liaison interrompue",
+              "annotations": [
+                { "auteur": "M. Kerjean", "texte": "Rétabli à distance.", "creee_le": "2026-03-12T11:20:00Z" }
+              ]
+            },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 1, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Camera",
+          "numero_serie": "C-34",
+          "modele": "Panorama 2",
+          "installe_le": "2016-02-28",
+          "resolution": "1920x1080",
+          "orientation_deg": 90
+        }
+      ],
+      "interventions": [
+        {
+          "_type_": "Maintenance",
+          "date": "2025-11-04",
+          "technicien": "J. Le Gall",
+          "compte_rendu": "Contrôle annuel.",
+          "duree_h": 2
+        },
+        { "_type_": "Etalonnage", "date": "2026-01-15", "technicien": "M. Kerjean", "ecart": 0.08 }
+      ]
+    },
+    {
+      "code": "VNS-07",
+      "nom": "Vannes",
+      "latitude": 47.6053,
+      "longitude": -2.7147,
+      "altitude": 3,
+      "mise_en_service": "1998-02-24",
+      "active": true,
+      "categorie": "AUTOMATIQUE",
+      "equipements": [
+        {
+          "_type_": "Thermometre",
+          "numero_serie": "T-35",
+          "modele": "PT100",
+          "installe_le": "2018-12-09",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 9.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 10.8, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 11.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 12, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 12.6, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Pluviometre",
+          "numero_serie": "P-36",
+          "modele": "Précis 3030",
+          "installe_le": "2022-06-15",
+          "frequence_s": 3600,
+          "surface_cm2": 400,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 0.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 0, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 0, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 1.7, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 0.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 1.2, "qualite": "BONNE" }
           ]
         }
       ],
       "interventions": []
+    },
+    {
+      "code": "LRT-08",
+      "nom": "Lorient",
+      "latitude": 47.7628,
+      "longitude": -3.4353,
+      "altitude": 45,
+      "mise_en_service": "1952-06-15",
+      "active": true,
+      "categorie": "SYNOPTIQUE",
+      "equipements": [
+        {
+          "_type_": "Thermometre",
+          "numero_serie": "T-37",
+          "modele": "PT100",
+          "installe_le": "2017-05-27",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 10.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 11.2, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 11.8, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 12.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 13.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 13.7, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Anemometre",
+          "numero_serie": "A-38",
+          "modele": "Alizia 312",
+          "installe_le": "2017-09-04",
+          "frequence_s": 3600,
+          "hauteur_mat": 10,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9.2, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 10, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 8.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 8.1, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 10.2, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 9.3, "qualite": "BONNE" }
+          ]
+        }
+      ],
+      "interventions": [
+        {
+          "_type_": "Panne",
+          "date": "2025-11-04",
+          "technicien": "J. Le Gall",
+          "compte_rendu": "Capteur remplacé.",
+          "gravite": "MAJEURE",
+          "resolue": true
+        }
+      ]
+    },
+    {
+      "code": "PLM-09",
+      "nom": "Ploumanac'h",
+      "latitude": 48.8258,
+      "longitude": -3.4731,
+      "altitude": 55,
+      "mise_en_service": "1947-04-01",
+      "active": true,
+      "categorie": "CLIMATOLOGIQUE",
+      "description": "Mât exposé : anémomètre à contrôler après chaque tempête.",
+      "equipements": [
+        {
+          "_type_": "Thermometre",
+          "numero_serie": "T-39",
+          "modele": "PT100",
+          "installe_le": "2021-04-12",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 9.6, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 10.6, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 10.9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 11.8, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 12.8, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Anemometre",
+          "numero_serie": "A-40",
+          "modele": "Alizia 312",
+          "installe_le": "2017-05-25",
+          "frequence_s": 3600,
+          "hauteur_mat": 10,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 10, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 9.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 9.4, "qualite": "BONNE" },
+            {
+              "_type_": "Lacune",
+              "instant": "2026-03-12T09:00:00Z",
+              "fin": "2026-03-12T11:00:00Z",
+              "cause": "Liaison interrompue",
+              "annotations": [
+                { "auteur": "M. Kerjean", "texte": "Rétabli à distance.", "creee_le": "2026-03-12T11:20:00Z" }
+              ]
+            },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 9.5, "qualite": "BONNE" }
+          ]
+        }
+      ],
+      "interventions": [
+        {
+          "_type_": "Maintenance",
+          "date": "2025-11-04",
+          "technicien": "M. Kerjean",
+          "compte_rendu": "Nettoyage de l'abri.",
+          "duree_h": 2
+        },
+        {
+          "_type_": "Panne",
+          "date": "2026-01-15",
+          "technicien": "J. Le Gall",
+          "compte_rendu": "Capteur remplacé.",
+          "gravite": "MINEURE",
+          "resolue": true
+        }
+      ]
+    },
+    {
+      "code": "OUE-10",
+      "nom": "Ouessant",
+      "latitude": 48.4733,
+      "longitude": -5.0572,
+      "altitude": 64,
+      "mise_en_service": "1996-09-10",
+      "active": true,
+      "categorie": "AUTOMATIQUE",
+      "equipements": [
+        {
+          "_type_": "Thermometre",
+          "numero_serie": "T-41",
+          "modele": "PT100",
+          "installe_le": "2023-07-22",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9.9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 10.6, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 11.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 11.9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 12.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 13.4, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Anemometre",
+          "numero_serie": "A-42",
+          "modele": "WMT700",
+          "installe_le": "2017-10-08",
+          "frequence_s": 3600,
+          "hauteur_mat": 10,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 5.7, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 7.8, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 8.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 8.2, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 8.4, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Camera",
+          "numero_serie": "C-43",
+          "modele": "Panorama 2",
+          "installe_le": "2022-12-25",
+          "resolution": "1920x1080",
+          "orientation_deg": 180
+        }
+      ],
+      "interventions": [
+        {
+          "_type_": "Panne",
+          "date": "2025-11-04",
+          "technicien": "J. Le Gall",
+          "compte_rendu": "Capteur remplacé.",
+          "gravite": "MAJEURE",
+          "resolue": true
+        },
+        {
+          "_type_": "Maintenance",
+          "date": "2026-01-15",
+          "technicien": "J. Le Gall",
+          "compte_rendu": "Remplacement de la batterie.",
+          "duree_h": 2
+        }
+      ]
+    },
+    {
+      "code": "BIL-11",
+      "nom": "Belle-Île",
+      "latitude": 47.2944,
+      "longitude": -3.2183,
+      "altitude": 34,
+      "mise_en_service": "1930-01-01",
+      "active": true,
+      "categorie": "CLIMATOLOGIQUE",
+      "equipements": [
+        {
+          "_type_": "Thermometre",
+          "numero_serie": "T-44",
+          "modele": "PT100",
+          "installe_le": "2017-02-23",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 10.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 11.4, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 11.7, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 12.5, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 13.4, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 14.3, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Pluviometre",
+          "numero_serie": "P-45",
+          "modele": "Précis 3030",
+          "installe_le": "2020-12-11",
+          "frequence_s": 3600,
+          "surface_cm2": 1000,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 0.8, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 0, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 0.8, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 0.9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 0, "qualite": "BONNE" }
+          ]
+        }
+      ],
+      "interventions": [{ "_type_": "Etalonnage", "date": "2025-11-04", "technicien": "M. Kerjean", "ecart": -0.12 }]
+    },
+    {
+      "code": "RST-12",
+      "nom": "Rostrenen",
+      "latitude": 48.2304,
+      "longitude": -3.3056,
+      "altitude": 262,
+      "mise_en_service": "1985-07-01",
+      "active": true,
+      "categorie": "SYNOPTIQUE",
+      "description": "La plus haute du réseau.",
+      "equipements": [
+        {
+          "_type_": "Thermometre",
+          "numero_serie": "T-46",
+          "modele": "PT100",
+          "installe_le": "2019-03-20",
+          "frequence_s": 3600,
+          "plage_min": -40,
+          "plage_max": 60.5,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 8.9, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 9.4, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 10.3, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 11.2, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 11.9, "qualite": "DOUTEUSE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 12.3, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Anemometre",
+          "numero_serie": "A-47",
+          "modele": "WMT700",
+          "installe_le": "2022-01-18",
+          "frequence_s": 3600,
+          "hauteur_mat": 10,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 12.8, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 12.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 12.2, "qualite": "BONNE" },
+            {
+              "_type_": "Lacune",
+              "instant": "2026-03-12T09:00:00Z",
+              "fin": "2026-03-12T11:00:00Z",
+              "cause": "Coupure d'alimentation",
+              "annotations": [
+                { "auteur": "M. Kerjean", "texte": "Rétabli à distance.", "creee_le": "2026-03-12T11:20:00Z" }
+              ]
+            },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 11.2, "qualite": "BONNE" }
+          ]
+        },
+        {
+          "_type_": "Pluviometre",
+          "numero_serie": "P-48",
+          "modele": "Précis 3030",
+          "installe_le": "2024-03-11",
+          "frequence_s": 3600,
+          "surface_cm2": 1000,
+          "mesures": [
+            { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 0.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T07:00:00Z", "valeur": 0, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T08:00:00Z", "valeur": 1.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T09:00:00Z", "valeur": 1.1, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T10:00:00Z", "valeur": 0.4, "qualite": "BONNE" },
+            { "_type_": "Releve", "instant": "2026-03-12T11:00:00Z", "valeur": 1.8, "qualite": "BONNE" }
+          ]
+        }
+      ],
+      "interventions": [
+        {
+          "_type_": "Maintenance",
+          "date": "2025-11-04",
+          "technicien": "J. Le Gall",
+          "compte_rendu": "Contrôle annuel.",
+          "duree_h": 2.5
+        }
+      ]
     }
   ],
   "zones": [
@@ -97,10 +809,10 @@
       "emprise": {
         "_type_": "Polygone",
         "sommets": [
-          { "lat": 48.0, "lon": -5.0 },
-          { "lat": 48.0, "lon": -4.0 },
-          { "lat": 48.6, "lon": -4.0 },
-          { "lat": 48.6, "lon": -5.0 }
+          { "lat": 48, "lon": -5 },
+          { "lat": 48, "lon": -4 },
+          { "lat": 48.6, "lon": -4 },
+          { "lat": 48.6, "lon": -5 }
         ]
       },
       "mailles": [
@@ -109,20 +821,20 @@
           "statut": "ACQUISE",
           "acquise_le": "2026-03-12T09:12:30Z",
           "coins": [
-            { "lat": 48.0, "lon": -5.0 },
-            { "lat": 48.0, "lon": -4.5 },
-            { "lat": 48.3, "lon": -4.5 },
-            { "lat": 48.3, "lon": -5.0 }
+            { "lat": 48, "lon": -5 },
+            { "lat": 48, "lon": -4.5 },
+            { "lat": 48.6, "lon": -4.5 },
+            { "lat": 48.6, "lon": -5 }
           ]
         },
         {
           "numero": 2,
           "statut": "PROGRAMMEE",
           "coins": [
-            { "lat": 48.0, "lon": -4.5 },
-            { "lat": 48.0, "lon": -4.0 },
-            { "lat": 48.3, "lon": -4.0 },
-            { "lat": 48.3, "lon": -4.5 }
+            { "lat": 48, "lon": -4.5 },
+            { "lat": 48, "lon": -4 },
+            { "lat": 48.6, "lon": -4 },
+            { "lat": 48.6, "lon": -4.5 }
           ]
         }
       ]
@@ -130,23 +842,86 @@
     {
       "code": "Z-002",
       "niveau": "JAUNE",
-      "emprise": {
-        "_type_": "Cercle",
-        "rayon_km": 25.0,
-        "centre": { "lat": 47.9753, "lon": -4.168 }
-      },
+      "debut": "2026-03-12T12:00:00Z",
+      "fin": "2026-03-12T21:00:00Z",
+      "emprise": { "_type_": "Cercle", "rayon_km": 25, "centre": { "lat": 47.9753, "lon": -4.168 } },
       "mailles": [
         {
           "numero": 1,
           "statut": "A_ACQUERIR",
           "coins": [
             { "lat": 47.8, "lon": -4.4 },
+            { "lat": 47.8, "lon": -4.15 },
+            { "lat": 48.1, "lon": -4.15 },
+            { "lat": 48.1, "lon": -4.4 }
+          ]
+        },
+        {
+          "numero": 2,
+          "statut": "A_ACQUERIR",
+          "coins": [
+            { "lat": 47.8, "lon": -4.15 },
             { "lat": 47.8, "lon": -3.9 },
             { "lat": 48.1, "lon": -3.9 },
-            { "lat": 48.1, "lon": -4.4 }
+            { "lat": 48.1, "lon": -4.15 }
           ]
         }
       ]
+    },
+    {
+      "code": "Z-003",
+      "niveau": "ROUGE",
+      "debut": "2026-03-12T15:00:00Z",
+      "emprise": { "_type_": "Cercle", "rayon_km": 18, "centre": { "lat": 48.4733, "lon": -5.0572 } },
+      "mailles": [
+        {
+          "numero": 1,
+          "statut": "PROGRAMMEE",
+          "coins": [
+            { "lat": 48.3, "lon": -5.3 },
+            { "lat": 48.3, "lon": -5.05 },
+            { "lat": 48.6, "lon": -5.05 },
+            { "lat": 48.6, "lon": -5.3 }
+          ]
+        },
+        {
+          "numero": 2,
+          "statut": "REJETEE",
+          "coins": [
+            { "lat": 48.3, "lon": -5.05 },
+            { "lat": 48.3, "lon": -4.8 },
+            { "lat": 48.6, "lon": -4.8 },
+            { "lat": 48.6, "lon": -5.05 }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "Z-004",
+      "niveau": "JAUNE",
+      "debut": "2026-03-13T00:00:00Z",
+      "fin": "2026-03-13T18:00:00Z",
+      "emprise": {
+        "_type_": "Polygone",
+        "sommets": [{ "lat": 48.7, "lon": -3.7 }, { "lat": 48.7, "lon": -3.2 }, { "lat": 48.95, "lon": -3.45 }]
+      },
+      "mailles": []
+    },
+    {
+      "code": "Z-005",
+      "niveau": "VERT",
+      "debut": "2026-03-11T00:00:00Z",
+      "fin": "2026-03-12T00:00:00Z",
+      "emprise": {
+        "_type_": "Polygone",
+        "sommets": [
+          { "lat": 47.2, "lon": -3.3 },
+          { "lat": 47.2, "lon": -2.6 },
+          { "lat": 47.8, "lon": -2.6 },
+          { "lat": 47.8, "lon": -3.3 }
+        ]
+      },
+      "mailles": []
     }
   ]
 }

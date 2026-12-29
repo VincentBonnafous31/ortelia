@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use ortelia_presentation::{
     AppState, ContentCell, ContentLine, FormCell, FormGrid, FormIntent, FormRef, Intent, LinkFate,
-    MenuNode, Slot, TableDetail, TreeDetail, TreeIntent, ViewRef,
+    MenuNode, Slot, TreeDetail, TreeIntent, ViewRef,
 };
 
 use crate::OrteliaApp;
@@ -715,19 +715,25 @@ pub(crate) fn hold_form_element(harness: &mut Harness<'static, OrteliaApp>) {
 }
 
 /// Shows the form of the table of `Personne`, then gives to its second column an icon by
-/// conditions, with a rule: the detail of the column is under the table.
+/// conditions, with a rule: the form of the column is under the table.
 pub(crate) fn show_column_icon(harness: &mut Harness<'static, OrteliaApp>) {
     show_table_form(harness);
     act_on_columns(harness, |form, cell| {
         form.select_intent(cell, form.table_rows(cell)[1])
     });
     act_on_columns(harness, |form, cell| {
-        let Some(TableDetail::Contents(contents)) = form.table_detail(cell) else {
-            panic!("the detail of a column");
+        let Some(TreeDetail::Object { form, .. }) = form.row_detail(cell) else {
+            panic!("the form of a column");
         };
+        let icon = form.form().expect("a form").cells.iter();
+        let mut icon = icon.filter_map(|cell| match cell {
+            FormCell::Content(cell) => Some(cell),
+            _ => None,
+        });
+        let cell = icon.next().expect("the icon");
         let ContentLine::Empty {
             parent, reference, ..
-        } = contents[0].lines[0]
+        } = form.content_lines(cell)[0]
         else {
             panic!("a column without icon");
         };
@@ -785,7 +791,7 @@ fn table_of_the_actions() {
     let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
     select_in_design(&mut harness.state_mut().state, "Actions");
     harness.run();
-    harness.get_by_label("Sélectionnez une ligne pour voir ses réglages");
+    harness.get_by_label("Sélectionnez une ligne pour voir ses propriétés");
     let kinds = |harness: &Harness<'static, OrteliaApp>| -> Vec<String> {
         let table = harness.get_by_role_and_label(Role::Table, "Actions");
         let mut icons: Vec<(f32, String)> = (table.query_all_by_role(Role::Image))
@@ -837,7 +843,7 @@ fn table_of_the_presentations() {
     let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
     select_in_design(&mut harness.state_mut().state, "Présentations");
     harness.run();
-    harness.get_by_label("Sélectionnez une ligne pour voir ses réglages");
+    harness.get_by_label("Sélectionnez une ligne pour voir ses propriétés");
     // The boxes of a column, from top to bottom.
     let boxes = |harness: &Harness<'static, OrteliaApp>, section: &str| -> Vec<bool> {
         let table = harness.get_by_role_and_label(Role::Table, "Classes");
@@ -867,7 +873,7 @@ fn table_of_the_presentations() {
     assert_eq!(boxes(&harness, "Table"), [false, false, false]);
     assert!(
         harness
-            .query_by_label("Sélectionnez une ligne pour voir ses réglages")
+            .query_by_label("Sélectionnez une ligne pour voir ses propriétés")
             .is_none()
     );
     harness.get_by_role_and_label(Role::Tab, "Comportement des champs");
@@ -1336,4 +1342,65 @@ fn default_menu_bar_written() {
     let window = harness.root();
     let tip = window.query_by_label_contains("Écrit dans la configuration");
     assert!(tip.is_some(), "the tooltip of a disabled button");
+}
+
+/// Scenario "Largeur changée en mode design" (`form-contents`): the columns of a content table already
+/// drawn take the widths of the new configuration.
+#[test]
+fn width_of_a_column_changed() {
+    let _lock = lock_app_tests();
+    let (dir, mut harness) = in_design_with(Harness::builder().with_size([1200.0, 800.0]), |dir| {
+        edited(dir, "app.json", |json| {
+            let items = json["presentations"]["items"].as_array_mut();
+            let items = items.expect("presentations");
+            let widget = serde_json::json!({ "_type_": "ContentTable" });
+            let form = serde_json::json!({ "elements": [
+                    { "_type_": "Field", "path": "personnes", "widget": widget } ] });
+            match items.iter_mut().find(|item| item["class"] == "Annuaire") {
+                Some(item) => item["form"] = form,
+                None => items.push(serde_json::json!({ "class": "Annuaire", "form": form })),
+            }
+            // Two columns: the narrow form has room for a wider one.
+            let person = items.iter_mut().find(|item| item["class"] == "Personne");
+            person.expect("the class")["table"]["columns"] =
+                serde_json::json!([ { "path": "nom" }, { "path": "prenom" } ]);
+            without_class(&mut json["window"]);
+        });
+    });
+    crate::form::tests::content::click_node(&mut harness.state_mut().state, 1);
+    harness.run();
+    let width = |harness: &Harness<'static, OrteliaApp>| {
+        let form = harness.query_all_by_role(Role::Form).next().expect("form");
+        let header = form.get_by_role_and_label(Role::ColumnHeader, "Nom");
+        header.rect().width()
+    };
+    let before = width(&harness);
+    configuration_changed(&dir, &mut harness, |json| {
+        let items = json["presentations"]["items"]
+            .as_array_mut()
+            .expect("items");
+        let person = items.iter_mut().find(|item| item["class"] == "Personne");
+        let columns = &mut person.expect("the class")["table"]["columns"];
+        let columns = columns.as_array_mut().expect("columns");
+        let name = columns.iter_mut().find(|column| column["path"] == "nom");
+        name.expect("the column")["width"] = 200.into();
+    });
+    harness.run();
+    harness.run();
+    let after = width(&harness);
+    assert!(after > before + 30.0, "{before} {after}");
+}
+
+/// Removes the class that the form of a view declares.
+fn without_class(json: &mut serde_json::Value) {
+    match json {
+        serde_json::Value::Object(object) => {
+            if object.get("_type_").is_some_and(|kind| kind == "Form") {
+                object.remove("class");
+            }
+            object.values_mut().for_each(without_class);
+        }
+        serde_json::Value::Array(values) => values.iter_mut().for_each(without_class),
+        _ => {}
+    }
 }

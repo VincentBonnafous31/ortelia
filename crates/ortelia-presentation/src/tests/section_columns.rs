@@ -1,12 +1,12 @@
-//! Tests of a table that chooses its columns (key `columns` of the widget `ContentTable`) and shows
-//! the other properties of its row selected under it, on a small application: blocks of two
+//! Tests of a content in a table whose columns are those of the table section of its classes, with the
+//! form of its row selected (widget `ContentWithForm`), on a small application: blocks of several
 //! classes (specification `form-contents`). The actions of an application, which are shown so,
 //! have their own tests (`tests::action_editor`).
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use crate::form::{ContentCell, FormCell, FormRef, RowLine, TableDetail};
+use crate::form::{ContentCell, FormCell, FormRef, RowLine};
 use crate::test_support::{
     add_label, cell_labelled, cells_of, folder, form, open_dir, shown_labels,
 };
@@ -31,7 +31,8 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
         { "name": "note", "type": "String", "lowerBound": 1 },
         { "name": "rang", "type": "Int" } ], "references": [
         { "name": "details", "type": "Detail", "upperBound": -1 } ] },
-    { "name": "Encart", "superClass": "Bloc", "references": [
+    { "name": "Encart", "superClass": "Bloc", "attributes": [
+        { "name": "jour", "type": "Date" } ], "references": [
         { "name": "details", "type": "Detail", "upperBound": -1 } ] },
     { "name": "Detail", "attributes": [
         { "name": "quoi", "type": "String", "lowerBound": 1 } ], "references": [
@@ -47,23 +48,48 @@ fn application(hidden: bool) -> (TempDir, AppState) {
             (data["items"][0].as_object_mut())
                 .expect("a row")
                 .remove("rang");
-            let form = json!({ "elements": [ { "_type_": "Field", "path": "nom" } ] });
-            present(app, "Titre", form);
+            present(
+                app,
+                "Titre",
+                json!({ "elements": [ { "_type_": "Field", "path": "nom" } ] }),
+            );
         }
     })
 }
 
 /// Declares the form of `class`.
 fn present(app: &mut Value, class: &str, form: Value) {
-    let items = app["presentations"]["items"].as_array_mut();
-    (items.expect("a list")).push(json!({ "class": class, "form": form }));
+    presentation(app, class)["form"] = form;
+}
+
+/// Gives the columns `names` to the table section of `class`.
+fn choose_columns(app: &mut Value, class: &str, names: &[&str]) {
+    let columns: Vec<Value> = names.iter().map(|name| json!({ "path": name })).collect();
+    presentation(app, class)["table"] = json!({ "columns": columns });
+}
+
+/// The presentation of `class`, created if it is missing.
+fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
+    let items = app["presentations"]["items"]
+        .as_array_mut()
+        .expect("a list");
+    let place = (items.iter().position(|item| item["class"] == class)).unwrap_or_else(|| {
+        items.push(json!({ "class": class }));
+        items.len() - 1
+    });
+    &mut items[place]
+}
+
+/// The widget of the table in the form of the root.
+fn widget(app: &mut Value) -> &mut Value {
+    &mut presentation(app, "Root")["form"]["elements"][0]["widget"]
 }
 
 /// The application and its data changed by `edit`, the root selected in its tree.
 fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppState) {
     let table = json!({ "elements": [ { "_type_": "Field", "path": "items",
-        "widget": { "_type_": "ContentTable", "filter": true,
-            "columns": [ { "path": "rang" }, { "path": "nom" } ] } } ] });
+        "widget": { "_type_": "ContentWithForm",
+            "viewer": { "_type_": "ContentTable", "filter": true } } } ] });
     let labels: Vec<Value> = [
         ("Bloc.nom", "Nom"),
         ("Titre", "Titre"),
@@ -72,6 +98,7 @@ fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppS
         ("Note.rang", "Rang"),
         ("Note.note", "Texte"),
         ("Note.details", "Détails"),
+        ("Encart.jour", "Jour"),
     ]
     .iter()
     .map(|(element, text)| {
@@ -79,7 +106,7 @@ fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppS
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.46", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.47", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -99,6 +126,10 @@ fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppS
         { "_type_": "Titre", "nom": "un", "rang": 1 },
         { "_type_": "Note", "nom": "deux", "rang": 2, "note": "bien" },
         { "_type_": "Note", "nom": "trois", "rang": 3 } ], "page": {} });
+    for class in ["Titre", "Note"] {
+        choose_columns(&mut app, class, &["rang", "nom"]);
+    }
+    choose_columns(&mut app, "Encart", &["nom"]);
     edit(&mut app, &mut data);
     let dir = folder(&[
         ("app.json", &app.to_string()),
@@ -190,8 +221,7 @@ fn value(state: &AppState, label: &str) -> String {
     text(state, At::Shown, label)
 }
 
-/// Scenarios "Ordre des colonnes" and "Colonne partagée par le nom": `rang` is declared by each
-/// class.
+/// Scenario "Même colonnes que la vue table"; `rang` is declared by each class, and shared by its name.
 #[test]
 fn columns_in_their_order() {
     let (_dir, state) = application(false);
@@ -206,13 +236,7 @@ fn columns_in_their_order() {
     assert!(!form.modified());
 }
 
-/// The columns chosen in `app`.
-fn choose_columns(app: &mut Value, names: &[&str]) {
-    let columns: Vec<Value> = names.iter().map(|name| json!({ "path": name })).collect();
-    app["presentations"]["items"][0]["form"]["elements"][0]["widget"]["columns"] = columns.into();
-}
-
-/// Scenario "Clé de libellé d'une propriété non citée": `note` has the label key of `rang`, which
+/// A property of the form has the label key of a column without being one: `note` has the label key of `rang`, which
 /// alone is a column.
 #[test]
 fn label_key_of_a_property_not_chosen() {
@@ -221,21 +245,23 @@ fn label_key_of_a_property_not_chosen() {
         let field = |path: &str| json!({ "_type_": "Field", "path": path, "label": "commun" });
         let form = json!({ "elements": [ field("note"), field("rang") ] });
         present(app, "Note", form);
-        choose_columns(app, &["rang"]);
+        for class in ["Titre", "Note"] {
+            choose_columns(app, class, &["rang"]);
+        }
     });
     select(&mut state, 1);
     let (form, cell) = table(&state);
-    assert_eq!(form.content_columns(cell).expect("columns").len(), 1);
+    assert_eq!(form.content_columns(cell).expect("columns").len(), 2);
     let line = row(&state, 1);
-    // The column has the label of its first class.
+    // The column has the label of its first class; the other one is that of an `Encart`.
     let shown = crate::tests::label_editor::text(&state, &line, "Rang");
     assert_eq!(shown.as_deref(), Some("2"));
     assert_eq!(under(&state).expect("a form").1, ["Commun"]);
     assert_eq!(value(&state, "Commun"), "bien");
 }
 
-/// Scenario "Liste montrée en lignes par une classe": `Encart` shows its details in columns,
-/// `Note` in rows, under the table.
+/// `Encart` shows its details in columns, which follow those of its section, and `Note` in rows, in the
+/// form of its row.
 #[test]
 fn list_in_columns_for_one_class() {
     let (_dir, mut state) = application_with(|app, _| {
@@ -243,7 +269,6 @@ fn list_in_columns_for_one_class() {
         let form = json!({ "elements": [
             { "_type_": "Field", "path": "details", "widget": widget } ] });
         present(app, "Encart", form);
-        choose_columns(app, &["nom", "details"]);
     });
     select(&mut state, 1);
     let labels = under(&state).expect("a form").1;
@@ -265,11 +290,9 @@ fn form_of_the_row() {
     assert_eq!(under(&state), Some((Some("Titre".into()), labels(&[]))));
     let text = form(&state, VIEW).no_setting_text();
     assert_eq!(text.as_deref(), Some("Pas d'autre réglage"));
-    let (form, cell) = table(&state);
-    assert_eq!(form.table_detail(cell), None::<TableDetail<'_>>);
 }
 
-/// Scenario "Cellule et formulaire modifiés".
+/// Scenario "Cellule et fiche modifiées".
 #[test]
 fn cell_and_form_changed() {
     let (_dir, mut state) = application(false);
@@ -325,16 +348,133 @@ fn problem_out_of_the_columns() {
     assert_eq!(count(&state), 0);
 }
 
-/// A column that the form of the class of the row does not show has no cell there: the problem goes
-/// on the row.
+/// Scenario "Propriété sans champ": the form of a `Titre` does not show `rang`, whose cell can be
+/// edited all the same, and shows its problem.
 #[test]
-fn problem_of_a_column_without_cell() {
-    let (_dir, state) = application(true);
+fn property_without_field() {
+    let (_dir, mut state) = application(true);
     let (form, cell) = table(&state);
     let columns = form.content_columns(cell).expect("columns");
-    assert!(
-        form.table_cell(cell, &row(&state, 0), &columns[0])
-            .is_none()
-    );
-    assert!(marked(&state, 0));
+    let line = row(&state, 0);
+    assert!(form.table_cell(cell, &line, &columns[0]).is_some());
+    assert_eq!(count(&state), 2);
+    assert!(!marked(&state, 0), "its cell shows it");
+    type_label(&mut state, line, "Rang", "4");
+    apply(&mut state);
+    assert_eq!(count(&state), 1);
+    select(&mut state, 0);
+    assert_eq!(value(&state, "Rang"), "4");
+}
+
+/// Scenario "Section d'une super-classe".
+#[test]
+fn section_of_a_superclass() {
+    let (_dir, state) = application_with(|app, _| {
+        for class in ["Titre", "Note", "Encart"] {
+            let presentation = presentation(app, class).as_object_mut();
+            presentation.expect("an object").remove("table");
+        }
+        choose_columns(app, "Bloc", &["nom"]);
+    });
+    let (form, cell) = table(&state);
+    let columns = form.content_columns(cell).expect("columns");
+    assert_eq!(columns.len(), 1);
+    for index in 0..3 {
+        assert!((form.table_cell(cell, &row(&state, index), &columns[0])).is_some());
+    }
+}
+
+/// The names of the rows, in the order shown.
+fn names(state: &AppState) -> Vec<String> {
+    let (form, cell) = table(state);
+    (form.table_rows(cell).into_iter())
+        .map(|row| crate::tests::label_editor::text(state, row, "Nom").expect("a name"))
+        .collect()
+}
+
+/// Scenario "Tri initial": the first order is that of the section, and a click on the header gives
+/// back that of the document.
+#[test]
+fn first_order_of_the_section() {
+    let (_dir, mut state) = application_with(|app, _| {
+        let sort = json!([ { "path": "rang", "order": "desc" } ]);
+        presentation(app, "Titre")["table"]["sort"] = sort;
+    });
+    assert_eq!(names(&state), ["trois", "deux", "un"]);
+    let (form, cell) = table(&state);
+    let columns = form.content_columns(cell).expect("columns");
+    assert!(form.sort_indicator(cell, &columns[0]).is_some());
+    let intent = form.sort_intent(cell, 0).expect("a list without order");
+    run(&mut state, intent);
+    assert_eq!(names(&state), ["un", "deux", "trois"]);
+    assert!(!form_modified(&state));
+}
+
+fn form_modified(state: &AppState) -> bool {
+    form(state, VIEW).modified()
+}
+
+/// Scenario "Table seule": the widget `ContentTable` has nothing under it.
+#[test]
+fn table_alone() {
+    let (_dir, mut state) = application_with(|app, _| {
+        *widget(app) = json!({ "_type_": "ContentTable" });
+    });
+    let labels = shown_labels(&form(&state, VIEW));
+    select(&mut state, 1);
+    assert_eq!(selected(&state), Some(1));
+    let (shown, cell) = table(&state);
+    assert!(shown.row_detail(cell).is_none());
+    assert_eq!(shown_labels(&form(&state, VIEW)), labels);
+}
+
+/// Scenario "Objet porté par la ligne d'une table seule": a detail of a `Note`, which the form of
+/// the `Note` shows in lines and the table does not, is shown itself.
+#[test]
+fn object_that_a_table_alone_hides() {
+    let received = |kind: &str| {
+        let (dir, mut state) = application_with(|app, data| {
+            if kind == "ContentTable" {
+                *widget(app) = json!({ "_type_": kind });
+            }
+            presentation(app, "Note")["tree"] = json!({ "children": [ { "path": "details" } ] });
+            presentation(app, "Detail")["label"] = json!({ "path": "quoi" });
+            let tree = &mut app["window"]["content"]["children"][0]["widget"];
+            tree["expandLevels"] = 3.into();
+            data["items"][1]["details"] = json!([ { "quoi": "un détail" } ]);
+        });
+        let place = crate::tree::tests::row(&state, "un détail");
+        click(&mut state, place);
+        (dir, state)
+    };
+    let (_dir, state) = received("ContentTable");
+    let shown = cells_of(form(&state, VIEW));
+    assert!(!shown.is_empty(), "the detail has a form");
+    assert!((shown.iter()).all(|(_, cell)| !matches!(cell, FormCell::Content(_))));
+    // With the form of the row, the object is in it.
+    let (_dir, state) = received("ContentWithForm");
+    assert_eq!(selected(&state), Some(1));
+}
+
+/// Scenario "Format d'une colonne": a text typed in a cell is read with the format of its column,
+/// not with that of the field of the form.
+#[test]
+fn text_read_with_the_format_of_the_column() {
+    let (_dir, mut state) = application_with(|app, data| {
+        presentation(app, "Encart")["table"] = json!({ "columns": [
+            { "path": "nom" }, { "path": "jour", "format": "MM/dd/yyyy" } ] });
+        let widget = json!({ "_type_": "DateField", "format": "dd/MM/yyyy" });
+        let form = json!({ "elements": [
+            { "_type_": "Field", "path": "jour", "widget": widget } ] });
+        present(app, "Encart", form);
+        let row = json!({ "_type_": "Encart", "nom": "quatre", "jour": "2026-03-04" });
+        data["items"].as_array_mut().expect("a list").push(row);
+    });
+    let shown = |state: &AppState| {
+        crate::tests::label_editor::text(state, &row(state, 3), "Jour").expect("a date")
+    };
+    assert_eq!(shown(&state), "03/04/2026");
+    let line = row(&state, 3);
+    type_label(&mut state, line, "Jour", "03/05/2026");
+    assert_eq!(shown(&state), "03/05/2026");
 }

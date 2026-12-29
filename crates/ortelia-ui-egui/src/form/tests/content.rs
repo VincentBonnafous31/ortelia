@@ -356,7 +356,7 @@ fn persons_in_a_table(second: &str) -> Harness<'static, Recorder> {
 }
 
 /// Clicks on the row `row` of the tree of the directory.
-pub(super) fn click_node(state: &mut AppState, row: usize) {
+pub(crate) fn click_node(state: &mut AppState, row: usize) {
     state.dispatch(Intent::Tree {
         view: "arbre".into(),
         intent: ortelia_presentation::TreeIntent::ClickRow {
@@ -376,7 +376,8 @@ fn persons_table(persons: &serde_json::Value, filter: bool) -> AppState {
     persons_table_of(persons, filter, &columns)
 }
 
-/// As [`persons_table`], the form of a person having the elements `columns`.
+/// As [`persons_table`], the form of a person having the elements `columns`, which the table shows
+/// without a table section.
 fn persons_table_of(
     persons: &serde_json::Value,
     filter: bool,
@@ -400,6 +401,7 @@ fn persons_table_of(
             }
             Some("Personne") => {
                 presentation["form"] = serde_json::json!({ "elements": columns });
+                (presentation.as_object_mut().expect("an object")).remove("table");
             }
             _ => {}
         }

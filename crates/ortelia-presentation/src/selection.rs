@@ -9,6 +9,7 @@
 
 use std::collections::HashSet;
 
+use ortelia_model::metamodel::RefId;
 use ortelia_model::store::ObjectId;
 
 use crate::broker::Event;
@@ -31,6 +32,11 @@ pub(crate) trait VisibleRows {
 pub(crate) enum Selected<'a> {
     Set(&'a HashSet<ObjectId>),
     One(ObjectId),
+    /// No object, but the list `reference` of `parent`: an intermediate node of a tree.
+    List {
+        parent: ObjectId,
+        reference: RefId,
+    },
 }
 
 impl Selected<'_> {
@@ -45,6 +51,7 @@ impl Selected<'_> {
         match self {
             Selected::Set(set) => set.contains(&obj),
             Selected::One(one) => *one == obj,
+            Selected::List { .. } => false,
         }
     }
 
@@ -53,6 +60,7 @@ impl Selected<'_> {
         match self {
             Selected::Set(set) => set.iter().any(|&obj| f(obj)),
             Selected::One(one) => f(*one),
+            Selected::List { .. } => false,
         }
     }
 
@@ -61,6 +69,7 @@ impl Selected<'_> {
         match self {
             Selected::Set(set) => set.iter().all(|&obj| f(obj)),
             Selected::One(one) => f(*one),
+            Selected::List { .. } => true,
         }
     }
 
@@ -69,6 +78,7 @@ impl Selected<'_> {
         let (set, one) = match self {
             Selected::Set(set) => (Some(*set), None),
             Selected::One(one) => (None, Some(*one)),
+            Selected::List { .. } => (None, None),
         };
         set.into_iter().flatten().copied().chain(one)
     }
@@ -78,6 +88,7 @@ impl Selected<'_> {
         match self {
             Selected::Set(set) => set.iter().copied().collect(),
             Selected::One(one) => vec![*one],
+            Selected::List { .. } => Vec::new(),
         }
     }
 }
@@ -117,9 +128,18 @@ impl RowSelection {
     }
 
     /// Moves the current row without changing the selection nor scrolling: a tree whose
-    /// folded node hides the current row.
-    pub(crate) fn set_cursor(&mut self, obj: ObjectId) {
-        self.cursor = Some(obj);
+    /// folded node hides the current row. `None`: the current row is not an object.
+    pub(crate) fn set_cursor(&mut self, obj: Option<ObjectId>) {
+        self.cursor = obj;
+    }
+
+    /// Selects nothing: the current row is not an object. With `scroll`, reached by an arrow, the
+    /// interface scrolls to it. `true` if the selection changed.
+    pub(crate) fn select_none(&mut self, scroll: bool) -> bool {
+        self.anchor = None;
+        self.cursor = None;
+        self.cursor_moves += u64::from(scroll);
+        self.select(HashSet::new())
     }
 
     pub(crate) fn cursor_moves(&self) -> u64 {
@@ -174,15 +194,8 @@ impl RowSelection {
     /// first row if the cursor is not shown. Nothing at the end of the rows. `true` if the
     /// selection changed.
     pub(crate) fn step(&mut self, rows: &dyn VisibleRows, forward: bool) -> bool {
-        let row = match self.cursor.and_then(|cursor| rows.row_of(cursor)) {
-            None => 0,
-            Some(row) if forward => row + 1,
-            Some(row) => match row.checked_sub(1) {
-                Some(row) => row,
-                None => return false,
-            },
-        };
-        match rows.object_at(row) {
+        let current = self.cursor.and_then(|cursor| rows.row_of(cursor));
+        match next_row(current, forward).and_then(|row| rows.object_at(row)) {
             Some(obj) => self.select_only(obj),
             None => false,
         }
@@ -281,5 +294,15 @@ impl RowSelection {
         }
         self.selected = selected;
         true
+    }
+}
+
+/// The row an arrow up or down reaches from the current row `current`: the first one if it is not
+/// shown; `None` above the first row. The row may be past the last one.
+pub(crate) fn next_row(current: Option<usize>, forward: bool) -> Option<usize> {
+    match current {
+        None => Some(0),
+        Some(row) if forward => Some(row + 1),
+        Some(row) => row.checked_sub(1),
     }
 }

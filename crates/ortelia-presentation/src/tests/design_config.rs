@@ -240,7 +240,7 @@ fn tables(state: &AppState) -> Vec<(Vec<String>, usize)> {
         .filter_map(|(form, cell)| match cell {
             FormCell::Content(content) => {
                 let columns =
-                    (form.content_columns(content)).filter(|_| !content.has_row_form())?;
+                    (form.content_columns(content)).filter(|_| content.row_per().is_none())?;
                 let headers = columns.iter().map(|c| c.label.clone()).collect();
                 let rows = (form.content_lines(content).iter())
                     .filter(|line| matches!(line, ContentLine::Row(_)))

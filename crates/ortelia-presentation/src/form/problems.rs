@@ -65,7 +65,7 @@ pub(super) struct RowProblems<'a> {
     /// The content that shows it.
     pub(super) path: &'a ContentPath,
     pub(super) object: ContentId,
-    /// For an object that a row of a table holds, in a cell or in its detail: this row, and the
+    /// For an object that a row of a table holds: this row, and the
     /// attribute that its cell shows, if it has one. The row gives its other problems.
     pub(super) row: Option<(ContentId, Option<AttrId>)>,
     pub(super) store: &'a Store,
@@ -168,22 +168,16 @@ impl<'a> FormProblemSet<'a> {
         problem.features().is_empty() || problem.features().iter().any(containment)
     }
 
-    /// The problems that go on the row `row` of a table: those of its object that no cell
-    /// shows, those of the objects of its contents in columns that have no cell, or are not about
-    /// the value of their cell, and those of the objects of its detail.
+    /// The problems that go on the row `row` of a table: those of its object that no cell shows, and
+    /// those of the objects that it holds, but those about the value of a cell.
     pub fn table_row(&self, cell: &ContentCell, row: &RowLine) -> Option<CellProblems> {
-        // In the form of the object shown, a table may have columns chosen: the other properties
-        // have no cell, nor has a column that the form of this row does not show.
-        let columns = (cell.head()).map_or(&[][..], |head| &head.columns);
-        let chosen = self.root.is_none() && !columns.is_empty();
         let form = content::row_form(self.forms, row.class);
         let has_cell = |feature: &Feature| {
-            columns.iter().flatten().any(|c| c == feature)
-                && form.is_some_and(|form| {
-                    (row.fields.iter()).any(|&i| form.fields[i].feature() == Some(*feature))
-                })
+            form.is_some_and(|form| {
+                (row.fields.iter()).any(|&i| form.fields[i].feature() == Some(*feature))
+            })
         };
-        let without_cell = |p: &Problem| chosen && !p.features().iter().any(has_cell);
+        let without_cell = |p: &Problem| !p.features().iter().any(has_cell);
         let mut problems: Vec<&Problem> = Vec::new();
         for held in self.held(cell) {
             problems.extend(held.problems.iter().filter(|p| match held.row {
@@ -410,16 +404,12 @@ impl<'a> FormRef<'a> {
                     found.extend(self.problems_in(path, row.object, None));
                 }
                 self.cell_problems(path, row, &mut found);
-                let holder = Some((row.object, None));
-                for inner in row.detail_rows() {
-                    found.extend(self.problems_in(path, inner.object, holder));
-                }
             }
         }
-        // The other objects of the trees, and of the tables with a row per object: the nodes and the
-        // rows that are not selected, and what they hold.
+        // The other objects of the trees and of the tables: the nodes and the rows that are not
+        // selected, and what they hold.
         let trees = (self.view.tree_lines.iter()).map(|lines| (&lines.path, &lines.faulty));
-        if trees.len() > 0 || !self.view.faulty_rows.is_empty() {
+        if trees.len() > 0 {
             let known: HashSet<(RefId, ContentId)> =
                 (found.iter()).map(|r| (r.path.root(), r.object)).collect();
             for (path, faulty) in trees {
@@ -428,10 +418,16 @@ impl<'a> FormRef<'a> {
                     .filter(|&&obj| !known.contains(&(path.root(), obj)));
                 found.extend(others.filter_map(|&obj| self.problems_in(path, obj, None)));
             }
-            // What a row holds is on the row: no cell shows it.
+        }
+        if !self.view.faulty_rows.is_empty() {
+            // What a row holds is on the row, even if its form shows it too, unless a cell does.
+            let in_cells: HashSet<(RefId, ContentId)> = (found.iter())
+                .filter(|r| r.row.is_some())
+                .map(|r| (r.path.root(), r.object))
+                .collect();
             for (path, faulty) in &self.view.faulty_rows {
                 let others =
-                    (faulty.iter()).filter(|(obj, _)| !known.contains(&(path.root(), *obj)));
+                    (faulty.iter()).filter(|(obj, _)| !in_cells.contains(&(path.root(), *obj)));
                 found.extend(
                     others.filter_map(|&(obj, row)| self.problems_in(path, obj, Some((row, None)))),
                 );

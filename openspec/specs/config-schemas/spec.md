@@ -171,11 +171,11 @@ Le schéma de `app.json` SHALL décrire :
 - **THEN** la définition d'un `FileChooser` a les clés obligatoires `_type_` et `id`, et la seule clé facultative `extension`
 
 ### Requirement: Enfant d'arbre dans le schéma
-Le schéma de `app.json` SHALL décrire un enfant d'arbre par la clé obligatoire `path` et les clés facultatives `inline`, un booléen, et `when`, une condition, et MUST NOT décrire de clé `reference` pour lui.
+Le schéma de `app.json` SHALL décrire un enfant d'arbre par la clé obligatoire `path` et les clés facultatives `group`, un booléen, `icon`, un nom d'icône, `inline`, un booléen, `class`, un nom de classe, et `when`, une condition, et MUST NOT décrire de clé `reference` pour lui.
 
 #### Scenario: Enfant d'arbre dans le schéma
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** la définition d'un enfant d'arbre a la clé obligatoire `path` et les clés facultatives `inline` et `when`, et n'a pas de clé `reference`
+- **THEN** la définition d'un enfant d'arbre a la clé obligatoire `path` et les clés facultatives `group`, `icon`, `inline`, `class` et `when`, et n'a pas de clé `reference`
 
 ### Requirement: Document d'une table et suivi de la sélection dans le schéma
 Le schéma de `app.json` SHALL décrire la clé facultative `document` du widget `Table`, un texte, et la clé facultative `followSelection` du widget `Tree`, un booléen. Il MUST NOT décrire ces clés pour les autres widgets.
@@ -219,11 +219,11 @@ Le schéma des fichiers de modèle SHALL décrire la clé facultative `qualified
 - **THEN** une classe y a la clé facultative `qualified`, un booléen de valeur par défaut `false`
 
 ### Requirement: Contenu en table dans le schéma
-Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentTable`, avec les clés facultatives `filter` et `objectIcon`, des booléens, `rowPer`, un texte, `columns`, une liste d'objets de clé obligatoire `path`, un texte, et `toolbar` (voir « Synchronisation dans le schéma »), et celui dont `_type_` vaut `ContentColumns`, avec les clés obligatoires `by` et `value`, des textes. Le modèle `ortelia:app` SHALL avoir une classe de chacun de ces noms, sous-classe de `FieldWidget`.
+Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentTable`, avec les clés facultatives `filter` et `objectIcon`, des booléens, `rowPer`, un texte, et `toolbar` (voir « Synchronisation dans le schéma »), et celui dont `_type_` vaut `ContentColumns`, avec les clés obligatoires `by` et `value`, des textes. Le modèle `ortelia:app` SHALL avoir une classe de chacun de ces noms, sous-classe de `FieldWidget` : `ContentTable` par `ContentViewer`, une classe abstraite.
 
 #### Scenario: Widget `ContentTable`
 - **WHEN** on lit `schemas/app.schema.json`
-- **THEN** le widget d'un champ accepte `{ "_type_": "ContentTable" }` et `{ "_type_": "ContentTable", "filter": true, "objectIcon": true, "columns": [ { "path": "id" } ] }`, et refuse une autre clé
+- **THEN** le widget d'un champ accepte `{ "_type_": "ContentTable" }` et `{ "_type_": "ContentTable", "filter": true, "objectIcon": true }`, et refuse une autre clé, `columns` comprise
 
 #### Scenario: Widget `ContentColumns`
 - **WHEN** on lit `schemas/app.schema.json`
@@ -276,7 +276,7 @@ Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont 
 - **THEN** le widget d'un champ accepte `{ "_type_": "ContentForm" }` et `{ "_type_": "ContentForm", "prefill": "ortelia:presentation" }`, et refuse une autre clé
 
 ### Requirement: Contenu en arbre dans le schéma
-Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentTree`, avec sa clé facultative `prefill`, un texte, et sa clé facultative `fill` et les quatre clés obligatoires de celle-ci. Le modèle `ortelia:app` SHALL avoir une classe de ce nom, sous-classe de `FieldWidget`, où `fill` est contenu, et où ses `label`, `class` et `chooser` sont des références non contenantes.
+Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentTree`, avec sa clé facultative `prefill`, un texte, et sa clé facultative `fill` et les quatre clés obligatoires de celle-ci. Le modèle `ortelia:app` SHALL avoir une classe de ce nom, sous-classe de `ContentViewer`, où `fill` est contenu, et où ses `label`, `class` et `chooser` sont des références non contenantes.
 
 #### Scenario: Widget `ContentTree`
 - **WHEN** on lit `schemas/app.schema.json`
@@ -306,3 +306,10 @@ Le schéma de `app.json` SHALL décrire l'action `ImportModel`, et le modèle `o
 #### Scenario: Schéma et modèle d'accord
 - **WHEN** on compare le modèle `ortelia:app` au schéma
 - **THEN** ils ont les mêmes clés pour `ImportModel`
+
+### Requirement: Contenu et fiche dans le schéma
+Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentWithForm`, avec la clé obligatoire `viewer`, un widget `ContentTable` ou `ContentTree`, et la clé facultative `side`, `below` ou `right`. Le modèle `ortelia:app` SHALL avoir une classe de ce nom, sous-classe de `FieldWidget`, dont `viewer` contient un `ContentViewer`.
+
+#### Scenario: Widget `ContentWithForm`
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** le widget d'un champ accepte `{ "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree" }, "side": "right" }`, et refuse le même objet sans `viewer`, ou avec un `viewer` de `_type_` `TextField`

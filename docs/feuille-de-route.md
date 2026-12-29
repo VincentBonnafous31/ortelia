@@ -37,7 +37,6 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-2. **Première version** : Réseau, Stations, Alertes, Fiche et Problèmes. Les remarques de l'essai donnent un lot d'ergonomie.
 3. **Vue Mesures** :
    - une table qui suit la sélection : son chemin part de l'objet reçu, et non de la racine ;
    - des colonnes venant des sous-classes (la valeur d'un relevé, la cause d'une lacune) ;
@@ -107,13 +106,20 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 
 - **Tout déplier, tout replier**.
 - **Choisir en mode design les boutons d'un arbre** : suivre la sélection, déplier, replier.
-- **Enfants plus libres** : montrer directement un sous-niveau, ou créer un niveau de regroupement qui n'est pas un objet.
+- **Enfants plus libres** : montrer directement un sous-niveau.
 
 ## Table
 
 - **Ajouter, retirer ou masquer une colonne sans le mode design**.
 - **Déclarer ce qu'une table permet** : trier, redimensionner, déplacer, ajouter ou retirer une colonne ; montrer l'en-tête et les lignes ; garder les réglages.
 - **Défiler jusqu'à la sélection reçue**, au choix.
+
+- choix d'affichage du bandeau (filtre, nombre d'élement). Afficher ou masquer le nombre d'élement, activer ou pas le filtre rapide, ajout la possibilité d'ajouter des filtres plus évolué base sur des conditions
+- ajouter des actions d'export configurable: csv, xml, json
+
+- ajouter un style d'une ligne ou cellule suivant une condition (a voir pour définir un style à partir d'un CSS)
+
+- **Filtre et icône de l'objet dans la section table** : les options `filter` et `objectIcon` du widget **Table du contenu** se déclarent dans la section table de la présentation, comme les colonnes, et valent pour toutes les tables de la classe. Le widget ne les redéfinit plus.
 
 ## Formulaire
 

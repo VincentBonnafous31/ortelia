@@ -1110,7 +1110,9 @@ fn constraint_through_a_link_of_a_new_object() {
             { "name": "active", "type": "Boolean" } ],
           "references": [ { "name": "chief", "type": "Person", "containment": false } ],
           "constraints": [ { "name": "activeChief", "message": "m",
-            "condition": { "_type_": "Compare", "path": "chief.active", "op": "EQ", "value": "true" } } ] }
+            "condition": { "_type_": "And", "conditions": [
+              { "_type_": "IsSet", "path": "chief" },
+              { "_type_": "Compare", "path": "chief.active", "op": "EQ", "value": "true" } ] } } ] }
         ] } ] }"#;
     let model = Model::compile(&[ModelFile::parse(model).expect("parse")]).expect("compile");
     let class = |name: &str| model.class_id(name).expect("class");

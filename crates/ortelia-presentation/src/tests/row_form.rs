@@ -1,15 +1,15 @@
-//! Tests of the detail of a content in a table: what the row selected holds besides its cells,
-//! shown under the table (specification `form-contents`).
+//! Tests of the form of the row selected of a content in a table (widget `ContentWithForm`), whose
+//! object holds contents (specification `form-contents`).
 
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
-use crate::form::{ContentCell, ContentLine, FormCell, RowLine, TableDetail};
-use crate::test_support::{folder, form, open_dir, presentation_of};
-use crate::tests::content::{content_cell_of, revision, row_values_of, rows_of, run};
+use crate::form::{ContentCell, ContentLine, FieldValue, FormCell, FormRef, RowLine, Slot};
+use crate::test_support::{cells_of, folder, form, open_dir, presentation_of};
+use crate::tests::content::{content_cell_of, revision, rows_of, run};
 use crate::tests::label_editor::edit_json;
 use crate::tree::tests::select_row;
-use crate::{AppState, FormIntent, Intent};
+use crate::{AppState, FormIntent, Intent, TreeDetail};
 
 const VIEW: &str = "racine";
 
@@ -26,7 +26,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 /// tree shows the root, the items and their parts; the root is selected. `part`: the first part
 /// of the second item.
 fn application(part: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.46", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.47", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "ElementLabel", "element": "Item.parts",
               "texts": [ { "lang": "fr", "text": "Pièces" } ] },
@@ -38,7 +38,8 @@ fn application(part: Json) -> (TempDir, AppState) {
         "presentations": { "items": [
             { "class": "Root", "tree": { "children": [ { "path": "items" } ] },
               "form": { "elements": [ { "_type_": "Field", "path": "items",
-                  "widget": { "_type_": "ContentTable", "filter": true } } ] } },
+                  "widget": { "_type_": "ContentWithForm",
+                      "viewer": { "_type_": "ContentTable", "filter": true } } } ] } },
             { "class": "Item", "label": { "path": "name" },
               "tree": { "children": [ { "path": "parts" } ] } },
             { "class": "Part", "label": { "path": "name" } } ] },
@@ -80,61 +81,88 @@ fn select(state: &mut AppState, place: usize) {
     run(state, intent);
 }
 
-/// The text of the first field of the object of `line`.
-fn name_of(state: &AppState, line: &RowLine) -> String {
-    row_values_of(state, VIEW, line).swap_remove(0).1
-}
-
-/// The detail: the label of each content, then its lines, each after its depth; `+` for the
-/// button that adds, with its label if it has one, and `-` for an empty reference.
-fn detail(state: &AppState) -> Vec<(String, Vec<String>)> {
-    let Some(TableDetail::Contents(contents)) = form(state, VIEW).table_detail(&table(state))
+/// The text of the first field of the object of `line`, a row of the content `cell` of `form`.
+fn name_in(form: FormRef<'_>, cell: &ContentCell, line: &RowLine) -> String {
+    let FormCell::Widget(field) = &form.row_form(line.class).expect("a row form").fields[0].cell
     else {
-        panic!("the contents of a row")
+        panic!("a field")
     };
-    let text = |line: &ContentLine| match line {
-        ContentLine::Row(row) => name_of(state, row),
-        ContentLine::Empty { .. } => "-".to_owned(),
-        ContentLine::Add(add) => format!("+{}", add.label.as_deref().unwrap_or_default()),
-    };
-    (contents.iter())
-        .map(|content| {
-            let lines = content.lines.iter();
-            let lines = lines.map(|line| format!("{} {}", line.depth(), text(line)));
-            (content.label.to_owned(), lines.collect())
-        })
-        .collect()
-}
-
-/// The lines of the first content of the detail.
-fn parts(state: &AppState) -> Vec<String> {
-    detail(state).remove(0).1
-}
-
-/// The line `place` of the first content of the detail.
-fn detail_line(state: &AppState, place: usize) -> ContentLine {
-    match form(state, VIEW).table_detail(&table(state)) {
-        Some(TableDetail::Contents(contents)) => contents[0].lines[place].clone(),
+    match form.row(cell, line).value(field) {
+        FieldValue::Text(text) => text,
         other => panic!("{other:?}"),
     }
 }
 
-fn detail_row(state: &AppState, place: usize) -> RowLine {
-    detail_line(state, place).row().expect("a row").clone()
+/// The contents in the form of the row selected, each with this form and its label.
+fn contents(state: &AppState) -> Vec<(String, FormRef<'_>, &ContentCell)> {
+    let cells = cells_of(form(state, VIEW));
+    (1..cells.len())
+        .filter_map(|place| match (cells[place - 1].1, cells[place]) {
+            (FormCell::Label(label), (form, FormCell::Content(content))) => {
+                Some((label.clone(), form, content))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
-/// Adds a part at the end of the first content of the detail.
+/// The form of the row: the label of each content, then its lines, each after its depth; `+` for
+/// the button that adds, with its label if it has one, and `-` for an empty reference.
+fn detail(state: &AppState) -> Vec<(String, Vec<String>)> {
+    (contents(state).into_iter())
+        .map(|(label, form, cell)| {
+            let text = |line: &ContentLine| match line {
+                ContentLine::Row(row) => name_in(form, cell, row),
+                ContentLine::Empty { .. } => "-".to_owned(),
+                ContentLine::Add(add) => format!("+{}", add.label.as_deref().unwrap_or_default()),
+            };
+            let lines = form.content_lines(cell);
+            let lines = lines.iter();
+            let lines = lines.map(|line| format!("{} {}", line.depth(), text(line)));
+            (label, lines.collect())
+        })
+        .collect()
+}
+
+/// The lines of the parts of the row selected.
+fn parts(state: &AppState) -> Vec<String> {
+    detail(state).remove(0).1
+}
+
+/// The parts of the row selected, with the form that shows them.
+fn parts_cell(state: &AppState) -> (FormRef<'_>, &ContentCell) {
+    let (_, form, cell) = contents(state).remove(0);
+    (form, cell)
+}
+
+/// The row at the line `place` of the parts.
+fn detail_row(state: &AppState, place: usize) -> RowLine {
+    let (form, cell) = parts_cell(state);
+    form.content_lines(cell)[place]
+        .row()
+        .expect("a row")
+        .clone()
+}
+
+/// Adds a part to the row selected.
 fn add_part(state: &mut AppState) {
-    let Some(TableDetail::Contents(contents)) = form(state, VIEW).table_detail(&table(state))
-    else {
-        panic!("the contents of a row")
-    };
-    let Some(ContentLine::Add(add)) = contents[0].lines.last().cloned() else {
+    let (shown, cell) = parts_cell(state);
+    let Some(ContentLine::Add(add)) = shown.content_lines(cell).last().cloned() else {
         panic!("a button that adds")
     };
-    let shown = form(state, VIEW);
     let class = shown.content_classes(add.reference)[0].0;
-    let intent = shown.add_intent(&table(state), &add, class);
+    let intent = shown.add_intent(cell, &add, class);
+    run(state, intent);
+}
+
+/// Types `text` in the first field of `line`, a part of the row selected.
+fn type_part(state: &mut AppState, line: &RowLine, text: &str) {
+    let (shown, cell) = parts_cell(state);
+    let row_form = shown.row_form(line.class).expect("a row form");
+    let FormCell::Widget(field) = &row_form.fields[0].cell else {
+        panic!("a field")
+    };
+    let intent = (shown.row(cell, line)).type_intent(field, text.to_owned());
     run(state, intent);
 }
 
@@ -152,7 +180,8 @@ pub(crate) fn type_name(state: &mut AppState, line: &RowLine, text: &str) {
 /// The names of the rows of the table, in the order shown.
 fn names(state: &AppState) -> Vec<String> {
     let rows = rows_of(state, VIEW);
-    rows.iter().map(|row| name_of(state, row)).collect()
+    let (shown, cell) = (form(state, VIEW), table(state));
+    (rows.iter().map(|row| name_in(shown, &cell, row))).collect()
 }
 
 fn apply(state: &mut AppState) {
@@ -164,9 +193,9 @@ fn selected(state: &AppState) -> Option<usize> {
     form(state, VIEW).selected_row(&table(state))
 }
 
-/// Scenarios "Ligne sélectionnée" and "Autre ligne".
+/// Scenario "Ligne sélectionnée", then another row.
 #[test]
-fn detail_of_the_row_selected() {
+fn form_of_the_row_selected() {
     let (_dir, mut state) = opened();
     select(&mut state, 1);
     let found = detail(&state);
@@ -221,14 +250,13 @@ fn content_cited_twice() {
 #[test]
 fn no_row_selected() {
     let (_dir, state) = opened();
-    let invite = form(&state, VIEW).table_detail(&table(&state));
-    let text = "Sélectionnez une ligne pour voir : Pièces, Remarque".to_owned();
-    assert_eq!(invite, Some(TableDetail::Invite(text)));
+    let invite = form(&state, VIEW).row_detail(&table(&state));
+    assert!(matches!(invite, Some(TreeDetail::Invite(_))));
 }
 
-/// Scenario "Contenu du détail modifié": the detail and the cells are in the same copy.
+/// The contents of the form and the cells are in the same copy.
 #[test]
-fn detail_and_cell_applied_together() {
+fn content_and_cell_applied_together() {
     let (_dir, mut state) = opened();
     let before = revision(&state);
     select(&mut state, 1);
@@ -239,7 +267,7 @@ fn detail_and_cell_applied_together() {
         "the selection stays in the table"
     );
     let added = detail_row(&state, 6);
-    type_name(&mut state, &added, "b3");
+    type_part(&mut state, &added, "b3");
     let first = row(&state, 0);
     type_name(&mut state, &first, "z");
     apply(&mut state);
@@ -255,28 +283,30 @@ fn detail_and_cell_applied_together() {
     );
 }
 
-/// An object of the detail moved, then removed: the row selected stays the same.
+/// An object of the form moved, then removed: the row selected stays the same.
 #[test]
-fn object_of_the_detail_moved_and_removed() {
+fn object_of_the_form_moved_and_removed() {
     let (_dir, mut state) = opened();
     select(&mut state, 1);
     let second = detail_row(&state, 2);
-    let up = form(&state, VIEW).move_intent(&table(&state), &second, true);
+    let (shown, cell) = parts_cell(&state);
+    let up = shown.move_intent(cell, &second, true);
     run(&mut state, up);
     assert_eq!(parts(&state)[0], "0 b2");
     assert_eq!(selected(&state), Some(1));
 
     let first = detail_row(&state, 0);
-    let remove = form(&state, VIEW).remove_intent(&table(&state), &first);
+    let (shown, cell) = parts_cell(&state);
+    let remove = shown.remove_intent(cell, &first);
     run(&mut state, remove);
     assert_eq!(parts(&state), ["0 b1", "1 +", "0 +"]);
     assert_eq!(selected(&state), Some(1));
 }
 
-/// The row selected moved by the button of the table, then the rows filtered: the detail
+/// The row selected moved by the button of the table, then the rows filtered: the form
 /// follows its row.
 #[test]
-fn detail_follows_its_row() {
+fn form_follows_its_row() {
     let (_dir, mut state) = opened();
     select(&mut state, 1);
     let buttons = form(&state, VIEW)
@@ -294,9 +324,9 @@ fn detail_follows_its_row() {
     assert_eq!(parts(&state)[0], "0 b1");
 }
 
-/// Scenario "Ligne ajoutée".
+/// Scenario "Ligne ajoutée, ligne retirée", for the row added.
 #[test]
-fn row_added_with_an_empty_detail() {
+fn row_added_with_empty_contents() {
     let (_dir, mut state) = opened();
     let buttons = form(&state, VIEW)
         .table_buttons(&table(&state))
@@ -311,7 +341,7 @@ fn row_added_with_an_empty_detail() {
     );
 }
 
-/// Scenario "Problème dans une ligne non sélectionnée": a part without its name.
+/// Requirement "Problèmes hors des colonnes": a part without its name, in a row not selected.
 #[test]
 fn problem_in_a_row_not_selected() {
     let (_dir, mut state) = application(json!({}));
@@ -326,23 +356,28 @@ fn problem_in_a_row_not_selected() {
     assert_eq!([marked(0), marked(1), marked(2)], [None, Some(1), None]);
     assert_eq!(set.banner().map(|problems| problems.count), Some(1));
 
-    // In its detail, its field is framed, and its row still tells it.
+    // In its form, its field is framed, and its row still tells it.
     select(&mut state, 1);
     let line = detail_row(&state, 0);
-    let shown = form(&state, VIEW);
-    let row_form = shown.row_form(line.class).expect("a row form");
+    let (parts, parts_cell) = parts_cell(&state);
+    let row_form = parts.row_form(line.class).expect("a row form");
     let FormCell::Widget(name) = &row_form.fields[0].cell else {
         panic!("a field")
     };
+    let shown = form(&state, VIEW);
     let set = shown.problem_set();
-    assert!(set.row(&cell, &line).field(name).is_some());
+    let Some(TreeDetail::Object { object, .. }) = shown.row_detail(&cell) else {
+        panic!("the form of the row")
+    };
+    let inner = set.content_object(&cell, Slot::Object(object));
+    assert!(inner.row(parts_cell, &line).field(name).is_some());
     assert!(set.table_row(&cell, &row(&state, 1)).is_some());
 }
 
-/// Scenario "Saisie en cours dans le détail": the field typed in goes away with its row, and
+/// Scenario "Saisie en cours dans la fiche": the field typed in goes away with its row, and
 /// never tells that it is left.
 #[test]
-fn row_selected_during_a_typing_of_the_detail() {
+fn row_selected_during_a_typing_in_the_form() {
     let (_dir, mut state) = opened();
     let problems = |state: &AppState| {
         let shown = form(state, VIEW);
@@ -350,7 +385,7 @@ fn row_selected_during_a_typing_of_the_detail() {
     };
     select(&mut state, 1);
     let line = detail_row(&state, 0);
-    type_name(&mut state, &line, "");
+    type_part(&mut state, &line, "");
     assert_eq!(problems(&state), None, "during the typing");
     // The same row again: the field is still there.
     select(&mut state, 1);
@@ -359,9 +394,9 @@ fn row_selected_during_a_typing_of_the_detail() {
     assert_eq!(problems(&state), Some(1), "once the field is gone");
 }
 
-/// Scenario "Objet reçu": a part of the third item, selected in the tree.
+/// Scenario "Objet reçu dans une fiche": a part of the third item, selected in the tree.
 #[test]
-fn object_of_a_detail_received() {
+fn object_of_a_form_received() {
     let (_dir, mut state) = opened();
     let place = crate::tree::tests::row(&state, "c1");
     select_row(&mut state, place);
@@ -371,4 +406,76 @@ fn object_of_a_detail_received() {
         .expect("shown");
     assert_eq!(revealed.row, Some(2));
     assert_eq!(parts(&state)[0], "0 c1");
+}
+
+/// Shows the parts of an item in a table with the form of its row too, in the form of its own row.
+fn nested() -> (TempDir, AppState) {
+    let (dir, _) = opened();
+    edit_json(&dir.path().join("app.json"), |app| {
+        presentation_of(app, "Item")["form"] = json!({ "elements": [
+            { "_type_": "Field", "path": "name" },
+            { "_type_": "Field", "path": "parts", "widget": { "_type_": "ContentWithForm",
+                "viewer": { "_type_": "ContentTable" }, "side": "right" } } ] });
+    });
+    let mut state = open_dir(&dir);
+    select_row(&mut state, 0);
+    (dir, state)
+}
+
+/// The table of the parts, in the form of the item selected.
+fn inner_table(state: &AppState) -> (FormRef<'_>, &ContentCell) {
+    (cells_of(form(state, VIEW)).into_iter())
+        .filter_map(|(form, cell)| match cell {
+            FormCell::Content(content) if content.is_table() => Some((form, content)),
+            _ => None,
+        })
+        .nth(1)
+        .expect("the table of the parts")
+}
+
+fn select_part(state: &mut AppState, place: usize) {
+    let (shown, cell) = inner_table(state);
+    let intent = shown.select_intent(cell, shown.table_rows(cell)[place]);
+    run(state, intent);
+}
+
+/// Scenario "Fiche dans une fiche".
+#[test]
+fn form_in_a_form() {
+    let (_dir, mut state) = nested();
+    let before = revision(&state);
+    select(&mut state, 1);
+    let (shown, cell) = inner_table(&state);
+    assert_eq!(shown.table_rows(cell).len(), 2);
+    assert!(matches!(
+        shown.row_detail(cell),
+        Some(TreeDetail::Invite(_))
+    ));
+    select_part(&mut state, 1);
+    // The form of the part `b2`, whose part `b21` is in lines.
+    assert_eq!(detail(&state).remove(0).1[0], "0 b21");
+    let line = detail_row(&state, 0);
+    type_part(&mut state, &line, "b22");
+    apply(&mut state);
+    assert_eq!(revision(&state), before + 1);
+    assert_eq!(selected(&state), Some(1));
+    let (shown, cell) = inner_table(&state);
+    assert_eq!(shown.selected_row(cell), Some(1));
+    assert_eq!(detail(&state).remove(0).1[0], "0 b22");
+
+    // Another item: no row of its own table is selected.
+    select(&mut state, 0);
+    let (shown, cell) = inner_table(&state);
+    assert_eq!(shown.selected_row(cell), None);
+}
+
+/// Scenario "Objet reçu dans une fiche", in two tables.
+#[test]
+fn object_received_in_a_form_in_a_form() {
+    let (_dir, mut state) = nested();
+    let place = crate::tree::tests::row(&state, "b2");
+    select_row(&mut state, place);
+    assert_eq!(selected(&state), Some(1));
+    let (shown, cell) = inner_table(&state);
+    assert_eq!(shown.selected_row(cell), Some(1));
 }

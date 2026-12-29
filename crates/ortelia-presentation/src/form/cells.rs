@@ -1,6 +1,7 @@
 //! The cells of a form, built from its definition: the grid, the fields, the lists of a reference,
 //! and the search of a cell by what it shows.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use ortelia_config::{
@@ -255,6 +256,21 @@ pub(super) fn cell_cites(cell: &FormCell, chooser: usize) -> bool {
     matches!(cited, Some(FieldChooser::Tree { id, .. }) if id.index() == chooser)
 }
 
+/// The form of the presentation of `class`, or of its nearest super class that declares one, or else
+/// the form deduced from the model, with its containments if `contents`.
+pub(super) fn checked_form<'a>(
+    app: &'a CheckedApp,
+    model: &Model,
+    set: SetId,
+    class: ClassId,
+    contents: bool,
+) -> Cow<'a, CheckedGrid> {
+    match app.form_of(model, set, class) {
+        Some(form) => Cow::Borrowed(form),
+        None => Cow::Owned(deduced_form(model, class, contents)),
+    }
+}
+
 /// The form of `class`: that of its presentation, or of its nearest super class that declares
 /// one, or else the form deduced from the model, with its containments if `contents`. The properties
 /// `left_out` are not in it.
@@ -267,14 +283,7 @@ pub(super) fn form_of(
     left_out: &[Feature],
     lookup: &mut LabelLookup<'_>,
 ) -> FormGrid {
-    let deduced;
-    let checked = match app.form_of(model, set, class) {
-        Some(form) => form,
-        None => {
-            deduced = deduced_form(model, class, contents);
-            &deduced
-        }
-    };
+    let checked = &checked_form(app, model, set, class, contents);
     let mut builder = Builder {
         app,
         model,

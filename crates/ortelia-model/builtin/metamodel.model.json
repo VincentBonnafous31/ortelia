@@ -95,6 +95,17 @@
                   }
                 ]
               }
+            },
+            {
+              "name": "borneSuperieureAbsente",
+              "message": "contrainte-bornes",
+              "condition": {
+                "_type_": "Or",
+                "conditions": [
+                  { "_type_": "IsSet", "path": "upperBound" },
+                  { "_type_": "Compare", "path": "lowerBound", "op": "LE", "value": "1" }
+                ]
+              }
             }
           ]
         },
@@ -118,7 +129,13 @@
                 "_type_": "Or",
                 "conditions": [
                   { "_type_": "Not", "condition": { "_type_": "Compare", "path": "identifier", "op": "EQ", "value": "true" } },
-                  { "_type_": "Compare", "path": "lowerBound", "op": "EQ", "value": "1" }
+                  {
+                    "_type_": "And",
+                    "conditions": [
+                      { "_type_": "IsSet", "path": "lowerBound" },
+                      { "_type_": "Compare", "path": "lowerBound", "op": "EQ", "value": "1" }
+                    ]
+                  }
                 ]
               }
             }

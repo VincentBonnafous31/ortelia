@@ -6,9 +6,9 @@
 //! buttons come from the presentation. The table takes the whole width of the form and, when
 //! its rows need more, the height that remains in the visible part of the form: it then scrolls
 //! alone, under its headers. A cell always holds its widget, without frame at rest: a click in a
-//! text starts the typing where the click is. What the row selected holds besides its cells is
-//! drawn under the table, as a content in lines; the table then stops at half of the visible part,
-//! or further if the rest of the form leaves room free.
+//! text starts the typing where the click is. With the form of its row selected under it (widget
+//! `ContentWithForm`), the table stops at half of the visible part, or further if the rest of the
+//! form leaves room free.
 //! A table whose rows begin with the icon of their object has a column more for them, before the
 //! others: of a fixed width, without header.
 
@@ -19,7 +19,7 @@ use egui::{
 use egui_extras::{Column, TableBuilder};
 use ortelia_presentation::{
     AddButton, ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormLayout, FormRef,
-    MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowLine, TableButtons, TableColumn, TableDetail,
+    MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowLine, TableButtons, TableColumn,
 };
 
 use super::content::row_field_width;
@@ -36,9 +36,9 @@ const CELL_MARGIN: f32 = 2.0;
 /// The width of the column of the icons of the rows.
 const ICON_COLUMN: f32 = ICON_SIZE + 2.0 * CELL_MARGIN;
 /// The smallest height of a table that scrolls, in rows: in a very low view, the form scrolls.
-const MIN_ROWS: f32 = 10.0;
-/// The same for a table that has a detail under it.
-pub(super) const MIN_ROWS_WITH_DETAIL: f32 = 3.0;
+pub(super) const MIN_ROWS: f32 = 10.0;
+/// The same for a table or a tree that has a form under it.
+pub(super) const MIN_ROWS_OVER_FORM: f32 = 3.0;
 /// The width that a column takes at most by itself; the user may widen it.
 const WIDE: f32 = 320.0;
 /// The rows measured to give their widths to the columns.
@@ -93,48 +93,24 @@ struct RowsState {
 }
 
 impl Drawer<'_> {
-    /// Draws the content of `cell` in a table, with what its row selected holds besides its cells.
+    /// Draws the content of `cell` in a table, with the form of its row selected if it has one,
+    /// placed by `layout`.
     pub(super) fn draw_table(
-        &mut self,
-        ui: &mut egui::Ui,
-        cell: &ContentCell,
-        columns: &[TableColumn],
-    ) {
-        let detail = self.form.table_detail(cell);
-        let selected = self.draw_table_rows(ui, cell, columns, detail.is_some());
-        if let Some(detail) = detail {
-            self.draw_detail(ui, cell, selected, &detail);
-        }
-    }
-
-    /// Draws the content of `cell`, with a row per object, in a table, and under it the form of its
-    /// row selected, placed by `layout`.
-    pub(super) fn draw_row_table(
         &mut self,
         ui: &mut egui::Ui,
         cell: &ContentCell,
         layout: Option<&FormLayout>,
     ) {
-        let form = self.form;
-        let detail = form.row_detail(cell);
-        let columns = form.content_columns(cell).unwrap_or_default();
-        self.draw_table_rows(ui, cell, columns, detail.is_some());
-        if let Some(detail) = detail {
-            self.draw_object_detail(ui, cell, detail, layout);
-        }
+        self.draw_table_bar(ui, cell);
+        self.draw_with_detail(ui, cell, layout, |drawer, ui, over| {
+            drawer.draw_table_rows(ui, cell, over);
+        });
     }
 
-    /// Draws the line above the table of `cell`, then its rows, which leave room for a detail if
-    /// `detailed`. Gives the key of the row selected.
-    fn draw_table_rows(
-        &mut self,
-        ui: &mut egui::Ui,
-        cell: &ContentCell,
-        columns: &[TableColumn],
-        detailed: bool,
-    ) -> Option<ContentId> {
-        self.draw_table_bar(ui, cell);
+    /// Draws the rows of the table of `cell`, which leave room for a form under them if `over`.
+    fn draw_table_rows(&mut self, ui: &mut egui::Ui, cell: &ContentCell, over: bool) {
         let form = self.form;
+        let columns = form.content_columns(cell).unwrap_or_default();
         let id = scope::id(
             ui.ctx(),
             ("content_table", form.id(), form.content_path(cell)),
@@ -153,10 +129,10 @@ impl Drawer<'_> {
         let row_height = table.row_height(ui, &widths);
         let pitch = row_height + spacing.y;
         let head = HEADER_HEIGHT + spacing.y;
-        // All the rows if they fit in what remains of the visible part, or, when there is a detail
+        // All the rows if they fit in what remains of the visible part, or, when there is a form
         // to see below, of its first half or what the rest leaves free; else this room.
-        let (share, least) = if detailed {
-            (0.5, MIN_ROWS_WITH_DETAIL)
+        let (share, least) = if over {
+            (0.5, MIN_ROWS_OVER_FORM)
         } else {
             (1.0, MIN_ROWS)
         };
@@ -164,9 +140,9 @@ impl Drawer<'_> {
         let drawn = widths.iter().map(|width| width + spacing.x).sum::<f32>();
         // The room of a row in an empty table: it does not pass for a line.
         let wanted = head + rows.len().max(1) as f32 * pitch;
-        let (height, shrinks) = if detailed {
-            let above = form.has_row_form(cell);
-            Filling::height(ui, &form, self.page.height, (wanted, room), above)
+        let (height, shrinks) = if over {
+            // The form of a row may show another list.
+            Filling::height(ui, &form, self.page.height, (wanted, room), !self.inner)
         } else {
             (wanted.min(room), false)
         };
@@ -210,7 +186,7 @@ impl Drawer<'_> {
                     .min_scrolled_height(0.0)
                     .max_scroll_height(size.y - head);
                 if let Some(row) = state.selected.filter(|_| shrinks) {
-                    // The detail of a row just selected may take its place: it stays in sight.
+                    // The form of a row just selected may take its place: it stays in sight.
                     // By the offset, at once: `scroll_to_row` acts in the next frame, and a
                     // widget not drawn in this one would lose the focus.
                     let least = (row + 1) as f32 * pitch - (size.y - head);
@@ -302,7 +278,6 @@ impl Drawer<'_> {
         } else if revealed.is_some() {
             ui.scroll_to_rect(area, None);
         }
-        state.selected.map(|row| rows[row].key)
     }
 
     /// The height that rows drawn at the cursor may take: what remains of the part `share` of the
@@ -310,35 +285,6 @@ impl Drawer<'_> {
     pub(super) fn room_for_rows(&self, ui: &egui::Ui, share: f32, least: f32) -> f32 {
         let room = share * self.page.height - (ui.cursor().top() - self.page.top);
         room.max(least).floor()
-    }
-
-    /// Draws under the table of `cell` what the row `selected` holds besides its cells.
-    fn draw_detail(
-        &mut self,
-        ui: &mut egui::Ui,
-        cell: &ContentCell,
-        selected: Option<ContentId>,
-        detail: &TableDetail<'_>,
-    ) {
-        let contents = match detail {
-            TableDetail::Invite(text) => return draw_invitation(ui, text),
-            TableDetail::Contents(contents) => contents,
-        };
-        for (index, content) in contents.iter().enumerate() {
-            // The widgets of a row never pass for those of another one at the same place.
-            ui.push_id((selected, index), |ui| {
-                ui.horizontal_top(|ui| {
-                    // The label at the height of the first line.
-                    let size =
-                        egui::vec2(text_width(ui, content.label), ui.spacing().interact_size.y);
-                    let layout = Layout::left_to_right(Align::Center);
-                    ui.allocate_ui_with_layout(size, layout, |ui| {
-                        ui.add(egui::Label::new(content.label).extend());
-                    });
-                    self.draw_lines(ui, cell, &content.lines);
-                });
-            });
-        }
     }
 
     /// Draws the line above a table: its label, its buttons, the entries of its toolbar, then its
@@ -577,7 +523,11 @@ impl Table<'_> {
         let available = ui.available_width() - gaps - spacing.scroll.allocated_width();
         let labels: Vec<&str> = columns.iter().map(|column| column.label.as_str()).collect();
         let scale = ui.ctx().pixels_per_point().to_bits();
-        let measured_for = id.with((form.object(), labels, scale));
+        // Those that the presentation declares change without the object, in the design mode.
+        let declared: Vec<Option<u32>> = (columns.iter())
+            .map(|column| column.width.map(f32::to_bits))
+            .collect();
+        let measured_for = id.with((form.object(), labels, declared, scale));
 
         let key = id.with("widths");
         let kept = ui
@@ -625,7 +575,7 @@ impl Table<'_> {
                     .filter_map(|row| form.table_cell(cell, row, column))
                     .map(|shown| row_field_width(ui, shown.form, shown.cell) + 2.0 * CELL_MARGIN)
                     .fold(header, f32::max);
-                (widest.min(WIDE).max(least), least)
+                (column.width.unwrap_or(widest.min(WIDE)).max(least), least)
             })
             .unzip()
     }

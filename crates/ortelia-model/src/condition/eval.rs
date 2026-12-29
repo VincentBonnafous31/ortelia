@@ -34,13 +34,18 @@ pub fn holds(
     obj: ObjectId,
     edits: &Edits<'_>,
 ) -> bool {
-    // Without a table: a single `Unique` scans the neighbours, and stops at the first equal.
-    Evaluator {
-        store,
-        document: None,
-        neighbours: None,
-    }
-    .holds(condition, obj, edits)
+    Evaluator::once(store).holds(condition, obj, edits)
+}
+
+/// `true` if the condition of a constraint is broken by `obj`, read as in [`holds`]: see
+/// [`Evaluator::is_violated`].
+pub fn is_violated(
+    condition: &CheckedCondition,
+    store: &Store,
+    obj: ObjectId,
+    edits: &Edits<'_>,
+) -> bool {
+    Evaluator::once(store).is_violated(condition, obj, edits)
 }
 
 /// The value of an attribute as the key of a table: equal keys for the values that
@@ -114,6 +119,16 @@ impl<'s> Evaluator<'s> {
         }
     }
 
+    /// For a single evaluation, without a table: a `Unique` scans the neighbours, and stops at the
+    /// first equal.
+    fn once(store: &'s Store) -> Evaluator<'s> {
+        Evaluator {
+            store,
+            document: None,
+            neighbours: None,
+        }
+    }
+
     /// Evaluates conditions on the objects of a draft, whose store is `draft`. It keeps the
     /// targets of its references by name only: a path that goes through one of them goes on in
     /// `document`, with the object that the name designates there.
@@ -129,8 +144,8 @@ impl<'s> Evaluator<'s> {
         walk((self.store, obj), self.document, via, edits)
     }
 
-    /// The value of the attribute of `target`; `None` if its path stops on an empty or
-    /// unresolved reference. `Value::Unset` for an attribute without a value.
+    /// The value of the attribute of `target`; `None` for an attribute without a value, or if its
+    /// path stops on an empty or unresolved reference.
     fn read<'v>(&self, obj: ObjectId, target: &Target, edits: &'v Edits<'_>) -> Option<Value<'v>>
     where
         's: 'v,
@@ -139,20 +154,20 @@ impl<'s> Evaluator<'s> {
             // The check gives an attribute to every comparison.
             return None;
         };
-        if target.via.is_empty() {
-            return Some(edits.get(self.store, obj, attr));
-        }
-        let (store, reached) = self.reach(obj, &target.via, edits)?;
-        Some(store.get(reached, attr))
+        let value = if target.via.is_empty() {
+            edits.get(self.store, obj, attr)
+        } else {
+            let (store, reached) = self.reach(obj, &target.via, edits)?;
+            store.get(reached, attr)
+        };
+        (!matches!(value, Value::Unset)).then_some(value)
     }
 
     /// `true` if the feature of `target` has a value: an attribute set, or a non-containment
     /// reference that designates at least one object or keeps an identifier.
     fn is_set(&self, obj: ObjectId, target: &Target, edits: &Edits<'_>) -> bool {
         match target.feature {
-            Feature::Attribute(_) => {
-                (self.read(obj, target, edits)).is_some_and(|value| !matches!(value, Value::Unset))
-            }
+            Feature::Attribute(_) => self.read(obj, target, edits).is_some(),
             Feature::Reference(reference) => {
                 if target.via.is_empty()
                     && let Some(chosen) = edits.link(reference)
@@ -197,55 +212,99 @@ impl<'s> Evaluator<'s> {
         }
     }
 
-    /// `true` if `condition` holds for `obj`: see [`holds`].
+    /// `true` if `condition` holds for `obj`: see [`holds`]. A comparison without a value is
+    /// false.
     pub fn holds(
         &mut self,
         condition: &CheckedCondition,
         obj: ObjectId,
         edits: &Edits<'_>,
     ) -> bool {
+        self.answer(condition, obj, edits, Some(false)) == Some(true)
+    }
+
+    /// `true` if `condition`, that of a constraint, is false for `obj`. A comparison without a
+    /// value has no answer, and a constraint without an answer is respected, as a `CHECK` of SQL
+    /// is.
+    pub fn is_violated(
+        &mut self,
+        condition: &CheckedCondition,
+        obj: ObjectId,
+        edits: &Edits<'_>,
+    ) -> bool {
+        self.answer(condition, obj, edits, None) == Some(false)
+    }
+
+    /// The answer of `condition` for `obj`, `None` if it has none; `absent` is that of a term
+    /// that compares a value absent.
+    fn answer(
+        &mut self,
+        condition: &CheckedCondition,
+        obj: ObjectId,
+        edits: &Edits<'_>,
+        absent: Option<bool>,
+    ) -> Option<bool> {
         match condition {
             CheckedCondition::Compare { target, op, value } => {
                 match self.read(obj, target, edits) {
-                    Some(stored) => compare(&stored, *op, &value.as_value()),
-                    None => false,
+                    Some(stored) => Some(compare(&stored, *op, &value.as_value())),
+                    None => absent,
                 }
             }
-            CheckedCondition::In { target, values } => {
-                self.read(obj, target, edits).is_some_and(|stored| {
-                    values
-                        .iter()
-                        .any(|value| compare(&stored, CompareOp::Eq, &value.as_value()))
-                })
-            }
-            CheckedCondition::IsSet(target) => self.is_set(obj, target, edits),
+            CheckedCondition::In { target, values } => match self.read(obj, target, edits) {
+                Some(stored) => Some(
+                    (values.iter()).any(|value| compare(&stored, CompareOp::Eq, &value.as_value())),
+                ),
+                None => absent,
+            },
+            CheckedCondition::IsSet(target) => Some(self.is_set(obj, target, edits)),
             CheckedCondition::CompareAttributes { path, op, other } => {
                 match (self.read(obj, path, edits), self.read(obj, other, edits)) {
-                    (Some(first), Some(second)) => compare(&first, *op, &second),
-                    _ => false,
+                    (Some(first), Some(second)) => Some(compare(&first, *op, &second)),
+                    _ => absent,
                 }
             }
-            CheckedCondition::InstanceOf { via, class } => {
-                self.reach(obj, via, edits).is_some_and(|(store, reached)| {
-                    store
-                        .model()
-                        .is_subclass_of(store.class_of(reached), *class)
-                })
-            }
+            CheckedCondition::InstanceOf { via, class } => match self.reach(obj, via, edits) {
+                Some((store, reached)) => {
+                    let model = store.model();
+                    Some(model.is_subclass_of(store.class_of(reached), *class))
+                }
+                None => absent,
+            },
             CheckedCondition::Unique { attr, among } => {
                 let term = std::ptr::from_ref(condition) as usize;
-                self.unique(term, obj, attr, among, edits)
+                Some(self.unique(term, obj, attr, among, edits))
             }
-            CheckedCondition::Cycle { via } => self.cycle(obj, via, edits),
-            // `all` and `any` stop at the first term that decides, like `&&` and `||`.
+            CheckedCondition::Cycle { via } => Some(self.cycle(obj, via, edits)),
             CheckedCondition::And(conditions) => {
-                conditions.iter().all(|c| self.holds(c, obj, edits))
+                self.combine(conditions, obj, edits, absent, false)
             }
-            CheckedCondition::Or(conditions) => {
-                conditions.iter().any(|c| self.holds(c, obj, edits))
+            CheckedCondition::Or(conditions) => self.combine(conditions, obj, edits, absent, true),
+            CheckedCondition::Not(condition) => {
+                (self.answer(condition, obj, edits, absent)).map(|answer| !answer)
             }
-            CheckedCondition::Not(condition) => !self.holds(condition, obj, edits),
         }
+    }
+
+    /// The answer of an `And` (`decisive`: false) or of an `Or` (true): the first term that
+    /// gives `decisive` decides, like `&&` and `||`; else a term without an answer leaves none.
+    fn combine(
+        &mut self,
+        conditions: &[CheckedCondition],
+        obj: ObjectId,
+        edits: &Edits<'_>,
+        absent: Option<bool>,
+        decisive: bool,
+    ) -> Option<bool> {
+        let mut combined = Some(!decisive);
+        for condition in conditions {
+            match self.answer(condition, obj, edits, absent) {
+                Some(answer) if answer == decisive => return Some(decisive),
+                Some(_) => {}
+                None => combined = None,
+            }
+        }
+        combined
     }
 
     /// `true` if no neighbour of `obj` has its value of the attribute named `attr`: the other
@@ -430,9 +489,6 @@ fn step<'s>(
 /// (`same_value`); an order compares numbers and dates only, the others being refused by the
 /// check.
 fn compare(stored: &Value<'_>, op: CompareOp, expected: &Value<'_>) -> bool {
-    if matches!(stored, Value::Unset) || matches!(expected, Value::Unset) {
-        return false;
-    }
     let ordering = || order(stored, expected);
     match op {
         CompareOp::Eq => same_value(stored, expected),

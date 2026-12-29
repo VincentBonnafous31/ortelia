@@ -20,15 +20,6 @@ use super::{
 };
 
 impl Drawer<'_> {
-    /// Draws the content of `cell`, in lines or in a table.
-    pub(super) fn draw_content(&mut self, ui: &mut egui::Ui, cell: &ContentCell) {
-        let form = self.form;
-        if let Some(columns) = form.content_columns(cell) {
-            return self.draw_table(ui, cell, columns);
-        }
-        self.draw_lines(ui, cell, &form.content_lines(cell));
-    }
-
     /// Draws the content of `cell` in the form of its object, whose layout is `layout` (`None`
     /// without object): in a frame, the box named by the label of the field, or this label and the
     /// list of the classes when there are several; then the grid of the class of the object.
@@ -92,17 +83,13 @@ impl Drawer<'_> {
         mark_problems(ui, response, self.problems.content(cell, &content))
     }
 
-    /// Draws `lines`, lines of the content of `cell`, one under the other, each shifted by its
+    /// Draws the content of `cell` in lines, one under the other, each shifted by its
     /// depth. The identifiers of the widgets of a line come from the cell, its object
     /// ([`RowLine::key`], which the copy of the content at its first change does not change; the
     /// index of a line without object) and the index of the field: egui keeps the cursor and what
     /// Ctrl+Z gives back under them.
-    pub(super) fn draw_lines(
-        &mut self,
-        ui: &mut egui::Ui,
-        cell: &ContentCell,
-        lines: &[ContentLine],
-    ) {
+    pub(super) fn draw_content(&mut self, ui: &mut egui::Ui, cell: &ContentCell) {
+        let lines = self.form.content_lines(cell);
         let indent = ui.spacing().indent;
         ui.vertical(|ui| {
             for (index, line) in lines.iter().enumerate() {

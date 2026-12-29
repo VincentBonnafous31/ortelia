@@ -337,7 +337,7 @@ impl AppState {
                     && let Some(state) = app.model_import.take()
                     && let Some(package) = create(&mut app.context, &state)
                 {
-                    show_package(app, state.model, package);
+                    show_package(app, package);
                 }
             }
             ModelImportIntent::Cancel => app.model_import = None,
@@ -360,7 +360,7 @@ impl AppState {
 }
 
 /// Selects the new package in the trees, whose form then shows it.
-fn show_package(app: &mut OpenedApp, model: ObjectId, package: ObjectId) {
+fn show_package(app: &mut OpenedApp, package: ObjectId) {
     let store = app.context.document().store();
     let events: Vec<_> = (app.layout.views_mut().into_iter())
         .filter_map(|view| {
@@ -368,7 +368,7 @@ fn show_package(app: &mut OpenedApp, model: ObjectId, package: ObjectId) {
             let ViewContent::Tree(tree) = &mut view.content else {
                 return None;
             };
-            Some((id, tree.created(store, model, package)))
+            Some((id, tree.created(store, package)))
         })
         .collect();
     for (view, event) in events {

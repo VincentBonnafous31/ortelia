@@ -8,7 +8,7 @@ use ortelia_model::metamodel::{ClassId, Model, RefId};
 use crate::app::{Align, Content, Direction, SortOrder, SourceFormat};
 use crate::features::CheckedFeature;
 use crate::form::CheckedGrid;
-use crate::icon::{CheckedColumnIcon, CheckedIconSection};
+use crate::icon::{CheckedColumnIcon, CheckedIconSection, IconId};
 use crate::pattern::DatePattern;
 use crate::sets::SetId;
 use crate::shortcut::Shortcut;
@@ -219,18 +219,24 @@ pub struct CheckedTreeChild {
     /// The references of the path, from the class of the presentation: all single but the last.
     /// A single containment reference in a tree of the window.
     pub links: Vec<RefId>,
+    /// `true`: in a tree view, the objects reached are under an intermediate node.
+    pub group: bool,
+    /// The icon of the intermediate node.
+    pub icon: Option<IconId>,
     /// `true`: the objects reached are not shown, their own children take their place.
     pub inline: bool,
+    /// The only objects reached that count: those of this class or of a subclass.
+    pub class: Option<ClassId>,
     /// The condition under which the child is followed, evaluated on the object of the node.
     pub when: Option<CheckedCondition>,
 }
 
 impl CheckedTreeChild {
-    /// `true` for a single containment reference without option, the only child that a tree of
+    /// `true` for a single containment reference without `inline`, `class` nor `when`, the only child that a tree of
     /// nodes accepts: that of the window, or that of a content.
     pub(super) fn is_contained(&self, model: &Model) -> bool {
         let contained = matches!(self.links[..], [link] if model.reference(link).is_containment());
-        contained && !self.inline && self.when.is_none()
+        contained && !self.inline && self.class.is_none() && self.when.is_none()
     }
 }
 

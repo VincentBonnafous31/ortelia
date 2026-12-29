@@ -8,7 +8,6 @@
 
 use ortelia_model::condition::{CheckedCondition, ConditionDef};
 use ortelia_model::metamodel::{AttrId, AttrType, BuiltinModel, ClassId, Model, RefId, Reference};
-use ortelia_model::validation::Feature;
 use serde::Deserialize;
 
 use crate::app::{MenuEntryDef, PresentationDef};
@@ -234,11 +233,10 @@ pub enum FieldWidget {
     DateField(DateFieldDef),
     /// A date and a time.
     DateTimeField(DateFieldDef),
-    /// A table of the objects of a list of contained objects, one row per object. Its columns are
-    /// the fields of the forms of their classes: two fields of the same property, or of the
-    /// same declared label, share a column. The contents of these forms, except those with the
-    /// widget `ContentColumns`, are shown under the table, for the row selected. With `rowPer`, a
-    /// row per object to designate, and the whole form of the row selected.
+    /// A table of the objects of a list of contained objects, one row per object. The columns of a
+    /// class are those of the section `table` of its presentation, as in a table of the window, or
+    /// else the fields of its form; then its contents with the widget `ContentColumns`. Two fields
+    /// of the same property, or of the same declared label, share a column.
     ContentTable(ContentTableDef),
     /// In the row of a table, a list of contained objects shown in columns: one per object that
     /// they can designate, for example the texts of a label, one per language. Out of a table,
@@ -251,9 +249,45 @@ pub enum FieldWidget {
     ContentForm(ContentFormDef),
     /// The objects of a list of contained objects, and what they contain, in a tree: under each
     /// one, the children that the section `tree` of its class declares, as in a tree of the
-    /// window. Under the tree, the form of the object selected. In a row, the objects are shown
-    /// in rows.
+    /// window. In a row, the objects are shown in rows.
     ContentTree(ContentTreeDef),
+    /// A table or a tree of a list of contained objects and, beside it, the form of the object
+    /// selected, without what the table or the tree shows already. In a row, the objects are shown
+    /// in rows.
+    ContentWithForm(ContentWithFormDef),
+}
+
+/// The options of a content shown with the form of its object selected.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ContentWithFormDef {
+    /// What shows the list.
+    pub viewer: ContentViewer,
+    /// The place of the form of the object selected.
+    #[serde(default)]
+    pub side: FormSide,
+}
+
+/// The widgets that show a list and let one of its objects be selected, chosen by `_type_`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(tag = "_type_", deny_unknown_fields)]
+pub enum ContentViewer {
+    /// As the widget `ContentTable` of a field.
+    ContentTable(ContentTableDef),
+    /// As the widget `ContentTree` of a field.
+    ContentTree(ContentTreeDef),
+}
+
+/// Where the form of the object selected is, from the table or the tree.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum FormSide {
+    #[default]
+    Below,
+    Right,
 }
 
 /// A widget without options.
@@ -280,28 +314,10 @@ pub struct ContentTableDef {
     /// The name of a single non-containment reference of the class of the objects: the table has
     /// one row per object that it can designate, even without object in the list. The first
     /// change of a row adds its object; an object left with this reference only is removed. The
-    /// contents with the widget `ContentForm` are check boxes in the cells, and the whole form
-    /// of the row selected is shown under the table. The list has no order, and a single
-    /// concrete class.
+    /// contents with the widget `ContentForm` are check boxes in the cells. The list has no order,
+    /// and a single concrete class. Without effect in the form of an object contained.
     #[serde(default, rename = "rowPer")]
     pub row_per: Option<String>,
-    /// The columns of the table, in order; the other properties of the row selected, with its
-    /// contents, are then in its form, under the table. Without it, a column per property that
-    /// the forms of the classes of the objects show. Not with `rowPer`.
-    #[serde(default)]
-    pub columns: Vec<ShownColumnDef>,
-}
-
-/// A column of the table of a content.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
-#[serde(deny_unknown_fields)]
-pub struct ShownColumnDef {
-    /// The name of an attribute, of a non-containment reference or of a content with the widget
-    /// `ContentColumns` of the objects of the list: the properties of the same name, or with the
-    /// same label key, of several classes share the column. The form of one of these
-    /// classes shows it.
-    pub path: String,
 }
 
 /// The options of the form of a content.
@@ -426,6 +442,39 @@ impl FieldWidget {
             FieldWidget::ContentColumns(_) => "ContentColumns",
             FieldWidget::ContentForm(_) => "ContentForm",
             FieldWidget::ContentTree(_) => "ContentTree",
+            FieldWidget::ContentWithForm(_) => "ContentWithForm",
+        }
+    }
+
+    /// The table that it is or holds.
+    pub(crate) fn table(&self) -> Option<&ContentTableDef> {
+        match self {
+            FieldWidget::ContentTable(table) => Some(table),
+            FieldWidget::ContentWithForm(both) => match &both.viewer {
+                ContentViewer::ContentTable(table) => Some(table),
+                ContentViewer::ContentTree(_) => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The tree that it is or holds.
+    pub(crate) fn tree(&self) -> Option<&ContentTreeDef> {
+        match self {
+            FieldWidget::ContentTree(tree) => Some(tree),
+            FieldWidget::ContentWithForm(both) => match &both.viewer {
+                ContentViewer::ContentTree(tree) => Some(tree),
+                ContentViewer::ContentTable(_) => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The place of the keys of its table or of its tree, in the field at `location`.
+    pub(crate) fn viewer_place(&self, location: &str) -> String {
+        match self {
+            FieldWidget::ContentWithForm(_) => format!("{location}.widget.viewer"),
+            _ => format!("{location}.widget"),
         }
     }
 }
@@ -495,19 +544,9 @@ pub struct CheckedTab {
     pub grid: CheckedGrid,
 }
 
-impl CheckedGrid {
-    /// `true` if it shows the objects of `list` in columns, groups and tabs included.
-    pub fn shows_in_columns(&self, list: RefId) -> bool {
-        self.elements.iter().any(|element| match element {
-            CheckedElement::Content(content) => content.reference == list && content.in_columns(),
-            element => (element.grids().into_iter()).any(|grid| grid.shows_in_columns(list)),
-        })
-    }
-}
-
 impl CheckedContentField {
     /// `true` if its objects are cells of the row that holds them.
-    fn in_columns(&self) -> bool {
+    pub fn in_columns(&self) -> bool {
         matches!(self.widget, CheckedContentWidget::Columns { .. })
     }
 }
@@ -556,6 +595,8 @@ pub struct CheckedField {
 pub struct CheckedContentField {
     pub reference: RefId,
     pub widget: CheckedContentWidget,
+    /// For a table or a tree, the place of the form of its object selected; `None`: no such form.
+    pub form_side: Option<FormSide>,
     /// The key of the label; `None`: the label of the reference.
     pub label: Option<String>,
     pub label_cell: CheckedCell,
@@ -632,6 +673,14 @@ pub fn default_link_widget(reference: &Reference) -> CheckedWidget {
     }
 }
 
+/// The widget of the field that shows `shown` and declares none.
+pub fn default_widget_of(model: &Model, shown: Shown) -> CheckedWidget {
+    match shown {
+        Shown::Attribute(attr) => default_widget(model.attribute(attr).attr_type()),
+        Shown::Link(reference) => default_link_widget(model.reference(reference)),
+    }
+}
+
 /// `true` if `widget` can show a non-containment reference: a list or a text for a single
 /// reference, a text for a list of references.
 pub fn accepts_link(widget: &CheckedWidget, reference: &Reference) -> bool {
@@ -670,9 +719,6 @@ pub enum CheckedContentWidget {
         /// The single non-containment reference that gives one row per object it can designate;
         /// `None`: one row per object of the list.
         row_per: Option<RefId>,
-        /// The columns chosen, in order: the property of each class that has one of this name,
-        /// each one once. Empty: every field of the rows.
-        columns: Vec<Vec<Feature>>,
     },
     /// In columns of the table of the object that holds them, for a list of a single concrete
     /// class: one column per object that `by`, a single non-containment reference of this
@@ -738,23 +784,7 @@ pub enum RowPerFault {
     NotOneClass,
 }
 
-/// What is wrong with the key `columns` of a widget `ContentTable`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ShownColumnFault {
-    /// `column` names no attribute nor non-containment reference of a class of the objects.
-    Unknown { column: String },
-    /// `column` is there twice.
-    Duplicate { column: String },
-    /// No form of the classes of the objects shows `column`.
-    NotShown { column: String },
-    /// The table has a row per object to designate (`rowPer`).
-    WithRowPer,
-    /// The form shows the same list in another field: both would have the same columns.
-    ListShownTwice,
-}
-
-/// Why a containment reference cannot have the widget `ContentTable`, `ContentColumns`,
-/// `ContentForm` or `ContentTree`.
+/// Why a containment reference cannot have a widget of a content.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContentRefusal {
     /// It holds a single object.
@@ -766,8 +796,7 @@ pub enum ContentRefusal {
     /// It accepts several concrete classes, or none (`ContentColumns`).
     NotOneClass,
     /// The forms of its rows give no column, but one of them shows the content `content`
-    /// (`Employe.badges`) under the table: without cell, no row can be selected
-    /// (`ContentTable`).
+    /// (`Employe.badges`): without cell, no row can be selected (`ContentTable`).
     NoColumn { content: String },
 }
 
@@ -786,46 +815,29 @@ pub enum ToolbarFault {
     LanguagesOutsideMenu,
 }
 
-/// A field with the widget `ContentTable`, as declared.
+/// A field that shows a content in a table, as declared.
 pub(crate) struct TableField<'a> {
     /// Its place: `form.elements[0]`.
     pub(crate) location: String,
+    /// The place of the keys of its table: `form.elements[0].widget`.
+    pub(crate) table_place: String,
     pub(crate) path: &'a str,
     pub(crate) toolbar: &'a [MenuEntryDef],
-    pub(crate) columns: &'a [ShownColumnDef],
+    /// `true` with the key `rowPer`: its columns are the fields of the form of the rows.
+    pub(crate) per_object: bool,
 }
 
-/// The attributes, the non-containment references and the lists of contained objects of name `name`
-/// of the concrete classes of `target`, each one once: a class and its subclasses have the same
-/// one. A table shows such a list only if the form of its rows has it in columns.
-pub(crate) fn column_features(model: &Model, target: ClassId, name: &str) -> Vec<Feature> {
-    let mut features = Vec::new();
-    for class in model.concrete_classes_of(target) {
-        let list = || {
-            let reference = class.reference(name)?;
-            (model.reference(reference).is_many()).then_some(Feature::Reference(reference))
-        };
-        let shown = resolve_shown(model, class.id(), name).map(Shown::feature);
-        if let Some(feature) = shown.or_else(list)
-            && !features.contains(&feature)
-        {
-            features.push(feature);
-        }
-    }
-    features
-}
-
-/// The fields of `form` with the widget `ContentTable`, groups and tabs included.
+/// The fields of `form` that show a content in a table, groups and tabs included.
 pub(crate) fn table_fields(form: &FormDef) -> Vec<TableField<'_>> {
     let tables = fields(form).into_iter().filter_map(|(location, field)| {
-        let Some(FieldWidget::ContentTable(table)) = &field.widget else {
-            return None;
-        };
+        let widget = field.widget.as_ref()?;
+        let table = widget.table()?;
         Some(TableField {
+            table_place: widget.viewer_place(&location),
             location,
             path: &field.path,
             toolbar: &table.toolbar,
-            columns: &table.columns,
+            per_object: table.row_per.is_some(),
         })
     });
     tables.collect()
@@ -878,20 +890,8 @@ pub(crate) fn has_column(grid: &CheckedGrid) -> bool {
     })
 }
 
-/// `true` if the form `grid` of a row gives a column to the property `name`: a field, or a content
-/// in columns, groups and tabs included.
-pub(crate) fn shows(model: &Model, grid: &CheckedGrid, name: &str) -> bool {
-    grid.elements.iter().any(|element| match element {
-        CheckedElement::Field(field) => field.shown.name(model) == name,
-        CheckedElement::Content(content) => {
-            content.in_columns() && model.reference(content.reference).name() == name
-        }
-        element => (element.grids().into_iter()).any(|grid| shows(model, grid, name)),
-    })
-}
-
 /// The first content that the form `grid` of a row shows otherwise than in columns, groups and
-/// tabs included: a table has it under its rows, and the dialog of a creator refuses it.
+/// tabs included: a table does not show it, and the dialog of a creator refuses it.
 pub(crate) fn content_in_rows(grid: &CheckedGrid) -> Option<RefId> {
     grid.elements.iter().find_map(|element| match element {
         CheckedElement::Content(content) => match content.widget {
@@ -938,6 +938,7 @@ pub fn deduced_form(model: &Model, class: ClassId, contents: bool) -> CheckedGri
             CheckedElement::Content(CheckedContentField {
                 reference: reference.id(),
                 widget: CheckedContentWidget::Rows,
+                form_side: None,
                 label: None,
                 label_cell: CheckedCell::ONE,
                 cell: CheckedCell::ONE,
@@ -978,15 +979,13 @@ pub(crate) fn form_label_keys(presentations: &[PresentationDef]) -> Vec<&str> {
             match element {
                 Element::Field(field) => {
                     keys.extend(field.label.as_deref());
-                    match &field.widget {
-                        Some(FieldWidget::ContentTable(table)) => {
-                            keys.extend(MenuEntryDef::label_keys(&table.toolbar));
-                        }
-                        Some(FieldWidget::ContentTree(tree)) => {
-                            keys.extend(tree.fill.as_ref().map(|fill| fill.label.as_str()));
-                        }
-                        _ => {}
+                    let widget = field.widget.as_ref();
+                    if let Some(table) = widget.and_then(FieldWidget::table) {
+                        keys.extend(MenuEntryDef::label_keys(&table.toolbar));
                     }
+                    let tree = widget.and_then(FieldWidget::tree);
+                    let fill = tree.and_then(|tree| tree.fill.as_ref());
+                    keys.extend(fill.map(|fill| fill.label.as_str()));
                 }
                 Element::Group(group) => keys.extend(group.label.as_deref()),
                 Element::Text(text) => keys.push(&text.label),
@@ -1215,6 +1214,10 @@ impl FormChecker<'_, '_> {
                 return Some(CheckedElement::Content(CheckedContentField {
                     reference,
                     widget,
+                    form_side: match &field.widget {
+                        Some(FieldWidget::ContentWithForm(both)) => Some(both.side),
+                        _ => None,
+                    },
                     label: field.label.clone(),
                     label_cell,
                     cell,
@@ -1233,16 +1236,14 @@ impl FormChecker<'_, '_> {
             return None;
         };
         let widget = match &field.widget {
-            None => match shown {
-                Shown::Attribute(attr) => default_widget(self.model.attribute(attr).attr_type()),
-                Shown::Link(reference) => default_link_widget(self.model.reference(reference)),
-            },
+            None => default_widget_of(self.model, shown),
             Some(def) => {
                 // The widgets of a content are those of no value.
                 if let FieldWidget::ContentTable(_)
                 | FieldWidget::ContentColumns(_)
                 | FieldWidget::ContentForm(_)
-                | FieldWidget::ContentTree(_) = def
+                | FieldWidget::ContentTree(_)
+                | FieldWidget::ContentWithForm(_) = def
                 {
                     self.report_mismatch(shown, def, &field.path, location);
                     return None;
@@ -1287,15 +1288,21 @@ impl FormChecker<'_, '_> {
         let model = self.model;
         let target = model.reference(reference);
         let classes: Vec<_> = model.concrete_classes_of(target.target()).collect();
-        let refusal = match &field.widget {
-            None => return Some(CheckedContentWidget::Rows),
-            Some(
-                FieldWidget::ContentTable(_)
-                | FieldWidget::ContentColumns(_)
-                | FieldWidget::ContentTree(_),
-            ) if !target.is_many() => ContentRefusal::NotAList,
-            Some(FieldWidget::ContentForm(_)) if target.is_many() => ContentRefusal::List,
-            Some(FieldWidget::ContentForm(form)) => {
+        let Some(widget) = &field.widget else {
+            return Some(CheckedContentWidget::Rows);
+        };
+        let place = widget.viewer_place(location);
+        let refusal = match widget {
+            FieldWidget::ContentTable(_)
+            | FieldWidget::ContentColumns(_)
+            | FieldWidget::ContentTree(_)
+            | FieldWidget::ContentWithForm(_)
+                if !target.is_many() =>
+            {
+                ContentRefusal::NotAList
+            }
+            FieldWidget::ContentForm(_) if target.is_many() => ContentRefusal::List,
+            FieldWidget::ContentForm(form) => {
                 if !classes.is_empty() {
                     let prefill = self.prefill(
                         field,
@@ -1303,33 +1310,41 @@ impl FormChecker<'_, '_> {
                         Prefill::Presentation,
                         reference,
                         location,
+                        &place,
                     )?;
                     return Some(CheckedContentWidget::Form { prefill });
                 }
                 ContentRefusal::NoClass
             }
-            Some(FieldWidget::ContentTable(table)) => {
-                if !classes.is_empty() {
+            FieldWidget::ContentColumns(columns) => {
+                if let [class] = classes[..] {
+                    let class = class.id();
+                    return self.content_columns(field, columns, class, location);
+                }
+                ContentRefusal::NotOneClass
+            }
+            widget
+                if classes.is_empty() && (widget.table().is_some() || widget.tree().is_some()) =>
+            {
+                ContentRefusal::NoClass
+            }
+            widget => {
+                if let Some(table) = widget.table() {
                     let row_per = match &table.row_per {
-                        Some(name) => Some(self.row_per(field, reference, name, location)?),
+                        Some(name) => Some(self.row_per(field, reference, name, location, &place)?),
                         None => None,
                     };
-                    let columns = self.shown_columns(field, table, reference, location)?;
                     return Some(CheckedContentWidget::Table {
                         row_per,
-                        columns,
                         filter: table.filter,
                         object_icon: table.object_icon,
                         // Later, once the actions are checked.
                         toolbar: Vec::new(),
                     });
                 }
-                ContentRefusal::NoClass
-            }
-            Some(FieldWidget::ContentTree(tree)) => {
-                if !classes.is_empty() {
+                if let Some(tree) = widget.tree() {
                     let fill = match &tree.fill {
-                        Some(fill) => Some(self.fill(field, fill, location)?),
+                        Some(fill) => Some(self.fill(field, fill, location, &place)?),
                         None => None,
                     };
                     let menu_bar = self.prefill(
@@ -1338,19 +1353,10 @@ impl FormChecker<'_, '_> {
                         Prefill::MenuBar,
                         reference,
                         location,
+                        &place,
                     )?;
                     return Some(CheckedContentWidget::Tree { fill, menu_bar });
                 }
-                ContentRefusal::NoClass
-            }
-            Some(FieldWidget::ContentColumns(columns)) => {
-                if let [class] = classes[..] {
-                    let class = class.id();
-                    return self.content_columns(field, columns, class, location);
-                }
-                ContentRefusal::NotOneClass
-            }
-            Some(_) => {
                 let error = ConfigError::ContentWidget {
                     class: self.class_name(),
                     location: location.to_owned(),
@@ -1360,25 +1366,25 @@ impl FormChecker<'_, '_> {
                 return None;
             }
         };
-        let widget = field.widget.as_ref().map_or("", FieldWidget::name);
         let error = ConfigError::ContentTarget {
             class: self.class_name(),
             location: location.to_owned(),
             path: field.path.clone(),
-            widget,
+            widget: widget.name(),
             reason: refusal,
         };
         self.report(location, "widget", error);
         None
     }
 
-    /// Checks the key `rowPer` of a widget `ContentTable` of `list`.
+    /// Checks the key `rowPer` of a table of `list`, whose keys are at `place`.
     fn row_per(
         &mut self,
         field: &FieldDef,
         list: RefId,
         name: &str,
         location: &str,
+        place: &str,
     ) -> Option<RefId> {
         let model = self.model;
         let classes: Vec<_> = (model.concrete_classes_of(model.reference(list).target())).collect();
@@ -1404,51 +1410,13 @@ impl FormChecker<'_, '_> {
             path: field.path.clone(),
             fault,
         };
-        self.report(&format!("{location}.widget"), "rowPer", error);
+        self.report(place, "rowPer", error);
         None
     }
 
-    /// Checks the key `columns` of a widget `ContentTable` of `list`. Every error is reported. That
-    /// a form shows each column depends on the presentations: it is checked once they are all known.
-    fn shown_columns(
-        &mut self,
-        field: &FieldDef,
-        table: &ContentTableDef,
-        list: RefId,
-        location: &str,
-    ) -> Option<Vec<Vec<Feature>>> {
-        let model = self.model;
-        let class = self.class_name();
-        let error = |fault: ShownColumnFault| ConfigError::ContentShownColumn {
-            class: class.clone(),
-            location: location.to_owned(),
-            path: field.path.clone(),
-            fault,
-        };
-        let place = format!("{location}.widget");
-        if table.row_per.is_some() && !table.columns.is_empty() {
-            self.report(&place, "columns", error(ShownColumnFault::WithRowPer));
-            return None;
-        }
-        let mut columns: Vec<Vec<Feature>> = Vec::new();
-        for (index, shown) in table.columns.iter().enumerate() {
-            let column = shown.path.clone();
-            let features = column_features(model, model.reference(list).target(), &column);
-            let fault = if features.is_empty() {
-                ShownColumnFault::Unknown { column }
-            } else if table.columns[..index].contains(shown) {
-                ShownColumnFault::Duplicate { column }
-            } else {
-                columns.push(features);
-                continue;
-            };
-            self.report(&format!("{place}.columns[{index}]"), "path", error(fault));
-        }
-        (columns.len() == table.columns.len()).then_some(columns)
-    }
-
     /// Checks the key `prefill` of a widget of `reference`, `declared`, which can only be the name
-    /// of `expected`: `true` if declared.
+    /// of `expected`: `true` if declared. The keys of the widget are at `place`.
+    #[allow(clippy::too_many_arguments)] // What names the field, then the key.
     fn prefill(
         &mut self,
         field: &FieldDef,
@@ -1456,16 +1424,17 @@ impl FormChecker<'_, '_> {
         expected: Prefill,
         reference: RefId,
         location: &str,
+        place: &str,
     ) -> Option<bool> {
         let Some(prefill) = declared else {
             return Some(false);
         };
         let (class, path) = (self.class_name(), field.path.clone());
-        let place = location.to_owned();
+        let field_location = location.to_owned();
         let error = if prefill != expected.name() {
             ConfigError::UnknownPrefill {
                 class,
-                location: place,
+                location: field_location,
                 path,
                 prefill: prefill.to_owned(),
                 expected,
@@ -1479,18 +1448,24 @@ impl FormChecker<'_, '_> {
             }
             ConfigError::PrefillTarget {
                 class,
-                location: place,
+                location: field_location,
                 path,
                 prefill: expected,
             }
         };
-        self.report(&format!("{location}.widget"), "prefill", error);
+        self.report(place, "prefill", error);
         None
     }
 
-    /// Checks the key `fill` of a widget `ContentTree`. Every error is reported. That the tree can
+    /// Checks the key `fill` of a tree, whose keys are at `place`. Every error is reported. That the tree can
     /// show the class depends on the presentations: it is checked once they are all known.
-    fn fill(&mut self, field: &FieldDef, fill: &FillDef, location: &str) -> Option<CheckedFill> {
+    fn fill(
+        &mut self,
+        field: &FieldDef,
+        fill: &FillDef,
+        location: &str,
+        place: &str,
+    ) -> Option<CheckedFill> {
         let (model, choosers) = (self.model, self.choosers);
         let owner = self.class_name();
         let error = |fault: FillFault| ConfigError::ContentFill {
@@ -1499,7 +1474,7 @@ impl FormChecker<'_, '_> {
             path: field.path.clone(),
             fault,
         };
-        let errors = &mut self.errors.at(&format!("{location}.widget.fill"));
+        let errors = &mut self.errors.at(&format!("{place}.fill"));
         let unknown = || {
             error(FillFault::UnknownClass {
                 class: fill.class.clone(),
@@ -1654,7 +1629,8 @@ impl FormChecker<'_, '_> {
             FieldWidget::ContentTable(_)
             | FieldWidget::ContentColumns(_)
             | FieldWidget::ContentForm(_)
-            | FieldWidget::ContentTree(_) => unreachable!("refused by its caller"),
+            | FieldWidget::ContentTree(_)
+            | FieldWidget::ContentWithForm(_) => unreachable!("refused by its caller"),
         })
     }
 }

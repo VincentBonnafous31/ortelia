@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.46", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.47", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -132,10 +132,6 @@ fn cases() -> Vec<Case> {
     let toolbar = |entries: Value| json!({ "elements": [ widget("personnes", json!({ "_type_": "ContentTable", "toolbar": entries })) ] });
     let row_per = |path: &str, by: &str| json!({ "elements": [ widget(path,
         json!({ "_type_": "ContentTable", "rowPer": by })) ] });
-    let shown = |path: &str, names: &[&str]| {
-        let columns: Vec<Value> = names.iter().map(|name| json!({ "path": name })).collect();
-        json!({ "elements": [ widget(path, json!({ "_type_": "ContentTable", "columns": columns })) ] })
-    };
     let prefilled = |prefill: &str| json!({ "elements": [ widget("chef",
         json!({ "_type_": "ContentForm", "prefill": prefill })) ] });
     let images = |changes: Value| {
@@ -314,6 +310,8 @@ fn cases() -> Vec<Case> {
          &["presentations.items[0].tree.children[1].path config-tree-child-list"]),
         (vec![("/presentations/items/0/tree/children/-", json!({ "path": "personnes" }))],
          &["presentations.items[0].tree.children[1].path config-duplicate-tree-child"]),
+        (vec![("/presentations/items/0/tree/children/0/class", json!("Racine"))],
+         &["presentations.items[0].tree.children[0].class config-tree-child-class"]),
         (vec![("/presentations/items/0/tree/children/-", json!({ "path": "doyen" }))],
          &["presentations.items[0].tree.children[1].path config-window-tree-child"]),
         (vec![("/presentationSets/0/presentations/-",
@@ -375,14 +373,21 @@ fn cases() -> Vec<Case> {
               ("/presentations/items/0/form", json!({ "elements": [
                   widget("personnes", json!({ "_type_": "ContentTable" })) ] }))],
          &["creators[0].class config-creator-row-content"]),
+        // The section `table` of the class gives the columns, whatever its form shows.
+        (vec![("/presentations/items/1/form/elements", json!([ field("adresse") ])),
+              ("/presentations/items/0/form", json!({ "elements": [
+                  widget("personnes", json!({ "_type_": "ContentTable" })) ] }))],
+         &["creators[0].class config-creator-row-content"]),
         // The forms of the rows show this content only; in a group of the form of the table, then in a set.
         (vec![("/presentations/items/1/form/elements", json!([ field("adresse") ])),
+              ("/presentations/items/1/table", Value::Null),
               ("/presentations/items/0/form", json!({ "elements": [ { "_type_": "Group", "elements": [
                   widget("personnes", json!({ "_type_": "ContentTable" })) ] } ] }))],
          &["presentations.items[0].form.elements[0].elements[0].widget config-content-no-column",
            "creators[0].class config-creator-row-content"]),
         (vec![("/presentationSets/0/presentations/0", json!({ "class": "Annuaire", "form": { "elements": [
                   widget("personnes", json!({ "_type_": "ContentTable" })) ] } })),
+              ("/presentations/items/1/table", Value::Null),
               ("/presentations/items/1/form/elements", json!([ field("adresse") ]))],
          &["presentationSets[0].presentations[0].form.elements[0].widget config-in-set",
            "creators[0].class config-creator-row-content"]),
@@ -403,20 +408,16 @@ fn cases() -> Vec<Case> {
          &["presentations.items[0].form.elements[0].widget.rowPer config-content-row-per-bounded"]),
         // A list without order, whose rows are per relative.
         (vec![("/presentations/items/0/form", row_per("amis", "parent"))], &[]),
-        // The columns chosen: the fourth one is a content, and the form declared has no `parent`.
-        (vec![("/presentations/items/0/form", shown("personnes", &["nom", "x", "nom", "adresse"]))],
-         &["presentations.items[0].form.elements[0].widget.columns[1].path config-content-column-unknown",
-           "presentations.items[0].form.elements[0].widget.columns[2].path config-content-column-duplicate",
-           "presentations.items[0].form.elements[0].widget.columns[3].path config-content-column-unknown"]),
-        (vec![("/presentations/items/0/form", shown("personnes", &["age", "parent"]))],
-         &["presentations.items[0].form.elements[0].widget.columns[1].path config-content-column-not-shown"]),
-        (vec![("/presentations/items/0/form", json!({ "elements": [ widget("amis",
-                  json!({ "_type_": "ContentTable", "rowPer": "parent", "columns": [ { "path": "nom" } ] })) ] }))],
-         &["presentations.items[0].form.elements[0].widget.columns config-content-columns-row-per"]),
+        // The keys of the table and of the tree that have a form beside.
         (vec![("/presentations/items/0/form", json!({ "elements": [ widget("personnes",
-                  json!({ "_type_": "ContentTable", "columns": [ { "path": "nom" } ] })), field("personnes") ] }))],
-         &["presentations.items[0].form.elements[0].widget.columns config-content-columns-list-twice"]),
-        (vec![("/presentations/items/0/form", shown("personnes", &["age", "nom"]))], &[]),
+                  json!({ "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable", "rowPer": "adresse" } })) ] }))],
+         &["presentations.items[0].form.elements[0].widget.viewer.rowPer config-content-row-per"]),
+        (vec![("/presentations/items/0/form", json!({ "elements": [ widget("personnes",
+                  json!({ "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree", "prefill": "x" } })) ] }))],
+         &["presentations.items[0].form.elements[0].widget.viewer.prefill config-unknown-prefill"]),
+        (vec![("/presentations/items/0/form", json!({ "elements": [ widget("personnes",
+                  json!({ "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable", "toolbar": [ item("x") ] } })) ] }))],
+         &["presentations.items[0].form.elements[0].widget.viewer.toolbar[0].action config-content-toolbar-unknown-action"]),
         (vec![("/presentations/items/0/form", prefilled("x"))],
          &["presentations.items[0].form.elements[0].widget.prefill config-unknown-prefill"]),
         (vec![("/presentations/items/0/form", prefilled("ortelia:presentation"))],
