@@ -9,7 +9,7 @@ use crate::actions::ViewActions;
 use crate::icon::{self, ICON_SIZE};
 use crate::rows::{self, Arrows, HEADER_HEIGHT, RowsDrawn, WIDTH_TOLERANCE};
 use crate::scope;
-use egui::{Id, Layout, Role, Sense, Vec2, WidgetInfo};
+use egui::{Id, Layout, Response, Role, Sense, Vec2, WidgetInfo};
 use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
     Align, CELL_ICON_ROOM, Cell, CellView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableIntent,
@@ -123,11 +123,13 @@ fn draw_table(
     // Read before the table borrows `ui`: Ctrl (Cmd on a Mac) and Shift of a click on a row.
     let modifiers = ui.input(|i| i.modifiers);
     let mut clicked = false;
+    // The headers together: a right click on any of them opens the menu of the columns.
+    let mut headers = Vec::new();
 
     let mut builder = TableBuilder::new(ui)
         .id_salt(id)
         .striped(true)
-        .resizable(true)
+        .resizable(table.is_resizable())
         // The cells sense the clicks: the response of a row is the union of its cells.
         .sense(Sense::click())
         // The height of the view, however low: by default, the rows would go below it.
@@ -141,12 +143,11 @@ fn draw_table(
     if icons {
         builder = builder.column(rows::icon_column());
     }
-    for column in columns {
+    for column in &columns {
         builder = builder.column(
             Column::initial(column.width())
                 // The bounds of the presentation: egui never clamps a width it does not know.
                 .range(MIN_COLUMN_WIDTH as f32..=MAX_COLUMN_WIDTH as f32)
-                .resizable(true)
                 .clip(true),
         );
     }
@@ -157,7 +158,7 @@ fn draw_table(
     let draw_body = |body: TableBody<'_>| {
         // The widths after a resize by the user, compared to those of the presentation.
         let widths = &body.widths()[usize::from(icons)..];
-        for (column, (&width, def)) in widths.iter().zip(columns).enumerate() {
+        for (column, (&width, def)) in widths.iter().zip(&columns).enumerate() {
             if (width - def.width()).abs() > WIDTH_TOLERANCE {
                 intents.push(TableIntent::ResizeColumn { column, width });
             }
@@ -197,17 +198,24 @@ fn draw_table(
         });
     };
     if table.has_header() {
-        let headers = builder.header(HEADER_HEIGHT, |mut header| {
+        let with_header = builder.header(HEADER_HEIGHT, |mut header| {
             if icons {
                 header.col(|_| {});
             }
-            for column in 0..columns.len() {
-                header.col(|ui| header_intents.extend(draw_header(ui, table, id, column)));
+            for (place, column) in columns.iter().enumerate() {
+                header.col(|ui| {
+                    let (response, drawn) = draw_header(ui, table, id, place, column);
+                    header_intents.extend(drawn);
+                    headers.push(response);
+                });
             }
         });
-        headers.body(draw_body);
+        with_header.body(draw_body);
     } else {
         builder.body(draw_body);
+    }
+    if let Some(headers) = headers.into_iter().reduce(|all, header| all.union(header)) {
+        actions.column_menu(&headers);
     }
     clicked |= actions.context_menu_below_rows(ui);
     rows::register_focus(ui, focus_id, clicked);
@@ -217,31 +225,44 @@ fn draw_table(
     intents
 }
 
-/// A header of the table `table`, of egui identifier `id`: its label and sort indicator; a
-/// click sorts, a drag moves the column.
-fn draw_header(ui: &mut egui::Ui, table: TableRef<'_>, id: Id, column: usize) -> Vec<TableIntent> {
+/// A header of the table `table`, of egui identifier `id`: the label and the sort indicator of
+/// `column`, at `place` among those shown; a click sorts, a drag moves the column.
+fn draw_header(
+    ui: &mut egui::Ui,
+    table: TableRef<'_>,
+    id: Id,
+    place: usize,
+    column: &ortelia_presentation::Column,
+) -> (Response, Vec<TableIntent>) {
     let mut intents = Vec::new();
-    let header = table.columns()[column].header();
-    let indicator = table.sort_indicator(column);
+    let indicator = table.sort_indicator(place);
     // The whole cell; the resize handle, added later by the table at its right edge, wins
     // over it there.
     let rect = ui.available_rect_before_wrap();
-    let response = ui.allocate_rect(rect, Sense::click_and_drag());
-    rows::draw_header(ui, &response, 4.0, header, indicator.as_deref());
+    let sense = match table.is_movable() {
+        true => Sense::click_and_drag(),
+        // Nothing is dragged: no column moves.
+        false => Sense::click(),
+    };
+    let response = ui.allocate_rect(rect, sense);
+    rows::draw_header(ui, &response, 4.0, column.header(), indicator.as_deref());
 
-    if response.clicked() {
+    if table.is_sortable() && response.clicked() {
         intents.push(TableIntent::SortBy {
-            column,
+            column: place,
             add: ui.input(|i| i.modifiers.shift),
         });
     }
-    response.dnd_set_drag_payload(ColumnDrag { table: id, column });
+    response.dnd_set_drag_payload(ColumnDrag {
+        table: id,
+        column: place,
+    });
     // The column dragged takes the place of the one it is dropped on, in the same table.
-    let moved = |dragged: &ColumnDrag| dragged.table == id && dragged.column != column;
+    let moved = |dragged: &ColumnDrag| dragged.table == id && dragged.column != place;
     if let Some(dragged) = response.dnd_hover_payload::<ColumnDrag>()
         && moved(&dragged)
     {
-        let x = if dragged.column > column {
+        let x = if dragged.column > place {
             rect.left()
         } else {
             rect.right()
@@ -255,10 +276,10 @@ fn draw_header(ui: &mut egui::Ui, table: TableRef<'_>, id: Id, column: usize) ->
     {
         intents.push(TableIntent::MoveColumn {
             from: dragged.column,
-            to: column,
+            to: place,
         });
     }
-    intents
+    (response, intents)
 }
 
 /// A cell: its icon, if its column declares one, then its value, a text aligned as its column

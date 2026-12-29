@@ -144,6 +144,9 @@ impl AppState {
                     .find_map(|v| v.table.as_ref());
                 if let ViewContent::Table(table) = &mut view.content
                     && let Some(saved_table) = saved_table
+                    // The settings of a table that does not keep them only come back while the
+                    // application is open: those of a file are older than the option.
+                    && (table.keeps_settings() || saved_table.unkept)
                 {
                     table.restore(saved_table, layout::table_model(table.document(), model));
                     restored += 1;
@@ -198,7 +201,9 @@ impl AppState {
             return;
         }
         if let (Some(file), Some(state)) = (&self.session_file, self.session()) {
-            session::save(file, &self.with_saved_declarations(state));
+            let mut state = self.with_saved_declarations(state);
+            (state.views).retain(|view| !view.table.as_ref().is_some_and(|table| table.unkept));
+            session::save(file, &state);
         }
     }
 

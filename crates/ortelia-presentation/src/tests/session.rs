@@ -11,17 +11,13 @@ use crate::layout::ViewContent;
 use crate::session::{FORMAT_VERSION, SessionFile, SortSession};
 use crate::test_support::{
     assert_parts, capture_log, column_of, directory_copy, directory_with_content, empty_json,
-    folder, lock_log_tests, open_directory, open_with_session, split, split_json, table,
-    table_json, weighted_json,
+    folder, lock_log_tests, open_directory, open_with_session, saved_json, split, split_json,
+    state_file, table, table_json, weighted_json,
 };
 use crate::*;
 
 fn app_file(dir: &TempDir) -> PathBuf {
     dir.path().join("app.json")
-}
-
-fn state_file(dir: &TempDir) -> PathBuf {
-    dir.path().join("app.session.json")
 }
 
 /// A copy of the annuaire with the session state file `saved`.
@@ -39,9 +35,7 @@ fn saved_window(state: &AppState) -> (Option<f32>, Option<f32>) {
 
 /// The state file of `dir` was written, in the format of this version.
 fn assert_state_file_written(dir: &TempDir) {
-    let text = std::fs::read_to_string(state_file(dir)).expect("state file");
-    let json: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-    assert_eq!(json["formatVersion"], FORMAT_VERSION);
+    assert_eq!(saved_json(dir)["formatVersion"], FORMAT_VERSION);
 }
 
 /// The headers of the first columns.

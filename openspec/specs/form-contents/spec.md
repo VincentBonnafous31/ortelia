@@ -219,7 +219,7 @@ Un contenu en table SHALL se modifier comme un contenu en lignes : saisie dans u
 - **THEN** la cellule de cette valeur a un problème de valeur obligatoire, et le bandeau le compte
 
 ### Requirement: Affichage d'un contenu en table
-L'interface SHALL dessiner un contenu en table comme la table de la fenêtre : des en-têtes fixes, des colonnes séparées que l'on élargit à la souris, une ligne sur deux teintée. Il SHALL occuper toute la largeur du formulaire, son libellé au-dessus de lui sur la ligne de ses boutons. Ses colonnes SHALL se partager cette largeur : elles se rapprochent de leur largeur minimale avant que la table ne défile sur le côté. Une table plus haute que ce qui reste du formulaire visible sous son bord haut SHALL se limiter à cette place, et ses lignes défiler seules sous leurs en-têtes ; seules les lignes visibles SHALL être dessinées. Une cellule SHALL montrer sa valeur sans cadre tant qu'elle n'a pas le focus ; un clic SHALL y ouvrir la saisie, et Tab passer à la cellule suivante que l'on peut saisir, à la ligne suivante au bout de la ligne. L'interface SHALL NOT calculer les colonnes, les cellules masquées, l'ordre des lignes ni l'état des boutons.
+L'interface SHALL dessiner un contenu en table comme la table de la fenêtre : des en-têtes fixes, des colonnes séparées, que l'on élargit à la souris si les options de la table ne déclarent pas `resizable` à `false`, une ligne sur deux teintée. Il SHALL occuper toute la largeur du formulaire, son libellé au-dessus de lui sur la ligne de ses boutons. Ses colonnes SHALL se partager cette largeur : elles se rapprochent de leur largeur minimale avant que la table ne défile sur le côté. Une table plus haute que ce qui reste du formulaire visible sous son bord haut SHALL se limiter à cette place, et ses lignes défiler seules sous leurs en-têtes ; seules les lignes visibles SHALL être dessinées. Une cellule SHALL montrer sa valeur sans cadre tant qu'elle n'a pas le focus ; un clic SHALL y ouvrir la saisie, et Tab passer à la cellule suivante que l'on peut saisir, à la ligne suivante au bout de la ligne. L'interface SHALL NOT calculer les colonnes, les cellules masquées, l'ordre des lignes ni l'état des boutons.
 
 #### Scenario: Cellules alignées
 - **WHEN** dans un test sans écran, un contenu en table a deux lignes aux valeurs de longueurs différentes
@@ -240,6 +240,10 @@ L'interface SHALL dessiner un contenu en table comme la table de la fenêtre : d
 #### Scenario: Saisie dans une cellule
 - **WHEN** dans un test sans écran, on tape dans une cellule de la seconde ligne
 - **THEN** l'interface émet l'intention de saisie de cet objet et de cette propriété, et la cellule garde le focus
+
+#### Scenario: Largeurs fixes
+- **WHEN** dans un test sans écran, la section table des lignes déclare `"resizable": false`, et que l'on glisse le bord d'un en-tête
+- **THEN** la colonne garde sa largeur
 
 ### Requirement: Contenu en table dans une ligne
 Un champ au widget `ContentTable` SHALL se montrer en table dans le formulaire de l'objet montré, dans celui d'un contenu au widget `ContentForm`, et dans la fiche d'une ligne ou d'un nœud. Dans la ligne d'un contenu montré en lignes, le même champ SHALL se montrer en lignes, comme sans widget.
@@ -384,7 +388,7 @@ Un contenu en table SHALL avoir ses boutons au-dessus de lui : un bouton d'ajout
 - **THEN** la ligne ajoutée est sélectionnée et visible, et le texte est dans sa première cellule
 
 ### Requirement: Tri d'un contenu en table
-Un clic sur l'en-tête d'une colonne SHALL trier un contenu en table par cette colonne : ordre croissant, puis décroissant, puis celui du document, selon la règle de comparaison d'une table (voir `table-view`), les cellules vides en dernier dans les deux sens. Seule une référence sans ordre (`"ordered": false`) SHALL se trier. Une telle table SHALL d'abord avoir le tri initial d'une vue table de la même liste (voir « Tri initial » de `table-view`), tous critères compris ; un clic sur un en-tête le remplace. L'en-tête d'une colonne SHALL alors montrer le rang de son critère s'il y en a plusieurs. Le tri SHALL NOT changer la copie de travail ni l'ordre enregistré. Une ligne modifiée SHALL garder sa place jusqu'au clic suivant.
+Un clic sur l'en-tête d'une colonne SHALL trier un contenu en table par cette colonne : ordre croissant, puis décroissant, puis celui du document, selon la règle de comparaison d'une table (voir `table-view`), les cellules vides en dernier dans les deux sens. Seule une référence sans ordre (`"ordered": false`) SHALL se trier, si les options de la table ne déclarent pas `sortable` à `false`. La table d'une référence sans ordre SHALL d'abord avoir le tri initial d'une vue table de la même liste (voir « Tri initial » de `table-view`), tous critères compris, sauf sur une colonne masquée ; un clic sur un en-tête le remplace. L'en-tête d'une colonne SHALL alors montrer le rang de son critère s'il y en a plusieurs. Le tri SHALL NOT changer la copie de travail ni l'ordre enregistré. Une ligne modifiée SHALL garder sa place jusqu'au clic suivant.
 
 #### Scenario: Tri croissant puis décroissant
 - **WHEN** l'on clique deux fois sur l'en-tête « fr » des libellés
@@ -421,6 +425,10 @@ Un clic sur l'en-tête d'une colonne SHALL trier un contenu en table par cette c
 #### Scenario: Tri d'une classe parmi des colonnes de même nom
 - **WHEN** deux classes de la liste ont chacune un attribut `rang`, que ces attributs ont chacun leur colonne parce que la première classe n'a pas de section table, et que celle de la seconde trie par `rang`
 - **THEN** la table est d'abord triée par la colonne de la seconde classe
+
+#### Scenario: Contenu qui ne se trie pas
+- **WHEN** la section table des lignes d'une liste sans ordre trie par `date` et déclare `"sortable": false`
+- **THEN** la table est triée par `date`, et un clic sur un en-tête ne change rien
 
 ### Requirement: Bandeau d'un contenu en table
 Les entrées `toolbar` d'un widget `ContentTable` SHALL être montrées après les boutons de la table, comme dans le bandeau d'une table, et une entrée dont l'action ne s'applique pas SHALL être désactivée.
@@ -593,7 +601,7 @@ Un problème d'une propriété qui n'est pas une colonne, ou d'un objet contenu 
 - **THEN** cette ligne est sélectionnée et montrée, et sa fiche est montrée
 
 ### Requirement: Colonnes de la section table
-Un contenu en table SHALL avoir, pour une classe de lignes dont la présentation a une section table avec des colonnes, les colonnes de cette section, dans leur ordre, avec leur largeur et leur format, puis celles des contenus en colonnes de son formulaire. La section est celle qu'une vue table lirait : dans le jeu de présentations de la vue, celle de la classe ou de sa plus proche super-classe. Une cellule SHALL être le champ que le formulaire de la classe a pour cette propriété, à défaut un champ sans option. Deux classes SHALL partager une colonne pour la même propriété, pour des propriétés de même nom, ou pour la même clé de libellé de leurs champs. Une table avec une ligne par objet (`rowPer`) et la boîte qui crée un objet MUST NOT lire les colonnes de la section : elles gardent les champs du formulaire. L'en-tête d'une colonne partagée ne SHALL montrer une unité que si toutes les classes ont la même. L'alignement, l'icône et la valeur masquée d'une colonne sont ceux d'une vue table : ils sont sans effet ici, où une cellule se modifie.
+Un contenu en table SHALL avoir, pour une classe de lignes dont la présentation a une section table avec des colonnes, les colonnes de cette section, sauf celles qu'elle déclare `hidden`, dans leur ordre, avec leur largeur et leur format, puis celles des contenus en colonnes de son formulaire. La section est celle qu'une vue table lirait : dans le jeu de présentations de la vue, celle de la classe ou de sa plus proche super-classe. Une cellule SHALL être le champ que le formulaire de la classe a pour cette propriété, à défaut un champ sans option. Deux classes SHALL partager une colonne pour la même propriété, pour des propriétés de même nom, ou pour la même clé de libellé de leurs champs. Une table avec une ligne par objet (`rowPer`) et la boîte qui crée un objet MUST NOT lire les colonnes de la section : elles gardent les champs du formulaire. L'en-tête d'une colonne partagée ne SHALL montrer une unité que si toutes les classes ont la même. L'alignement, l'icône et la valeur masquée d'une colonne sont ceux d'une vue table : ils sont sans effet ici, où une cellule se modifie.
 
 #### Scenario: Même colonnes que la vue table
 - **WHEN** dans une application d'essai, la section table de `Intervention` a les colonnes `date` puis `genre`, et que le formulaire de `Station` montre ses interventions en table
@@ -626,6 +634,10 @@ Un contenu en table SHALL avoir, pour une classe de lignes dont la présentation
 #### Scenario: Unités différentes
 - **WHEN** deux classes d'une liste ont chacune un attribut `valeur`, l'un en `mm`, l'autre en `degC`, qui partagent une colonne
 - **THEN** son en-tête n'a pas d'unité
+
+#### Scenario: Colonne masquée
+- **WHEN** la section table de `Intervention` a les colonnes `date` et `technicien`, celle-ci masquée, et que ses interventions sont montrées en table avec une fiche
+- **THEN** la table n'a pas la colonne `technicien`, et la fiche de la ligne montre ce champ
 
 ### Requirement: Contenu et fiche
 Un champ au widget `ContentWithForm` SHALL montrer son contenu en table ou en arbre, selon `viewer`, et à côté la fiche de l'objet sélectionné : son formulaire, sans les propriétés que la table ou l'arbre montre déjà, contenus compris. Quand la liste d'une table accepte plusieurs classes, la fiche SHALL avoir pour titre le libellé de la classe de l'objet. S'il ne reste rien à montrer, un texte SHALL le dire ; sans sélection, un texte SHALL inviter à en faire une. Les valeurs de la fiche se modifient dans la même copie de travail que les cellules, et sont écrites par le même Appliquer. Il en SHALL être de même dans le formulaire d'un objet contenu et dans une autre fiche.
@@ -674,7 +686,7 @@ L'interface SHALL dessiner la fiche sous la table ou l'arbre, ou à sa droite si
 - **THEN** le premier champ de la fiche est à droite de la table, à la hauteur de son haut, et la table garde sa hauteur
 
 ### Requirement: Options d'un contenu en table
-Un contenu en table SHALL avoir les options de la section `table` qu'une vue table de la même liste lirait, dans le jeu de présentations du formulaire (voir « Options d'une table » de `table-view`), qu'il ait une ligne par objet désigné (`rowPer`) ou non. La boîte qui crée un objet SHALL avoir les options par défaut.
+Un contenu en table SHALL avoir les options de la section `table` qu'une vue table de la même liste lirait, dans le jeu de présentations du formulaire (voir « Options d'une table » de `table-view`), qu'il ait une ligne par objet désigné (`rowPer`) ou non. Les options `movable`, `columnChoice` et `keepSettings` SHALL y être sans effet : ses colonnes sont des champs de saisie, que l'utilisateur ne déplace ni ne choisit. La boîte qui crée un objet SHALL avoir les options par défaut.
 
 #### Scenario: Même options que la vue table
 - **WHEN** dans une application d'essai, la section table de `Intervention` déclare `filter` et `counter`, et que le formulaire de `Station` montre ses interventions en table
@@ -687,6 +699,10 @@ Un contenu en table SHALL avoir les options de la section `table` qu'une vue tab
 #### Scenario: Table à une ligne par objet
 - **WHEN** l'on montre le nœud `Présentations` de l'annuaire en mode design
 - **THEN** sa table a un filtre et le nombre de classes, et les colonnes de son formulaire
+
+#### Scenario: Colonnes d'un contenu sans choix
+- **WHEN** la section table de `Intervention` a la colonne `date` et déclare `columnChoice`, et que le formulaire de `Station` montre ses interventions en table
+- **THEN** cette table a la seule colonne `date`
 
 ### Requirement: En-tête masqué d'un contenu en table
 Un contenu en table dont les options déclarent `header` à `false` SHALL NOT montrer d'en-têtes. Ses cellules SHALL garder pour un lecteur d'écran le nom de leur colonne.

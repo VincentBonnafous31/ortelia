@@ -3,29 +3,40 @@
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
-use ortelia_presentation::TableIntent;
+use egui_kittest::kittest::{NodeT, Queryable};
+use ortelia_presentation::{AppState, Intent, TableIntent};
 use serde_json::{Value as Json, json};
 
 use crate::icon::ICON_SIZE;
+use crate::layout::tests::{designed, right_click_at};
 use crate::rows::ICON_COLUMN;
 use crate::tests::table_icon::app_with_table;
 use crate::tests::{
-    Recorder, assert_near, cell, directory_with, filter_fields, recorder_of, table_intents,
-    test_file,
+    Recorder, assert_near, cell, directory_copy, directory_with, dispatcher_of, drag, edited,
+    filter_fields, lock_app_tests, recorder_of, table_intents, test_file,
 };
 
 /// The table of the persons, sorted by their name, its only column, which declares `options`.
 fn persons(options: &Json) -> Harness<'static, Recorder> {
+    let mut harness = recorder_of(Harness::builder(), state(options));
+    harness.run();
+    harness
+}
+
+/// The same, the intents being applied.
+fn live(options: &Json) -> Harness<'static, Recorder> {
+    let mut harness = dispatcher_of(Harness::builder(), state(options));
+    harness.run();
+    harness
+}
+
+fn state(options: &Json) -> AppState {
     let mut table = json!({ "columns": [ { "path": "nom" } ], "sort": [ { "path": "nom" } ] });
     for (key, value) in options.as_object().expect("options") {
         table[key] = value.clone();
     }
     let app = app_with_table(table);
-    let state = directory_with(&app.to_string(), &test_file("annuaire/personnes.json"));
-    let mut harness = recorder_of(Harness::builder(), state);
-    harness.run();
-    harness
+    directory_with(&app.to_string(), &test_file("annuaire/personnes.json"))
 }
 
 /// The top of the header of the names.
@@ -95,4 +106,143 @@ fn icons_of_the_objects() {
     assert_near(icon.width(), ICON_SIZE);
     let header = harness.get_by_role_and_label(Role::ColumnHeader, "Nom");
     assert!(header.rect().left() >= icon.right());
+}
+
+/// The names, the first names and the sizes, hidden.
+fn three_columns() -> Json {
+    json!([ { "path": "nom" }, { "path": "prenom" }, { "path": "taille", "hidden": true } ])
+}
+
+/// The place of the header `label`; `None` if it is not shown.
+fn header(harness: &Harness<'_, Recorder>, label: &str) -> Option<egui::Rect> {
+    let header = harness.query_by_role_and_label(Role::ColumnHeader, label);
+    header.map(|node| node.rect())
+}
+
+fn open_menu(harness: &mut Harness<'_, Recorder>, label: &str) {
+    let place = header(harness, label).expect("a header").center();
+    right_click_at(harness, place);
+}
+
+/// The boxes of the menu: their label, checked or not, active or not.
+fn boxes(harness: &Harness<'_, Recorder>) -> Vec<(String, bool, bool)> {
+    let boxes = harness.query_all_by_role(Role::CheckBox);
+    boxes
+        .filter_map(|node| {
+            let node = node.accesskit_node();
+            let checked = node.toggled() == Some(egui::accesskit::Toggled::True);
+            Some((node.label()?, checked, !node.is_disabled()))
+        })
+        .collect()
+}
+
+/// Scenarios "Case décochée" and "Colonnes rétablies par le menu".
+#[test]
+fn menu_of_the_columns() {
+    let options = json!({ "columnChoice": true, "columns": three_columns() });
+    let mut harness = live(&options);
+    open_menu(&mut harness, "Nom");
+    let shown = boxes(&harness);
+    assert_eq!(shown.len(), 9);
+    assert_eq!(shown[0], ("Nom".to_owned(), true, true));
+    assert_eq!(shown[1], ("Prénom".to_owned(), true, true));
+    assert!(!shown[2].1, "{shown:?}");
+
+    harness.get_by_role_and_label(Role::CheckBox, "Nom").click();
+    harness.run();
+    let hide = TableIntent::ShowColumn {
+        choice: 0,
+        shown: false,
+    };
+    assert_eq!(table_intents(&harness), std::slice::from_ref(&hide));
+    assert_eq!(header(&harness, "Nom"), None);
+    // The menu stays, where the box of the only column shown is not active.
+    let shown = boxes(&harness);
+    assert_eq!(shown[0], ("Nom".to_owned(), false, true));
+    assert_eq!(shown[1], ("Prénom".to_owned(), true, false));
+
+    harness.get_by_label("Rétablir les colonnes").click();
+    harness.run();
+    assert_eq!(table_intents(&harness), [hide, TableIntent::ResetColumns]);
+    assert!(header(&harness, "Nom").is_some());
+    assert!(boxes(&harness).is_empty());
+}
+
+/// Scenario "Clic droit sans choix".
+#[test]
+fn no_menu_without_choice() {
+    let mut harness = live(&json!({ "columns": three_columns() }));
+    open_menu(&mut harness, "Nom");
+    assert!(harness.query_by_label("Rétablir les colonnes").is_none());
+    assert_eq!(table_intents(&harness), []);
+}
+
+/// Scenario "Colonnes fixes", and the other gestures refused: neither a click nor a drag on a
+/// header or on its edge changes anything.
+#[test]
+fn gestures_refused() {
+    let gestures = |allowed: bool| {
+        let options = json!({ "columns": three_columns(),
+            "sortable": allowed, "resizable": allowed, "movable": allowed });
+        let mut harness = live(&options);
+        let places = |harness: &Harness<'_, Recorder>| {
+            ["Nom", "Prénom"].map(|label| header(harness, label).expect("a header"))
+        };
+        let before = places(&harness);
+        let name = before[0];
+        let edge = egui::pos2(name.right() + 4.0, name.center().y);
+        drag(&mut harness, edge, edge + egui::vec2(60.0, 0.0));
+        harness
+            .get_by_role_and_label(Role::ColumnHeader, "Nom")
+            .click();
+        harness.run();
+        let [to, from] = places(&harness).map(|header| header.center());
+        drag(&mut harness, from, to);
+        let resized = harness.state().intents.iter().any(|intent| {
+            let resize = |intent: &TableIntent| matches!(intent, TableIntent::ResizeColumn { .. });
+            matches!(intent, Intent::Table { intent, .. } if resize(intent))
+        });
+        let others = table_intents(&harness).len();
+        (resized, others, places(&harness) == before)
+    };
+    assert_eq!(gestures(true), (true, 2, false));
+    assert_eq!(gestures(false), (false, 0, true));
+}
+
+/// Scenario "Menu plus haut que la fenêtre": the boxes scroll, and the last entry stays in reach.
+#[test]
+fn menu_in_a_low_window() {
+    let window = egui::vec2(600.0, 180.0);
+    let state = state(&json!({ "columnChoice": true, "columns": three_columns() }));
+    let mut harness = dispatcher_of(Harness::builder().with_size(window), state);
+    harness.run();
+    open_menu(&mut harness, "Nom");
+    harness.run_steps(10);
+    let reset = harness.get_by_label("Rétablir les colonnes").rect();
+    assert!(reset.bottom() <= window.y, "{reset:?}");
+}
+
+/// Scenario "En-tête en mode design" (`layout-editor`): the header keeps its menu, and a row has
+/// that of the layout.
+#[test]
+fn menu_of_the_columns_in_design_mode() {
+    let _lock = lock_app_tests();
+    let dir = directory_copy();
+    edited(&dir, "app.json", |app| {
+        let presentations = app["presentations"]["items"].as_array_mut();
+        let mut presentations = presentations.expect("presentations").iter_mut();
+        let person = presentations.find(|p| p["class"] == "Personne");
+        person.expect("Personne")["table"]["columnChoice"] = json!(true);
+    });
+    let state = designed(AppState::open(&dir.path().join("app.json")));
+    let mut harness = dispatcher_of(Harness::builder().with_size([1200.0, 800.0]), state);
+    harness.run();
+    let menus = |harness: &Harness<'_, Recorder>| {
+        ["Rétablir les colonnes", "Fenêtre"].map(|label| harness.query_by_label(label).is_some())
+    };
+    open_menu(&mut harness, "Nom");
+    assert_eq!(menus(&harness), [true, false]);
+    let row = cell(&harness, "Dupont").rect().center();
+    right_click_at(&mut harness, row);
+    assert_eq!(menus(&harness), [false, true]);
 }

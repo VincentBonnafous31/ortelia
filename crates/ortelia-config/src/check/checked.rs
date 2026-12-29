@@ -268,8 +268,8 @@ impl CheckedTable {
     }
 }
 
-/// What a table has around its rows.
-// Four independent switches, as declared: not a state machine.
+/// What a table has around its rows, and what the user can change in it.
+// Independent switches, as declared: not a state machine.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TableOptions {
@@ -279,8 +279,19 @@ pub struct TableOptions {
     pub counter: bool,
     /// Each row begins with the icon of its object.
     pub object_icon: bool,
-    /// The headers of the columns.
+    /// The headers of the columns. Without them, the table is not `sortable`, not `movable` and has
+    /// no `column_choice`: these gestures are made on a header.
     pub header: bool,
+    /// The user sorts it.
+    pub sortable: bool,
+    /// The user changes the width of its columns.
+    pub resizable: bool,
+    /// The user changes the order of its columns; in a view only.
+    pub movable: bool,
+    /// The user chooses the columns shown; in a view only.
+    pub column_choice: bool,
+    /// The session state keeps what the user changed; in a view only.
+    pub keep_settings: bool,
 }
 
 /// Those of a table that declares none.
@@ -291,6 +302,11 @@ impl Default for TableOptions {
             counter: false,
             object_icon: false,
             header: true,
+            sortable: true,
+            resizable: true,
+            movable: true,
+            column_choice: false,
+            keep_settings: true,
         }
     }
 }
@@ -308,6 +324,23 @@ pub struct CheckedColumn {
     pub icon: Option<CheckedColumnIcon>,
     /// `true`: its cells show their icon only. It has one.
     pub hide_value: bool,
+    /// `true`: not shown at first. One column of the table at least is.
+    pub hidden: bool,
+}
+
+impl CheckedColumn {
+    /// The column of `shown` with the default options.
+    pub fn with_defaults(shown: Shown) -> CheckedColumn {
+        CheckedColumn {
+            shown,
+            width: None,
+            align: None,
+            format: None,
+            icon: None,
+            hide_value: false,
+            hidden: false,
+        }
+    }
 }
 
 /// The main window, checked.

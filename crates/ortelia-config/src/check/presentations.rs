@@ -687,7 +687,12 @@ fn check_table(
             format,
             icon,
             hide_value: column.hide_value,
+            hidden: column.hidden,
         });
+    }
+    if !def.columns.is_empty() && def.columns.iter().all(|column| column.hidden) {
+        let class = class_name.to_owned();
+        errors.push("table.columns", ConfigError::NoShownColumn { class });
     }
 
     let mut criteria: Vec<(Shown, SortOrder)> = Vec::new();
@@ -717,12 +722,18 @@ fn check_table(
         }
         criteria.push((shown, criterion.order));
     }
+    let header = def.header.unwrap_or(true);
     (errors.len() == error_count).then_some(CheckedTable {
         options: TableOptions {
             filter: def.filter,
             counter: def.counter,
             object_icon: def.object_icon,
-            header: def.header.unwrap_or(true),
+            header,
+            sortable: header && def.sortable.unwrap_or(true),
+            resizable: def.resizable.unwrap_or(true),
+            movable: header && def.movable.unwrap_or(true),
+            column_choice: header && def.column_choice,
+            keep_settings: def.keep_settings.unwrap_or(true),
         },
         columns: checked,
         sort: criteria,

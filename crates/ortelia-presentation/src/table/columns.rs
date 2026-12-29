@@ -26,12 +26,23 @@ pub struct Column {
     label_class: ClassId,
     align: Align,
     pub(super) width: f32,
+    /// `false`: neither its header nor its cells are shown. It keeps its place among the others.
+    pub(super) visible: bool,
+    pub(super) declared: Declared,
     /// What it shows for the rows of each class that has it, in the order of the model.
     pub(super) sources: Vec<Source>,
     /// For each class of the model, the place of its source.
     places: Vec<Option<usize>>,
     /// The icons of its cells, if a class declares one.
     pub(super) icons: Option<CellIcons>,
+}
+
+/// What the presentation gives to a column, before the user changes it.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Declared {
+    pub(super) place: usize,
+    pub(super) visible: bool,
+    pub(super) width: f32,
 }
 
 /// What a column shows for the rows of a class.
@@ -159,12 +170,14 @@ fn hides_value(sources: &[Source]) -> bool {
 }
 
 /// The columns of a list of objects of `list_class`, without their texts, which [`Column::relabel`]
-/// gives, and its first sort. Without `set`, the list has no presentation.
+/// gives, and its first sort. Without `set`, the list has no presentation. With `choice`, the other
+/// properties of its classes follow, hidden.
 pub(super) fn columns_of(
     app: &CheckedApp,
     model: &Model,
     set: Option<SetId>,
     list_class: ClassId,
+    choice: bool,
 ) -> (Vec<Column>, SortCriteria) {
     let mut classes: Vec<ClassId> = (model.concrete_classes_of(list_class))
         .map(|class| class.id())
@@ -173,21 +186,29 @@ pub(super) fn columns_of(
     if classes.is_empty() {
         classes.push(list_class);
     }
-    // The classes and their column of each name.
-    let mut shared: Vec<(&str, Vec<(ClassId, CheckedColumn)>)> = Vec::new();
+    let mut shared = Vec::new();
     for &class in &classes {
         let section = set.and_then(|set| app.table_of(model, set, class));
         let declared = section.and_then(CheckedTable::declared_columns);
         for spec in declared.map_or_else(|| deduced_columns(model, class), <[_]>::to_vec) {
-            let name = spec.shown.name(model);
-            match shared.iter_mut().find(|(other, _)| *other == name) {
-                Some((_, specs)) => specs.push((class, spec)),
-                None => shared.push((name, vec![(class, spec)])),
+            share(&mut shared, model, class, spec);
+        }
+    }
+    if choice {
+        // A column declared stays as it is, for the classes that declare it.
+        let declared: Vec<&str> = shared.iter().map(|&(name, _)| name).collect();
+        for &class in &classes {
+            for shown in Shown::all_of(model, class) {
+                if !declared.contains(&shown.name(model)) {
+                    let mut spec = CheckedColumn::with_defaults(shown);
+                    spec.hidden = true;
+                    share(&mut shared, model, class, spec);
+                }
             }
         }
     }
-    let columns: Vec<Column> = (shared.into_iter())
-        .map(|(_, specs)| column(app, model, set, list_class, specs))
+    let columns: Vec<Column> = (shared.into_iter().enumerate())
+        .map(|(place, (_, specs))| column(app, model, set, list_class, specs, place))
         .collect();
 
     let sorts = (set.into_iter())
@@ -202,32 +223,45 @@ pub(super) fn columns_of(
     (columns, sort)
 }
 
+/// The classes that share a column, by the name of their property, and what each one declares.
+type SharedColumn<'m> = (&'m str, Vec<(ClassId, CheckedColumn)>);
+
+/// Adds the column `spec` of `class` to that of the same name, or after the others.
+fn share<'m>(
+    shared: &mut Vec<SharedColumn<'m>>,
+    model: &'m Model,
+    class: ClassId,
+    spec: CheckedColumn,
+) {
+    let name = spec.shown.name(model);
+    match shared.iter_mut().find(|(other, _)| *other == name) {
+        Some((_, specs)) => specs.push((class, spec)),
+        None => shared.push((name, vec![(class, spec)])),
+    }
+}
+
 /// The columns of the rows of `class` when its presentation declares none: its attributes,
 /// inherited ones first.
 fn deduced_columns(model: &Model, class: ClassId) -> Vec<CheckedColumn> {
     (model.class(class).attributes().iter())
-        .map(|attribute| CheckedColumn {
-            icon: None,
-            hide_value: false,
-            shown: Shown::Attribute(attribute.id()),
-            width: None,
-            align: None,
-            format: None,
-        })
+        .map(|attribute| CheckedColumn::with_defaults(Shown::Attribute(attribute.id())))
         .collect()
 }
 
-/// The column of the properties `specs` of the same name, one per class, at least one.
+/// The column of the properties `specs` of the same name, one per class, at least one, at `place`
+/// among the others.
 fn column(
     app: &CheckedApp,
     model: &Model,
     set: Option<SetId>,
     list_class: ClassId,
     specs: Vec<(ClassId, CheckedColumn)>,
+    place: usize,
 ) -> Column {
     // The first class that declares them.
     let width = specs.iter().find_map(|(_, spec)| spec.width);
     let align = specs.iter().find_map(|(_, spec)| spec.align);
+    let visible = specs.iter().any(|(_, spec)| !spec.hidden);
     let icons = specs.iter().any(|(_, spec)| spec.icon.is_some());
     let icons = set.filter(|_| icons).map(|set| {
         let declared = specs
@@ -275,13 +309,20 @@ fn column(
         true => CELL_ICON_ROOM,
         false => 0.0,
     };
+    // At most 2 000 points (checked): exact as a float.
+    let width = width.map_or(default_width(like) + icon_room, |w| w as f32);
     Column {
         shown,
         header: String::new(),
         label_class,
         align: align.unwrap_or(default_align),
-        // At most 2 000 points (checked): exact as a float.
-        width: width.map_or(default_width(like) + icon_room, |w| w as f32),
+        width,
+        visible,
+        declared: Declared {
+            place,
+            visible,
+            width,
+        },
         sources,
         places,
         icons,

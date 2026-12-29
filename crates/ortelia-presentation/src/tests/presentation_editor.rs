@@ -10,8 +10,8 @@ use tempfile::TempDir;
 
 use crate::form::{FieldValue, FormCell, FormIntent};
 use crate::test_support::{
-    cells_of, click as click_person, click_box, form, presentation_of, problems_shown, row_name,
-    select_named_row, show_tab, shown_labels, table,
+    cells_of, click as click_person, click_box, form, outline, presentation_of, problems_shown,
+    row_name, select_named_row, show_tab, shown_labels, table,
 };
 use crate::tests::column_icon::change;
 use crate::tests::config_paths::{
@@ -50,8 +50,8 @@ fn shown(state: &AppState) -> Vec<String> {
 
 /// The headers of the table of the main window.
 fn headers(state: &AppState) -> Vec<String> {
-    let columns = table(state).columns().iter();
-    columns.map(|column| column.header().to_owned()).collect()
+    let headers = crate::test_support::headers(table(state)).into_iter();
+    headers.map(str::to_owned).collect()
 }
 
 /// The headers of the table of the content `name`.
@@ -116,6 +116,11 @@ fn presentation_of_a_class() {
             "Nombre d'éléments",
             "Icône de l'objet",
             "En-tête",
+            "Trier",
+            "Élargir",
+            "Déplacer",
+            "Choisir les colonnes",
+            "Garder les réglages",
             "<Colonnes>",
         ]
     );
@@ -886,8 +891,18 @@ fn tab_of_the_box_checked() {
 
 /// The boxes checked among the options of the table section shown.
 fn options_checked(state: &AppState) -> Vec<&'static str> {
-    ["Filtre", "Nombre d'éléments", "Icône de l'objet", "En-tête"]
-        .into_iter()
+    let options = [
+        "Filtre",
+        "Nombre d'éléments",
+        "Icône de l'objet",
+        "En-tête",
+        "Trier",
+        "Élargir",
+        "Déplacer",
+        "Choisir les colonnes",
+        "Garder les réglages",
+    ];
+    (options.into_iter())
         .filter(|label| {
             field(state, At::Shown, label, |form, cell| match cell {
                 FormCell::Widget(widget) => form.value(widget) == FieldValue::Check(Some(true)),
@@ -913,6 +928,40 @@ fn options_of_a_table() {
     assert_eq!(table(&state).counter().as_deref(), Some("10"));
 }
 
+/// Scenario "Colonnes mises au choix".
+#[test]
+fn columns_to_choose() {
+    let (_dir, mut state) = directory();
+    assert!(state.column_menu("personnes").is_empty());
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    change(editor, At::Shown, "Choisir les colonnes", |form, field| {
+        form.toggle_intent(field)
+    });
+    applied(&mut state);
+    let menu = outline(&state.column_menu("personnes"));
+    assert_eq!(menu.len(), 9 + 2);
+    assert_eq!((&*menu[0], &*menu[8]), ("Nom [x]", "Notes [ ]"));
+}
+
+/// Scenario "Colonne masquée au départ" (`configuration-editor`).
+#[test]
+fn column_hidden_at_first() {
+    let (_dir, mut state) = directory();
+    let before = headers(&state);
+    assert_eq!(before[1], "Prénom");
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    let column = At::Row("columns", "Column", 1);
+    change(editor, column, "Masquée", |form, field| {
+        form.toggle_intent(field)
+    });
+    applied(&mut state);
+    let after = headers(&state);
+    assert_eq!(after.len(), before.len() - 1);
+    assert!(!after.contains(&before[1]));
+}
+
 /// Scenarios "Table déduite" and "Options d'une section créée".
 #[test]
 fn table_deduced() {
@@ -933,7 +982,15 @@ fn table_deduced() {
     assert_eq!(paths, fields);
     assert_eq!(
         options_checked(editor),
-        ["Filtre", "Nombre d'éléments", "En-tête"]
+        [
+            "Filtre",
+            "Nombre d'éléments",
+            "En-tête",
+            "Trier",
+            "Élargir",
+            "Déplacer",
+            "Garder les réglages"
+        ]
     );
     applied(&mut state);
     assert_eq!(headers(&state).len(), fields.len());

@@ -110,7 +110,7 @@ fn application_of(model: &str, edit: impl FnOnce(&mut Value, &mut Value)) -> (Te
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.53", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.54", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -596,4 +596,36 @@ fn units_of_a_shared_column() {
     };
     assert_eq!(with_units("mm", "mm"), ["Rang (mm)", "Nom"]);
     assert_eq!(with_units("mm", "degC"), ["Rang", "Nom"]);
+}
+
+/// Scenario "Contenu qui ne se trie pas".
+#[test]
+fn content_not_sortable() {
+    let (_dir, state) = application_with(|app, _| {
+        let table = &mut presentation(app, "Bloc")["table"];
+        *table = json!({ "sortable": false });
+        presentation(app, "Titre")["table"]["sort"] =
+            json!([ { "path": "rang", "order": "desc" } ]);
+    });
+    assert_eq!(names(&state), ["trois", "deux", "un"]);
+    let (form, cell) = table(&state);
+    assert!(form.sort_intent(cell, 0).is_none());
+}
+
+/// Scenarios "Colonne masquée" and "Colonnes d'un contenu sans choix" (`form-contents`): the form
+/// of the row shows the property that its table hides, and a sort by this one is ignored.
+#[test]
+fn hidden_column_of_a_content() {
+    let (_dir, mut state) = application_with(|app, _| {
+        for class in ["Titre", "Note"] {
+            presentation(app, class)["table"] = json!({ "columnChoice": true,
+                "sort": [ { "path": "rang", "order": "desc" } ],
+                "columns": [ { "path": "rang", "hidden": true }, { "path": "nom" } ] });
+        }
+    });
+    assert_eq!(labels(&state), ["Nom"]);
+    assert_eq!(names(&state), ["un", "deux", "trois"]);
+    select(&mut state, 0);
+    let (_, labels) = under(&state).expect("the form of the row");
+    assert!(labels.contains(&"Rang".to_owned()), "{labels:?}");
 }

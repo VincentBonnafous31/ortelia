@@ -20,6 +20,8 @@ pub struct UiTexts {
     pub filter_hint: String,
     /// The tooltip of the button that clears the filter.
     pub clear_filter: String,
+    /// The last entry of the menu of the columns of a table.
+    pub reset_columns: String,
     /// The menu « Fichier ».
     pub menu_file: String,
     /// The menu « Affichage ».
@@ -147,6 +149,7 @@ impl UiTexts {
             button_close: text(Message::Close),
             filter_hint: text(Message::FilterHint),
             clear_filter: text(Message::ClearFilter),
+            reset_columns: text(Message::ResetColumns),
             menu_file: text(Message::MenuFile),
             menu_view: text(Message::MenuView),
             menu_language: text(Message::MenuLanguage),

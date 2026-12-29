@@ -113,6 +113,8 @@ pub enum Message<'a> {
     },
     FilterHint,
     ClearFilter,
+    /// Of the menu of the columns of a table.
+    ResetColumns,
     /// The status bar: `⚠ 3 avertissements de configuration`.
     WarningCount {
         count: usize,
@@ -461,6 +463,7 @@ impl Message<'_> {
             Message::MoreLines { .. } => "dialog-more",
             Message::FilterHint => "filter-hint",
             Message::ClearFilter => "filter-clear",
+            Message::ResetColumns => "columns-reset",
             Message::WarningCount { .. } => "status-warnings",
             Message::ValidationErrors { .. } => "validation-count-errors",
             Message::ValidationWarnings { .. } => "validation-count-warnings",
@@ -729,6 +732,7 @@ impl Message<'_> {
             | Message::Close
             | Message::FilterHint
             | Message::ClearFilter
+            | Message::ResetColumns
             | Message::MenuFile
             | Message::MenuView
             | Message::Save

@@ -15,6 +15,8 @@ pub(crate) enum Place {
     /// In a menu (of the menu bar, a context menu, a submenu): an entry with the text of its
     /// shortcut on its right, a submenu opened by a hover or a click, a horizontal separator.
     Menu,
+    /// As `Menu`, but its boxes are checked one after the other: they leave the menu open.
+    Choices,
     /// In the toolbar of a table: a button with its shortcut in the tooltip, a drop-down button
     /// for a menu, a vertical separator.
     Toolbar,
@@ -43,7 +45,7 @@ pub(crate) fn draw_entries<'a>(
                 // changed by egui is dropped; the click gives the intent, which toggles it.
                 let mut value = *checked;
                 let text = match shortcut {
-                    Some(shortcut) if place == Place::Menu => {
+                    Some(shortcut) if place != Place::Toolbar => {
                         (*label, egui::RichText::new(format!("   {shortcut}")).weak()).into_atoms()
                     }
                     _ => (*label).into_atoms(),
@@ -64,7 +66,7 @@ pub(crate) fn draw_entries<'a>(
                 checked: None,
             } => {
                 let mut button = egui::Button::new(*label);
-                if place == Place::Menu
+                if place != Place::Toolbar
                     && let Some(shortcut) = shortcut
                 {
                     button = button.shortcut_text(*shortcut);
@@ -77,7 +79,7 @@ pub(crate) fn draw_entries<'a>(
                 }
                 if response.clicked() {
                     chosen.push(intent.clone());
-                    if place == Place::Menu {
+                    if place != Place::Toolbar {
                         ui.close();
                     }
                 }

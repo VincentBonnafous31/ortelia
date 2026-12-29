@@ -105,8 +105,8 @@ fn model_agrees_with_the_schema() {
 #[test]
 fn key_added_to_the_format_only() {
     let mut schema = repository_schema();
-    schema["definitions"]["ColumnDef"]["properties"]["hidden"] = json!({ "type": "boolean" });
-    assert_one(&differences(&schema), &["`hidden`", "`Column`"]);
+    schema["definitions"]["ColumnDef"]["properties"]["pinned"] = json!({ "type": "boolean" });
+    assert_one(&differences(&schema), &["`pinned`", "`Column`"]);
 }
 
 /// Scenario "Genre ajouté au format sans le modèle".

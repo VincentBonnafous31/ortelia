@@ -1012,7 +1012,7 @@
       "additionalProperties": false
     },
     "TableDef": {
-      "description": "The tables of a class, in the views and in the forms: what they have around their rows, their\ncolumns and their initial sort. In a list of several classes, one section gives the options:\nthat of the class of the list, or else the first one of its concrete classes.",
+      "description": "The tables of a class, in the views and in the forms: what they have around their rows, what the\nuser can change in them, their columns and their initial sort. In a list of several classes, one section gives the options:\nthat of the class of the list, or else the first one of its concrete classes.",
       "type": "object",
       "properties": {
         "filter": {
@@ -1031,7 +1031,44 @@
           "default": false
         },
         "header": {
-          "description": "`false` removes the headers of the columns, by which they are sorted and moved; `true` by\ndefault.",
+          "description": "`false` removes the headers of the columns, by which they are sorted, moved and chosen; `true`\nby default.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "sortable": {
+          "description": "`false`: a click on a header does not sort. `true` by default.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "resizable": {
+          "description": "`false`: the columns keep their width. `true` by default.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "movable": {
+          "description": "`false`: the columns of a view keep their order. `true` by default.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "columnChoice": {
+          "description": "`true`: a right click on a header of a view chooses the columns shown, among those below and\nthe other properties of the class.",
+          "type": "boolean",
+          "default": false
+        },
+        "keepSettings": {
+          "description": "`false`: a view opens as declared here, whatever the user changed before (columns, sort,\nfilter). `true` by default.",
           "type": [
             "boolean",
             "null"
@@ -1105,6 +1142,11 @@
         },
         "hideValue": {
           "description": "`true`: its cells show their icon only, and their value in a tooltip. The sort and the\nfilter still use the value. The column must have an icon.",
+          "type": "boolean",
+          "default": false
+        },
+        "hidden": {
+          "description": "`true`: the column is not shown at first. The user shows it if the table has\n`columnChoice`. Not all the columns of a table.",
           "type": "boolean",
           "default": false
         }

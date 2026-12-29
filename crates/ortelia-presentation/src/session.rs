@@ -148,6 +148,10 @@ pub struct TableSession {
     /// The state of its button "Follow selection", if it has it.
     #[serde(rename = "followSelection", skip_serializing_if = "Option::is_none")]
     pub follow_selection: Option<bool>,
+    /// `true` for a table that does not keep its settings from one opening to the next: they only
+    /// last while the configuration changes, and are left out of the file.
+    #[serde(skip)]
+    pub unkept: bool,
 }
 
 /// A column, named by the path of its attribute, as in the presentation.
@@ -156,6 +160,10 @@ pub struct TableSession {
 pub struct ColumnSession {
     pub path: String,
     pub width: Option<f32>,
+    /// Only for a column that the user showed or hid: the presentation tells for the others, which
+    /// follow it when it changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
 }
 
 /// A criterion of the sort.
@@ -256,24 +264,26 @@ fn merged<T: PartialEq>(user: Option<T>, before: Option<T>, after: Option<T>) ->
 }
 
 /// The layout of a table: the columns in the order of the user if the list declared did not
-/// change, else in the new one, each with its own width.
+/// change, else in the new one, each with its own width. A column that the user showed or hid stays
+/// so: if its declaration changes, it is the same.
 fn merge_tables(user: TableSession, before: &TableSession, after: &TableSession) -> TableSession {
-    let width = |table: &TableSession, path: &str| {
-        let column = table.columns.iter().find(|column| column.path == path)?;
-        column.width
-    };
+    fn column<'a>(table: &'a TableSession, path: &str) -> Option<&'a ColumnSession> {
+        table.columns.iter().find(|column| column.path == path)
+    }
+    let width = |table: &TableSession, path: &str| column(table, path)?.width;
     let paths = |table: &TableSession| -> Vec<String> {
         table.columns.iter().map(|c| c.path.clone()).collect()
     };
     let order = kept(paths(&user), &paths(before), &paths(after));
     let columns = (order.into_iter())
-        .map(|path| {
-            let width = merged(
+        .map(|path| ColumnSession {
+            width: merged(
                 width(&user, &path),
                 width(before, &path),
                 width(after, &path),
-            );
-            ColumnSession { path, width }
+            ),
+            hidden: column(&user, &path).and_then(|column| column.hidden),
+            path,
         })
         .collect();
     TableSession {
@@ -285,6 +295,7 @@ fn merge_tables(user: TableSession, before: &TableSession, after: &TableSession)
             &before.follow_selection,
             &after.follow_selection,
         ),
+        unkept: after.unkept,
     }
 }
 

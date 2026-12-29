@@ -379,6 +379,8 @@ pub enum ConfigError {
     EmptyColumnIcon { class: String, path: String },
     /// The column `path` hides its value and has no icon: its cells would be empty.
     HiddenColumn { class: String, path: String },
+    /// All the columns of the table of `class` are hidden at first.
+    NoShownColumn { class: String },
     /// A link of the path of a child of the tree of a presentation names no reference of the
     /// class reached (`owner`).
     UnknownTreeChild {

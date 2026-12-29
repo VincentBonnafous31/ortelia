@@ -23,6 +23,7 @@ impl Message<'static> {
             Message::MoreLines { count: 5 },
             Message::FilterHint,
             Message::ClearFilter,
+            Message::ResetColumns,
             Message::WarningCount { count: 3 },
             Message::PreviewModelErrors { count: 2 },
             Message::PreviewSourceModified {

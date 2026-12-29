@@ -94,6 +94,8 @@ Tout se fait dans la fenêtre de l'application :
 
 Une table montre une liste de l'application, ou une liste de l'objet sélectionné dans une autre vue : ces données-là se présentent comme `Capteur de la sélection : /mesures (Mesure)`, et demandent une sélection partagée. La table est vide quand l'objet choisi n'a pas cette liste. La case **Suivre la sélection** lui donne un bouton, et elle défile alors jusqu'à la ligne choisie ailleurs.
 
+Quand la présentation de la classe laisse **Choisir les colonnes**, un clic droit sur un en-tête de la table ouvre leur liste : celles de la présentation, puis les autres propriétés de la classe. **Rétablir les colonnes** revient à celles du départ. Ce choix se garde avec les réglages de l'utilisateur, sans changer l'application.
+
 Dans la fenêtre de design, la case **Montrer l'onglet de l'objet sélectionné** d'une pile d'onglets fait passer devant l'onglet dont une vue montre l'objet choisi ailleurs, dans un arbre par exemple. L'onglet courant reste s'il le montre déjà.
 
 ### Écrire les textes
@@ -107,7 +109,7 @@ Un titre ou un menu cite un texte par sa clé. Le bouton `+` après le champ cr�
 Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ, à retoucher dans les onglets sous la table.
 
 - **Libellé / Icône / Arbre** : le nom d'un objet (un attribut, ou un texte comme `{prenom} {nom}`), son icône, avec des règles et des décorations selon des conditions, et ce qu'un arbre montre sous lui. Dans le texte d'un libellé, la partie entre `<i>` et `</i>` est en italique dans les arbres, et disparaît quand rien de ce qu'elle cite n'a de valeur : `{name} <i><- {superClass}</i>`.
-- **Table** : le filtre, le nombre d'éléments, l'icône de l'objet au début de chaque ligne et les en-têtes ; les colonnes, leur largeur et leur format, une icône par colonne, le tri de départ. Ces réglages valent pour toutes les tables de la classe, vues et formulaires ; pour en avoir de différents dans une vue, lui donner un autre jeu de présentations. Sans section **Table**, une table n'a ni filtre ni nombre d'éléments. Sans colonne déclarée, elle a une colonne par attribut. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent.
+- **Table** : le filtre, le nombre d'éléments, l'icône de l'objet au début de chaque ligne et les en-têtes ; les colonnes, leur largeur et leur format, une icône par colonne, le tri de départ. Cinq cases disent ce que l'utilisateur change : trier, élargir et déplacer les colonnes, les choisir, et garder ces réglages d'une ouverture à l'autre. Dans un formulaire, une table ne suit que les deux premières. Ces réglages valent pour toutes les tables de la classe, vues et formulaires ; pour en avoir de différents dans une vue, lui donner un autre jeu de présentations. Sans section **Table**, une table n'a ni filtre ni nombre d'éléments. Sans colonne déclarée, elle a une colonne par attribut. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent. Une colonne **Masquée** est prête, avec sa largeur et son format, mais ne se montre pas au départ.
 - **Formulaire** : les champs, en arbre, que l'on range à la souris dans des groupes et des onglets. Chacun peut n'être visible que sous une condition (**Visible si**). **Champs manquants** ajoute les attributs que rien ne montre.
 - **Comportement des champs** : un champ non modifiable, une valeur montrée par un texte, un bouton de choix ou de création.
 
@@ -338,11 +340,11 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
    - Sélectionner `Champ : latitude`, ajouter un **Groupe** ; bouton `+` de son libellé : clé `groupe-position`, texte `Position`. Y glisser `latitude`, `longitude` et `altitude`, dans cet ordre.
    - Sélectionner `Champ : description`, ajouter un **Champ** de chemin `interventions`. Widget **Contenu et fiche**, **Liste** : **Table du contenu**. **Place de la fiche** : **En dessous**, ou **À droite** pour essayer. Les colonnes viennent de la présentation d'`Intervention`, ci-dessous ; les autres attributs se montrent dans la fiche.
    - `Champ : description` : widget **Zone de texte** de `3` lignes.
-3. Onglet **Table** : cocher **Icône de l'objet** ; le filtre et le nombre d'éléments le sont déjà. Supprimer les colonnes `latitude`, `longitude` et `description`. Ajouter un critère de tri, `code`.
+3. Onglet **Table** : cocher **Icône de l'objet** et **Choisir les colonnes** ; le filtre et le nombre d'éléments le sont déjà. Cocher **Masquée** pour `latitude` et `longitude`, de largeur `100`, et supprimer `description` : un clic droit sur un en-tête les proposera toutes les trois. Ajouter un critère de tri, `code`.
 
-**`Intervention`**, onglet **Table** : cocher **Table** et **Icône de l'objet**, décocher **Filtre**, et ne garder que les colonnes `date` et `technicien`. Une vue table des interventions aurait les mêmes réglages, et les trois sortes d'intervention en héritent.
+**`Intervention`**, onglet **Table** : cocher **Table**, **Icône de l'objet** et **Choisir les colonnes**, décocher **Filtre**, et ne garder que les colonnes `date` et `technicien`. Une vue table des interventions aurait les mêmes réglages, et les trois sortes d'intervention en héritent.
 
-**`Mesure`**, onglet **Table** : cocher **Table**, puis supprimer toutes ses colonnes. Il reste le filtre et le nombre d'éléments ; les colonnes sont celles des relevés et des lacunes.
+**`Mesure`**, onglet **Table** : cocher **Table** et **Choisir les colonnes**, puis supprimer toutes ses colonnes. Il reste le filtre et le nombre d'éléments ; les colonnes sont celles des relevés et des lacunes.
 
 **`Equipement`** : cocher **Libellé**, qui propose `numero_serie`, et **Arbre**. Les capteurs et la caméra en héritent.
 

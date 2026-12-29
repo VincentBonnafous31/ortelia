@@ -21,7 +21,9 @@ fn state(order: SortOrder) -> SessionFile {
         views: vec![ViewSession {
             id: "personnes".to_owned(),
             table: Some(TableSession {
+                unkept: false,
                 columns: vec![ColumnSession {
+                    hidden: None,
                     path: "nom".to_owned(),
                     width: Some(180.0),
                 }],

@@ -263,15 +263,64 @@ fn options_of_a_table() {
         table.options,
         TableOptions {
             filter: true,
-            counter: false,
-            object_icon: false,
             header: false,
+            // Without header, none of the gestures made on it.
+            sortable: false,
+            movable: false,
+            ..TableOptions::default()
         }
     );
     assert!(table.columns.is_empty());
     let options = checked_table(r#"{ "columns": [ { "path": "nom" } ] }"#).options;
     assert_eq!(options, TableOptions::default());
     assert!(options.header);
+}
+
+/// Scenarios "Gestes par défaut" and "Gestes sans en-tête".
+#[test]
+fn gestures_of_a_table() {
+    let options = |table: &str| {
+        let options = checked_table(table).options;
+        [
+            options.sortable,
+            options.resizable,
+            options.movable,
+            options.column_choice,
+            options.keep_settings,
+        ]
+    };
+    assert_eq!(options("{}"), [true, true, true, false, true]);
+    assert_eq!(
+        options(r#"{ "header": false, "columnChoice": true }"#),
+        [false, true, false, false, true]
+    );
+    let fixed = r#"{ "sortable": false, "resizable": false, "movable": false,
+        "columnChoice": true, "keepSettings": false }"#;
+    assert_eq!(options(fixed), [false, false, false, true, false]);
+}
+
+/// Scenario "Colonne masquée au départ".
+#[test]
+fn hidden_column() {
+    let columns = r#"[ { "path": "nom" }, { "path": "taille", "hidden": true } ]"#;
+    let table = checked_table(&format!(
+        r#"{{ "columns": {columns}, "sort": [ {{ "path": "taille" }} ] }}"#
+    ));
+    let hidden: Vec<bool> = table.columns.iter().map(|column| column.hidden).collect();
+    assert_eq!(hidden, [false, true]);
+    assert_eq!(table.sort.len(), 1);
+}
+
+/// Scenario "Colonnes toutes masquées".
+#[test]
+fn only_hidden_columns() {
+    let errors = presentation_errors(&person_table(
+        r#"[ { "path": "nom", "hidden": true } ]"#,
+        "[]",
+    ));
+    let class = "Personne".to_owned();
+    assert_eq!(errors, [ConfigError::NoShownColumn { class }]);
+    assert!(errors[0].to_string().contains("Personne"));
 }
 
 /// Scenario "Tri sans colonne déclarée".

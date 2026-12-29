@@ -6,10 +6,14 @@
 //! a click gives the intent of its entry, a shortcut the identifier of its action, which the caller
 //! turns into `Intent::Action` of its view.
 
-use egui::{Key, KeyboardShortcut, Modifiers};
+use egui::{Key, KeyboardShortcut, Modifiers, Popup, PopupCloseBehavior, ScrollArea};
 use ortelia_presentation::{AppState, Intent, MenuNode, Shortcut, ShortcutKey};
 
 use crate::menu::{self, Place};
+
+/// The room left under the boxes of the menu of the columns, in lines: for the separator, the last
+/// entry and the frame of the menu.
+const OTHERS_LINES: f32 = 4.0;
 
 /// What a widget of rows needs to draw the actions of its view, for one frame.
 pub(crate) struct ViewActions<'a> {
@@ -21,6 +25,8 @@ pub(crate) struct ViewActions<'a> {
     view: &'a str,
     /// The row right-clicked in this frame, when the whole view has the menu (design mode).
     clicked_row: Option<usize>,
+    /// `true` if the menu of the columns opened in this frame.
+    column_menu: bool,
     /// The intents of the entries chosen in this frame.
     pub(crate) chosen: Vec<Intent>,
 }
@@ -33,6 +39,7 @@ impl<'a> ViewActions<'a> {
             state,
             view,
             clicked_row: None,
+            column_menu: false,
             chosen: Vec::new(),
         }
     }
@@ -81,11 +88,37 @@ impl<'a> ViewActions<'a> {
         right_clicked
     }
 
+    /// Attaches to `headers`, those of the table together, the menu of its columns, if the user
+    /// chooses them. It stays open while the user checks its boxes, even that of the header
+    /// clicked. Asked as the context menu, but kept in design mode.
+    pub(crate) fn column_menu(&mut self, headers: &egui::Response) {
+        if !headers.secondary_clicked() && !headers.context_menu_opened() {
+            return;
+        }
+        let entries = self.state.column_menu(self.view);
+        // The boxes scroll; what follows them stays in sight.
+        let Some(end) = entries.iter().rposition(|e| *e == MenuNode::Separator) else {
+            return;
+        };
+        let (boxes, others) = entries.split_at(end);
+        self.column_menu = headers.secondary_clicked();
+        let menu = Popup::context_menu(headers);
+        let menu = menu.close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+        menu.show(|ui| {
+            let room = OTHERS_LINES * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y);
+            let height = (ui.ctx().content_rect().height() - room).max(room);
+            ScrollArea::vertical().max_height(height).show(ui, |ui| {
+                menu::draw_entries(ui, boxes, Place::Choices, &mut self.chosen);
+            });
+            menu::draw_entries(ui, others, Place::Choices, &mut self.chosen);
+        });
+    }
+
     /// In design mode, the context menu of the whole view, `container`, whichever widget was
-    /// right-clicked; to call after the widgets of the view. Gives the view or the split to
-    /// outline.
+    /// right-clicked, but the headers that have the menu of their columns; to call after the widgets of the view. Gives
+    /// the view or the split to outline.
     pub(crate) fn view_menu(&mut self, container: &egui::Response) -> Option<&'a str> {
-        if !self.state.arranges() {
+        if !self.state.arranges() || self.column_menu {
             return None;
         }
         // After the frame of the click, the row clicked is selected: no row is needed.

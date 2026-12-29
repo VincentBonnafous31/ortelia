@@ -186,8 +186,8 @@ pub struct TreeChildDef {
     pub when: Option<ConditionDef>,
 }
 
-/// The tables of a class, in the views and in the forms: what they have around their rows, their
-/// columns and their initial sort. In a list of several classes, one section gives the options:
+/// The tables of a class, in the views and in the forms: what they have around their rows, what the
+/// user can change in them, their columns and their initial sort. In a list of several classes, one section gives the options:
 /// that of the class of the list, or else the first one of its concrete classes.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
@@ -202,10 +202,27 @@ pub struct TableDef {
     /// `true`: each row begins with the icon of its object, as in a tree.
     #[serde(default)]
     pub object_icon: bool,
-    /// `false` removes the headers of the columns, by which they are sorted and moved; `true` by
-    /// default.
+    /// `false` removes the headers of the columns, by which they are sorted, moved and chosen; `true`
+    /// by default.
     #[serde(default)]
     pub header: Option<bool>,
+    /// `false`: a click on a header does not sort. `true` by default.
+    #[serde(default)]
+    pub sortable: Option<bool>,
+    /// `false`: the columns keep their width. `true` by default.
+    #[serde(default)]
+    pub resizable: Option<bool>,
+    /// `false`: the columns of a view keep their order. `true` by default.
+    #[serde(default)]
+    pub movable: Option<bool>,
+    /// `true`: a right click on a header of a view chooses the columns shown, among those below and
+    /// the other properties of the class.
+    #[serde(default)]
+    pub column_choice: bool,
+    /// `false`: a view opens as declared here, whatever the user changed before (columns, sort,
+    /// filter). `true` by default.
+    #[serde(default)]
+    pub keep_settings: Option<bool>,
     /// Without column, those of a class without this section: in a view its attributes, in a form
     /// the fields of its own form.
     #[serde(default)]
@@ -240,6 +257,10 @@ pub struct ColumnDef {
     /// filter still use the value. The column must have an icon.
     #[serde(default)]
     pub hide_value: bool,
+    /// `true`: the column is not shown at first. The user shows it if the table has
+    /// `columnChoice`. Not all the columns of a table.
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 /// The alignment of the values of a column.

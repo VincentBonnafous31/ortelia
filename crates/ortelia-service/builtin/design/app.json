@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.53",
+  "formatVersion": "0.54",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -827,6 +827,21 @@
       { "_type_": "ElementLabel", "element": "TableSection.header", "texts": [
           { "lang": "fr", "text": "En-tête" },
           { "lang": "en", "text": "Header" } ] },
+      { "_type_": "ElementLabel", "element": "TableSection.sortable", "texts": [
+          { "lang": "fr", "text": "Trier" },
+          { "lang": "en", "text": "Sort" } ] },
+      { "_type_": "ElementLabel", "element": "TableSection.resizable", "texts": [
+          { "lang": "fr", "text": "Élargir" },
+          { "lang": "en", "text": "Resize" } ] },
+      { "_type_": "ElementLabel", "element": "TableSection.movable", "texts": [
+          { "lang": "fr", "text": "Déplacer" },
+          { "lang": "en", "text": "Move" } ] },
+      { "_type_": "ElementLabel", "element": "TableSection.columnChoice", "texts": [
+          { "lang": "fr", "text": "Choisir les colonnes" },
+          { "lang": "en", "text": "Choose columns" } ] },
+      { "_type_": "ElementLabel", "element": "TableSection.keepSettings", "texts": [
+          { "lang": "fr", "text": "Garder les réglages" },
+          { "lang": "en", "text": "Keep settings" } ] },
       { "_type_": "ElementLabel", "element": "TableSection.columns", "texts": [
           { "lang": "fr", "text": "Colonnes" },
           { "lang": "en", "text": "Columns" } ] },
@@ -851,6 +866,9 @@
       { "_type_": "ElementLabel", "element": "Column.hideValue", "texts": [
           { "lang": "fr", "text": "Valeur masquée" },
           { "lang": "en", "text": "Value hidden" } ] },
+      { "_type_": "ElementLabel", "element": "Column.hidden", "texts": [
+          { "lang": "fr", "text": "Masquée" },
+          { "lang": "en", "text": "Hidden" } ] },
       { "_type_": "ElementLabel", "element": "Column.icon", "texts": [
           { "lang": "fr", "text": "Icône" },
           { "lang": "en", "text": "Icon" } ] },
@@ -2660,12 +2678,17 @@
     {
       "class": "TableSection",
       "form": {
-        "columns": [{}, { "grow": 1 }, {}, { "grow": 1 }, {}, { "grow": 1 }, {}, { "grow": 1 }],
+        "columns": [{}, { "grow": 1 }, {}, { "grow": 1 }, {}, { "grow": 1 }],
         "elements": [
           { "_type_": "Field", "path": "filter" },
           { "_type_": "Field", "path": "counter" },
           { "_type_": "Field", "path": "objectIcon" },
           { "_type_": "Field", "path": "header" },
+          { "_type_": "Field", "path": "sortable" },
+          { "_type_": "Field", "path": "resizable" },
+          { "_type_": "Field", "path": "movable" },
+          { "_type_": "Field", "path": "columnChoice" },
+          { "_type_": "Field", "path": "keepSettings" },
           { "_type_": "Field", "path": "columns",
             "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable" } } },
           { "_type_": "Field", "path": "sort", "widget": { "_type_": "ContentTable" } }
