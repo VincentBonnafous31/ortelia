@@ -196,6 +196,7 @@ pub(crate) struct EditedWindow {
     children: RefId,
     direction: AttrId,
     stack: ClassId,
+    follow_selection: AttrId,
     pub(crate) id: AttrId,
     weight: AttrId,
     title: RefId,
@@ -238,6 +239,7 @@ impl EditedWindow {
             children: model.class(container).reference("children")?,
             direction: model.class(split).attribute("direction")?,
             stack,
+            follow_selection: model.class(stack).attribute("followSelection")?,
             id: model.class(split).attribute("id")?,
             weight: model.class(split).attribute("weight")?,
             title: model.class(split).reference("title")?,
@@ -554,7 +556,8 @@ impl EditedWindow {
     }
 
     /// Puts the children of `inner`, which has just taken the place of its container, in the
-    /// container that now holds it, if both are tab stacks, or splits of the same direction.
+    /// container that now holds it, if both are tab stacks, or splits of the same direction. The
+    /// stack left follows the selection if one of the two did.
     fn merge(self, edit: &mut Edit<'_>, inner: ObjectId) -> Result<(), StoreError> {
         let store = edit.store();
         let Some((outer, _)) = store.container(inner) else {
@@ -579,6 +582,9 @@ impl EditedWindow {
         for (i, (child, share)) in children.into_iter().zip(shares).enumerate() {
             edit.move_to(child, outer, self.children, rank + i);
             self.set_weight(edit, child, is_split.then_some(whole * share / 100.0))?;
+        }
+        if !is_split && edit.store().get(inner, self.follow_selection) == Value::Bool(true) {
+            edit.set(outer, self.follow_selection, Value::Bool(true))?;
         }
         edit.delete(inner)
     }

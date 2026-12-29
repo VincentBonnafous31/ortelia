@@ -92,6 +92,8 @@ Tout se fait dans la fenêtre de l'application :
 - **tirer** une séparation ;
 - **le bouton du bandeau** retourne la vue sur ses réglages : son genre, ses données, le fichier qui les remplit, les vues avec qui elle partage sa sélection, les boutons et le filtre d'un arbre, ses actions.
 
+Dans la fenêtre de design, la case **Montrer l'onglet de l'objet sélectionné** d'une pile d'onglets fait passer devant l'onglet dont une vue montre l'objet choisi ailleurs, dans un arbre par exemple. L'onglet courant reste s'il le montre déjà.
+
 ### Écrire les textes
 
 Nœud **Libellés** : la table des langues, et celle des textes, avec une colonne par langue. Un élément du modèle reçoit un libellé dès qu'il a un nom ; ce texte suit ses renommages tant qu'on ne l'a pas changé.
@@ -377,6 +379,7 @@ Fenêtre principale.
 1. Nœud **Application** : nom `Réseau de stations météo`. Appliquer.
 2. Nœud **Fenêtre** : bouton `+` du titre, clé `titre`, texte `Réseau de stations météo` ; largeur `1300`, hauteur `800`. Appliquer.
 3. Nœuds **Vue : stations** et **Vue : alertes** : bouton `+` de **Titre de l'onglet**, clés `onglet-stations` et `onglet-alertes`, textes `Stations` et `Alertes`. Appliquer après chacun.
+4. Nœud **Onglets : onglets-1** : cocher **Montrer l'onglet de l'objet sélectionné**. Appliquer. Un clic sur une zone d'alerte dans l'arbre fait passer devant l'onglet `Alertes`.
 
 ### 8. Enregistrer et essayer
 

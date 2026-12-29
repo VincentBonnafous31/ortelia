@@ -436,15 +436,23 @@ impl TableView {
 
     /// Applies an event received from another widget: the selection becomes the objects of the
     /// event that are in the list, hidden by the filter or not, and the first of them the anchor
-    /// and the current row. Nothing is sent back, and the table does not scroll.
-    pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+    /// and the current row. Nothing is sent back, and the table does not scroll. `true` if the
+    /// table shows one of the objects received.
+    pub(crate) fn receive(&mut self, event: &Event, store: &Store) -> bool {
         let objects: Vec<ObjectId> = event
             .objects
             .iter()
             .copied()
             .filter(|&obj| in_list(store, self.holder, obj))
             .collect();
+        let shows = !objects.is_empty();
         self.selection.replace(objects);
+        shows
+    }
+
+    /// The interface scrolls to the current row, once: the table was hidden when it received it.
+    pub(crate) fn reveal_current(&mut self) {
+        self.selection.reveal_cursor();
     }
 
     /// The rows shown, for the selection.

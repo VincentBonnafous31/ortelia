@@ -432,7 +432,10 @@ impl AppState {
             }
         }
         for (source, event) in events {
-            broker::publish(layout, broker, document.store(), &source, &event);
+            // Delivered only: the tab stacks keep their tab, the user selected nothing.
+            if let Some(channel) = broker.sent_by(&source) {
+                broker::deliver(layout, document.store(), channel, Some(&source), &event);
+            }
         }
         // A form whose object or document changed since its last intent shows the right cells,
         // with the analysis of the revision (validated once per revision).

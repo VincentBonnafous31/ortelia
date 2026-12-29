@@ -36,7 +36,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 /// The application, the root selected: three themes, and the notes `notes`. `element`: the only
 /// one of the form of the root.
 fn application(element: Json, notes: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.49", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.50", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

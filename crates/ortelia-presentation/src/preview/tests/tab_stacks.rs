@@ -5,8 +5,13 @@ use serde_json::{Value as Json, json};
 
 use super::arrange::{add, arrange, content, menu, remove, set_language, shown};
 use super::configuration::configure;
+use super::start::save_design;
+use super::view_config::click_in_the_tree;
 use super::*;
-use crate::test_support::{add_label, directory_edited, entry_intent, table};
+use crate::form::FormCell;
+use crate::test_support::{add_label, cell_labelled, directory_edited, entry_intent, table};
+use crate::tests::config_paths::{apply, follow};
+use crate::tests::model_editor::{FORM, select, unfold};
 use crate::{ArrangeIntent, Side, TableIntent};
 
 /// The table and the form of the directory in the tabs of the stack `fiches`, in the place of
@@ -207,6 +212,35 @@ fn stack_renamed() {
         app["window"]["content"]["children"][1]["id"] = json!("details");
     });
     assert!(shown(&state).contains("details t(personnes, proprietes!)"));
+}
+
+/// Scenario "Suivi coché": from the box of the window of design to the file.
+#[test]
+fn following_checked_in_the_window_of_design() {
+    let (dir, mut state) = designed();
+    add_tab(&mut state, "personnes");
+    let design = editor(&mut state);
+    design.prepare();
+    unfold(design, "Split : general");
+    select(design, "Onglets : fiches");
+    let label = "Montrer l'onglet de l'objet sélectionné";
+    let (form, FormCell::Widget(field)) = cell_labelled(design, FORM, label) else {
+        panic!("no check box")
+    };
+    let click = form.toggle_intent(field);
+    design.dispatch(click);
+    apply(design);
+    follow(&mut state);
+
+    // The new view shows nothing: the person chosen in the tree brings the table back.
+    assert_eq!(stack(&state), "fiches t(personnes, vue-1!, proprietes)");
+    click_in_the_tree(&mut state, "Dupont");
+    assert_eq!(stack(&state), "fiches t(personnes!, vue-1, proprietes)");
+
+    save_design(&mut state);
+    let written: Json = serde_json::from_str(&read(&dir, "app.json")).expect("JSON");
+    let fiches = &written["window"]["content"]["children"][1];
+    assert_eq!(fiches["followSelection"], json!(true));
 }
 
 fn add_tab(state: &mut AppState, beside: &str) {

@@ -246,6 +246,8 @@ Crate `ortelia-presentation`. `AppState` tient l'application ouverte, ses vues e
 
 Les widgets ne se connaissent pas. Un widget envoie sa sélection sur les canaux de `send` et reçoit ceux de `receive` ; le broker (module `broker`) livre l'événement tout de suite à chaque receveur, sauf à l'émetteur. Il n'a pas d'état, et un widget qui reçoit ne renvoie jamais : il n'y a donc pas de boucle. L'événement porte toute la sélection.
 
+Une vue cachée sous un onglet reçoit comme les autres. Une pile d'onglets qui déclare `followSelection` regarde, après la livraison, quelle vue montre l'objet, et fait passer son onglet devant ; elle garde l'onglet courant s'il montre l'objet ou s'il a envoyé l'événement.
+
 ### Table et arbre
 
 Les deux partagent la sélection (`selection` : clic, Ctrl, Maj, flèches), et l'arbre se dessine comme une table d'une colonne.

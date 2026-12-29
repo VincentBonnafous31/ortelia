@@ -234,6 +234,7 @@ fn check_tab_stack(
     }
     Some(CheckedTabStack {
         id: stack.id.clone(),
+        follow_selection: stack.follow_selection,
         titles: stack.children.iter().map(CheckedTitle::of).collect(),
         children: children?,
     })

@@ -102,6 +102,29 @@ impl WindowLayout {
         });
     }
 
+    /// After the delivery of an event sent by the view `source`, of which the views `showing` show
+    /// an object: each tab stack that follows the selection shows the first tab with one of them.
+    /// The current tab stays if it has one, or if it holds `source`: a click never hides what is
+    /// clicked.
+    pub(crate) fn show_selected(&mut self, showing: &[&str], source: &str, store: &Store) {
+        let shows = |tab: &LayoutNode| showing.iter().any(|id| tab.find(id).is_some());
+        self.for_each_container_mut(&mut |container| {
+            if let LayoutNode::TabStack(stack) = container
+                && stack.follow_selection
+                && stack.children[stack.current].find(source).is_none()
+                && !shows(&stack.children[stack.current])
+                && let Some(rank) = stack.children.iter().position(shows)
+            {
+                stack.choose_rank(rank, store);
+                for view in stack.children[rank].views_mut() {
+                    if showing.contains(&view.id()) {
+                        view.reveal_current();
+                    }
+                }
+            }
+        });
+    }
+
     /// Gives each tab stack that `old` did not have, a stack renamed, the current tab of the one
     /// that it replaces: the one that is not here any more, whose current tab it has.
     pub(crate) fn follow_renamed_stacks(&mut self, old: &WindowLayout) {
@@ -184,6 +207,8 @@ pub struct SplitNode {
 #[derive(Debug)]
 pub struct TabStackNode {
     id: String,
+    /// `true` if a selection received shows the tab of its object.
+    follow_selection: bool,
     children: Vec<LayoutNode>,
     /// One per child, as declared, then in the current language.
     declared: Vec<CheckedTitle>,
@@ -279,6 +304,7 @@ impl LayoutNode {
             }),
             CheckedContent::TabStack(stack) => LayoutNode::TabStack(TabStackNode {
                 id: stack.id.clone(),
+                follow_selection: stack.follow_selection,
                 children: (stack.children.iter())
                     .map(|child| LayoutNode::build(app, child, model, lookup, problem_labels))
                     .collect(),
@@ -511,18 +537,29 @@ impl TabStackNode {
             .collect()
     }
 
+    fn rank_of(&self, id: &str) -> Option<usize> {
+        self.children.iter().position(|child| child.id() == id)
+    }
+
     /// Makes current the tab of the child `id`; `false`, and nothing changed, if there is none.
     pub(crate) fn show(&mut self, id: &str) -> bool {
-        let rank = self.children.iter().position(|child| child.id() == id);
+        let rank = self.rank_of(id);
         self.current = rank.unwrap_or(self.current);
         rank.is_some()
     }
 
-    /// Shows the tab of the child `id`, chosen by the user, if there is one. The forms that it
-    /// hides are not drawn any more: they would never tell that a field is left.
+    /// Shows the tab of the child `id`, chosen by the user, if there is one.
     pub(crate) fn choose(&mut self, id: &str, store: &Store) {
-        let before = self.current;
-        if self.show(id) && self.current != before {
+        if let Some(rank) = self.rank_of(id) {
+            self.choose_rank(rank, store);
+        }
+    }
+
+    /// Shows the tab of rank `rank`. The forms that it hides are not drawn any more: they would
+    /// never tell that a field is left.
+    fn choose_rank(&mut self, rank: usize, store: &Store) {
+        let before = std::mem::replace(&mut self.current, rank);
+        if rank != before {
             for view in self.children[before].views_mut() {
                 if let ViewContent::Form(form) = &mut view.content {
                     form.leave_field(store);
@@ -586,8 +623,9 @@ impl ViewNode {
     }
 
     /// Gives an event received from the broker to the widget of the view, as it is: the view
-    /// is only the holder of its widget. Returns nothing: a widget that receives cannot send.
-    pub(crate) fn receive(&mut self, event: &Event, store: &Store) {
+    /// is only the holder of its widget. `true` if the widget shows one of the objects, even hidden
+    /// by a filter or under a folded node; no event: a widget that receives cannot send.
+    pub(crate) fn receive(&mut self, event: &Event, store: &Store) -> bool {
         #[cfg(test)]
         {
             self.received += 1;
@@ -596,7 +634,16 @@ impl ViewNode {
             ViewContent::Table(table) => table.receive(event, store),
             ViewContent::Form(form) => form.receive(event, store),
             ViewContent::Tree(tree) => tree.receive(event, store),
-            ViewContent::Empty => {}
+            ViewContent::Empty => false,
+        }
+    }
+
+    /// The interface scrolls to the current row of the widget, if it has rows.
+    fn reveal_current(&mut self) {
+        match &mut self.content {
+            ViewContent::Table(table) => table.reveal_current(),
+            ViewContent::Tree(tree) => tree.reveal_current(),
+            ViewContent::Form(_) | ViewContent::Empty => {}
         }
     }
 }

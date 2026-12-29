@@ -313,6 +313,8 @@ pub struct CheckedSplit {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedTabStack {
     pub id: String,
+    /// `true` if a selection received shows the tab of its object.
+    pub follow_selection: bool,
     /// One per child.
     pub titles: Vec<CheckedTitle>,
     /// At least two.

@@ -325,7 +325,7 @@ La présentation SHALL indiquer, pour chaque ligne affichée, si son objet est s
 - **THEN** la deuxième et la sixième ligne sont sélectionnées, et les autres ne le sont pas
 
 ### Requirement: Réception d'une sélection
-Une table qui reçoit un événement `Select` SHALL remplacer sa sélection par les objets reçus qui sont dans sa liste, objets cachés par le filtre compris, et ignorer les autres. Le premier d'entre eux SHALL devenir la ligne d'ancrage et la ligne courante. La table MUST NOT défiler.
+Une table qui reçoit un événement `Select` SHALL remplacer sa sélection par les objets reçus qui sont dans sa liste, objets cachés par le filtre compris, et ignorer les autres. Le premier d'entre eux SHALL devenir la ligne d'ancrage et la ligne courante. La table MUST NOT défiler, sauf si sa pile d'onglets la montre pour cet événement (voir `tab-stacks`).
 
 #### Scenario: Table synchronisée
 - **WHEN** deux tables des personnes, `a` qui envoie sur le canal `c` et `b` qui le reçoit, et qu'on sélectionne `Dupont`, puis `Martin` par Ctrl+clic, dans `a`
