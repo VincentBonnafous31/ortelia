@@ -176,7 +176,7 @@ Dans la fenêtre de design, le widget d'un champ SHALL pouvoir être « Contenu 
 - **THEN** la configuration n'a pas d'erreur, et la fenêtre principale montre la table, et à sa droite la fiche de la ligne sélectionnée
 
 ### Requirement: Options d'une table dans son formulaire
-Le formulaire de la section table SHALL montrer les cases `Filtre`, `Nombre d'éléments`, `Icône de l'objet` et `En-tête` (`Filter`, `Count`, `Object icon` et `Header` en anglais) sur une même ligne, puis les colonnes et le tri.
+Le formulaire de la section table SHALL montrer ses neuf cases sur trois lignes de trois : `Filtre`, `Nombre d'éléments`, `Icône de l'objet`, `En-tête`, `Trier`, `Élargir`, `Déplacer`, `Choisir les colonnes` et `Garder les réglages` (`Filter`, `Count`, `Object icon`, `Header`, `Sort`, `Resize`, `Move`, `Choose columns` et `Keep settings` en anglais), puis les colonnes et le tri.
 
 #### Scenario: Filtre retiré
 - **WHEN** dans une copie de l'annuaire en mode design, on décoche `Filtre` dans la section table de `Personne`, puis applique
@@ -184,4 +184,8 @@ Le formulaire de la section table SHALL montrer les cases `Filtre`, `Nombre d'é
 
 #### Scenario: Options d'une section créée
 - **WHEN** l'on coche la case `Table` de `Personne`, dont aucune section table n'est déclarée
-- **THEN** les cases `Filtre`, `Nombre d'éléments` et `En-tête` sont cochées, et la case `Icône de l'objet` est décochée
+- **THEN** les cases `Icône de l'objet` et `Choisir les colonnes` sont décochées, et les sept autres cochées
+
+#### Scenario: Colonnes mises au choix
+- **WHEN** dans une copie de l'annuaire en mode design, on coche `Choisir les colonnes` dans la section table de `Personne`, puis applique
+- **THEN** la table des personnes propose ses colonnes au choix

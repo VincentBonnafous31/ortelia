@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.53", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.54", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -295,6 +295,9 @@ fn cases() -> Vec<Case> {
          &["presentations.items[1].table.sort[1].path config-duplicate-sort"]),
         (vec![("/presentations/items/1/table/columns/1/hideValue", json!(true))],
          &["presentations.items[1].table.columns[1].hideValue config-hidden-column"]),
+        (vec![("/presentations/items/1/table/columns/0/hidden", json!(true)),
+              ("/presentations/items/1/table/columns/1/hidden", json!(true))],
+         &["presentations.items[1].table.columns config-no-shown-column"]),
         (vec![("/presentations/items/1/table/columns/1/icon", json!({ "_type_": "ConditionalIcon" }))],
          &["presentations.items[1].table.columns[1].icon config-empty-column-icon"]),
         (vec![("/presentations/items/1/table/columns/1/icon", json!({ "_type_": "ConditionalIcon", "default": "x",

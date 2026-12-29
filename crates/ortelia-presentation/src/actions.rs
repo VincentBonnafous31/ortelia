@@ -463,6 +463,17 @@ impl AppState {
         nodes
     }
 
+    /// The entries of the menu of the headers of the table `view`: a box per column that the user
+    /// shows or hides, in their order, then the entry that resets them. Empty if the user does not
+    /// choose them, or for another view.
+    pub fn column_menu(&self, view: &str) -> Vec<MenuNode<'_>> {
+        let node = self.app.as_ref().and_then(|app| app.layout.view(view));
+        match node.map(|node| &node.content) {
+            Some(ViewContent::Table(table)) => table.column_nodes(&self.texts.reset_columns),
+            _ => Vec::new(),
+        }
+    }
+
     /// The application and the actions of the view `view`, if it is a table or a tree.
     fn view_actions(
         &self,

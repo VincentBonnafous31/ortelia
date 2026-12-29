@@ -43,6 +43,7 @@ use crate::object_icon::{CellIcons, ObjectIcon};
 use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
 use crate::sort_key::{self, SortKey};
+use crate::{Intent, MenuNode};
 use ortelia_config::CheckedMenuEntry;
 
 mod columns;
@@ -68,6 +69,11 @@ pub enum TableIntent {
     MoveColumn { from: usize, to: usize },
     /// The column at `column` was resized to `width` points.
     ResizeColumn { column: usize, width: f32 },
+    /// Shows or hides the column at `choice` among those of [`crate::AppState::column_menu`].
+    ShowColumn { choice: usize, shown: bool },
+    /// Gives back to the columns the place and the width that the presentation declares, and shows
+    /// those that it shows.
+    ResetColumns,
     /// A click on the row at `row` (shown, in this frame); `toggle` for Ctrl+click, which adds
     /// or removes the row, `range` for Shift+click, which selects the rows from the anchor.
     /// With both, `range` wins.
@@ -122,13 +128,14 @@ pub struct TableView {
     options: TableOptions,
     /// The icons of the objects of the rows, before the first column; `None` without this option.
     row_icons: Option<CellIcons>,
-    /// In the order shown.
+    /// In their order, those that are not shown included: the positions of the intents and of
+    /// [`TableRef`] are among those shown.
     columns: Vec<Column>,
     /// The criteria, by attribute rather than position: moving a column does not change them.
     sort: SortCriteria,
     filter: String,
-    /// Incremented at each move of a column: tells the interface that the columns changed
-    /// places (egui keeps the widths by position).
+    /// Incremented when a column moves, appears or disappears: tells the interface that the columns
+    /// changed places (egui keeps the widths by position).
     layout: u64,
     /// See [`crate::AppState::generation`].
     generation: u64,
@@ -182,7 +189,6 @@ impl TableView {
         lookup: &mut LabelLookup<'_>,
     ) -> TableView {
         let set = (view.document == TableDocument::App).then_some(view.set);
-        let (columns, sort) = columns::columns_of(app, model, set, view.class);
         let options = match set {
             Some(set) => app.table_options(model, set, view.class),
             // The problems.
@@ -192,6 +198,8 @@ impl TableView {
                 ..TableOptions::default()
             },
         };
+        let (columns, sort) =
+            columns::columns_of(app, model, set, view.class, options.column_choice);
         let row_icons = (set.filter(|_| options.object_icon))
             .map(|set| CellIcons::of_objects(app, model, set, view.class));
         let mut table = TableView {
@@ -305,8 +313,9 @@ impl TableView {
         changed.then(|| self.selection_event())
     }
 
-    /// Applies an intent of the user interface. The indexes follow at the next `prepare`. The
-    /// event of the new selection, if the intent changed it.
+    /// Applies an intent of the user interface; nothing for a change that the options of the table
+    /// do not allow. The indexes follow at the next `prepare`. The event of the new selection, if
+    /// the intent changed it.
     pub fn apply(&mut self, intent: TableIntent) -> Option<Event> {
         // The rows shown, borrowed apart from the selection, which changes.
         let rows = TableRows {
@@ -321,8 +330,8 @@ impl TableView {
             TableIntent::SelectPrevious => self.selection.step(&rows, false),
             TableIntent::ContextClick { row } => self.selection.context_click(&rows, row),
             TableIntent::SortBy { column, add } => {
-                if let Some(shown) = self.columns.get(column).map(|c| c.shown) {
-                    self.sort_by(shown, add);
+                if let Some(place) = self.place_of(column).filter(|_| self.options.sortable) {
+                    self.sort_by(self.columns[place].shown, add);
                 }
                 false
             }
@@ -331,17 +340,34 @@ impl TableView {
                 false
             }
             TableIntent::MoveColumn { from, to } => {
-                if from < self.columns.len() && from != to {
+                let places = (self.place_of(from), self.place_of(to));
+                if self.options.movable
+                    && from != to
+                    && let (Some(from), Some(to)) = places
+                {
+                    // Past the column that was there, whatever is hidden between them.
                     let column = self.columns.remove(from);
-                    let to = to.min(self.columns.len());
                     self.columns.insert(to, column);
                     self.layout += 1;
                 }
                 false
             }
             TableIntent::ResizeColumn { column, width } => {
-                if let Some(column) = self.columns.get_mut(column) {
-                    column.width = bounded_width(width);
+                if let Some(place) = self.place_of(column).filter(|_| self.options.resizable) {
+                    self.columns[place].width = bounded_width(width);
+                }
+                false
+            }
+            TableIntent::ShowColumn { choice, shown } => {
+                let column = self.columns.get(choice);
+                if self.options.column_choice && column.is_some_and(|c| self.is_changeable(c)) {
+                    self.show_column(choice, shown);
+                }
+                false
+            }
+            TableIntent::ResetColumns => {
+                if self.options.column_choice {
+                    self.reset_columns();
                 }
                 false
             }
@@ -352,6 +378,73 @@ impl TableView {
             }
         };
         changed.then(|| self.selection_event())
+    }
+
+    /// The columns shown, in their order.
+    fn shown_columns(&self) -> impl Iterator<Item = &Column> {
+        self.columns.iter().filter(|column| column.visible)
+    }
+
+    /// The place among all the columns of the one at `position` among those shown.
+    fn place_of(&self, position: usize) -> Option<usize> {
+        let mut shown = (0..self.columns.len()).filter(|&place| self.columns[place].visible);
+        shown.nth(position)
+    }
+
+    /// `false` for the only column shown: without any header, no column could come back.
+    fn is_changeable(&self, column: &Column) -> bool {
+        !column.visible || self.shown_columns().nth(1).is_some()
+    }
+
+    /// The entries of the menu of the columns: a box for each one, then `reset`. None if the user
+    /// does not choose them.
+    pub(crate) fn column_nodes<'a>(&'a self, reset: &'a str) -> Vec<MenuNode<'a>> {
+        if !self.options.column_choice {
+            return Vec::new();
+        }
+        let item = |label, enabled, checked, intent| MenuNode::Item {
+            label,
+            shortcut: None,
+            enabled,
+            intent: Intent::table(&self.id, intent),
+            checked,
+        };
+        let boxes = self.columns.iter().enumerate().map(|(choice, column)| {
+            let shown = !column.visible;
+            let intent = TableIntent::ShowColumn { choice, shown };
+            let checked = Some(column.visible);
+            item(column.header(), self.is_changeable(column), checked, intent)
+        });
+        let reset = item(reset, true, None, TableIntent::ResetColumns);
+        boxes.chain([MenuNode::Separator, reset]).collect()
+    }
+
+    /// Shows or hides the column at `place`. Hidden, it leaves the filter, and the sort too if the
+    /// user can change it: no header would tell that the rows follow it, nor remove it.
+    fn show_column(&mut self, place: usize, shown: bool) {
+        let column = &mut self.columns[place];
+        if column.visible == shown {
+            return;
+        }
+        column.visible = shown;
+        let property = column.shown;
+        if !shown && self.options.sortable {
+            self.sort.retain(|&(sorted, _)| sorted != property);
+            self.text_keys.retain(|&(sorted, _)| sorted != property);
+        }
+        self.filter_texts = None;
+        self.rows_for = None;
+        self.layout += 1;
+    }
+
+    fn reset_columns(&mut self) {
+        for place in 0..self.columns.len() {
+            let declared = self.columns[place].declared;
+            self.columns[place].width = declared.width;
+            self.show_column(place, declared.visible);
+        }
+        self.columns.sort_by_key(|column| column.declared.place);
+        self.layout += 1;
     }
 
     /// The event of the selection: its objects in the order of the list of the document, which
@@ -487,9 +580,9 @@ impl TableView {
         }
     }
 
-    /// The layout of the table, for the session state: the columns in the order shown with
-    /// their width, the sort and the filter. Columns and criteria are named by the name of
-    /// their attribute.
+    /// The layout of the table, for the session state: the columns in their order with their width,
+    /// and those that the user showed or hid; the sort and the filter. Columns and criteria are
+    /// named by the name of their attribute.
     pub fn session(&self, model: &Model) -> TableSession {
         let name = |shown: Shown| shown.name(model).to_owned();
         TableSession {
@@ -499,6 +592,7 @@ impl TableView {
                 .map(|c| ColumnSession {
                     path: name(c.shown),
                     width: Some(c.width),
+                    hidden: (c.visible != c.declared.visible).then_some(!c.visible),
                 })
                 .collect(),
             sort: Some(
@@ -512,15 +606,21 @@ impl TableView {
             ),
             filter: self.filter.clone(),
             follow_selection: self.follow,
+            unkept: !self.options.keep_settings,
         }
+    }
+
+    /// `true` if the session state keeps its layout from one opening to the next.
+    pub(crate) fn keeps_settings(&self) -> bool {
+        self.options.keep_settings
     }
 
     /// Restores a layout saved by [`TableView::session`], once, just after `new`. `app.json`
     /// may have changed since: the saved columns and criteria that name no column of the table,
     /// or one already seen, are ignored; the columns of the table that `saved` does not name
     /// follow the others, in the order of the presentation, with their width. What the table no
-    /// longer lets change is ignored too: a filter without its text would hide rows, and a sort
-    /// or an order of the columns without headers would stay for ever.
+    /// longer lets change is ignored too, for it would stay for ever: a filter without its text
+    /// would hide rows.
     pub fn restore(&mut self, saved: &TableSession, model: &Model) {
         // Linear searches by name: fewer than a hundred columns.
         let find = |columns: &[Column], path: &str| {
@@ -532,24 +632,38 @@ impl TableView {
             saved.columns.iter().position(|saved| saved.path == name)
         };
         for column in &mut self.columns {
-            let width = place(column).and_then(|place| saved.columns[place].width);
-            if let Some(width) = width.filter(|w| w.is_finite()) {
+            let Some(saved) = place(column).map(|place| &saved.columns[place]) else {
+                continue;
+            };
+            let width = saved.width.filter(|w| w.is_finite());
+            if let Some(width) = width.filter(|_| self.options.resizable) {
                 column.width = bounded_width(width);
             }
+            if let Some(hidden) = saved.hidden.filter(|_| self.options.column_choice) {
+                column.visible = !hidden;
+            }
         }
-        // Without header, no gesture could undo a saved order.
-        if self.options.header {
+        // Those that were shown may have disappeared.
+        if self.shown_columns().next().is_none() {
+            for column in &mut self.columns {
+                column.visible = column.declared.visible;
+            }
+        }
+        if self.options.movable {
             // Stable: the columns not saved follow the others, in their order.
             (self.columns).sort_by_key(|column| place(column).unwrap_or(usize::MAX));
         }
 
-        if let Some(sort) = saved.sort.as_ref().filter(|_| self.options.header) {
-            self.sort.clear();
+        if let Some(sort) = saved.sort.as_ref().filter(|_| self.options.sortable) {
+            let declared = std::mem::take(&mut self.sort);
+            let sorts = |sort: &SortCriteria, attr| sort.iter().any(|&(a, _)| a == attr);
             for criterion in sort {
                 if let Some(position) = find(&self.columns, &criterion.path) {
-                    let attr = self.columns[position].shown;
-                    if !self.sort.iter().any(|&(a, _)| a == attr) {
-                        self.sort.push((attr, criterion.order));
+                    let column = &self.columns[position];
+                    // Only the presentation sorts by a hidden column.
+                    let allowed = column.visible || sorts(&declared, column.shown);
+                    if allowed && !sorts(&self.sort, column.shown) {
+                        self.sort.push((column.shown, criterion.order));
                     }
                 }
             }
@@ -719,7 +833,8 @@ impl TableView {
                 .map(|&obj| {
                     let mut text = String::new();
                     let class = store.class_of(obj);
-                    let sources = self.columns.iter().filter_map(|c| c.source(class));
+                    let shown = self.columns.iter().filter(|column| column.visible);
+                    let sources = shown.filter_map(|column| column.source(class));
                     for source in sources.filter(|source| source.filterable()) {
                         push_cell(source.cell(store, obj).text().unwrap_or(""), &mut text);
                     }
@@ -861,15 +976,30 @@ impl<'a> TableRef<'a> {
         &self.table.id
     }
 
-    /// The columns, in the order shown.
-    pub fn columns(&self) -> &'a [Column] {
-        &self.table.columns
+    /// The columns shown, in their order.
+    pub fn columns(&self) -> Vec<&'a Column> {
+        self.table.shown_columns().collect()
+    }
+
+    /// `true` if a click on a header sorts.
+    pub fn is_sortable(&self) -> bool {
+        self.table.options.sortable
+    }
+
+    /// `true` if the user changes the width of the columns.
+    pub fn is_resizable(&self) -> bool {
+        self.table.options.resizable
+    }
+
+    /// `true` if the user changes the order of the columns.
+    pub fn is_movable(&self) -> bool {
+        self.table.options.movable
     }
 
     /// The indicator of the sort of the column at `column`: `⏶` (ascending) or `⏷`, followed
     /// by its rank when several columns are sorted; `None` if it is not sorted.
     pub fn sort_indicator(&self, column: usize) -> Option<String> {
-        let attr = self.table.columns.get(column)?.shown;
+        let attr = self.table.shown_columns().nth(column)?.shown;
         sort_indicator(&self.table.sort, |&a| a == attr)
     }
 
@@ -913,9 +1043,10 @@ impl<'a> TableRef<'a> {
             value: Cell::Empty,
             hidden: None,
         };
-        let (Some(&position), Some(column)) =
-            (self.table.rows.get(row), self.table.columns.get(column))
-        else {
+        let (Some(&position), Some(column)) = (
+            self.table.rows.get(row),
+            self.table.shown_columns().nth(column),
+        ) else {
             return empty;
         };
         #[cfg(test)]
@@ -995,6 +1126,8 @@ impl<'a> TableRef<'a> {
     }
 }
 
+#[cfg(test)]
+mod choice_tests;
 #[cfg(test)]
 mod class_tests;
 #[cfg(test)]

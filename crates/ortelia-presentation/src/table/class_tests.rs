@@ -40,7 +40,7 @@ fn open(presentations: Json) -> (TempDir, AppState) {
             "widget": { "_type_": "Table", "data": format!("/{list}") } })
     };
     let icon = |id: &str| json!({ "id": id, "file": "i.svg" });
-    let app = json!({ "formatVersion": "0.53", "id": "r", "name": "R",
+    let app = json!({ "formatVersion": "0.54", "id": "r", "name": "R",
         "icons": { "items": [ icon("a"), icon("b") ] }, "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "m.model.json", "root": "Capteur" },
@@ -442,4 +442,23 @@ fn session_of_options_removed() {
     assert_eq!(last, 4);
     let width = table_view(&state, "mesures").columns()[last].width();
     assert!((width - 222.0).abs() < f32::EPSILON, "{width}");
+}
+
+/// Scenario "Colonne partagée masquée par une seule classe".
+#[test]
+fn column_hidden_by_one_class() {
+    let is_shown = |both: bool| {
+        let instant =
+            |hidden: bool| json!([ { "path": "instant", "hidden": hidden }, { "path": "note" } ]);
+        let sections = [
+            section("Releve", instant(both)),
+            section("Lacune", instant(true)),
+        ];
+        let (_dir, state) = open(json!(sections));
+        headers(&state, "mesures")
+            .iter()
+            .any(|header| header.contains("instant"))
+    };
+    assert!(is_shown(false));
+    assert!(!is_shown(true));
 }

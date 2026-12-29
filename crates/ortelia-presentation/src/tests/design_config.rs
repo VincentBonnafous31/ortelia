@@ -279,7 +279,8 @@ fn form_of_a_table() {
                     "Largeur",
                     "Alignement",
                     "Format",
-                    "Valeur masquée"
+                    "Valeur masquée",
+                    "Masquée"
                 ]),
                 section.columns.len()
             ),

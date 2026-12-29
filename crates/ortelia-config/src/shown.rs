@@ -17,6 +17,19 @@ pub enum Shown {
 }
 
 impl Shown {
+    /// All that `class` can show: its attributes, inherited ones first, then its non-containment
+    /// references.
+    pub fn all_of(model: &Model, class: ClassId) -> impl Iterator<Item = Shown> {
+        let class = model.class(class);
+        let links = class.references().iter();
+        let links = links.filter(|reference| !reference.is_containment());
+        (class
+            .attributes()
+            .iter()
+            .map(|attr| Shown::Attribute(attr.id())))
+        .chain(links.map(|reference| Shown::Link(reference.id())))
+    }
+
     /// The attribute, if it is one.
     pub fn attribute(self) -> Option<AttrId> {
         match self {

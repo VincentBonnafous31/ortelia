@@ -36,7 +36,7 @@ fn open(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     };
     let by_name = |class: &str| json!({ "class": class, "label": { "path": "nom" } });
     let action = |id: &str| json!([ { "_type_": "Item", "action": id } ]);
-    let mut app = json!({ "formatVersion": "0.53", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.54", "id": "r", "name": "R",
         "icons": { "items": [] }, "channels": [ { "id": "c" } ],
         "actions": { "items": [
             { "_type_": "Create", "id": "creer", "owner": "Capteur", "reference": "mesures", "label": "a" },

@@ -307,7 +307,7 @@ fn rows_not_moved_under_a_filter() {
 /// fields `code` and `title` have the same label key.
 #[test]
 fn columns_of_two_classes() {
-    let app = json!({ "formatVersion": "0.53", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.54", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "nom",
               "texts": [ { "lang": "fr", "text": "Nom" } ] } ] },

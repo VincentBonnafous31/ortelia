@@ -10,16 +10,12 @@ use crate::layout::ViewContent;
 use crate::test_support::{
     app_errors, assert_parts, capture_log, click, directory_copy, directory_edited_with,
     directory_with, entry_intent, folder, lock_log_tests, open_dir, open_directory, outline,
-    row_of, selected_names, split, table, test_file, without_labels,
+    row_of, saved_json, selected_names, split, state_file, table, test_file, without_labels,
 };
 use crate::*;
 
 fn app_file(dir: &TempDir) -> PathBuf {
     dir.path().join("app.json")
-}
-
-fn state_file(dir: &TempDir) -> PathBuf {
-    dir.path().join("app.session.json")
 }
 
 fn langs(codes: &[&str]) -> Vec<String> {
@@ -491,12 +487,6 @@ fn chosen_language_saved() {
         state.session().expect("open").language.as_deref(),
         Some("fr")
     );
-}
-
-/// The JSON of the state file of `dir`.
-fn saved_json(dir: &TempDir) -> serde_json::Value {
-    let text = std::fs::read_to_string(state_file(dir)).expect("state file");
-    serde_json::from_str(&text).expect("JSON")
 }
 
 /// Scenario "Langue jamais choisie" (`session-state`): the language of the system is not

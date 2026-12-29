@@ -12,7 +12,7 @@ use super::form;
 use super::row_form::items_with;
 use crate::icon::ICON_SIZE;
 use crate::rows::HEADER_HEIGHT;
-use crate::tests::Recorder;
+use crate::tests::{Recorder, drag};
 
 /// Two items in a table with the icons of the rows; the second alone has one.
 fn two_items(icons: bool) -> Harness<'static, Recorder> {
@@ -101,4 +101,22 @@ fn table_without_header() {
     assert!(top(&shown) > HEADER_HEIGHT);
     assert!(top(&hidden) < 8.0, "{}", top(&hidden));
     assert_eq!(fields(&hidden, "name").len(), 2);
+}
+
+/// Scenario "Largeurs fixes" (`form-contents`): the edge of a header does not move.
+#[test]
+fn columns_not_resizable() {
+    let widened = |resizable: bool| {
+        let mut harness = items_with(2, |app| {
+            let presentations = app["presentations"]["items"].as_array_mut();
+            let item = json!({ "class": "Item", "table": { "resizable": resizable } });
+            presentations.expect("presentations").push(item);
+        });
+        let (before, _) = column(&harness, "name");
+        let edge = egui::pos2(before.right() + 4.0, before.center().y);
+        drag(&mut harness, edge, edge - egui::vec2(40.0, 0.0));
+        column(&harness, "name").0.width() - before.width()
+    };
+    assert!(widened(true) < -20.0);
+    assert!(widened(false).abs() < 0.5);
 }

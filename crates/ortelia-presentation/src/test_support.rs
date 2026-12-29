@@ -102,6 +102,23 @@ pub fn layout(state: &AppState) -> &LayoutNode {
     layout
 }
 
+/// The headers of `table`.
+pub fn headers(table: TableRef<'_>) -> Vec<&str> {
+    let columns = table.columns().into_iter();
+    columns.map(crate::Column::header).collect()
+}
+
+/// The file of the session state of the application in `dir`.
+pub fn state_file(dir: &TempDir) -> PathBuf {
+    dir.path().join("app.session.json")
+}
+
+/// The JSON of the state file of `dir`.
+pub fn saved_json(dir: &TempDir) -> serde_json::Value {
+    let text = std::fs::read_to_string(state_file(dir)).expect("state file");
+    serde_json::from_str(&text).expect("JSON")
+}
+
 /// The first table of the window of an open application.
 pub fn table(state: &AppState) -> TableRef<'_> {
     layout(state)

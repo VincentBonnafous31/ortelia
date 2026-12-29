@@ -201,7 +201,7 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.53", "id": "a", "name": "A", "icons": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.54", "id": "a", "name": "A", "icons": {{}}, "actions": {{}},
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": {labels} }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {{ "items": {presentations} }},
@@ -710,6 +710,7 @@ fn columns(saved: &[(&str, Option<f32>)]) -> Vec<ColumnSession> {
     saved
         .iter()
         .map(|&(path, width)| ColumnSession {
+            hidden: None,
             path: path.to_owned(),
             width,
         })

@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use ortelia_config::{
     CheckedApp, CheckedColumn, CheckedContentField, CheckedContentWidget, CheckedElement,
-    CheckedField, CheckedGrid, CheckedMenuEntry, CheckedTable, CheckedWidget, FormSide, SetId,
-    Shown, TableOptions, default_widget, default_widget_of,
+    CheckedField, CheckedGrid, CheckedMenuEntry, CheckedWidget, FormSide, SetId, Shown,
+    TableOptions, default_widget, default_widget_of,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
@@ -308,6 +308,11 @@ impl ContentCell {
     /// `true` for a table that shows the headers of its columns.
     pub fn has_header(&self) -> bool {
         self.head().is_some_and(|table| table.options.header)
+    }
+
+    /// `true` if the user changes the width of the columns of this table.
+    pub fn is_resizable(&self) -> bool {
+        self.head().is_some_and(|table| table.options.resizable)
     }
 }
 
@@ -758,7 +763,7 @@ fn row_form_of(
         && kind.section
         && let Some(columns) = declared_columns(app, model, set, class)
     {
-        builder.add_section(columns, checked, &mut form);
+        builder.add_section(&columns, checked, &mut form);
     }
     form
 }
@@ -772,15 +777,17 @@ struct RowsOf {
     section: bool,
 }
 
-/// The columns that the section `table` declares for the rows of `class`; `None`: the fields of its
-/// form give them.
+/// The columns shown that the section `table` declares for the rows of `class`; `None`: the fields
+/// of its form give them.
 fn declared_columns<'a>(
     app: &'a CheckedApp,
     model: &Model,
     set: SetId,
     class: ClassId,
-) -> Option<&'a [CheckedColumn]> {
-    (app.table_of(model, set, class)).and_then(CheckedTable::declared_columns)
+) -> Option<Vec<&'a CheckedColumn>> {
+    let section = app.table_of(model, set, class)?;
+    let columns = section.declared_columns()?.iter();
+    Some(columns.filter(|column| !column.hidden).collect())
 }
 
 /// The properties of an object of `class` that a table shows: the columns of its section, or else
@@ -798,7 +805,7 @@ fn table_features(app: &CheckedApp, model: &Model, set: SetId, class: ClassId) -
         }
     }
     let columns = declared_columns(app, model, set, class);
-    let mut found: Vec<Feature> = (columns.into_iter().flatten())
+    let mut found: Vec<Feature> = (columns.iter().flatten())
         .map(|column| column.shown.feature())
         .collect();
     let form = checked_form(app, model, set, class, true);
@@ -896,7 +903,7 @@ impl Builder<'_, '_> {
     /// the same property, or one without option; with the format of the column.
     fn add_section(
         &mut self,
-        columns: &[CheckedColumn],
+        columns: &[&CheckedColumn],
         checked: &CheckedGrid,
         form: &mut RowForm,
     ) {

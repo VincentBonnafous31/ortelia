@@ -110,6 +110,7 @@ config-empty-icon-section = présentation de `{ $class }` : la section `icon` n'
 config-icon-image = présentation de `{ $class }` : `{ $location }` : `{ $path }` ne mène pas à un attribut de type texte
 config-empty-column-icon = présentation de `{ $class }` : colonne `{ $path }` : `icon` n'a ni image, ni icône par défaut, ni règle, ni décoration
 config-hidden-column = présentation de `{ $class }` : colonne `{ $path }` : `hideValue` demande une icône
+config-no-shown-column = présentation de `{ $class }` : toutes les colonnes de sa table sont masquées (`hidden`)
 config-unknown-tree-child = présentation de `{ $class }` : dans l'enfant `{ $path }` de l'arbre, `{ $segment }` n'est pas une référence de `{ $owner }`
 config-tree-child-list = présentation de `{ $class }` : dans l'enfant `{ $path }` de l'arbre, la référence `{ $segment }` est une liste : seul le dernier maillon peut en être une
 config-not-containment = la référence `{ $reference }` de `{ $class }` ne contient pas ses objets : elle ne peut pas être une branche de l'arbre des objets

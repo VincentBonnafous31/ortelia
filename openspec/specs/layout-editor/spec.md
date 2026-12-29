@@ -7,7 +7,7 @@ Disposer la fenêtre de l'application là où on la voit : en mode design, un cl
 ## Requirements
 
 ### Requirement: Menu de la disposition
-En mode design, un clic droit n'importe où dans une vue de la fenêtre principale SHALL ouvrir un menu qui montre un sous-menu par niveau : la vue, puis chaque split et chaque pile d'onglets qui la contient, du plus proche au plus lointain, puis la fenêtre. Un niveau SHALL être nommé par son genre et son identifiant. Hors du mode design, et dans la fenêtre de design, ces entrées MUST NOT être présentes.
+En mode design, un clic droit n'importe où dans une vue de la fenêtre principale SHALL ouvrir un menu qui montre un sous-menu par niveau : la vue, puis chaque split et chaque pile d'onglets qui la contient, du plus proche au plus lointain, puis la fenêtre. Seul l'en-tête d'une table dont les colonnes sont au choix SHALL garder son propre menu (voir `table-view`). Un niveau SHALL être nommé par son genre et son identifiant. Hors du mode design, et dans la fenêtre de design, ces entrées MUST NOT être présentes.
 
 #### Scenario: Niveaux d'une vue de l'annuaire
 - **WHEN** l'annuaire est en mode design, en français, et qu'on fait un clic droit dans la vue `proprietes`
@@ -24,6 +24,10 @@ En mode design, un clic droit n'importe où dans une vue de la fenêtre principa
 #### Scenario: Hors du mode design
 - **WHEN** l'annuaire n'est pas en mode design, et qu'on fait un clic droit dans la vue `proprietes`
 - **THEN** aucun menu ne s'ouvre
+
+#### Scenario: En-tête en mode design
+- **WHEN** dans un test sans écran, l'annuaire est en mode design, sa table des personnes laisse choisir ses colonnes, et qu'on fait un clic droit sur l'en-tête `Nom`, puis sur la ligne `Dupont`
+- **THEN** le premier clic ouvre le menu des colonnes, et le second celui de la disposition à sa place
 
 ### Requirement: Niveau entouré
 Tant que le sous-menu d'un niveau est ouvert, l'interface SHALL entourer la place de la vue ou du split qu'il désigne.

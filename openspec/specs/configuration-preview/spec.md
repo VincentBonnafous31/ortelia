@@ -45,7 +45,7 @@ Quand ni le modèle, ni la classe racine, ni les sources ne changent, un changem
 - **THEN** `personnes.json` est écrit sans question, et `app.json` n'est pas écrit
 
 ### Requirement: Réglages de l'utilisateur et valeurs déclarées
-Quand la configuration change, une valeur déclarée qui change SHALL l'emporter sur le réglage de l'utilisateur, et tout autre réglage SHALL être gardé. Sont comparés un à un, par l'identifiant de leur vue ou de leur split : la liste ordonnée des colonnes, la largeur de chaque colonne, le tri, les parts d'un split, l'activité du suivi de la sélection et la taille de la fenêtre. Le filtre et la langue choisie SHALL être gardés. L'état de session enregistré ensuite SHALL porter les valeurs montrées.
+Quand la configuration change, une valeur déclarée qui change SHALL l'emporter sur le réglage de l'utilisateur, et tout autre réglage SHALL être gardé. Sont comparés un à un, par l'identifiant de leur vue ou de leur split : la liste ordonnée des colonnes, la largeur de chaque colonne, son masquage, le tri, les parts d'un split, l'activité du suivi de la sélection et la taille de la fenêtre. Le filtre et la langue choisie SHALL être gardés. L'état de session enregistré ensuite SHALL porter les valeurs montrées.
 
 #### Scenario: Largeur déclarée changée
 - **WHEN** l'utilisateur a élargi `nom` à 200 points et `prenom` à 180, puis que la largeur déclarée de `nom` passe de 140 à 150
@@ -62,6 +62,14 @@ Quand la configuration change, une valeur déclarée qui change SHALL l'emporter
 #### Scenario: Réouverture avec l'état de session
 - **WHEN** dans une copie de l'annuaire ouverte avec état de session et déjà fermée une fois, on descend la première colonne et change la largeur de `nom` en mode design, applique, enregistre, ferme l'application, puis la rouvre avec état de session
 - **THEN** la table a le nouvel ordre et la nouvelle largeur
+
+#### Scenario: Colonnes choisies gardées
+- **WHEN** l'utilisateur a montré `notes` et masqué `prenom`, puis que la largeur déclarée de `nom` est changée
+- **THEN** `notes` est toujours montrée et `prenom` masquée
+
+#### Scenario: Colonne masquée en mode design
+- **WHEN** l'utilisateur a montré `notes`, puis que `taille` est déclarée masquée
+- **THEN** `taille` est masquée, et `notes` toujours montrée
 
 ### Requirement: Vues reprises
 Une vue qui garde son identifiant et son genre de widget SHALL garder sa sélection, ses nœuds dépliés, l'objet qu'elle montre et ses onglets courants, tant qu'elle peut encore les montrer. Toute autre vue SHALL être comme à l'ouverture.

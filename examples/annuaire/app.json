@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.53",
+  "formatVersion": "0.54",
   "id": "annuaire",
   "name": "Annuaire des personnes",
   "labels": {
@@ -132,6 +132,13 @@
       "table": {
         "filter": true,
         "counter": true,
+        "objectIcon": false,
+        "header": true,
+        "sortable": true,
+        "resizable": true,
+        "movable": true,
+        "columnChoice": false,
+        "keepSettings": true,
         "columns": [
           { "path": "nom", "width": 140 },
           { "path": "prenom", "width": 120 },

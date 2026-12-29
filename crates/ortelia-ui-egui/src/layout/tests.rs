@@ -591,7 +591,7 @@ fn stack_outlined() {
 // --- The layout arranged in design mode (specification `layout-editor`) ---
 
 /// `state` in design mode; the recorder draws only its main window.
-fn designed(mut state: AppState) -> AppState {
+pub(crate) fn designed(mut state: AppState) -> AppState {
     state.dispatch(Intent::ToggleDesign);
     assert!(state.design().is_some(), "design mode");
     assert_eq!(state.preview_stale(), None);
@@ -632,7 +632,7 @@ fn choose(harness: &mut Harness<'_, Recorder>, label: &str) {
     harness.run();
 }
 
-fn right_click_at(harness: &mut Harness<'_, Recorder>, pos: egui::Pos2) {
+pub(crate) fn right_click_at(harness: &mut Harness<'_, Recorder>, pos: egui::Pos2) {
     harness.hover_at(pos);
     harness.run();
     for pressed in [true, false] {

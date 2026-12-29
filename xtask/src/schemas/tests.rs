@@ -879,6 +879,11 @@ fn table_of_a_presentation() {
             "counter",
             "objectIcon",
             "header",
+            "sortable",
+            "resizable",
+            "movable",
+            "columnChoice",
+            "keepSettings",
             "columns",
             "sort"
         ]
@@ -889,11 +894,11 @@ fn table_of_a_presentation() {
         let kind = &table["properties"][key]["type"];
         kind == "boolean" || kind[0] == "boolean"
     };
-    assert!(
-        ["filter", "counter", "objectIcon", "header"]
-            .into_iter()
-            .all(boolean)
-    );
+    let options = keys(table).into_iter();
+    let mut options = options.filter(|key| !["columns", "sort"].contains(key));
+    assert!(options.all(boolean));
+    let hidden = &schema["definitions"]["ColumnDef"]["properties"]["hidden"];
+    assert_eq!(hidden["type"], "boolean");
 }
 
 /// Scenario "Icône d'une présentation".

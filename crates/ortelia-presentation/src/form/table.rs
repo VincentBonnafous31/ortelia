@@ -1382,9 +1382,10 @@ impl<'a> FormRef<'a> {
     }
 
     /// The intent of a click on the header of the column at `column` of the table of `cell`;
-    /// `None` for a list whose order matters: it is not sorted.
+    /// `None` for a list whose order matters, or a table whose options refuse it: it is not sorted.
     pub fn sort_intent(&self, cell: &ContentCell, column: usize) -> Option<Intent> {
-        let sortable = !(self.store.model().reference(cell.reference())).is_ordered();
+        let sortable = cell.head().is_some_and(|table| table.options.sortable)
+            && !(self.store.model().reference(cell.reference())).is_ordered();
         let path = self.content_path(cell);
         sortable.then(|| self.intent(FormIntent::ContentSort { path, column }))
     }

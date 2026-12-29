@@ -10,7 +10,9 @@ use serde_json::{Value as Json, json};
 use super::*;
 use crate::FormCell;
 use crate::session::SessionFile;
-use crate::test_support::{assert_parts, split};
+use crate::test_support::{
+    assert_parts, directory_edited, presentation_of, send_to_table, split, table_view,
+};
 
 const APP: &str = "app.json";
 
@@ -99,7 +101,7 @@ fn first_columns(state: &AppState) -> Vec<(String, f32)> {
     let Some(ViewRef::Table(table)) = state.view("personnes") else {
         panic!("no table")
     };
-    let columns = table.columns().iter().take(2);
+    let columns = table.columns().into_iter().take(2);
     columns
         .map(|c| (c.header().to_owned(), c.width()))
         .collect()
@@ -388,6 +390,55 @@ fn session_state_without_the_configuration_given_up() {
     let shown = first_columns(&state);
     assert_eq!(names(&shown), ["Nom", "Prénom"]);
     assert_eq!((shown[0].1, shown[1].1), (140.0, 180.0));
+}
+
+/// The table of the persons, among whose columns `notes` is hidden, with `options`.
+fn hide_notes(json: &mut Json, options: &[(&str, bool)]) {
+    let table = &mut presentation_of(json, "Personne")["table"];
+    let columns = table["columns"].as_array_mut().expect("columns");
+    columns.push(json!({ "path": "notes", "hidden": true }));
+    for &(option, value) in options {
+        table[option] = json!(value);
+    }
+}
+
+/// The headers of the table of the persons.
+fn headers(state: &AppState) -> Vec<&str> {
+    crate::test_support::headers(table_view(state, "personnes"))
+}
+
+/// Scenarios "Colonnes choisies gardées" and "Colonne masquée en mode design".
+#[test]
+fn choice_of_columns_kept() {
+    let dir = directory_edited(|app| hide_notes(app, &[("columnChoice", true)]));
+    let mut state = enter(&dir);
+    let show = |state: &mut AppState, choice, shown| {
+        let intent = TableIntent::ShowColumn { choice, shown };
+        send_to_table(state, "personnes", intent);
+    };
+    show(&mut state, 8, true);
+    show(&mut state, 1, false);
+    configure(&mut state, |json| columns(json)[0]["width"] = json!(222));
+    let shown = headers(&state);
+    assert_eq!((shown[0], shown[1]), ("Nom", "Né le"));
+    assert_eq!((shown.len(), shown.last()), (8, Some(&"Notes")));
+
+    configure(&mut state, |json| columns(json)[4]["hidden"] = json!(true));
+    let shown = headers(&state);
+    assert_eq!((shown.len(), shown.last()), (7, Some(&"Notes")));
+    assert!(!shown.iter().any(|header| header.starts_with("Taille")));
+}
+
+/// Scenario "Réglages gardés en mode design" (`session-state`).
+#[test]
+fn settings_kept_while_open() {
+    let dir = directory_edited(|app| hide_notes(app, &[("keepSettings", false)]));
+    let mut state = enter(&dir);
+    let filter = TableIntent::SetFilter("dup".to_owned());
+    send_to_table(&mut state, "personnes", filter);
+    configure(&mut state, |json| columns(json)[0]["width"] = json!(222));
+    let table = table_view(&state, "personnes");
+    assert_eq!((table.filter(), table.row_count()), (Some("dup"), 1));
 }
 
 /// The merge of the columns: one added, one removed, another moved.

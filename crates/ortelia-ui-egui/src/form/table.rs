@@ -177,7 +177,7 @@ impl Drawer<'_> {
                 let offset: f32 = ui.data(|d| d.get_temp(offset_id)).unwrap_or_default();
                 let mut builder = TableBuilder::new(ui)
                     .striped(true)
-                    .resizable(true)
+                    .resizable(cell.is_resizable())
                     // The clicks, without the focus of the keyboard: Tab goes from widget to
                     // widget, not to the cells.
                     .sense(Sense::CLICK)

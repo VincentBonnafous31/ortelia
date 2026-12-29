@@ -7,7 +7,7 @@ Enregistrer à la fermeture la disposition choisie par l'utilisateur (taille de 
 ## Requirements
 
 ### Requirement: Contenu de l'état de session
-L'état de session d'une application SHALL contenir la taille de la fenêtre, en points ; pour chaque vue table, désignée par son identifiant : l'ordre des colonnes, désignées par leur chemin, la largeur de chacune, le tri (chemin et sens de chaque critère, dans l'ordre) et le texte du filtre ; et pour chaque split, désigné par son identifiant, les parts de ses enfants, dans l'ordre. Il SHALL être calculé par la couche de présentation, sans interface.
+L'état de session d'une application SHALL contenir la taille de la fenêtre, en points ; pour chaque vue table, désignée par son identifiant : l'ordre des colonnes, désignées par leur chemin, la largeur de chacune, si elle est masquée quand l'utilisateur l'a montrée ou masquée autrement que sa présentation, le tri (chemin et sens de chaque critère, dans l'ordre) et le texte du filtre ; et pour chaque split, désigné par son identifiant, les parts de ses enfants, dans l'ordre. Il SHALL être calculé par la couche de présentation, sans interface.
 
 #### Scenario: Disposition modifiée
 - **WHEN** l'annuaire est ouvert, qu'on déplace la colonne `date_naissance` en première position, élargit `nom` à 200 points, trie par `situation` croissant puis `nom` décroissant, filtre sur `dup`, que la fenêtre mesure 1200 × 800 points et que la présentation reçoit pour le split `principal` les parts 0,7 et 0,3
@@ -20,6 +20,14 @@ L'état de session d'une application SHALL contenir la taille de la fenêtre, en
 #### Scenario: Vue vide
 - **WHEN** l'état de session de l'annuaire est calculé
 - **THEN** il ne contient rien pour la vue vide `proprietes`
+
+#### Scenario: Colonnes choisies
+- **WHEN** la section table de `Personne` déclare `columnChoice`, et que l'on montre `notes` et masque `prenom`
+- **THEN** l'état donne `notes` montrée et `prenom` masquée, chacune à sa place et avec sa largeur
+
+#### Scenario: Colonnes sans choix
+- **WHEN** la section table de `Personne` déclare une colonne masquée, sans `columnChoice`
+- **THEN** l'état ne dit d'aucune colonne si elle est masquée
 
 ### Requirement: Taille de la fenêtre suivie
 L'interface SHALL signaler à la présentation, par une intention, chaque nouvelle taille de la fenêtre, en points, à partir de la première action de l'utilisateur dans la fenêtre (pointeur, molette, clavier), tant que la fenêtre n'est ni maximisée, ni en plein écran, ni réduite, et que sa surface n'est pas nulle ; jamais une taille inchangée. La présentation SHALL ignorer une taille non finie, et SHALL ramener la taille enregistrée dans les bornes de `window` (200 à 10 000 points).
@@ -82,7 +90,7 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 - **THEN** l'enregistrement journalise un avertissement qui cite le chemin, et ne panique pas
 
 ### Requirement: Restauration à l'ouverture
-À l'ouverture d'une application avec état de session, si son fichier d'état existe, la présentation SHALL restaurer la taille de la fenêtre ; pour chaque vue table de l'application dont l'identifiant y figure, l'ordre des colonnes, leurs largeurs, le tri et le filtre enregistrés ; et pour chaque split dont l'identifiant y figure, les parts enregistrées. Sans fichier, elle s'ouvre avec la disposition de `app.json`, sans avertissement. L'exécutable `ortelia` ouvre toujours avec état de session.
+À l'ouverture d'une application avec état de session, si son fichier d'état existe, la présentation SHALL restaurer la taille de la fenêtre ; pour chaque vue table de l'application dont l'identifiant y figure, l'ordre des colonnes, leurs largeurs, celles qui sont masquées, le tri et le filtre enregistrés ; et pour chaque split dont l'identifiant y figure, les parts enregistrées. Sans fichier, elle s'ouvre avec la disposition de `app.json`, sans avertissement. L'exécutable `ortelia` ouvre toujours avec état de session.
 
 #### Scenario: Disposition retrouvée
 - **WHEN** l'état de session de l'annuaire enregistre les colonnes `prenom` puis `nom` en tête, `nom` à 180 points, le tri `nom` décroissant, le filtre `dup`, une fenêtre de 1200 × 800 points et les parts 0,7 et 0,3 pour le split `principal`, et que l'annuaire est ouvert avec état de session
@@ -96,8 +104,12 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 - **WHEN** l'annuaire, copié dans un dossier temporaire avec un fichier d'état qui trie par `prenom`, est ouvert sans état de session
 - **THEN** il a la disposition de `app.json`, et l'enregistrement de son état n'écrit rien
 
+#### Scenario: Colonnes choisies retrouvées
+- **WHEN** la section table de `Personne` déclare `columnChoice`, que l'on montre `notes` et masque `prenom`, puis que l'application est fermée et rouverte avec état de session
+- **THEN** la table montre `notes`, et pas `prenom`
+
 ### Requirement: Éléments disparus ignorés
-`app.json` a pu changer depuis l'enregistrement : une vue, un split, une colonne ou un critère de tri enregistrés qui ne désignent aucune vue table de l'application, aucun split, ou aucune colonne de sa table, SHALL être ignorés, de même qu'une vue, un split, une colonne ou un critère en double (le premier compte). Il en est de même du filtre enregistré pour une table qui n'a plus de filtre, et du tri et de l'ordre des colonnes enregistrés pour une table qui n'a plus d'en-tête (voir `table-view`). Le reste de l'état SHALL être restauré, sans erreur ni avertissement à l'écran.
+`app.json` a pu changer depuis l'enregistrement : une vue, un split, une colonne ou un critère de tri enregistrés qui ne désignent aucune vue table de l'application, aucun split, ou aucune colonne de sa table, SHALL être ignorés, de même qu'une vue, un split, une colonne ou un critère en double (le premier compte). Il en est de même du filtre enregistré pour une table qui n'a plus de filtre, et du tri, de l'ordre, des largeurs et du masquage des colonnes enregistrés pour une table qui ne permet plus de les changer (voir `table-view`). Si toutes les colonnes restantes sont masquées, celles que la présentation montre SHALL l'être. Le reste de l'état SHALL être restauré, sans erreur ni avertissement à l'écran.
 
 #### Scenario: Colonne disparue
 - **WHEN** l'état enregistré de la vue `personnes` cite une colonne `surnom`, que la présentation n'a pas
@@ -131,12 +143,28 @@ L'écriture du fichier d'état SHALL passer par un fichier temporaire du même d
 - **WHEN** l'état de session enregistre le tri `nom` décroissant et `prenom` en première colonne, et que la section table de `Personne` déclare `"header": false`
 - **THEN** la table a le tri et l'ordre des colonnes de la section, avec les largeurs enregistrées
 
+#### Scenario: Gestes retirés
+- **WHEN** l'état de session enregistre `prenom` en première colonne, `nom` à 200 points et le tri `nom` décroissant, et que la section table de `Personne` déclare `sortable`, `resizable` et `movable` à `false`
+- **THEN** la table a l'ordre, les largeurs et le tri de la section
+
+#### Scenario: Colonne montrée disparue
+- **WHEN** l'état de session masque toutes les colonnes sauf `surnom`, que la présentation n'a plus
+- **THEN** la table montre les colonnes de la section
+
 ### Requirement: Colonnes nouvelles ajoutées
-Une colonne de la table absente de l'état enregistré de sa vue SHALL être ajoutée après les colonnes restaurées, dans l'ordre de la présentation, avec la largeur de la présentation.
+Une colonne de la table absente de l'état enregistré de sa vue SHALL être ajoutée après les colonnes restaurées, dans l'ordre de la présentation, avec la largeur de la présentation, montrée ou masquée comme elle la déclare.
 
 #### Scenario: Colonne nouvelle
 - **WHEN** l'état enregistré de la vue `personnes` ne cite que les colonnes `prenom` et `nom`
 - **THEN** la table a d'abord `prenom` et `nom`, puis `date_naissance`, `nombre_enfants`, `taille`, `contact_autorise`, `situation` et `inscription`, avec les largeurs de la présentation
+
+#### Scenario: Choix permis depuis l'enregistrement
+- **WHEN** l'état enregistré ne dit d'aucune colonne si elle est masquée, et que la section table déclare maintenant `columnChoice` et la colonne `taille` masquée
+- **THEN** la table montre les colonnes de sa section, sans `taille`
+
+#### Scenario: Colonne montrée par une nouvelle présentation
+- **WHEN** la section table de `Personne` déclare `columnChoice` et la colonne `nom`, que l'application est fermée sans que l'utilisateur ait choisi de colonne, puis que la section déclare aussi la colonne `taille`
+- **THEN** la table montre `nom` et `taille`
 
 ### Requirement: Valeurs ramenées dans leurs bornes
 Une largeur enregistrée SHALL être ramenée dans les bornes d'une colonne (20 à 2 000 points), et une taille de fenêtre dans celles de la fenêtre (200 à 10 000 points). Une valeur qui n'est pas un nombre fini, ou qui manque, est ignorée : la valeur de `app.json` s'applique.
@@ -325,3 +353,18 @@ L'état de session SHALL contenir, pour chaque pile d'onglets, désignée par so
 #### Scenario: Split devenu pile
 - **WHEN** l'état enregistré donne des parts à `principal`, qui est maintenant une pile
 - **THEN** ces parts sont ignorées, et l'onglet courant est le premier
+
+### Requirement: Réglages d'une table non gardés
+Une vue table dont les options déclarent `keepSettings` à `false` SHALL s'ouvrir comme sa présentation la déclare : l'état de session SHALL NOT contenir ses colonnes, son tri, son filtre ni l'état de son suivi de la sélection, et ceux qu'un fichier contiendrait SHALL être ignorés. Tant que l'application est ouverte, ces réglages SHALL être gardés quand la configuration change (voir `configuration-preview`).
+
+#### Scenario: Réglages non écrits
+- **WHEN** la section table de `Personne` déclare `"keepSettings": false`, que l'on filtre sur `dup` et trie par `prenom`, puis que l'application se ferme
+- **THEN** le fichier d'état ne contient pas la vue `personnes`, ni le texte `dup`
+
+#### Scenario: Réglages d'avant l'option
+- **WHEN** un fichier d'état trie `personnes` par `prenom`, et que la section table de `Personne` déclare `"keepSettings": false`
+- **THEN** la table s'ouvre triée comme sa présentation
+
+#### Scenario: Réglages gardés en mode design
+- **WHEN** la table ne garde pas ses réglages, que l'on filtre sur `dup`, puis qu'un libellé est changé en mode design et appliqué
+- **THEN** la table est toujours filtrée sur `dup`

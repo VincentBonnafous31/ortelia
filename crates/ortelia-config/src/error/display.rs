@@ -521,6 +521,10 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: column `{path}`: `hideValue` needs an icon"
             ),
+            ConfigError::NoShownColumn { class } => write!(
+                f,
+                "presentation of `{class}`: all the columns of its table are `hidden`"
+            ),
             ConfigError::IconImage {
                 class,
                 location,

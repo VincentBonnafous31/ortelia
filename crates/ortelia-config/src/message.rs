@@ -426,6 +426,9 @@ impl ToUserMessage for ConfigError {
             ConfigError::HiddenColumn { class, path } => m("config-hidden-column")
                 .text("class", class)
                 .text("path", path),
+            ConfigError::NoShownColumn { class } => {
+                m("config-no-shown-column").text("class", class)
+            }
             ConfigError::UnknownTreeChild {
                 class,
                 path,
@@ -1241,6 +1244,9 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::HiddenColumn {
             class: class.clone(),
             path: path.clone(),
+        },
+        ConfigError::NoShownColumn {
+            class: class.clone(),
         },
         ConfigError::UnknownTreeChild {
             class: s("Racine"),

@@ -37,7 +37,7 @@ Sous l'espace de travail, l'arbre SHALL montrer « Application » après le mod�
 - **THEN** son nœud est `Créateur : nouvelle-personne`, entre les sélecteurs et la fenêtre
 
 ### Requirement: Formulaire d'une table
-L'onglet « Table » du formulaire d'une présentation SHALL montrer ses colonnes en table (voir `form-contents`), une ligne par colonne, avec les en-têtes « Chemin », « Largeur », « Alignement », « Format » et « Valeur masquée », et ses critères de tri en table, avec les en-têtes « Chemin » et « Ordre ». Une ligne SHALL pouvoir être modifiée, ajoutée, retirée et déplacée. Sous la table des colonnes, la fiche de la colonne sélectionnée SHALL montrer son icône : son genre, « Icône de l'objet » ou « Selon des conditions », et pour ce dernier les mêmes champs qu'une section icône, avec les mêmes boîtes de choix et les mêmes conditions.
+L'onglet « Table » du formulaire d'une présentation SHALL montrer ses colonnes en table (voir `form-contents`), une ligne par colonne, avec les en-têtes « Chemin », « Largeur », « Alignement », « Format », « Valeur masquée » et « Masquée », et ses critères de tri en table, avec les en-têtes « Chemin » et « Ordre ». Une ligne SHALL pouvoir être modifiée, ajoutée, retirée et déplacée. Sous la table des colonnes, la fiche de la colonne sélectionnée SHALL montrer son icône : son genre, « Icône de l'objet » ou « Selon des conditions », et pour ce dernier les mêmes champs qu'une section icône, avec les mêmes boîtes de choix et les mêmes conditions.
 
 #### Scenario: Colonnes de l'annuaire
 - **WHEN** l'on sélectionne `Présentation : Personne` et montre son onglet « Table »
@@ -58,6 +58,10 @@ L'onglet « Table » du formulaire d'une présentation SHALL montrer ses colonne
 #### Scenario: Attribut renommé
 - **WHEN** l'on renomme `situation` en `etat_civil` dans le modèle, puis applique
 - **THEN** le chemin de la colonne et celui de la condition de sa règle deviennent `etat_civil`
+
+#### Scenario: Colonne masquée au départ
+- **WHEN** dans une copie de l'annuaire en mode design, on coche « Masquée » pour la colonne `prenom` de `Personne`, puis applique
+- **THEN** la table des personnes ne montre plus la colonne `Prénom`
 
 ### Requirement: Contenus montrés dans un formulaire
 Un objet de la configuration SHALL se montrer dans le formulaire de son conteneur, et non dans l'arbre, quand il n'est qu'une partie de ce conteneur : langues, libellés et leurs textes, sections d'une présentation et éléments de son formulaire, colonnes d'une grille, cellule, widget et condition d'un élément, descripteurs de propriété, classes choisissables d'un sélecteur, widget d'une vue avec son bandeau et son menu contextuel, barre de menus de la fenêtre, modèle de l'application. Un objet que d'autres désignent SHALL avoir son nœud dans l'arbre, sauf une langue et un texte, que montre le formulaire des libellés.

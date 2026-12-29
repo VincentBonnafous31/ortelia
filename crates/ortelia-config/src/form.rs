@@ -905,22 +905,12 @@ pub fn default_grid() -> Vec<f32> {
 /// (`contents`), one content field per containment reference, on the default grid. Then a
 /// single path of code, as for a declared form.
 pub fn deduced_form(model: &Model, class: ClassId, contents: bool) -> CheckedGrid {
-    let field = |shown, widget| CheckedElement::Field(CheckedField::with_defaults(shown, widget));
-    let class = model.class(class);
-    let attributes = class.attributes().iter().map(|attribute| {
-        field(
-            Shown::Attribute(attribute.id()),
-            default_widget(attribute.attr_type()),
-        )
+    // A list of the targets for a single reference, a text of their identifiers for a list.
+    let fields = Shown::all_of(model, class).map(|shown| {
+        let widget = default_widget_of(model, shown);
+        CheckedElement::Field(CheckedField::with_defaults(shown, widget))
     });
-    // Then the non-containment references: a list of the targets for a single one, a text of
-    // the identifiers of its targets for a list.
-    let links = class
-        .references()
-        .iter()
-        .filter(|reference| !reference.is_containment())
-        .map(|reference| field(Shown::Link(reference.id()), default_link_widget(reference)));
-    let contents = class
+    let contents = (model.class(class))
         .references()
         .iter()
         .filter(move |reference| contents && reference.is_containment())
@@ -937,7 +927,7 @@ pub fn deduced_form(model: &Model, class: ClassId, contents: bool) -> CheckedGri
         });
     CheckedGrid {
         grow: default_grid(),
-        elements: attributes.chain(links).chain(contents).collect(),
+        elements: fields.chain(contents).collect(),
     }
 }
 

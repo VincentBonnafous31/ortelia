@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.53",
+  "formatVersion": "0.54",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -319,9 +319,17 @@
           "filter": true,
           "counter": true,
           "objectIcon": true,
+          "header": true,
+          "sortable": true,
+          "resizable": true,
+          "movable": true,
+          "columnChoice": true,
+          "keepSettings": true,
           "columns": [
             { "path": "code" },
             { "path": "nom" },
+            { "path": "latitude", "width": 100, "hidden": true },
+            { "path": "longitude", "width": 100, "hidden": true },
             { "path": "altitude" },
             { "path": "mise_en_service" },
             { "path": "active" },
@@ -365,12 +373,29 @@
       {
         "class": "Intervention",
         "table": {
+          "filter": false,
           "counter": true,
           "objectIcon": true,
+          "header": true,
+          "sortable": true,
+          "resizable": true,
+          "movable": true,
+          "columnChoice": true,
+          "keepSettings": true,
           "columns": [{ "path": "date" }, { "path": "technicien" }]
         }
       },
-      { "class": "Mesure", "table": { "filter": true, "counter": true } },
+      { "class": "Mesure", "table": {
+        "filter": true,
+        "counter": true,
+        "objectIcon": false,
+        "header": true,
+        "sortable": true,
+        "resizable": true,
+        "movable": true,
+        "columnChoice": true,
+        "keepSettings": true
+      } },
       { "class": "Maintenance", "icon": { "default": "cle-plate" } },
       { "class": "Panne", "icon": { "default": "eclair" } },
       { "class": "Etalonnage", "icon": { "default": "regle" } },
@@ -396,7 +421,15 @@
         },
         "tree": {},
         "table": {
+          "filter": false,
           "counter": true,
+          "objectIcon": false,
+          "header": true,
+          "sortable": true,
+          "resizable": true,
+          "movable": true,
+          "columnChoice": false,
+          "keepSettings": true,
           "columns": [
             { "path": "code" },
             { "path": "niveau", "icon": { "_type_": "ObjectIcon" } },
