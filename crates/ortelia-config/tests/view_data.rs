@@ -307,6 +307,42 @@ fn actions_proposed() {
     assert_eq!(proposed(&model, "Racine", "/chef"), [""; 0]);
 }
 
+/// Specification `app-config`, "Création dans un enfant remplacé": no creation in a list whose objects
+/// have no row, but those of their own lists.
+#[test]
+fn no_creation_in_a_list_replaced() {
+    let model = directory_model();
+    let mut declared = app("Racine", json!([]), view(json!({ "_type_": "Empty" })));
+    declared["presentations"] = json!({ "items": [ { "class": "Annuaire", "tree": {
+        "children": [ { "path": "personnes", "inline": true } ] } } ] });
+    let checked = check_with(&declared, &model).expect("valid");
+    let shown = data(&model, &checked, "/");
+    let kinds = proposed_kinds(&checked, &model, &shown);
+    let creations = written(&model, &kinds);
+    assert!(
+        !creations.contains(&"Annuaire.personnes + Personne".to_owned()),
+        "{creations:?}"
+    );
+}
+
+/// Specification `view-configuration`, "Création sans contenant à sélectionner": in the list of
+/// objects without row, a deletion, and a creation only under its intermediate node.
+#[test]
+fn creation_in_an_object_without_row() {
+    let model = compile(LISTS);
+    let proposed = |group: bool| {
+        let mut declared = app("Racine", json!([]), view(json!({ "_type_": "Empty" })));
+        declared["presentations"] = json!({ "items": [
+            { "class": "Racine", "tree": { "children": [ { "path": "groupes", "inline": true } ] } },
+            { "class": "Groupe", "tree": { "children": [ { "path": "membres", "group": group } ] } } ] });
+        let checked = check_with(&declared, &model).expect("valid");
+        let shown = data(&model, &checked, "/");
+        written(&model, &proposed_kinds(&checked, &model, &shown))
+    };
+    assert_eq!(proposed(false), ["- Personne"]);
+    assert_eq!(proposed(true), ["Groupe.membres + Personne", "- Personne"]);
+}
+
 /// A list hidden by the class that declares it is held by the highest class that shows it, which
 /// its subclasses share.
 #[test]

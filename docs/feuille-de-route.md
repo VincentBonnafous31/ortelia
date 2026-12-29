@@ -37,7 +37,6 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Globe | les stations et les zones d'alerte |
 
 3. **Travail sur l'arbre** :
-   - des enfants plus libres : montrer directement un sous-niveau, sans son parent ;
    - l'objet sélectionné dans l'arbre montré par sa table, même sous un autre onglet (une alerte fait passer devant l'onglet Alertes).
 4. **Vue Mesures** :
    - une table qui suit la sélection : son chemin part de l'objet reçu, et non de la racine ;

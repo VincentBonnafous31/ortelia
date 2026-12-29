@@ -232,11 +232,11 @@ pub struct CheckedTreeChild {
 }
 
 impl CheckedTreeChild {
-    /// `true` for a single containment reference without `inline`, `class` nor `when`, the only child that a tree of
-    /// nodes accepts: that of the window, or that of a content.
+    /// `true` for a single containment reference without `class` nor `when`, the only child that a
+    /// tree of the window accepts.
     pub(super) fn is_contained(&self, model: &Model) -> bool {
         let contained = matches!(self.links[..], [link] if model.reference(link).is_containment());
-        contained && !self.inline && self.class.is_none() && self.when.is_none()
+        contained && self.class.is_none() && self.when.is_none()
     }
 }
 

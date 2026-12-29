@@ -170,8 +170,8 @@ pub struct TreeChildDef {
     /// The icon of the intermediate node (`group`): the `id` of a declared icon.
     #[serde(default)]
     pub icon: Option<String>,
-    /// `true`: the objects reached are not shown, their own children take their place. For the
-    /// tree of a choice dialog only. `false` by default.
+    /// `true`: the objects reached are not shown, their own children take their place.
+    /// Not in the tree of a content. `false` by default.
     #[serde(default)]
     pub inline: bool,
     /// The class of the objects shown, among those reached: the target of the last reference, or

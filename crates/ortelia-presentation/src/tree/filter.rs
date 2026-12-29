@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use ortelia_model::store::{ObjectId, Store};
+use ortelia_model::store::Store;
 
 use super::{Node, TreeView};
 use crate::fold::{FilterWords, fold};
@@ -164,10 +164,9 @@ impl TreeView {
         searched
     }
 
-    /// `true` if the filter keeps the object `obj`, under a folded node or not; always without
+    /// `true` if the filter keeps `node`, under a folded node or not; always without
     /// filter.
-    pub(super) fn is_kept(&self, store: &Store, obj: ObjectId) -> bool {
-        let node = Node::object(obj);
+    pub(super) fn is_kept(&self, store: &Store, node: Node) -> bool {
         self.filter.as_ref().is_none_or(|filter| {
             filter.keeps(node) || self.nodes_above(store, node).any(|n| filter.is_found(n))
         })

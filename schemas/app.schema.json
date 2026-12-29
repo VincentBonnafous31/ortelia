@@ -2454,7 +2454,7 @@
           "default": null
         },
         "inline": {
-          "description": "`true`: the objects reached are not shown, their own children take their place. For the\ntree of a choice dialog only. `false` by default.",
+          "description": "`true`: the objects reached are not shown, their own children take their place.\nNot in the tree of a content. `false` by default.",
           "type": "boolean",
           "default": false
         },

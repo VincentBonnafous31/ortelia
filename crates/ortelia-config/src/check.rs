@@ -161,6 +161,17 @@ impl CheckedApp {
         tree_children(&self.sets, model, set, class)
     }
 
+    /// The references of [`CheckedApp::tree_children`], each with the options of its child; `None` for
+    /// one deduced from the model.
+    pub fn tree_links(
+        &self,
+        model: &Model,
+        set: SetId,
+        class: ClassId,
+    ) -> Vec<(RefId, Option<&CheckedTreeChild>)> {
+        tree_links(&self.sets, model, set, class)
+    }
+
     /// The children of an object of `class` in a tree, as declared by the nearest class that
     /// declares its tree, with their paths and their options; `None`: no class declares it, the
     /// children are all the containment references of `class`.
@@ -225,19 +236,39 @@ fn nearest_section<'a, T>(
 /// references, inherited ones first. Shared by the check of the actions of a tree and by the
 /// tree of the presentation layer.
 fn tree_children(sets: &[CheckedSet], model: &Model, set: SetId, class: ClassId) -> Vec<RefId> {
+    let links = tree_links(sets, model, set, class).into_iter();
+    links.map(|(reference, _)| reference).collect()
+}
+
+/// The same references, each with the options of its child; `None` for one deduced from the model.
+fn tree_links<'a>(
+    sets: &'a [CheckedSet],
+    model: &Model,
+    set: SetId,
+    class: ClassId,
+) -> Vec<(RefId, Option<&'a CheckedTreeChild>)> {
     match nearest_section(sets, model, set, class, |p| p.tree.as_ref()) {
-        Some(children) => children
-            .iter()
-            .filter_map(|c| c.links.last().copied())
+        Some(children) => (children.iter())
+            .filter_map(|child| Some((*child.links.last()?, Some(child))))
             .collect(),
-        None => model
-            .class(class)
-            .references()
-            .iter()
+        None => (model.class(class).references().iter())
             .filter(|r| r.is_containment())
-            .map(|r| r.id())
+            .map(|r| (r.id(), None))
             .collect(),
     }
+}
+
+/// `true` if a tree gives a row to the objects of the list `reference` of an object of `class`:
+/// one of its children, not replaced by their own.
+pub(crate) fn tree_shows(
+    sets: &[CheckedSet],
+    model: &Model,
+    set: SetId,
+    class: ClassId,
+    reference: RefId,
+) -> bool {
+    let links = tree_links(sets, model, set, class);
+    (links.iter()).any(|&(r, child)| r == reference && child.is_none_or(|c| !c.inline))
 }
 
 impl AppFile {

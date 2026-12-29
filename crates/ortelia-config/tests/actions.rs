@@ -650,6 +650,22 @@ fn reference_not_shown_by_the_tree() {
     );
 }
 
+/// Scenario "Création d'une station remplacée": the persons replaced by their own children.
+#[test]
+fn reference_replaced_in_the_tree() {
+    let mut app = directory();
+    app["presentations"]["items"][1]["tree"] =
+        json!({ "children": [ { "path": "personnes", "inline": true } ] });
+    assert_single(
+        &errors(&app),
+        ConfigError::TreeActionHidden {
+            view: "arbre".into(),
+            action: "ajouter-personne".into(),
+        },
+        &["arbre", "ajouter-personne"],
+    );
+}
+
 /// Scenario "Arbre déclaré par la classe mère": the presentation of `Annuaire`, which declares
 /// only a table, does not hide the tree of `Conteneur`, its super class.
 #[test]

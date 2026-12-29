@@ -333,6 +333,16 @@ fn intermediate_node_of_a_tree_child() {
     );
 }
 
+/// Scenario « Contenance déroulée ».
+#[test]
+fn contained_objects_unrolled_in_a_tree_of_the_window() {
+    let mut app = app();
+    app["window"]["content"]["widget"] = json!({ "_type_": "Tree", "data": "/" });
+    presentation(&mut app, "Package")["tree"] =
+        json!({ "children": [ { "path": "classes", "inline": true, "group": true } ] });
+    check(&app).unwrap_or_else(|errors| panic!("{errors:?}"));
+}
+
 /// Scenario « Héritage déroulé dans l'arbre de la fenêtre »: the same child, in a presentation
 /// that a tree view of the window reads, is refused; so is a child with a condition.
 #[test]

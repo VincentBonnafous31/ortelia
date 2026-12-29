@@ -244,7 +244,7 @@ fn tree_classes(
         next += 1;
         let declared = nearest_section(sets, model, set, class, |p| p.tree.as_ref());
         for child in declared.into_iter().flatten() {
-            if !child.is_contained(model) {
+            if child.inline || !child.is_contained(model) {
                 let names = child.links.iter().map(|&l| model.reference(l).name());
                 return Err((class, names.collect::<Vec<_>>().join(".")));
             }
@@ -525,7 +525,7 @@ fn check_tree_children(
 }
 
 /// Checks the children of the trees of the window: in the presentations a tree view of the window
-/// reads, each child is a single containment reference, without `inline`, `class` nor `when`. The other
+/// reads, each child is a single containment reference, without `class` nor `when`. The other
 /// children are for the tree of a choice dialog, whose objects are not those of the window: a
 /// tree of the window shares its selection, creates and deletes.
 pub(super) fn check_window_trees(

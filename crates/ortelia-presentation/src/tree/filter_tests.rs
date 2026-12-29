@@ -24,13 +24,18 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 /// The network, its tree `arbre` alone, opened and prepared: `Stations` (S1 with T1 and P1, S2
 /// with T2) and `Zones`, folded.
 fn open() -> (TempDir, AppState) {
+    open_with(|_| ())
+}
+
+/// The same, its `app.json` changed by `edit`.
+pub(super) fn open_with(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     let label = |element: &str, fr: &str, en: &str| {
         json!({ "_type_": "ElementLabel", "element": element, "texts": [
             { "lang": "fr", "text": fr }, { "lang": "en", "text": en } ] })
     };
     let action = |id: &str| json!({ "_type_": "Item", "action": id });
     let by_code = |class: &str| json!({ "class": class, "label": { "path": "code" } });
-    let app = json!({ "formatVersion": "0.49", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.49", "id": "r", "name": "R",
         "icons": { "items": [] }, "channels": [],
         "actions": { "items": [
             { "_type_": "Create", "id": "station", "owner": "Reseau", "reference": "stations", "label": "a" },
@@ -50,6 +55,7 @@ fn open() -> (TempDir, AppState) {
         "window": { "content": { "_type_": "View", "id": "arbre", "widget": {
             "_type_": "Tree", "data": "/", "expandLevels": 1, "filter": true,
             "contextMenu": [ action("station"), action("supprimer") ] } } } });
+    edit(&mut app);
     let data: Json = json!({
         "stations": [
             { "code": "S1", "capteurs": [ { "code": "T1" }, { "code": "P1" } ] },
@@ -67,7 +73,7 @@ fn open() -> (TempDir, AppState) {
 
 const FOLDED: [&str; 3] = ["Réseau", "Stations", "Zones"];
 
-fn filter(state: &mut AppState, text: &str) {
+pub(super) fn filter(state: &mut AppState, text: &str) {
     tree_intent(state, TreeIntent::SetFilter(text.into()));
 }
 

@@ -322,7 +322,7 @@ Les présentations viennent avant les vues : la configuration d'un arbre propose
 
 Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet **Bibliothèque**, avec leur couleur. Appliquer après chaque classe.
 
-**`Reseau`**, onglet **Libellé / Icône / Arbre** : cocher **Icône** (`carte`, bleu), **Libellé** et **Arbre**, déjà remplis. Pour chacun des deux enfants de l'arbre, cocher **Nœud intermédiaire** et choisir son icône : `relais radio`, vert, pour `stations` ; `avertissement`, vert, pour `zones`. L'arbre aura ainsi un nœud par liste.
+**`Reseau`**, onglet **Libellé / Icône / Arbre** : cocher **Icône** (`carte`, bleu), **Libellé** et **Arbre**, déjà remplis. Pour chacun des deux enfants de l'arbre, cocher **Nœud intermédiaire** et choisir son icône : `relais radio`, vert, pour `stations` ; `avertissement`, vert, pour `zones`. L'arbre aura ainsi un nœud par liste. (**Remplacer par ses enfants** saute un niveau : cochée pour `stations`, cette case montre directement les équipements, sans ligne pour les stations.)
 
 **`Station`** :
 
