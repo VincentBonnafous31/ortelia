@@ -166,7 +166,7 @@ fn columns_deduced_from_the_model() {
     let aligns: Vec<(String, Align)> = table
         .columns
         .iter()
-        .map(|c| (c.shown.name(model).to_owned(), c.align))
+        .map(|c| (c.shown.name(model).to_owned(), c.align()))
         .collect();
     for (name, align) in aligns {
         let expected = match name.as_str() {
@@ -230,7 +230,7 @@ fn inherited_presentation() {
     let mut lookup = LabelLookup::new(&app.labels, &model, "fr");
     let table = TableView::new(&app, app.window.table_views()[0], &model, &mut lookup);
     assert_eq!(column_names(&table, &model), ["prenom"]);
-    assert_eq!(table.columns[0].header, "Prénom d'usage");
+    assert_eq!(table.columns[0].header(), "Prénom d'usage");
     assert!(lookup.missing().is_empty());
 }
 
@@ -242,7 +242,7 @@ fn presentation_without_table() {
     let mut lookup = LabelLookup::new(&app.labels, &model, "fr");
     let table = TableView::new(&app, app.window.table_views()[0], &model, &mut lookup);
     assert_eq!(column_names(&table, &model), ["nom", "prenom", "matricule"]);
-    assert_eq!(table.columns[2].header, "#Employe.matricule#");
+    assert_eq!(table.columns[2].header(), "#Employe.matricule#");
 }
 
 /// Scenario "Table héritée malgré une présentation sans table": the presentation of `Employe`
@@ -285,11 +285,7 @@ fn directory_presentation_without_table() {
 fn header_with_a_unit() {
     let context = directory();
     let table = table(&context);
-    let header = |name| {
-        table.columns[position(&table, &context, name)]
-            .header
-            .clone()
-    };
+    let header = |name| table.columns[position(&table, &context, name)].header();
     assert_eq!(header("taille"), "Taille (m)");
     assert_eq!(header("nom"), "Nom");
     assert_eq!(header("prenom"), "Prénom");

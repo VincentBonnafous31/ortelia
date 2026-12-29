@@ -8,11 +8,12 @@ use crate::broker::Event;
 use crate::intent::LinkFate;
 use crate::layout::ViewContent;
 use crate::test_support::{
-    click, click_with, folder, layout, name_of, open_dir, selected_names, widget_of,
+    click, click_with, folder, layout, name_of, open_dir, open_with_session, selected_names,
+    send_to_table, table_view, widget_of,
 };
 use crate::tests::links::confirm;
 use crate::tree::selection_tests::click_tree;
-use crate::{AppState, Intent, MenuNode, TableIntent, TableRef, TableView, ViewRef};
+use crate::{AppState, Intent, MenuNode, TableIntent, TableView};
 
 const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "r", "classes": [
     { "name": "Reseau", "references": [
@@ -72,16 +73,9 @@ fn open(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     (dir, state)
 }
 
-fn table<'a>(state: &'a AppState, id: &str) -> TableRef<'a> {
-    match state.view(id) {
-        Some(ViewRef::Table(table)) => table,
-        _ => panic!("no table {id}"),
-    }
-}
-
 /// The names of the rows of the table `id`.
 fn rows(state: &AppState, id: &str) -> Vec<String> {
-    let table = table(state, id);
+    let table = table_view(state, id);
     let app = state.app.as_ref().expect("the application");
     let store = app.context.document().store();
     (0..table.row_count())
@@ -92,11 +86,6 @@ fn rows(state: &AppState, id: &str) -> Vec<String> {
 /// Clicks on the row `label` of the tree.
 fn choose(state: &mut AppState, label: &str) {
     click_tree(state, label, false, false);
-}
-
-fn send(state: &mut AppState, table: &str, intent: TableIntent) {
-    state.dispatch(Intent::table(table, intent));
-    state.prepare();
 }
 
 fn run(state: &mut AppState, view: &str, action: &str) {
@@ -117,7 +106,7 @@ fn list_of_the_object_selected() {
     assert!(selected_names(&state, "mesures").is_empty());
     choose(&mut state, "S1");
     assert!(rows(&state, "mesures").is_empty());
-    assert_eq!(table(&state, "mesures").total_count(), 0);
+    assert_eq!(table_view(&state, "mesures").total_count(), 0);
 }
 
 /// Scenarios "Mesure reçue" and "Mesure sélectionnée dans la table": the table that sends keeps
@@ -162,12 +151,12 @@ fn sort_and_filter_kept() {
     let (_dir, mut state) = open(|_| ());
     choose(&mut state, "T1");
     let (column, add) = (1, false);
-    send(&mut state, "mesures", TableIntent::SortBy { column, add });
-    send(&mut state, "mesures", TableIntent::SortBy { column, add });
+    send_to_table(&mut state, "mesures", TableIntent::SortBy { column, add });
+    send_to_table(&mut state, "mesures", TableIntent::SortBy { column, add });
     assert_eq!(rows(&state, "mesures"), ["a1", "a3", "a2"]);
     choose(&mut state, "T2");
     assert_eq!(rows(&state, "mesures"), ["b2", "b1"]);
-    send(&mut state, "mesures", TableIntent::SetFilter("3".into()));
+    send_to_table(&mut state, "mesures", TableIntent::SetFilter("3".into()));
     assert!(rows(&state, "mesures").is_empty());
     choose(&mut state, "T1");
     assert_eq!(rows(&state, "mesures"), ["a1", "a3"]);
@@ -204,7 +193,7 @@ fn start_forgotten_without_the_key() {
     let (_dir, mut state) = open(|app| {
         *widget_of(app, "autres") = json!({ "_type_": "Table", "data": "/stations" });
     });
-    let zone = table(&old, "mesures").object(0).expect("a1");
+    let zone = table_view(&old, "mesures").object(0).expect("a1");
     let table = widget(&mut state, "autres");
     table.carry(widget(&mut old, "autres"), &Some);
     let app = state.app.as_mut().expect("the application");
@@ -220,7 +209,7 @@ fn start_forgotten_without_the_key() {
 fn list_given_by_a_removal() {
     let (_dir, mut state) = open(|_| ());
     choose(&mut state, "T2");
-    let measure = table(&state, "mesures").object(0).expect("b1");
+    let measure = table_view(&state, "mesures").object(0).expect("b1");
     choose(&mut state, "T1");
     click_tree(&mut state, "T2", true, false);
     assert!(rows(&state, "mesures").is_empty());
@@ -245,10 +234,10 @@ fn creation_in_the_list_of_the_object() {
     choose(&mut state, "T2");
     assert!(applies(&state));
     run(&mut state, "mesures", "creer");
-    assert_eq!(table(&state, "mesures").total_count(), 3);
-    assert_eq!(table(&state, "autres").total_count(), 3);
+    assert_eq!(table_view(&state, "mesures").total_count(), 3);
+    assert_eq!(table_view(&state, "autres").total_count(), 3);
     choose(&mut state, "T1");
-    assert_eq!(table(&state, "mesures").total_count(), 3);
+    assert_eq!(table_view(&state, "mesures").total_count(), 3);
 }
 
 /// Scenario "Liste de l'objet dans un onglet" (`tab-stacks`).
@@ -285,27 +274,27 @@ fn selection_followed() {
     let (_dir, mut state) = open(|app| {
         widget_of(app, "autres")["followSelection"] = json!(true);
     });
-    assert_eq!(table(&state, "mesures").follow(), None);
-    assert_eq!(table(&state, "autres").follow(), Some(true));
+    assert_eq!(table_view(&state, "mesures").follow(), None);
+    assert_eq!(table_view(&state, "autres").follow(), Some(true));
     choose(&mut state, "a3");
-    assert_eq!(table(&state, "autres").cursor_moves(), 1);
-    assert_eq!(table(&state, "autres").cursor_row(), Some(2));
-    assert_eq!(table(&state, "mesures").cursor_moves(), 0);
-    send(&mut state, "autres", TableIntent::SetFilter("a1".into()));
+    assert_eq!(table_view(&state, "autres").cursor_moves(), 1);
+    assert_eq!(table_view(&state, "autres").cursor_row(), Some(2));
+    assert_eq!(table_view(&state, "mesures").cursor_moves(), 0);
+    send_to_table(&mut state, "autres", TableIntent::SetFilter("a1".into()));
     choose(&mut state, "a2");
     assert_eq!(rows(&state, "autres"), ["a1"]);
-    assert_eq!(table(&state, "autres").cursor_row(), None);
+    assert_eq!(table_view(&state, "autres").cursor_row(), None);
     // Selected, although hidden.
-    send(&mut state, "autres", TableIntent::SetFilter(String::new()));
+    send_to_table(&mut state, "autres", TableIntent::SetFilter(String::new()));
     assert_eq!(selected_names(&state, "autres"), ["a2"]);
-    send(&mut state, "autres", TableIntent::ToggleFollow);
-    assert_eq!(table(&state, "autres").follow(), Some(false));
-    let moves = table(&state, "autres").cursor_moves();
+    send_to_table(&mut state, "autres", TableIntent::ToggleFollow);
+    assert_eq!(table_view(&state, "autres").follow(), Some(false));
+    let moves = table_view(&state, "autres").cursor_moves();
     choose(&mut state, "a1");
-    assert_eq!(table(&state, "autres").cursor_moves(), moves);
+    assert_eq!(table_view(&state, "autres").cursor_moves(), moves);
     // Without the button, the intent changes nothing.
-    send(&mut state, "mesures", TableIntent::ToggleFollow);
-    assert_eq!(table(&state, "mesures").follow(), None);
+    send_to_table(&mut state, "mesures", TableIntent::ToggleFollow);
+    assert_eq!(table_view(&state, "mesures").follow(), None);
 }
 
 /// Scenarios "Suivi d'une table rouvert" and "Clé retirée de app.json" (`session-state`).
@@ -314,19 +303,15 @@ fn following_kept_in_the_session() {
     let (dir, _) = open(|app| {
         widget_of(app, "autres")["followSelection"] = json!(true);
     });
-    let reopen = || {
-        let mut state = AppState::open_with_session(&dir.path().join("app.json"), &[]);
-        state.prepare();
-        state
-    };
+    let reopen = || open_with_session(&dir.path().join("app.json"));
     let mut state = reopen();
     let warnings = state.warnings.len();
-    send(&mut state, "autres", TableIntent::ToggleFollow);
+    send_to_table(&mut state, "autres", TableIntent::ToggleFollow);
     choose(&mut state, "T1");
     state.save_session();
     let state = reopen();
-    assert_eq!(table(&state, "autres").follow(), Some(false));
-    assert_eq!(table(&state, "mesures").follow(), None);
+    assert_eq!(table_view(&state, "autres").follow(), Some(false));
+    assert_eq!(table_view(&state, "mesures").follow(), None);
     assert!(rows(&state, "autres").is_empty());
     let app = std::fs::read_to_string(dir.path().join("app.json")).expect("app.json");
     let without = app.replacen(",\"followSelection\":true", "", 1);
@@ -335,5 +320,5 @@ fn following_kept_in_the_session() {
     let state = reopen();
     assert!(state.dialog().is_none());
     assert_eq!(state.warnings.len(), warnings);
-    assert_eq!(table(&state, "autres").follow(), None);
+    assert_eq!(table_view(&state, "autres").follow(), None);
 }

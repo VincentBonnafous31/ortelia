@@ -240,10 +240,9 @@ fn draw_cell(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presentation::
     if column.has_icon_room() {
         // The room of the icon is the same on every row: the values stay aligned.
         ui.spacing_mut().item_spacing.x = CELL_ICON_ROOM - ICON_SIZE;
-        match &cell.icon {
-            Some(object_icon) => icon::draw(ui, object_icon, None),
-            None => ui.allocate_response(Vec2::splat(ICON_SIZE), Sense::hover()),
-        };
+        if !draw_cell_icon(ui, cell) {
+            ui.allocate_response(Vec2::splat(ICON_SIZE), Sense::hover());
+        }
     }
     let layout = match column.align() {
         // The layout of the cells of the table: no child `Ui` needed.
@@ -259,15 +258,23 @@ fn draw_cell(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presentation::
     ui.with_layout(layout, |ui| draw_cell_content(ui, cell, column));
 }
 
-/// The value of a cell, or its icon alone, named by the value that the column hides.
+/// The icon of a cell, named by the value that the cell hides, if it hides one. Gives `false`
+/// without icon.
+fn draw_cell_icon(ui: &mut egui::Ui, cell: &CellView) -> bool {
+    let Some(object_icon) = &cell.icon else {
+        return false;
+    };
+    let response = icon::draw(ui, object_icon, None);
+    if let Some(text) = &cell.hidden {
+        response.accessible_name(text);
+    }
+    true
+}
+
+/// The value of a cell, or its icon alone if the column hides every value.
 fn draw_cell_content(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presentation::Column) {
     if column.hides_value() {
-        if let Some(object_icon) = &cell.icon {
-            let response = icon::draw(ui, object_icon, None);
-            if let Some(text) = &cell.hidden {
-                response.accessible_name(text);
-            }
-        }
+        draw_cell_icon(ui, cell);
         return;
     }
     match &cell.value {

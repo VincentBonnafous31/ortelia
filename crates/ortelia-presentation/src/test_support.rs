@@ -543,11 +543,23 @@ pub fn annuaire(state: &AppState) -> ObjectId {
     store.container(dupont).expect("container").0
 }
 
+/// The table of the view `id`.
+pub fn table_view<'a>(state: &'a AppState, id: &str) -> TableRef<'a> {
+    match state.view(id) {
+        Some(ViewRef::Table(table)) => table,
+        _ => panic!("no table view {id}"),
+    }
+}
+
+/// Applies an intent of the table `id`, and prepares the next frame.
+pub fn send_to_table(state: &mut AppState, id: &str, intent: TableIntent) {
+    state.dispatch(Intent::table(id, intent));
+    state.prepare();
+}
+
 /// The row shown of the person `name` (first column) in the table `view`.
 pub fn row_of(state: &AppState, view: &str, name: &str) -> usize {
-    let Some(ViewRef::Table(table)) = state.view(view) else {
-        panic!("no table view {view}")
-    };
+    let table = table_view(state, view);
     (0..table.row_count())
         .find(|&row| table.cell(row, 0).value == Cell::Text(name.to_owned()))
         .unwrap_or_else(|| panic!("no person {name} in {view}"))
@@ -570,9 +582,7 @@ pub fn click(state: &mut AppState, view: &str, name: &str) {
 
 /// The names (first column) of the persons selected in the table `view`, in the order shown.
 pub fn selected_names(state: &AppState, view: &str) -> Vec<String> {
-    let Some(ViewRef::Table(table)) = state.view(view) else {
-        panic!("no table view {view}")
-    };
+    let table = table_view(state, view);
     (0..table.row_count())
         .filter(|&row| table.is_selected(row))
         .map(|row| match table.cell(row, 0).value {
@@ -620,6 +630,13 @@ pub fn assert_parts(parts: &[f32], expected: &[f32]) {
 /// The state of an application of `dir`, without session state, prepared.
 pub fn open_dir(dir: &TempDir) -> AppState {
     let mut state = AppState::open(&dir.path().join("app.json"));
+    state.prepare();
+    state
+}
+
+/// The application file `path`, opened with the session saved beside it.
+pub fn open_with_session(path: &Path) -> AppState {
+    let mut state = AppState::open_with_session(path, &[]);
     state.prepare();
     state
 }

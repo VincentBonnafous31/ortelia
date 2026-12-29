@@ -2,7 +2,7 @@
 //! `app-launch`): computed, restored at the opening and saved at the closing, on copies of the
 //! annuaire in temporary folders.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use ortelia_config::SortOrder;
 use tempfile::TempDir;
@@ -11,7 +11,8 @@ use crate::layout::ViewContent;
 use crate::session::{FORMAT_VERSION, SessionFile, SortSession};
 use crate::test_support::{
     assert_parts, capture_log, column_of, directory_copy, directory_with_content, empty_json,
-    folder, lock_log_tests, open_directory, split, split_json, table, table_json, weighted_json,
+    folder, lock_log_tests, open_directory, open_with_session, split, split_json, table,
+    table_json, weighted_json,
 };
 use crate::*;
 
@@ -41,12 +42,6 @@ fn assert_state_file_written(dir: &TempDir) {
     let text = std::fs::read_to_string(state_file(dir)).expect("state file");
     let json: serde_json::Value = serde_json::from_str(&text).expect("JSON");
     assert_eq!(json["formatVersion"], FORMAT_VERSION);
-}
-
-fn open_with_session(path: &Path) -> AppState {
-    let mut state = AppState::open_with_session(path, &[]);
-    state.prepare();
-    state
 }
 
 /// The headers of the first columns.

@@ -107,7 +107,7 @@ Un titre ou un menu cite un texte par sa clé. Le bouton `+` après le champ cr�
 Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ, à retoucher dans les onglets sous la table.
 
 - **Libellé / Icône / Arbre** : le nom d'un objet (un attribut, ou un texte comme `{prenom} {nom}`), son icône, avec des règles et des décorations selon des conditions, et ce qu'un arbre montre sous lui.
-- **Table** : les colonnes, leur largeur et leur format, une icône par colonne, le tri de départ.
+- **Table** : les colonnes, leur largeur et leur format, une icône par colonne, le tri de départ. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent.
 - **Formulaire** : les champs, en arbre, que l'on range à la souris dans des groupes et des onglets. Chacun peut n'être visible que sous une condition (**Visible si**). **Champs manquants** ajoute les attributs que rien ne montre.
 - **Comportement des champs** : un champ non modifiable, une valeur montrée par un texte, un bouton de choix ou de création.
 
@@ -373,7 +373,7 @@ Fenêtre principale.
 2. Clic droit dans l'arbre, **Vue : reseau > Ajouter une vue > à droite** : identifiant `stations`, genre **Table**, données `/stations`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Station` et `Supprimer`. Appliquer.
 3. Clic droit dans la table, **Vue : stations > Ajouter une vue > à droite** : identifiant `fiche`, genre **Formulaire**, sélection partagée. Appliquer.
 4. **Vue : stations > Ajouter une vue > dans un onglet** : identifiant `alertes`, genre **Table**, données `/zones`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Zone d'alerte` et `Supprimer`. Appliquer.
-5. **Vue : alertes > Ajouter une vue > dans un onglet** : identifiant `mesures`, genre **Table**, données `Capteur de la sélection : /mesures (Mesure)`, sélection partagée. Appliquer. La table reste vide jusqu'au choix d'un capteur.
+5. **Vue : alertes > Ajouter une vue > dans un onglet** : identifiant `mesures`, genre **Table**, données `Capteur de la sélection : /mesures (Mesure)`, sélection partagée. Appliquer. La table reste vide jusqu'au choix d'un capteur. Elle réunit les colonnes des relevés (`valeur`, `qualite`) et des lacunes (`fin`, `cause`), sans rien déclarer pour `Mesure`.
 6. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
 7. Tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
 

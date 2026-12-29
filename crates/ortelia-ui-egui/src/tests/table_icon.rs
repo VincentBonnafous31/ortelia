@@ -32,22 +32,26 @@ fn equal(path: &str, value: &str) -> Json {
     json!({ "_type_": "Compare", "path": path, "op": "EQ", "value": value })
 }
 
+/// The `app.json` of the directory whose window is its table, where the persons have the table
+/// `table`.
+fn app_with_table(table: Json) -> Json {
+    let mut app: Json = serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
+    let presentations = app["presentations"]["items"].as_array_mut();
+    let person = (presentations.expect("presentations").iter_mut())
+        .find(|p| p["class"] == "Personne")
+        .expect("Personne");
+    person["table"] = table;
+    app["channels"] = json!([]);
+    app["window"]["content"] = json!({ "_type_": "View", "id": "personnes",
+        "widget": { "_type_": "Table", "data": "/annuaire/personnes" } });
+    app
+}
+
 /// The directory whose window is its table, with the icon of the person beside the name, a
 /// default icon beside the number of children, an icon beside the situation of a married person,
 /// and an icon instead of the check box; `hide_situation`: the situation is hidden too.
 pub(crate) fn table_with_icons(hide_situation: bool) -> AppState {
-    let mut app: Json = serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
-    let icons = app["icons"]["items"].as_array_mut().expect("icons");
-    for (id, _) in ICONS {
-        icons.push(json!({ "id": id, "file": format!("icons/{id}.svg") }));
-    }
-    let person = app["presentations"]["items"]
-        .as_array_mut()
-        .expect("presentations");
-    let person = (person.iter_mut()).find(|p| p["class"] == "Personne");
-    let table = &mut person.expect("Personne")["table"];
-    table["sort"] = json!([{ "path": "nom" }]);
-    table["columns"] = json!([
+    let columns = json!([
         { "path": "nom", "icon": { "_type_": "ObjectIcon" } },
         { "path": "nombre_enfants",
           "icon": { "_type_": "ConditionalIcon", "default": "annuaire" } },
@@ -57,9 +61,11 @@ pub(crate) fn table_with_icons(hide_situation: bool) -> AppState {
         { "path": "contact_autorise", "hideValue": true,
           "icon": { "_type_": "ConditionalIcon", "default": "interdit",
             "rules": [ { "when": equal("contact_autorise", "true"), "icon": "autorise" } ] } } ]);
-    app["channels"] = json!([]);
-    app["window"]["content"] = json!({ "_type_": "View", "id": "personnes",
-        "widget": { "_type_": "Table", "data": "/annuaire/personnes" } });
+    let mut app = app_with_table(json!({ "sort": [{ "path": "nom" }], "columns": columns }));
+    let icons = app["icons"]["items"].as_array_mut().expect("icons");
+    for (id, _) in ICONS {
+        icons.push(json!({ "id": id, "file": format!("icons/{id}.svg") }));
+    }
     let app = serde_json::to_string_pretty(&app).expect("JSON");
     let dir = folder_with(&app, &test_file("annuaire/personnes.json"));
     for (id, shape) in ICONS {
@@ -73,9 +79,9 @@ pub(crate) fn table_with_icons(hide_situation: bool) -> AppState {
     AppState::open(&dir.path().join("app.json"))
 }
 
-fn drawn(hide_situation: bool) -> Harness<'static, Recorder> {
+fn drawn(state: AppState) -> Harness<'static, Recorder> {
     let builder = Harness::builder().with_size(WINDOW);
-    let mut harness = recorder_of(builder, table_with_icons(hide_situation));
+    let mut harness = recorder_of(builder, state);
     harness.run();
     settle(&mut harness);
     harness.run();
@@ -117,7 +123,7 @@ fn same(values: impl Iterator<Item = f32>) -> bool {
 /// Scenario « Textes alignés »: the room of the icon is kept on a row without one.
 #[test]
 fn texts_aligned() {
-    let harness = drawn(false);
+    let harness = drawn(table_with_icons(false));
     let texts = in_column(&harness, "Situation", Role::Label);
     let images = in_column(&harness, "Situation", Role::Image);
     assert_eq!((texts.len(), images.len()), (9, 3));
@@ -136,7 +142,7 @@ fn texts_aligned() {
 /// Scenario « Nombre aligné à droite ».
 #[test]
 fn numbers_aligned_on_the_right() {
-    let harness = drawn(false);
+    let harness = drawn(table_with_icons(false));
     let numbers = in_column(&harness, "Enfants", Role::Label);
     let images = in_column(&harness, "Enfants", Role::Image);
     assert_eq!(images.len(), 10);
@@ -149,7 +155,7 @@ fn numbers_aligned_on_the_right() {
 /// box; the tooltip gives the value, on a row without icon too.
 #[test]
 fn hidden_value_named() {
-    let mut harness = drawn(true);
+    let mut harness = drawn(table_with_icons(true));
     assert_eq!(in_column(&harness, "Situation", Role::Label), []);
     assert_eq!(harness.query_all_by_role(Role::CheckBox).count(), 0);
     let images = in_column(&harness, "Situation", Role::Image);
@@ -182,6 +188,36 @@ fn hidden_value_named() {
     assert!(shown(&harness));
 }
 
+/// Scenario « Valeur masquée d'une seule classe »: in a column shared by two classes, the icon of
+/// the class that hides its value is named by it, and the other class shows its value.
+#[test]
+fn value_hidden_by_one_class_named() {
+    let columns = |situation: Json| json!({ "columns": [ { "path": "nom" }, situation ] });
+    let icon = json!({ "_type_": "ConditionalIcon", "default": "annuaire" });
+    let hidden = json!({ "path": "situation", "hideValue": true, "icon": icon });
+    let mut app = app_with_table(columns(hidden));
+    let presentations = app["presentations"]["items"].as_array_mut();
+    presentations
+        .expect("presentations")
+        .push(json!({ "class": "Employe", "table": columns(json!({ "path": "situation" })) }));
+    let persons = json!([ { "nom": "Un", "situation": "MARIE" },
+        { "_type_": "Employe", "nom": "Deux", "situation": "MARIE" } ]);
+    let dir = folder_with(&app.to_string(), &persons.to_string());
+    let mut model: Json =
+        serde_json::from_str(&test_file("annuaire/annuaire.model.json")).expect("the model");
+    let classes = model["packages"][0]["classes"].as_array_mut();
+    (classes.expect("classes")).push(json!({ "name": "Employe", "superClass": "Personne" }));
+    std::fs::write(dir.path().join("annuaire.model.json"), model.to_string()).expect("write");
+
+    let harness = drawn(AppState::open(&dir.path().join("app.json")));
+    let images = in_column(&harness, "Situation", Role::Image);
+    let names: Vec<&str> = images.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["Marié(e)"]);
+    let texts = in_column(&harness, "Situation", Role::Label);
+    let texts: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert_eq!(texts, ["Marié(e)"]);
+}
+
 /// The name of a single person.
 fn unmarried(harness: &Harness<'_, Recorder>) -> String {
     let persons: Vec<Json> =
@@ -197,7 +233,7 @@ fn unmarried(harness: &Harness<'_, Recorder>) -> String {
 /// Scenario « Clic sur une icône »: the image does not take the click from its row.
 #[test]
 fn click_on_an_icon() {
-    let mut harness = drawn(true);
+    let mut harness = drawn(table_with_icons(true));
     for header in ["Nom", "Situation"] {
         let (_, image) = in_column(&harness, header, Role::Image)[0];
         let rows = in_column(&harness, "Nom", Role::Label);
