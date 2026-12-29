@@ -11,7 +11,7 @@ use ortelia_model::value::Value;
 use ortelia_service::app::AppContext;
 use tempfile::TempDir;
 
-use super::ObjectLabels;
+use super::{ObjectLabel, ObjectLabels};
 use crate::labels::LabelLookup;
 use crate::test_support::{
     add_label, describe_children, directory, directory_edited, directory_with, lock_log_tests,
@@ -95,7 +95,7 @@ fn employee_label(presentations: &str) -> String {
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile"),
     );
     let text = format!(
-        r#"{{ "formatVersion": "0.51", "id": "a", "name": "A", "icons": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.52", "id": "a", "name": "A", "icons": {{}}, "actions": {{}},
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": [
                  {{ "_type_": "ElementLabel", "element": "Personne", "texts": [
                      {{ "lang": "fr", "text": "Personne" }} ] }},
@@ -349,6 +349,87 @@ fn template_without_attribute() {
         labels.text(context.document().store(), annuaire(&context)),
         "Tout l'annuaire"
     );
+}
+
+/// The label of the person `name` in French, with its italics.
+fn label_with_italics(context: &AppContext, name: &str) -> ObjectLabel {
+    let (labels, _) = labels_in(context, "fr");
+    labels.label(context.document().store(), person(context, name))
+}
+
+/// Scenarios "Partie montrée" and "Partie sans valeur".
+#[test]
+fn part_in_italics() {
+    let _lock = lock_log_tests();
+    let (_dir, mut context) = templated(
+        "Personne",
+        "libelle-personne",
+        Some("{nom} <i><- {prenom}</i>"),
+    );
+    assert_eq!(
+        label_with_italics(&context, "Dupont").parts(),
+        [("Dupont ", false), ("<- Marie", true)]
+    );
+    // Without italics where they are not shown.
+    assert_eq!(person_label(&context, "Dupont", "fr"), "Dupont <- Marie");
+
+    let dupont = person(&context, "Dupont");
+    set_person(&mut context, dupont, "nom", Value::Str("Leroy"));
+    set_person(&mut context, dupont, "prenom", Value::Unset);
+    let label = label_with_italics(&context, "Leroy");
+    assert_eq!(label.parts(), [("Leroy", false)]);
+}
+
+/// Scenario "Partie en tête": the space before the italics is not kept.
+#[test]
+fn part_in_italics_first() {
+    let _lock = lock_log_tests();
+    let (_dir, context) = templated(
+        "Personne",
+        "libelle-personne",
+        Some(" <i>{prenom}</i> {nom}"),
+    );
+    assert_eq!(
+        label_with_italics(&context, "Dupont").parts(),
+        [("Marie", true), (" Dupont", false)]
+    );
+}
+
+/// The spaces at the two ends are removed inside the italics too, and a part left empty with them.
+#[test]
+fn spaces_of_the_italics_removed() {
+    let _lock = lock_log_tests();
+    let template = "<i> </i><i> {prenom}</i><i> {nom} </i><i> </i> ";
+    let (_dir, context) = templated("Personne", "libelle-personne", Some(template));
+    assert_eq!(
+        label_with_italics(&context, "Dupont").parts(),
+        [("Marie", true), (" Dupont", true)]
+    );
+}
+
+/// Scenarios "Partie sans attribut" and "Aucune valeur": such a part is always shown, but does
+/// not name an object without a value.
+#[test]
+fn part_in_italics_without_attribute() {
+    let _lock = lock_log_tests();
+    let (_dir, context) = templated(
+        "Personne",
+        "libelle-personne",
+        Some("{nom} <i>(contact)</i>"),
+    );
+    assert_eq!(
+        label_with_italics(&context, "Dupont").parts(),
+        [("Dupont ", false), ("(contact)", true)]
+    );
+    let (_dir, mut context) = templated(
+        "Personne",
+        "libelle-personne",
+        Some("{prenom} <i>(contact)</i>"),
+    );
+    let dupont = person(&context, "Dupont");
+    set_person(&mut context, dupont, "prenom", Value::Unset);
+    let label = label_with_italics(&context, "Dupont");
+    assert_eq!(label.parts(), [("Personne", false)]);
 }
 
 /// Scenario "Attribut d'un gabarit modifié".

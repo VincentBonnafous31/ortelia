@@ -300,6 +300,10 @@ Renommer un attribut ou une référence SHALL changer son nom entre accolades, d
 - **WHEN** le gabarit est `{{prenom}} {prenom}`, et que l'on renomme `prenom` en `prenoms`
 - **THEN** il devient `{{prenom}} {prenoms}`
 
+#### Scenario: Partie en italique
+- **WHEN** le gabarit est `{nom} <i><- {prenom}</i>`, et que l'on renomme `prenom` en `prenoms`
+- **THEN** il devient `{nom} <i><- {prenoms}</i>`
+
 #### Scenario: Gabarit partagé par deux classes
 - **WHEN** le gabarit `{nom}` sert à `Personne` et à `Societe`, qui déclarent chacune `nom`, et que l'on renomme celui de `Personne`
 - **THEN** le gabarit ne change pas, et une erreur est signalée sur la présentation de `Personne`

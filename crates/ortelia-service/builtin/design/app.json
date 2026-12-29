@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.51",
+  "formatVersion": "0.52",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -60,8 +60,8 @@
           { "lang": "fr", "text": "Package : {name}" },
           { "lang": "en", "text": "Package: {name}" } ] },
       { "_type_": "TextLabel", "key": "libelle-classe", "texts": [
-          { "lang": "fr", "text": "Classe : {name}" },
-          { "lang": "en", "text": "Class: {name}" } ] },
+          { "lang": "fr", "text": "Classe : {name} <i><- {superClass}</i>" },
+          { "lang": "en", "text": "Class: {name} <i><- {superClass}</i>" } ] },
       { "_type_": "TextLabel", "key": "libelle-enumere", "texts": [
           { "lang": "fr", "text": "Énuméré : {name}" },
           { "lang": "en", "text": "Enum: {name}" } ] },

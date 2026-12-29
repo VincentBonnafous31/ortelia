@@ -1042,7 +1042,7 @@ impl ContentTree<'_> {
         };
         let names = self.form.view.names.as_ref();
         let label = (self.form.owned(owner).target().zip(names))
-            .map(|((store, obj), names)| names.labels.text(store, obj));
+            .map(|((store, obj), names)| names.labels.label(store, obj));
         Some(NodeView {
             depth: node.depth,
             expandable: node.expandable,

@@ -463,8 +463,9 @@ impl fmt::Display for ConfigError {
                 text,
             } => write!(
                 f,
-                "presentation of `{class}`: template `{key}` ({lang}): `{text}` has a lone brace \
-                 or an empty name (a brace is written `{{{{` or `}}}}`)"
+                "presentation of `{class}`: template `{key}` ({lang}): `{text}` has a lone \
+                 brace, an empty name, or a tag of italics without its pair (a brace is written \
+                 `{{{{` or `}}}}`, a part in italics `<i>…</i>`)"
             ),
             ConfigError::UnknownFeature { class, path } => write!(
                 f,

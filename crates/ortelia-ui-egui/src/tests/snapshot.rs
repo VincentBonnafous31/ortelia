@@ -504,8 +504,10 @@ fn model_editor_constraint_warning() {
 )]
 fn model_editor_constraint() {
     let _lock = lock_app_tests();
-    let state =
-        crate::form::tests::content::metamodel_showing("Classe : Feature", "Contrainte : bornes");
+    let state = crate::form::tests::content::metamodel_showing(
+        "Classe : Feature <- ModelElement",
+        "Contrainte : bornes",
+    );
     let mut harness = snapshot_harness().build_eframe(|_cc| OrteliaApp::new(state));
     harness.run();
     harness.run();

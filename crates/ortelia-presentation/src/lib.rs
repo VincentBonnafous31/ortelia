@@ -92,6 +92,7 @@ pub use layout_editor::{ArrangeIntent, ArrangeTexts, ChildrenLayout, FirstViewBu
 pub use menu::{MenuNode, WindowShortcut};
 pub use model_import::{ImportField, ImportRow, ModelImportIntent, ModelImportRef};
 pub use object_icon::{IconImage, ObjectIcon};
+pub use object_label::ObjectLabel;
 pub use sources::{FileFilter, FileMode, FileRequest};
 pub use table::{CELL_ICON_ROOM, CellView, Column, TableIntent, TableRef, TableView};
 pub use texts::TextLanguage;

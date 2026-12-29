@@ -321,8 +321,8 @@ pub enum ConfigError {
         lang: String,
         path: String,
     },
-    /// A template has a lone brace, or an empty name between braces: `text` is the faulty part,
-    /// from its brace.
+    /// A template has a lone brace, an empty name between braces, or a tag of italics without its
+    /// pair: `text` is the faulty part, from its brace, or the tag.
     InvalidTemplate {
         class: String,
         key: String,

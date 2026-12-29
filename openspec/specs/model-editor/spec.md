@@ -37,7 +37,7 @@ La fenêtre de l'éditeur SHALL être partagée en deux, de haut en bas. En haut
 - **THEN** le bouton de suivi de l'arbre est actif
 
 ### Requirement: Arbre du modèle édité
-Chaque nœud de l'arbre de l'éditeur SHALL dire le genre de son objet par son libellé : l'espace de travail `Espace de travail`, le modèle `Modèle`, le groupe des types de base `Types de base`, un type de base `Type de base : <nom>`, un package `Package : <nom>`, une classe `Classe : <nom>`, un énuméré `Énuméré : <nom>`, un type de donnée `Type de donnée : <nom>`, un import `Import : <modèle>`, un attribut `Attribut <nom> : <type>`, une référence `Référence <nom> : <type>`, une contrainte `Contrainte : <nom>`, un littéral par son nom. Sous l'espace de travail, l'arbre montre le modèle, puis les types de base. Sous le modèle, l'arbre montre ses imports, puis ses packages.
+Chaque nœud de l'arbre de l'éditeur SHALL dire le genre de son objet par son libellé : l'espace de travail `Espace de travail`, le modèle `Modèle`, le groupe des types de base `Types de base`, un type de base `Type de base : <nom>`, un package `Package : <nom>`, une classe `Classe : <nom>` suivi de sa super-classe (voir « Super-classe dans le libellé d'une classe »), un énuméré `Énuméré : <nom>`, un type de donnée `Type de donnée : <nom>`, un import `Import : <modèle>`, un attribut `Attribut <nom> : <type>`, une référence `Référence <nom> : <type>`, une contrainte `Contrainte : <nom>`, un littéral par son nom. Sous l'espace de travail, l'arbre montre le modèle, puis les types de base. Sous le modèle, l'arbre montre ses imports, puis ses packages.
 
 #### Scenario: Deux premiers niveaux
 - **WHEN** on ouvre l'éditeur de modèles
@@ -475,3 +475,18 @@ Le modèle racine de l'éditeur SHALL être `ortelia:design/editor.model.json`, 
 #### Scenario: Modèle seul
 - **WHEN** on ouvre l'éditeur de modèles, sans configuration
 - **THEN** `Workspace.application` est vide, la source `application` n'a pas d'emplacement, et les trois autres sources sont lues
+
+### Requirement: Super-classe dans le libellé d'une classe
+Dans l'arbre de l'éditeur, le libellé d'une classe qui a une super-classe SHALL être suivi de `<- ` et du nom de sa super-classe, en italique. Celui d'une classe sans super-classe reste `Classe : <nom>`.
+
+#### Scenario: Classe qui hérite
+- **WHEN** dans l'éditeur, on donne à la classe `Personne` la super-classe `Annuaire`
+- **THEN** le libellé de son nœud est `Classe : Personne <- Annuaire`, dont `<- Annuaire` en italique
+
+#### Scenario: Super-classe retirée
+- **WHEN** on retire ensuite la super-classe de `Personne`
+- **THEN** le libellé de son nœud est `Classe : Personne`
+
+#### Scenario: Super-classe en anglais
+- **WHEN** `Personne` a la super-classe `Annuaire`, et que la langue courante passe à `en`
+- **THEN** le libellé de son nœud est `Class: Personne <- Annuaire`

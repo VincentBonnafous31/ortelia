@@ -5,11 +5,13 @@
 //! levels unfolded; the rows are looked for under the node of role `Tree`, the table showing the
 //! same names.
 
-use egui::{Key, Modifiers, Role};
+use egui::{Key, Modifiers, Role, WidgetText};
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, Node};
 use ortelia_presentation::{AppState, Intent, TreeIntent, ViewRef};
 
+use super::label_text;
+use crate::form::tests::content::metamodel_showing;
 use crate::tests::selection::{form_value, numbered_persons, press};
 use crate::tests::{
     Recorder, WINDOW, cell, directory, directory_with, dispatcher_of, lock_app_tests, recorder_of,
@@ -24,6 +26,48 @@ fn tree_directory_with(persons: &str) -> AppState {
 /// The directory of `test-data`.
 fn tree_directory() -> AppState {
     directory()
+}
+
+/// Scenario "Partie montrée" (`object-labels`): the part in italics alone is slanted, in the
+/// colour of the row.
+#[test]
+fn part_of_a_label_in_italics() {
+    let mut state = metamodel_showing("Classe : Class <- ModelElement", "Classe : Import");
+    state.prepare();
+    let Some(ViewRef::Tree(tree)) = state.view("arbre") else {
+        panic!("no tree");
+    };
+    let node = |label: &str| {
+        (0..tree.row_count())
+            .find_map(|row| tree.node(row).filter(|node| node.label.text() == label))
+            .unwrap_or_else(|| panic!("no row {label}"))
+    };
+    egui::__run_test_ui(|ui| {
+        let WidgetText::LayoutJob(job) =
+            label_text(ui, &node("Classe : Class <- ModelElement").label)
+        else {
+            panic!("a text of several formats");
+        };
+        let sections: Vec<(&str, bool, egui::Color32)> = (job.sections.iter())
+            .map(|section| {
+                let range = &section.byte_range;
+                let text = &job.text[range.start.0..range.end.0];
+                (text, section.format.italics, section.format.color)
+            })
+            .collect();
+        let row = egui::Color32::PLACEHOLDER;
+        assert_eq!(
+            sections,
+            [
+                ("Classe : Class ", false, row),
+                ("<- ModelElement", true, row)
+            ]
+        );
+        assert!(matches!(
+            label_text(ui, &node("Classe : Import").label),
+            WidgetText::Text(_)
+        ));
+    });
 }
 
 /// The node of the tree.

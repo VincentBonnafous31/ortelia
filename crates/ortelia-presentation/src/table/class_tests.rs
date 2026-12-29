@@ -39,7 +39,7 @@ fn open(presentations: Json) -> (TempDir, AppState) {
             "widget": { "_type_": "Table", "data": format!("/{list}") } })
     };
     let icon = |id: &str| json!({ "id": id, "file": "i.svg" });
-    let app = json!({ "formatVersion": "0.51", "id": "r", "name": "R",
+    let app = json!({ "formatVersion": "0.52", "id": "r", "name": "R",
         "icons": { "items": [ icon("a"), icon("b") ] }, "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "m.model.json", "root": "Capteur" },

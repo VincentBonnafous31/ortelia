@@ -452,7 +452,8 @@ fn select_row_in_design(state: &mut AppState, name: &str) {
     let named = |row: &&&ortelia_presentation::RowLine| {
         let shown = form.table_cell(table, row, column).expect("a cell");
         match shown.cell {
-            FormCell::Link(link) => shown.form.link_choice(link).text == format!("Classe : {name}"),
+            // A class is written with its package, `annuaire.Personne`.
+            FormCell::Link(link) => shown.form.link_text(link).rsplit('.').next() == Some(name),
             FormCell::Widget(widget) => {
                 matches!(shown.form.value(widget), ortelia_presentation::FieldValue::Text(text) if text == name)
             }

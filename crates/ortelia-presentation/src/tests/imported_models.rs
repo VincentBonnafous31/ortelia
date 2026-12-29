@@ -232,7 +232,7 @@ fn dialog_unfolded(state: &mut AppState, field: &str) -> Vec<String> {
     let dialog = state.chooser().expect("a dialog");
     (0..dialog.row_count())
         .filter_map(|row| dialog.node(row))
-        .map(|node| node.label)
+        .map(|node| node.label.text().to_owned())
         .collect()
 }
 

@@ -68,11 +68,24 @@ pub(crate) fn model_file(dir: &TempDir) -> PathBuf {
     dir.path().join("annuaire/annuaire.model.json")
 }
 
+/// The row of the node `label` of the tree; a class is also found without its super class, the
+/// part of its label in italics.
+fn node_row(state: &AppState, label: &str) -> usize {
+    let tree = tree(state);
+    let is_named = |row: &usize| {
+        let shown = tree.node(*row).expect("a node").label;
+        shown.text() == label || (shown.has_italics() && shown.parts()[0].0.trim_end() == label)
+    };
+    (0..tree.row_count())
+        .find(is_named)
+        .unwrap_or_else(|| panic!("no row {label} in {:?}", labels(state)))
+}
+
 /// Unfolds the node `label` of the tree.
 pub(crate) fn unfold(state: &mut AppState, label: &str) {
-    let row = row(state, label);
+    let row = node_row(state, label);
     assert!(!tree(state).expanded(row), "{label} already unfolded");
-    toggle(state, label);
+    tree_intent(state, TreeIntent::Toggle { row });
 }
 
 /// Clicks on the node `label` of the tree: the form shows its object.
@@ -93,7 +106,7 @@ pub(crate) fn select(state: &mut AppState, label: &str) {
         crate::test_support::select_named_row(state, class);
         return;
     }
-    let row = row(state, label);
+    let row = node_row(state, label);
     select_row(state, row);
 }
 

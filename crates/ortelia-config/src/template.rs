@@ -1,5 +1,6 @@
 //! The templates of the labels of objects: a text where `{name}` stands for the value of an
-//! attribute, and `{{` and `}}` write a brace. `Package : {name}`, `Attribut {name} : {type}`.
+//! attribute, `{{` and `}}` write a brace, and `<i>` and `</i>` surround a part in italics.
+//! `Package : {name}`, `Classe : {name} <i><- {superClass}</i>`.
 //!
 //! A template is parsed and checked once, when the application opens, in each language where
 //! its key has a text: a fault in the English text stops the opening, rather than showing up
@@ -19,7 +20,14 @@ pub struct CheckedTemplate {
     /// Its key in `labels`.
     pub key: String,
     /// One entry per language of `languages`, in their order; `None`: no text in it.
-    pub by_language: Vec<Option<Vec<CheckedPiece>>>,
+    pub by_language: Vec<Option<Vec<CheckedPart>>>,
+}
+
+/// A part of a checked template: between `<i>` and `</i>`, or outside them. A part may be empty.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedPart {
+    pub italic: bool,
+    pub pieces: Vec<CheckedPiece>,
 }
 
 /// A piece of a checked template.
@@ -48,8 +56,8 @@ pub(crate) fn check_template(
         .iter()
         .map(|lang| {
             let text = labels.text(lang, key)?;
-            let pieces = match parse(text) {
-                Ok(pieces) => pieces,
+            let parts = match parse_parts(text) {
+                Ok(parts) => parts,
                 Err(error) => {
                     errors.push(
                         "text",
@@ -63,36 +71,43 @@ pub(crate) fn check_template(
                     return None;
                 }
             };
-            let mut checked = Vec::with_capacity(pieces.len());
-            for piece in pieces {
-                match piece {
-                    Piece::Text(text) => checked.push(CheckedPiece::Text(text)),
-                    Piece::Attribute(path) => match resolve_shown(model, class, &path) {
-                        None => errors.push(
-                            "text",
-                            ConfigError::UnknownTemplateAttribute {
-                                class: class_name(),
-                                key: key.to_owned(),
-                                lang: lang.clone(),
-                                path,
-                            },
-                        ),
-                        Some(Shown::Attribute(attr))
-                            if model.attribute(attr).attr_type() == AttrType::Boolean =>
-                        {
-                            errors.push(
+            let mut checked = Vec::with_capacity(parts.len());
+            for part in parts {
+                let mut pieces = Vec::with_capacity(part.pieces.len());
+                for piece in part.pieces {
+                    match piece {
+                        Piece::Text(text) => pieces.push(CheckedPiece::Text(text)),
+                        Piece::Attribute(path) => match resolve_shown(model, class, &path) {
+                            None => errors.push(
                                 "text",
-                                ConfigError::BooleanTemplateAttribute {
+                                ConfigError::UnknownTemplateAttribute {
                                     class: class_name(),
                                     key: key.to_owned(),
                                     lang: lang.clone(),
                                     path,
                                 },
-                            );
-                        }
-                        Some(shown) => checked.push(CheckedPiece::Value(shown)),
-                    },
+                            ),
+                            Some(Shown::Attribute(attr))
+                                if model.attribute(attr).attr_type() == AttrType::Boolean =>
+                            {
+                                errors.push(
+                                    "text",
+                                    ConfigError::BooleanTemplateAttribute {
+                                        class: class_name(),
+                                        key: key.to_owned(),
+                                        lang: lang.clone(),
+                                        path,
+                                    },
+                                );
+                            }
+                            Some(shown) => pieces.push(CheckedPiece::Value(shown)),
+                        },
+                    }
                 }
+                checked.push(CheckedPart {
+                    italic: part.italic,
+                    pieces,
+                });
             }
             Some(checked)
         })
@@ -103,7 +118,18 @@ pub(crate) fn check_template(
     })
 }
 
-/// A piece of a template.
+/// What opens a part in italics, and what closes it: any other `<` is a plain character.
+const ITALIC_START: &str = "<i>";
+const ITALIC_END: &str = "</i>";
+
+/// A part of a template: between `<i>` and `</i>`, or outside them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Part {
+    italic: bool,
+    pieces: Vec<Piece>,
+}
+
+/// A piece of a part of a template.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Piece {
     /// A text, the doubled braces already reduced to one.
@@ -113,13 +139,45 @@ enum Piece {
 }
 
 /// What makes a template unreadable: its faulty part, from the brace that starts it (`{nom`,
-/// `}`, `{}`).
+/// `}`, `{}`), or the tag without its pair (`<i>`, `</i>`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct TemplateError {
     fragment: String,
 }
 
-/// Parses a template into its pieces, in their order; two texts are never next to each other.
+/// Parses a template into its parts, in their order: a `<i>` opens a part in italics, up to the
+/// next `</i>`. One of them alone, or a `<i>` inside a part in italics, is refused.
+fn parse_parts(text: &str) -> Result<Vec<Part>, TemplateError> {
+    let mut parts = Vec::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once(ITALIC_START) {
+        let Some((inside, after)) = after.split_once(ITALIC_END) else {
+            return Err(TemplateError {
+                fragment: ITALIC_START.to_owned(),
+            });
+        };
+        parts.push(parse_part(before, false)?);
+        parts.push(parse_part(inside, true)?);
+        rest = after;
+    }
+    parts.push(parse_part(rest, false)?);
+    Ok(parts)
+}
+
+/// Parses the text of a part: a tag left in it has no pair.
+fn parse_part(text: &str, italic: bool) -> Result<Part, TemplateError> {
+    let tags = [ITALIC_START, ITALIC_END];
+    if let Some(tag) = tags.into_iter().find(|tag| text.contains(tag)) {
+        return Err(TemplateError {
+            fragment: tag.to_owned(),
+        });
+    }
+    let pieces = parse(text)?;
+    Ok(Part { italic, pieces })
+}
+
+/// Parses the text of a part into its pieces, in their order; two texts are never next to each
+/// other.
 ///
 /// A `{` opens a name, up to the next `}`; `{{` and `}}` write a brace. A lone `}`, a `{` not
 /// closed, an empty name or a `{` inside a name are refused.
@@ -186,9 +244,9 @@ fn parse(text: &str) -> Result<Vec<Piece>, TemplateError> {
 /// The template `text` where the name `old` between braces is `new`; `None` if it does not cite
 /// `old`, or cannot be read.
 pub fn rename_in_template(text: &str, old: &str, new: &str) -> Option<String> {
-    let mut pieces = parse(text).ok()?;
+    let mut parts = parse_parts(text).ok()?;
     let mut found = false;
-    for piece in &mut pieces {
+    for piece in parts.iter_mut().flat_map(|part| &mut part.pieces) {
         if let Piece::Attribute(name) = piece
             && name == old
         {
@@ -196,15 +254,22 @@ pub fn rename_in_template(text: &str, old: &str, new: &str) -> Option<String> {
             found = true;
         }
     }
-    // Written back as it was read: a brace of a text is doubled again.
-    found.then(|| {
-        (pieces.iter())
-            .map(|piece| match piece {
-                Piece::Text(text) => text.replace('{', "{{").replace('}', "}}"),
-                Piece::Attribute(name) => format!("{{{name}}}"),
-            })
-            .collect()
-    })
+    found.then(|| parts.iter().map(written).collect())
+}
+
+/// The text that `part` was read from: a brace of a text is doubled again.
+fn written(part: &Part) -> String {
+    let text: String = (part.pieces.iter())
+        .map(|piece| match piece {
+            Piece::Text(text) => text.replace('{', "{{").replace('}', "}}"),
+            Piece::Attribute(name) => format!("{{{name}}}"),
+        })
+        .collect();
+    if part.italic {
+        format!("{ITALIC_START}{text}{ITALIC_END}")
+    } else {
+        text
+    }
 }
 
 #[cfg(test)]

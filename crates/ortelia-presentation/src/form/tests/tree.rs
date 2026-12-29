@@ -83,7 +83,7 @@ fn pages_app(elements: &Json, page: &Json, read_only: bool) -> TempDir {
         { "_type_": "Field", "path": "title" },
         { "_type_": "Field", "path": "blocks" },
         { "_type_": "Field", "path": "columns", "widget": { "_type_": "ContentTable" } } ] });
-    let app = json!({ "formatVersion": "0.51", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.52", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }], "items": texts },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "pages", "format": "json", "file": "pages.json",
@@ -201,7 +201,7 @@ fn lines(state: &AppState) -> Vec<String> {
                 ""
             };
             let star = if node.selected { "*" } else { "" };
-            let label = node.label.replace('#', "");
+            let label = node.label.text().replace('#', "");
             format!("{}{folded}{label}{star}", "  ".repeat(node.depth as usize))
         })
         .collect()
@@ -213,7 +213,7 @@ const ALL: [&str; 9] = [
 
 fn row(state: &AppState, label: &str) -> usize {
     (nodes(state).iter())
-        .position(|node| node.label.replace('#', "") == label)
+        .position(|node| node.label.text().replace('#', "") == label)
         .unwrap_or_else(|| panic!("no node {label}"))
 }
 
@@ -720,7 +720,9 @@ fn problems_of_the_nodes() {
     let marks = |state: &AppState| -> Vec<String> {
         let nodes = nodes(state).into_iter();
         let marked = nodes.filter(|node| node.marked == Some(Severity::Error));
-        marked.map(|node| node.label.replace('#', "")).collect()
+        marked
+            .map(|node| node.label.text().replace('#', ""))
+            .collect()
     };
     let marked_tab = |state: &AppState| {
         let shown = form(state, VIEW);
