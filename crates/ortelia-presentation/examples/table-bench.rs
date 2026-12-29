@@ -25,7 +25,8 @@ use ortelia_model::metamodel::ClassId;
 use ortelia_model::store::ObjectId;
 use ortelia_model::validation::validate;
 use ortelia_presentation::{
-    AppState, FormCell, FormIntent, Intent, MainContent, TableIntent, TreeIntent, ViewRef,
+    AppState, FormCell, FormIntent, Intent, MainContent, TableIntent, TreeButton, TreeIntent,
+    ViewConfigIntent, ViewRef,
 };
 use ortelia_service::app::AppContext;
 
@@ -114,6 +115,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     steps.push(timed(&mut state, &view, "filter \"dup\"", Some(dup)));
     steps.extend(timed_unfolding(&mut state));
     steps.extend(timed_unfolding_all(&mut state));
+    steps.extend(timed_tree_filters(path));
     // The application opened again by the service, which gives its document; that opening is
     // not timed.
     let context = AppContext::open(path).map_err(|error| vec![error.to_string()])?;
@@ -187,6 +189,42 @@ fn timed_unfolding_all(state: &mut AppState) -> Option<Step> {
         time,
         rows: Some(tree.row_count()),
     })
+}
+
+/// Times two filters in a row on the first tree view of the window, which gets its filter in design
+/// mode, as a user would give it: the first prepares the labels. Empty without tree view.
+fn timed_tree_filters(path: &Path) -> Vec<Step> {
+    let mut state = in_design_mode(path);
+    let Some(view) = first_view(&state, |view| matches!(view, ViewRef::Tree(_))) else {
+        return Vec::new();
+    };
+    let check = ViewConfigIntent::TreeButton {
+        button: TreeButton::Filter,
+        is_checked: true,
+    };
+    for intent in [ViewConfigIntent::Flip, check, ViewConfigIntent::Apply] {
+        state.dispatch(Intent::view_config(&view, intent));
+        state.prepare();
+    }
+    let filters = [
+        ("first filter of the tree", "d"),
+        ("next filter of the tree", "du"),
+    ];
+    let mut timed_filter = |(name, text): (&'static str, &str)| {
+        let start = Instant::now();
+        state.dispatch(Intent::tree(&view, TreeIntent::SetFilter(text.into())));
+        state.prepare();
+        let time = start.elapsed();
+        match state.view(&view) {
+            Some(ViewRef::Tree(tree)) if tree.filter() == Some(text) => Some(Step {
+                name,
+                time,
+                rows: Some(tree.row_count()),
+            }),
+            _ => None,
+        }
+    };
+    filters.into_iter().filter_map(&mut timed_filter).collect()
 }
 
 /// Times the validation of the whole document, as the presentation does at each revision; the
@@ -480,11 +518,34 @@ mod tests {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/annuaire");
         let steps = measure(&app_file(&folder)).unwrap_or_else(|errors| panic!("{errors:?}"));
         let rows: Vec<usize> = steps.iter().filter_map(|step| step.rows).collect();
+        let tree_filters = [rows[6], rows[7]];
+        assert!(
+            tree_filters[1] > 2 && tree_filters[1] < tree_filters[0],
+            "{rows:?}"
+        );
         // 10 persons; `d` is in `Dupont`, `Durand`, `Richard`… and `dup` only in `Dupont`.
-        // Then the tree unfolded (the root, the directory and its 10 persons), by a node then whole, no validation
+        // Then the tree unfolded (the root, the directory and its 10 persons), by a node then whole, then filtered, no validation
         // problem, the 10 persons written, one problem per person once their names emptied, the
         // 10 persons with their icons, and after each of the two changes followed by the preview.
-        assert_eq!(rows, [10, 10, rows[2], 1, 12, 12, 0, 10, 10, 10, 10, 10]);
+        assert_eq!(
+            rows,
+            [
+                10,
+                10,
+                rows[2],
+                1,
+                12,
+                12,
+                tree_filters[0],
+                tree_filters[1],
+                0,
+                10,
+                10,
+                10,
+                10,
+                10
+            ]
+        );
         assert!(rows[2] < 10, "{rows:?}");
         let report = report(&steps);
         assert_eq!(report.lines().count(), 2 + steps.len(), "{report}");

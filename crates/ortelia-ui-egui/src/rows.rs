@@ -13,6 +13,8 @@ use ortelia_presentation::UiTexts;
 const FILTER_WIDTH: f32 = 240.0;
 const FILTER_MIN_WIDTH: f32 = 120.0;
 const FILTER_RESERVE: f32 = 90.0;
+/// The room kept for the clear button alone, on the right of a filter without counter.
+const CLEAR_RESERVE: f32 = 32.0;
 
 /// The height of the headers of a table, in points.
 pub(crate) const HEADER_HEIGHT: f32 = 24.0;
@@ -122,6 +124,13 @@ pub(crate) fn draw_filter_bar(
         ui.label(counter);
     });
     changed
+}
+
+/// Draws a filter alone at the end of a band, as wide as its room allows: gives the new text if the
+/// user changed it.
+pub(crate) fn draw_band_filter(ui: &mut egui::Ui, filter: &str, texts: &UiTexts) -> Option<String> {
+    let room = ui.available_width() - CLEAR_RESERVE;
+    draw_filter(ui, filter, room.clamp(0.0, FILTER_WIDTH), texts, false)
 }
 
 /// Draws the header of a column in the place of `response`: its label, then the indicator of its

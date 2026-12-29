@@ -378,6 +378,8 @@ pub struct CheckedTreeView {
     pub expand_all: bool,
     /// The tree has a button that puts its nodes back as at the opening.
     pub collapse_all: bool,
+    /// The tree has a filter of text.
+    pub filter: bool,
     /// The entries of its context menu.
     pub context_menu: Vec<CheckedMenuEntry>,
     /// The set of presentations of its children, labels and icons.

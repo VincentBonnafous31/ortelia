@@ -340,7 +340,7 @@ view-config-add-prefix = ajouter
 view-config-delete-prefix = supprimer
 
 # The buttons of a tree, and why the following of the selection cannot be chosen.
-view-config-buttons = Boutons
+view-config-buttons = Bandeau
 view-config-follow-refused = Il faut d'abord partager la sélection de l'arbre avec une vue qui envoie la sienne
 view-config-existing-action = Action existante : { $action }
 view-config-new-action = Appliquer créera cette action
@@ -367,7 +367,7 @@ view-config-lost-presentations = jeu de présentations
 view-config-lost-problems = table des problèmes
 view-config-lost-levels = niveaux dépliés
 view-config-lost-follow = suivi de la sélection
-view-config-lost-buttons = boutons de dépliage
+view-config-lost-buttons = boutons et filtre du bandeau
 view-config-lost-class = classe du formulaire
 view-config-lost-banner = bandeau masqué
 view-config-lost-actions = Appliquer retirera ces actions, qui ne conviennent plus : { $actions }

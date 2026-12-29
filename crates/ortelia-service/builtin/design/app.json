@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.48",
+  "formatVersion": "0.49",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1382,6 +1382,9 @@
       { "_type_": "ElementLabel", "element": "Tree.collapseAll", "texts": [
           { "lang": "fr", "text": "Bouton « Tout replier »" },
           { "lang": "en", "text": "“Collapse all” button" } ] },
+      { "_type_": "ElementLabel", "element": "Tree.filter", "texts": [
+          { "lang": "fr", "text": "Filtre" },
+          { "lang": "en", "text": "Filter" } ] },
       { "_type_": "ElementLabel", "element": "Tree.send", "texts": [
           { "lang": "fr", "text": "Canal envoyé" },
           { "lang": "en", "text": "Channel sent" } ] },
@@ -2298,6 +2301,7 @@
                   { "_type_": "Field", "path": "expandLevels" },
                   { "_type_": "Field", "path": "expandAll" },
                   { "_type_": "Field", "path": "collapseAll" },
+                  { "_type_": "Field", "path": "filter" },
                   { "_type_": "Field", "path": "followSelection" },
                   { "_type_": "Field", "path": "send" },
                   { "_type_": "Field", "path": "receive" },

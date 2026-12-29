@@ -457,6 +457,43 @@ fn folding_buttons() {
     )));
 }
 
+/// Scenario "Saisie dans l'arbre" (`tree-view`): typed letter by letter, the field keeps the focus.
+#[test]
+fn filter_typed_in_a_tree() {
+    let _lock = lock_app_tests();
+    let fields = |app: &str| {
+        let state = directory_with(app, &numbered_persons(3));
+        let mut harness = dispatcher_of(Harness::builder().with_size(WINDOW), state);
+        harness.run();
+        let count = harness.query_all_by_role(Role::TextInput).count();
+        (harness, count)
+    };
+    let app = test_file("annuaire/app.json");
+    let mut with_filter: serde_json::Value = serde_json::from_str(&app).expect("JSON");
+    with_filter["window"]["content"]["children"][0]["widget"]["filter"] = true.into();
+    let (_, without) = fields(&app);
+    let (mut harness, count) = fields(&with_filter.to_string());
+    assert_eq!(count, without + 1);
+
+    let field = |harness: &Harness<'_, _>| {
+        let inputs = harness.query_all_by_role(Role::TextInput);
+        let left = |a: &egui_kittest::Node<'_>, b: &egui_kittest::Node<'_>| {
+            a.rect().left().total_cmp(&b.rect().left())
+        };
+        inputs.min_by(left).expect("the field of the tree").click();
+    };
+    field(&harness);
+    harness.run();
+    for letter in ["d", "u", "p"] {
+        harness.event(egui::Event::Text(letter.into()));
+        harness.run();
+    }
+    let Some(ViewRef::Tree(tree)) = harness.state().state.view("arbre") else {
+        panic!("a tree")
+    };
+    assert_eq!(tree.filter(), Some("dup"));
+}
+
 /// Scenario "Boutons en anglais" of the folding buttons (`ui-texts`).
 #[test]
 fn folding_buttons_in_english() {

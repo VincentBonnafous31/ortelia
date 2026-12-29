@@ -90,7 +90,7 @@ Tout se fait dans la fenêtre de l'application :
 - **clic droit** dans une vue : ajouter une vue d'un côté ou dans un onglet, la supprimer, égaliser les tailles, garder la taille de la fenêtre ;
 - **glisser** le bandeau d'une vue ou le titre d'un onglet : près d'un bord pour la mettre à côté, au milieu pour l'empiler ;
 - **tirer** une séparation ;
-- **le bouton du bandeau** retourne la vue sur ses réglages : son genre, ses données, le fichier qui les remplit, les vues avec qui elle partage sa sélection, les boutons d'un arbre, ses actions.
+- **le bouton du bandeau** retourne la vue sur ses réglages : son genre, ses données, le fichier qui les remplit, les vues avec qui elle partage sa sélection, les boutons et le filtre d'un arbre, ses actions.
 
 ### Écrire les textes
 
@@ -365,7 +365,7 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
 
 Fenêtre principale.
 
-1. **Ajouter une vue** : identifiant `reseau`, genre **Arbre**, données `/ (Reseau)`. Cocher les boutons **Tout déplier** et **Tout replier**, et **Menu** pour toutes les actions. Appliquer.
+1. **Ajouter une vue** : identifiant `reseau`, genre **Arbre**, données `/ (Reseau)`. Cocher **Tout déplier**, **Tout replier** et **Filtrer**, et **Menu** pour toutes les actions. Appliquer.
 2. Clic droit dans l'arbre, **Vue : reseau > Ajouter une vue > à droite** : identifiant `stations`, genre **Table**, données `/stations`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Station` et `Supprimer`. Appliquer.
 3. Clic droit dans la table, **Vue : stations > Ajouter une vue > à droite** : identifiant `fiche`, genre **Formulaire**, sélection partagée. Appliquer.
 4. **Vue : stations > Ajouter une vue > dans un onglet** : identifiant `alertes`, genre **Table**, données `/zones`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Zone d'alerte` et `Supprimer`. Appliquer.

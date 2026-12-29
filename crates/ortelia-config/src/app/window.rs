@@ -310,6 +310,9 @@ pub struct TreeWidget {
     /// (`expandLevels`). `false` by default.
     #[serde(default)]
     pub collapse_all: bool,
+    /// `true`: gives the tree a filter of text. `false` by default.
+    #[serde(default)]
+    pub filter: bool,
     /// The entries of the menu opened by a right click. The menu shows the actions that apply
     /// to the selection.
     #[serde(default)]

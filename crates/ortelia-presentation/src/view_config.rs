@@ -91,18 +91,20 @@ pub enum SharedWith {
     View(String),
 }
 
-/// A button above the rows of a tree.
+/// An element above the rows of a tree: a button, or the filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TreeButton {
     ExpandAll,
     CollapseAll,
+    Filter,
     Follow,
 }
 
 impl TreeButton {
-    const ALL: [TreeButton; 3] = [
+    const ALL: [TreeButton; 4] = [
         TreeButton::ExpandAll,
         TreeButton::CollapseAll,
+        TreeButton::Filter,
         TreeButton::Follow,
     ];
 
@@ -111,6 +113,7 @@ impl TreeButton {
         match self {
             TreeButton::ExpandAll => "expandAll",
             TreeButton::CollapseAll => "collapseAll",
+            TreeButton::Filter => "filter",
             TreeButton::Follow => "followSelection",
         }
     }
@@ -119,6 +122,7 @@ impl TreeButton {
         match self {
             TreeButton::ExpandAll => Message::ExpandAll,
             TreeButton::CollapseAll => Message::CollapseAll,
+            TreeButton::Filter => Message::FilterHint,
             TreeButton::Follow => Message::FollowSelection,
         }
     }
@@ -127,6 +131,7 @@ impl TreeButton {
         match self {
             TreeButton::ExpandAll => tree.expand_all,
             TreeButton::CollapseAll => tree.collapse_all,
+            TreeButton::Filter => tree.filter,
             TreeButton::Follow => tree.follow_selection.is_some(),
         }
     }
@@ -1111,6 +1116,7 @@ impl Scope<'_> {
                     follow_selection,
                     expand_all,
                     collapse_all,
+                    filter,
                     context_menu,
                     presentations,
                 }) => {
@@ -1118,7 +1124,10 @@ impl Scope<'_> {
                     add(presentations.is_some(), ViewText::LostPresentations);
                     add(expand_levels.is_some(), ViewText::LostLevels);
                     add(follow_selection.is_some(), ViewText::LostFollow);
-                    add(*expand_all || *collapse_all, ViewText::LostButtons);
+                    add(
+                        *expand_all || *collapse_all || *filter,
+                        ViewText::LostButtons,
+                    );
                 }
                 Widget::Form(FormWidget {
                     class,

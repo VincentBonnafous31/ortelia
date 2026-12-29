@@ -28,6 +28,7 @@ fn tree_view() {
             follow_selection: None,
             expand_all: false,
             collapse_all: false,
+            filter: false,
             context_menu: vec![],
             presentations: None
         })
@@ -44,6 +45,7 @@ fn tree_view() {
             follow_selection: None,
             expand_all: false,
             collapse_all: false,
+            filter: false,
             context_menu: vec![],
             set: SetId::DEFAULT
         })
