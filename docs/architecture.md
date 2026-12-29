@@ -414,5 +414,6 @@ Crate `ortelia-ui-egui`. Elle dessine les view-models et ne décide de rien. Les
 - Un brouillon compte comme une modification même si l'on défait à la main ce que l'on a changé.
 - Les plugins et le langage d'expressions sont prévus, non réalisés.
 - Les fichiers se lisent et s'écrivent sur le fil de l'interface : l'ouverture d'un gros fichier fige la fenêtre.
+- Une panique arrête tout le programme, même sur un fil secondaire (boîte de fichier, ouverture d'une image) : l'exécutable est compilé avec `panic = "abort"`. Elle est dans le journal, mais les modifications non enregistrées sont perdues, et `catch_unwind` n'a d'effet que dans les tests.
 
 Les évolutions prévues sont dans [`feuille-de-route.md`](feuille-de-route.md).

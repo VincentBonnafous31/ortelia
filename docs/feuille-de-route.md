@@ -2,9 +2,10 @@
 
 Ce qui reste à faire. Ce qui est fait en est retiré ([`historique.md`](historique.md)).
 
-Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèles, et l'annuaire refait en mode design. La suite se construit avec de nouvelles applications, qui disent ce qui manque : la première section donne les étapes de celle en cours, les autres rangent par thème ce qui n'est pas encore planifié.
+Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèles, et l'annuaire refait en mode design. La suite se construit avec de nouvelles applications, qui disent ce qui manque : les deux premières sections donnent les étapes de celle en cours et de la prochaine, les autres rangent par thème ce qui n'est pas encore planifié.
 
 - [En cours : réseau de stations météo](#en-cours--réseau-de-stations-météo)
+- [Ensuite : application de logs](#ensuite--application-de-logs)
 - [Modèle](#modèle)
 - [Lecture des données](#lecture-des-données)
 - [Sources](#sources)
@@ -52,6 +53,19 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 8. **Plusieurs fenêtres** pour une application, la sélection restant commune.
 9. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
 
+## Ensuite : application de logs
+
+Afficher de gros volumes de logs, en lecture seule : une table des lignes (heure, niveau en icône, origine, message), un filtre, et la fiche de la ligne sélectionnée, selon sa classe.
+
+1. **Fichier d'essai volumineux** : un générateur (`cargo xtask gen-data --model log`), jusqu'à 500 Mo. Les données sont inventées : un vrai log contient des noms et des chemins.
+2. **Un objet par ligne** (JSON Lines) : un format de source de plus, à côté de `Json`.
+3. **Classe donnée par une autre clé que `_type_`**, par exemple `reason` :
+   - la source déclare la clé, et la classe de chacune de ses valeurs (`compiler-message` donne `Message`) ; c'est un premier cas de la [correspondance](#lecture-des-données) entre un fichier et le modèle, qui ne change pas ;
+   - à décider : la classe d'une valeur inconnue, pour qu'une ligne imprévue n'empêche pas d'ouvrir le fichier.
+4. **Construction rapide** : l'import JSON lit un extrait du fichier, reconnaît la clé qui distingue les classes, et propose le modèle ; les vues se font ensuite en mode design.
+5. **Gros volumes** : mesurer l'ouverture, la mémoire, le tri et le filtre au-delà de 100 000 lignes, puis décider s'il faut lire le fichier par parties.
+6. À confirmer : suivre un fichier qui grandit ; lire un log en texte, découpé par un motif.
+
 ## Modèle
 
 - **Créer un modèle à partir d'un fichier** XSD ou CSV.
@@ -64,6 +78,7 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 ## Lecture des données
 
 - **Correspondance déclarée dans `app.json`** entre la forme d'un fichier et celle du modèle :
+  - lire la classe d'un objet dans une autre clé que `_type_` ([application de logs](#ensuite--application-de-logs)) ;
   - renommer un attribut ;
   - convertir une valeur simple (table de valeurs, unité, format de date) ;
   - calculer une valeur, par des nœuds de calcul ajoutés aux conditions, ou par un langage d'expressions si cet arbre devient trop lourd à écrire (essai de Rhai et de CEL à faire à ce moment-là).
@@ -136,7 +151,7 @@ Un arbre avec des colonnes, construit sur l'arbre actuel, déjà dessiné comme 
 
 ## Carte et globe
 
-Un prototype du globe est développé à part. Principes retenus :
+Le globe est développé à part, dans le projet [Mercatia](https://github.com/VincentBonnafous31/mercatia). Principes retenus :
 
 - une bibliothèque indépendante, dans son propre dépôt, utilisable par toute application Rust ; un seul moteur pour la carte 2D et le globe 3D ;
 - des couches comme dans Ortelia : un cœur sans interface ni GPU, un rendu wgpu, une intégration egui mince ;

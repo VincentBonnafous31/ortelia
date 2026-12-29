@@ -88,14 +88,4 @@ impl Fragment {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Compiles only if `T` can be sent to another thread.
-    fn assert_send<T: Send>() {}
-
-    #[test]
-    fn fragment_is_send() {
-        assert_send::<Fragment>();
-    }
-}
+mod tests;

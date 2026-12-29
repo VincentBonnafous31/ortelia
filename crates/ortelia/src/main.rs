@@ -44,9 +44,8 @@ fn main() -> ExitCode {
 /// Opens the application at `path`, in design mode with `design`, then its window; returns when
 /// the window is closed.
 fn run(path: Option<&Path>, design: bool) -> ExitCode {
-    // 2. Logging. The guard flushes the log when dropped, at the end of this function: it
-    //    must be bound to a named variable (`_log_guard`), not to `_`.
-    let _log_guard = logging::init(
+    // 2. Logging.
+    logging::init(
         std::env::var_os(logging::LOG_DIR_VAR),
         std::env::var_os(logging::LOG_FILTER_VAR),
     );

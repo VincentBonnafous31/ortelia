@@ -159,13 +159,33 @@ cargo run --release -p ortelia-service --example s1 -- all ~/s1/reseau-500M.json
 
 L'exemple mesure le chargement, la mémoire, l'accès et la modification du Store. `--only floor,store` écarte le point de repère `serde_json::Value`, qui prend onze fois la taille du fichier en mémoire. Pour un fichier de 500 Mo : environ 3 s de lecture et 1,5 fois la taille du fichier en mémoire. Options de `gen-data` : `--seed`, `--text` (longueur des textes), `--late-type` (objets dont `_type_` n'est pas en tête).
 
+## Taille de l'exécutable
+
+La version Windows fait 21 Mo, celle de Linux 37 Mo avec ses symboles. Les tests n'y sont pas : ils sont compilés à part, par `#[cfg(test)]`. La CI affiche la taille des deux exécutables dans le résumé de l'exécution, et avertit au-delà d'une limite (`max_mb` dans `ci.yml`).
+
+Parts mesurées sous Windows, à partir du plan de l'éditeur de liens (`/MAP`), avant le réglage de `panic` ci-dessous :
+
+| Rôle | Part |
+|---|---:|
+| Ortelia | 31 % |
+| carte graphique (wgpu, naga) | 24 % |
+| egui, eframe et la fenêtre, dont 1,4 Mo de polices | 19 % |
+| dessin du texte | 10 % |
+| expressions régulières | 6 % |
+| SVG et images | 5 % |
+| le reste | 5 % |
+
+- **`panic = "abort"`**, dans `Cargo.toml`, retire un quart de la taille : le code et les tables qui libèrent la mémoire après une panique. Les conséquences sont dans les [limites connues](architecture.md#12-limites-connues).
+- **Une bibliothèque nouvelle** se pèse avant d'être gardée : compiler avec et sans elle, en `--release`, et comparer. La CI ne compile pas les exécutables d'une pull request : pour les mesurer avant la fusion, la lancer à la demande sur la branche. Désactiver ses fonctions par défaut quand elles ne servent pas (`default-features = false`).
+- **Autres réglages essayés** : `lto = "fat"` retire 1 Mo de plus et double le temps de compilation ; `opt-level = "s"` en retire encore 4,5, au risque de ralentir le programme (non mesuré). Ils ne sont pas retenus.
+
 ## Intégration continue
 
 `.github/workflows/ci.yml`, à chaque poussée sur `main`, à chaque pull request et à la demande :
 
 - **`checks`**, sous Linux et Windows : ce que fait `tools/check.sh`. Le test de fumée n'est pas bloquant sous Windows.
 - **`coverage`** : couverture, dans le résumé de l'exécution et l'artefact `coverage-html`. Pas de seuil.
-- **`binaries`**, hors pull requests : exécutables Linux et Windows en artefacts, gardés 30 jours (`gh run download <id>`).
+- **`binaries`**, hors pull requests : exécutables Linux et Windows en artefacts, gardés 30 jours (`gh run download <id>`), et leur taille dans le résumé.
 
 ## Bibliothèques retenues
 

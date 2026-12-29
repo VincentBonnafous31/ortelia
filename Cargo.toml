@@ -75,6 +75,12 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 # SVG loader, so that Cargo.lock holds one copy; without `text`: no fonts, the icons are shapes.
 usvg = { version = "0.45.1", default-features = false }
 
+[profile.release]
+# A panic ends the program without running the destructors: the code and the tables that they need
+# are a quarter of the executable. Nothing in Ortelia catches a panic, and the log is written
+# at once (`crates/ortelia/src/logging.rs`). The tests still unwind.
+panic = "abort"
+
 # Lints inherited with `[lints] workspace = true`.
 [workspace.lints.rust]
 # `deny` rather than `forbid`: the future plugin host will need `unsafe` for the C interface
