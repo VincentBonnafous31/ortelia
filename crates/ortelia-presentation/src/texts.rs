@@ -366,6 +366,9 @@ pub enum Message<'a> {
     TreeCollapse,
     /// The name of the button of a tree that follows the selection, and its tooltip.
     FollowSelection,
+    /// The names of the buttons of a tree that unfold and fold everything, and their tooltips.
+    ExpandAll,
+    CollapseAll,
     /// The headers of the columns of a table of the document of the problems, in their order
     /// (`ProblemsText` heads the message: a variant ending with `Message` would repeat the enum).
     ProblemsSeverity,
@@ -590,6 +593,8 @@ impl Message<'_> {
             Message::TreeExpand => "tree-expand",
             Message::TreeCollapse => "tree-collapse",
             Message::FollowSelection => "tree-follow-selection",
+            Message::ExpandAll => "tree-expand-all",
+            Message::CollapseAll => "tree-collapse-all",
             Message::ProblemsSeverity => "problems-severity",
             Message::ProblemsText => "problems-message",
             Message::ProblemsObject => "problems-object",
@@ -830,6 +835,8 @@ impl Message<'_> {
             | Message::TreeExpand
             | Message::TreeCollapse
             | Message::FollowSelection
+            | Message::ExpandAll
+            | Message::CollapseAll
             | Message::ProblemsSeverity
             | Message::ProblemsText
             | Message::ProblemsObject

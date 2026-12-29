@@ -492,6 +492,8 @@ mod tests {
                 "send",
                 "receive",
                 "followSelection",
+                "expandAll",
+                "collapseAll",
                 "contextMenu",
                 "presentations"
             ]
@@ -514,6 +516,9 @@ mod tests {
         // by a tree, and neither in a form.
         optional_of(&table["properties"]["document"], "string");
         optional_of(&tree["properties"]["followSelection"], "boolean");
+        for button in ["expandAll", "collapseAll"] {
+            assert_eq!(tree["properties"][button]["type"], "boolean");
+        }
         assert_eq!(
             table["properties"]["toolbar"]["items"]["$ref"],
             "#/definitions/MenuEntryDef"

@@ -197,6 +197,33 @@ fn follow_only_on_a_tree() {
     }
 }
 
+/// Scenario "Deux boutons déclarés" of the folding buttons; none without the keys.
+#[test]
+fn folding_buttons() {
+    let buttons = |keys: &str| {
+        let content = tree_content(&format!(r#", "data": "/"{keys}"#));
+        let checked = with_channels(&[], &content)
+            .check(&directory_model())
+            .expect("check");
+        let tree = checked_tree(&checked);
+        (tree.expand_all, tree.collapse_all)
+    };
+    assert_eq!(
+        buttons(r#", "expandAll": true, "collapseAll": true"#),
+        (true, true)
+    );
+    assert_eq!(buttons(""), (false, false));
+}
+
+/// Scenario "Dépliage sur une table".
+#[test]
+fn folding_buttons_only_on_a_tree() {
+    for content in [TABLE_CONTENT, FORM_CONTENT, EMPTY_CONTENT] {
+        let message = content_parse_error(&in_widget(content, r#""expandAll": true"#));
+        assert!(message.contains("`expandAll`"), "{message}");
+    }
+}
+
 /// Scenario "Arbre sans la clé".
 #[test]
 fn tree_of_the_directory_without_follow() {

@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.47`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.48`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.46"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.46` et `0.47`
+- **WHEN** `app.json` déclare `"formatVersion": "0.47"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.47` et `0.48`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -1823,3 +1823,14 @@ Le widget `ContentWithForm` MUST avoir une clé `viewer`, un widget `ContentTabl
 #### Scenario: Erreur dans `viewer`
 - **WHEN** la table de `viewer` déclare un `rowPer` inconnu
 - **THEN** l'erreur est située à `….widget.viewer`, clé `rowPer`
+
+### Requirement: Boutons de dépliage d'un arbre
+Le widget `Tree` SHALL accepter deux clés facultatives, `expandAll` et `collapseAll`, des booléens à `false` par défaut : à `true`, l'arbre a le bouton qui déplie tout, ou celui qui replie tout (voir `tree-view`). Les autres widgets MUST NOT avoir ces clés.
+
+#### Scenario: Deux boutons déclarés
+- **WHEN** le widget arbre de la vue `arbre` déclare `"expandAll": true` et `"collapseAll": true`
+- **THEN** la vérification réussit, et l'arbre a les deux boutons
+
+#### Scenario: Dépliage sur une table
+- **WHEN** le widget table de la vue `personnes` déclare `"expandAll": true`
+- **THEN** la lecture échoue avec une erreur qui cite `expandAll`

@@ -251,7 +251,7 @@ Les widgets ne se connaissent pas. Un widget envoie sa sélection sur les canaux
 Les deux partagent la sélection (`selection` : clic, Ctrl, Maj, flèches), et l'arbre se dessine comme une table d'une colonne.
 
 - **Table** : une ligne par objet d'une liste, avec tri, filtre, largeurs et ordre des colonnes. Tri et filtre comparent des textes repliés, sans casse ni accents (`fold`). Une cellule (`CellView`) a une valeur, une icône, ou une icône seule qui remplace la valeur. Les conditions d'une icône s'évaluent pour les seules lignes visibles, sauf `Unique`, compté une fois par révision.
-- **Arbre** : il garde les nœuds dépliés et la liste de ses lignes visibles, recalculée quand la révision ou un pliage change. Avec `followSelection`, il déplie et montre ce qu'il reçoit, ou son plus proche ancêtre montré.
+- **Arbre** : il garde les nœuds dépliés et la liste de ses lignes visibles, recalculée quand la révision ou un pliage change. Avec `followSelection`, il déplie et montre ce qu'il reçoit, ou son plus proche ancêtre montré. Son bandeau ne porte que les boutons déclarés ; « Tout replier » refait le dépliage de l'ouverture.
 - **Libellé et icône d'un objet** (`object_label`, `object_icon`) : préparés en une règle par classe, à l'ouverture et au changement de langue, et utilisés partout : arbre, listes, bandeaux, boîtes.
 
 ### Actions et menus

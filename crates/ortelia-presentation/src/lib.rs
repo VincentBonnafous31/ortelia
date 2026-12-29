@@ -97,7 +97,8 @@ pub use texts::TextLanguage;
 pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};
 pub use view_config::{
     ActionBox, ActionKey, ActionLine, ActionPlace, Choice, Choices, DataFile, FileSetting,
-    SharedWith, ViewBand, ViewConfigIntent, ViewConfigRef, ViewConfigTexts, ViewKind, ViewSettings,
+    SharedWith, TreeButton, TreeButtonBox, ViewBand, ViewConfigIntent, ViewConfigRef,
+    ViewConfigTexts, ViewKind, ViewSettings,
 };
 pub use view_moves::{Area, ContentPlace, DropTarget};
 

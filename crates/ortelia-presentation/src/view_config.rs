@@ -91,6 +91,59 @@ pub enum SharedWith {
     View(String),
 }
 
+/// A button above the rows of a tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TreeButton {
+    ExpandAll,
+    CollapseAll,
+    Follow,
+}
+
+impl TreeButton {
+    const ALL: [TreeButton; 3] = [
+        TreeButton::ExpandAll,
+        TreeButton::CollapseAll,
+        TreeButton::Follow,
+    ];
+
+    /// Its attribute in the model of `app.json`.
+    fn key(self) -> &'static str {
+        match self {
+            TreeButton::ExpandAll => "expandAll",
+            TreeButton::CollapseAll => "collapseAll",
+            TreeButton::Follow => "followSelection",
+        }
+    }
+
+    fn name(self) -> Message<'static> {
+        match self {
+            TreeButton::ExpandAll => Message::ExpandAll,
+            TreeButton::CollapseAll => Message::CollapseAll,
+            TreeButton::Follow => Message::FollowSelection,
+        }
+    }
+
+    fn is_declared(self, tree: &TreeWidget) -> bool {
+        match self {
+            TreeButton::ExpandAll => tree.expand_all,
+            TreeButton::CollapseAll => tree.collapse_all,
+            TreeButton::Follow => tree.follow_selection.is_some(),
+        }
+    }
+}
+
+/// The box of a button of a tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeButtonBox {
+    pub button: TreeButton,
+    pub label: String,
+    pub is_checked: bool,
+    /// Why it cannot be checked: greyed out.
+    pub refused: Option<String>,
+    /// The widget declares it.
+    is_declared: bool,
+}
+
 /// A gesture on the band or on the configuration of a view.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ViewConfigIntent {
@@ -107,6 +160,11 @@ pub enum ViewConfigIntent {
     Selection(SharedWith),
     /// The identifier typed.
     Id(String),
+    /// Checks or unchecks the box of a button of a tree.
+    TreeButton {
+        button: TreeButton,
+        is_checked: bool,
+    },
     /// Checks or unchecks the box of an action at a place.
     Action {
         action: ActionKey,
@@ -127,6 +185,7 @@ pub struct ViewConfigTexts {
     pub file: String,
     pub selection: String,
     pub id: String,
+    pub buttons: String,
     pub actions: String,
     pub toolbar: String,
     pub menu: String,
@@ -144,6 +203,7 @@ impl ViewConfigTexts {
             file: text(ViewText::File),
             selection: text(ViewText::Selection),
             id: text(ViewText::Id),
+            buttons: text(ViewText::Buttons),
             actions: text(ViewText::Actions),
             toolbar: text(ViewText::Toolbar),
             menu: text(ViewText::Menu),
@@ -223,6 +283,8 @@ pub struct ViewSettings {
     pub file: Option<FileSetting>,
     pub selection: Option<Choices<SharedWith>>,
     pub id: String,
+    /// The buttons of a tree; none for another kind.
+    pub buttons: Vec<TreeButtonBox>,
     /// The actions that the view may propose.
     pub actions: Vec<ActionLine>,
     /// The boxes of `actions` that differ from the configuration.
@@ -265,6 +327,7 @@ struct Draft {
     existing: Option<PathBuf>,
     selection: Option<SharedWith>,
     id: Option<String>,
+    buttons: Vec<(TreeButton, bool)>,
     actions: Vec<BoxChange>,
 }
 
@@ -294,6 +357,36 @@ pub(crate) struct ViewState {
 }
 
 impl ViewState {
+    /// `true` if settings are in progress. The box of a button greyed out is kept in case it can be
+    /// checked again, but changes nothing meanwhile.
+    fn is_changed(&self) -> bool {
+        // Every setting, so that a new one is counted too.
+        let Draft {
+            kind,
+            data,
+            file,
+            file_name,
+            existing,
+            selection,
+            id,
+            buttons,
+            actions,
+        } = &self.draft;
+        let is_refused = |button: TreeButton| {
+            (self.settings.iter().flat_map(|settings| &settings.buttons))
+                .any(|shown| shown.button == button && shown.refused.is_some())
+        };
+        kind.is_some()
+            || data.is_some()
+            || file.is_some()
+            || file_name.is_some()
+            || existing.is_some()
+            || selection.is_some()
+            || id.is_some()
+            || !actions.is_empty()
+            || buttons.iter().any(|&(button, _)| !is_refused(button))
+    }
+
     /// That of a view just added.
     pub(crate) fn flipped() -> ViewState {
         ViewState {
@@ -353,7 +446,8 @@ struct Plan {
     partner: Option<(String, String)>,
     /// The channels that no view uses any more.
     unused: Vec<String>,
-    forget_follow: bool,
+    /// The buttons of the tree to add, or to take away.
+    buttons: Vec<(TreeButton, bool)>,
     /// The actions to take away from the toolbar and from the menu, which the new data refuse.
     lost_actions: Vec<String>,
     /// The actions to create and to cite.
@@ -572,9 +666,22 @@ impl Scope<'_> {
                 unused.push(channel.to_owned());
             }
         }
-        let forget_follow = new_kind.is_none()
-            && links.receive.is_empty()
-            && matches!(&self.view.widget, Widget::Tree(tree) if tree.follow_selection.is_some());
+        // A new widget declares nothing.
+        let declared = match &self.view.widget {
+            Widget::Tree(tree) if new_kind.is_none() => Some(tree),
+            _ => None,
+        };
+        let is_declared = |button: TreeButton| declared.is_some_and(|t| button.is_declared(t));
+        let forgets_follow = is_declared(TreeButton::Follow) && links.receive.is_empty();
+        let buttons = if kind.selected == ViewKind::Tree {
+            self.buttons(is_declared, !links.receive.is_empty())
+        } else {
+            Vec::new()
+        };
+        let changed_buttons = (buttons.iter())
+            .filter(|shown| shown.is_checked != shown.is_declared)
+            .map(|shown| (shown.button, shown.is_checked))
+            .collect();
 
         let id = self.id(
             kind.selected,
@@ -591,7 +698,7 @@ impl Scope<'_> {
             (Some(data), Some(_), None) if data.is_list => self.actions_lost(data),
             _ => Vec::new(),
         };
-        let mut lost = self.lost(new_kind.is_some(), forget_follow, &lost_actions);
+        let mut lost = self.lost(new_kind.is_some(), forgets_follow, &lost_actions);
         // The source added begins its branch again.
         if source.is_some() && shown.is_some_and(|data| self.holds_objects(data)) {
             lost.push(self.text(ViewText::LostObjects));
@@ -612,7 +719,7 @@ impl Scope<'_> {
             links: (new_kind.is_some() || links != base_links).then_some(links),
             partner,
             unused,
-            forget_follow,
+            buttons: changed_buttons,
             lost_actions: (lost_actions.iter())
                 .map(|&index| self.checked.actions[index].id.clone())
                 .collect(),
@@ -626,6 +733,7 @@ impl Scope<'_> {
             file,
             selection,
             id,
+            buttons,
             actions: answer.lines,
             changed_boxes: answer.changes,
             lost,
@@ -873,6 +981,30 @@ impl Scope<'_> {
         Choices::new(choices, selected, &gone)
     }
 
+    /// The boxes of the buttons of a tree, which receives a selection if `receives`.
+    fn buttons(
+        &self,
+        is_declared: impl Fn(TreeButton) -> bool,
+        receives: bool,
+    ) -> Vec<TreeButtonBox> {
+        TreeButton::ALL
+            .into_iter()
+            .map(|button| {
+                let refused = (button == TreeButton::Follow && !receives)
+                    .then(|| self.text(ViewText::FollowRefused));
+                let changed = self.draft.buttons.iter().find(|(b, _)| *b == button);
+                let is_chosen = changed.map_or_else(|| is_declared(button), |&(_, chosen)| chosen);
+                TreeButtonBox {
+                    button,
+                    label: self.catalog.text(self.language, &button.name()),
+                    is_checked: is_chosen && refused.is_none(),
+                    refused,
+                    is_declared: is_declared(button),
+                }
+            })
+            .collect()
+    }
+
     fn is_id_taken(&self, id: &str) -> bool {
         let mut ids = self.declared.ids.iter();
         id != self.view.id && ids.any(|taken| *taken == id)
@@ -977,6 +1109,8 @@ impl Scope<'_> {
                     send: _,
                     receive: _,
                     follow_selection,
+                    expand_all,
+                    collapse_all,
                     context_menu,
                     presentations,
                 }) => {
@@ -984,6 +1118,7 @@ impl Scope<'_> {
                     add(presentations.is_some(), ViewText::LostPresentations);
                     add(expand_levels.is_some(), ViewText::LostLevels);
                     add(follow_selection.is_some(), ViewText::LostFollow);
+                    add(*expand_all || *collapse_all, ViewText::LostButtons);
                 }
                 Widget::Form(FormWidget {
                     class,
@@ -1163,9 +1298,14 @@ impl Plan {
             }
         }
         self.actions.write(edit, application, widget, classes)?;
-        if self.forget_follow {
-            let follow = attribute(edit.store(), widget, "followSelection");
-            edit.set(widget, follow, Value::Unset)?;
+        for &(button, is_added) in &self.buttons {
+            let key = attribute(edit.store(), widget, button.key());
+            let value = if is_added {
+                Value::Bool(true)
+            } else {
+                Value::Unset
+            };
+            edit.set(widget, key, value)?;
         }
         if let Some(source) = &self.source {
             source.write(edit, application)?;
@@ -1234,7 +1374,7 @@ impl AppState {
         self.design.as_ref()?;
         let state = self.view_state(view);
         let mark = match state {
-            Some(state) if state.draft != Draft::default() => " *",
+            Some(state) if state.is_changed() => " *",
             _ => "",
         };
         let texts = &self.texts.view_config;
@@ -1327,6 +1467,11 @@ impl AppState {
             if let (Some(state), Some(settings)) = (state, settings) {
                 // A box whose line is gone could not be put back.
                 state.draft.actions.clone_from(&settings.changed_boxes);
+                // The widget may have got, or lost, a button elsewhere.
+                state.draft.buttons.retain(|&(button, is_chosen)| {
+                    (settings.buttons.iter())
+                        .any(|shown| shown.button == button && shown.is_declared != is_chosen)
+                });
                 state.settings = Some(settings);
             }
         }
@@ -1361,7 +1506,7 @@ impl AppState {
                 let state = session.views.entry(obj).or_default();
                 view.clone_into(&mut state.id);
                 state.is_flipped = !state.is_flipped;
-                if !state.is_flipped && state.draft == Draft::default() {
+                if !state.is_flipped && !state.is_changed() {
                     session.views.remove(&obj);
                 }
             }
@@ -1390,6 +1535,9 @@ impl AppState {
                     is_checked,
                 },
             ),
+            ViewConfigIntent::TreeButton { button, is_checked } => {
+                self.check_button(obj, button, is_checked);
+            }
             setting => self.change_setting(view, obj, setting),
         }
     }
@@ -1401,6 +1549,21 @@ impl AppState {
             let actions = &mut state.draft.actions;
             actions.retain(|c| c.key != change.key || c.place != change.place);
             actions.push(change);
+        }
+    }
+
+    /// Changes the box of a button of a tree, unless it is greyed out; one put back is forgotten
+    /// with the settings computed next.
+    fn check_button(&mut self, view: ObjectId, button: TreeButton, is_checked: bool) {
+        let state = (self.design.as_mut()).and_then(|session| session.views.get_mut(&view));
+        let Some(state) = state.filter(|state| state.is_flipped) else {
+            return;
+        };
+        let mut shown = state.settings.iter().flat_map(|settings| &settings.buttons);
+        if shown.any(|shown| shown.button == button && shown.refused.is_none()) {
+            let buttons = &mut state.draft.buttons;
+            buttons.retain(|&(changed, _)| changed != button);
+            buttons.push((button, is_checked));
         }
     }
 

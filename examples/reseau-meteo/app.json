@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.47",
+  "formatVersion": "0.48",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -438,6 +438,8 @@
             "data": "/",
             "send": "selection",
             "receive": ["selection"],
+            "expandAll": true,
+            "collapseAll": true,
             "contextMenu": [
               { "_type_": "Item", "action": "ajouter-station" },
               { "_type_": "Item", "action": "ajouter-zone-alerte" },

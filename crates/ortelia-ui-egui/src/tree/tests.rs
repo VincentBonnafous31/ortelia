@@ -411,7 +411,63 @@ fn button_in_english() {
 #[test]
 fn directory_without_button() {
     let harness = recorder();
-    assert!(follow_button(&harness, "Suivre la sélection").is_none());
+    for name in ["Suivre la sélection", "Tout déplier", "Tout replier"] {
+        assert!(follow_button(&harness, name).is_none(), "{name}");
+    }
+}
+
+/// The directory whose tree has the two folding buttons.
+fn directory_with_folding() -> AppState {
+    let mut app: serde_json::Value =
+        serde_json::from_str(&test_file("annuaire/app.json")).expect("JSON");
+    let tree = &mut app["window"]["content"]["children"][0]["widget"];
+    tree["expandAll"] = true.into();
+    tree["collapseAll"] = true.into();
+    directory_with(&app.to_string(), &numbered_persons(3))
+}
+
+/// Scenario "Boutons de dépliage" (`tree-view`).
+#[test]
+fn folding_buttons() {
+    let _lock = lock_app_tests();
+    let mut harness = dispatcher_of(
+        Harness::builder().with_size(WINDOW),
+        directory_with_folding(),
+    );
+    harness.run();
+    for name in ["Tout replier", "Tout déplier"] {
+        follow_button(&harness, name).expect(name).click();
+        harness.run();
+    }
+    let given: Vec<&TreeIntent> = (harness.state().intents.iter())
+        .filter_map(|intent| match intent {
+            Intent::Tree { view, intent } if view == "arbre" => Some(intent),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(given, [&TreeIntent::CollapseAll, &TreeIntent::ExpandAll]);
+    // The arrows still move in the rows.
+    press(&mut harness, Key::ArrowDown);
+    assert!(harness.state().intents.iter().any(|intent| matches!(
+        intent,
+        Intent::Tree {
+            intent: TreeIntent::SelectNext,
+            ..
+        }
+    )));
+}
+
+/// Scenario "Boutons en anglais" of the folding buttons (`ui-texts`).
+#[test]
+fn folding_buttons_in_english() {
+    let _lock = lock_app_tests();
+    let mut state = directory_with_folding();
+    state.dispatch(Intent::SetLanguage("en".into()));
+    let mut harness = recorder_of(Harness::builder().with_size(WINDOW), state);
+    harness.run();
+    for name in ["Expand all", "Collapse all"] {
+        assert!(follow_button(&harness, name).is_some(), "{name}");
+    }
 }
 
 /// Scenario "Personne révélée hors de la zone visible" (`tree-view`): the tree of a directory

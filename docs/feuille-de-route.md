@@ -11,7 +11,6 @@ Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèl
 - [Plugins](#plugins)
 - [Fenêtres et vues](#fenêtres-et-vues)
 - [Ergonomie](#ergonomie)
-- [Arbre](#arbre)
 - [Table](#table)
 - [Formulaire](#formulaire)
 - [Arbre à colonnes](#arbre-à-colonnes)
@@ -37,19 +36,23 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-3. **Vue Mesures** :
+3. **Travail sur l'arbre** :
+   - un filtre rapide, qui garde les ancêtres des éléments trouvés ;
+   - des enfants plus libres : montrer directement un sous-niveau, sans son parent ;
+   - l'objet sélectionné dans l'arbre montré par sa table, même sous un autre onglet (une alerte fait passer devant l'onglet Alertes).
+4. **Vue Mesures** :
    - une table qui suit la sélection : son chemin part de l'objet reçu, et non de la racine ;
    - des colonnes venant des sous-classes (la valeur d'un relevé, la cause d'une lacune) ;
    - le filtre par colonne ;
    - un essai avec de gros volumes.
-4. **Vue Interventions** :
+5. **Vue Interventions** :
    - une table qui rassemble les listes de plusieurs objets ;
    - une colonne lue sur le parent (le nom de la station) ;
    - le regroupement des lignes.
-5. **Unités** : conversion, et choix de l'unité affichée ou saisie.
-6. **Courbe** : axe du temps, seuils, sélection partagée.
-7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
-8. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
+6. **Unités** : conversion, et choix de l'unité affichée ou saisie.
+7. **Courbe** : axe du temps, seuils, sélection partagée.
+8. **Plusieurs fenêtres** pour une application, la sélection restant commune.
+9. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
 
 ## Modèle
 
@@ -102,12 +105,6 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
   - un champ sans objet rendu non modifiable plutôt que masqué (aujourd'hui, une condition ne sait que masquer) ;
   - une taille minimale qui montre tout le texte.
 
-## Arbre
-
-- **Tout déplier, tout replier**.
-- **Choisir en mode design les boutons d'un arbre** : suivre la sélection, déplier, replier.
-- **Enfants plus libres** : montrer directement un sous-niveau.
-
 ## Table
 
 - **Ajouter, retirer ou masquer une colonne sans le mode design**.
@@ -133,7 +130,7 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 
 ## Arbre à colonnes
 
-Un arbre avec des colonnes, construit sur l'arbre actuel, déjà dessiné comme une table d'une colonne. À décider : colonnes cherchées par nom d'attribut dans chaque classe, ou déclarées par classe ; tri entre frères ; filtre qui garde les ancêtres des lignes trouvées.
+Un arbre avec des colonnes, construit sur l'arbre actuel, déjà dessiné comme une table d'une colonne. À décider : colonnes cherchées par nom d'attribut dans chaque classe, ou déclarées par classe ; tri entre frères.
 
 ## Autres widgets
 

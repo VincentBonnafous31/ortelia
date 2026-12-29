@@ -303,6 +303,13 @@ pub struct TreeWidget {
     /// tree must receive a channel.
     #[serde(default)]
     pub follow_selection: Option<bool>,
+    /// `true`: gives the tree a button that unfolds all its nodes. `false` by default.
+    #[serde(default)]
+    pub expand_all: bool,
+    /// `true`: gives the tree a button that puts its nodes back as when the application opens
+    /// (`expandLevels`). `false` by default.
+    #[serde(default)]
+    pub collapse_all: bool,
     /// The entries of the menu opened by a right click. The menu shows the actions that apply
     /// to the selection.
     #[serde(default)]

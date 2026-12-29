@@ -328,6 +328,8 @@ fn check_view(
                 class,
                 expand_levels,
                 follow_selection: tree.follow_selection,
+                expand_all: tree.expand_all,
+                collapse_all: tree.collapse_all,
                 context_menu: Vec::new(),
                 set,
             }))
