@@ -578,7 +578,7 @@ impl fmt::Display for ConfigError {
             ConfigError::WindowTreeChild { view, class, path } => write!(
                 f,
                 "view `{view}`: tree child `{path}` of `{class}` must be a single containment \
-                 reference, without `inline`, `class` nor `when`, in a tree of the window"
+                 reference, without `class` nor `when`, in a tree of the window"
             ),
             ConfigError::UnknownSortColumn { class, path } => write!(
                 f,

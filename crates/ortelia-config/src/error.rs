@@ -411,7 +411,7 @@ pub enum ConfigError {
         target: String,
     },
     /// A child of the tree of a presentation that a tree view of the window reads is not a
-    /// single containment reference, or has `inline`, `class` or `when`.
+    /// single containment reference, or has `class` or `when`.
     WindowTreeChild {
         view: String,
         class: String,

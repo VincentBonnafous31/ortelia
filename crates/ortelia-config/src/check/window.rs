@@ -12,7 +12,7 @@ use super::checked::{
 };
 use super::paths::{PathError, find_class, follow, holder_of};
 use super::sources::check_widget_channels;
-use super::tree_children;
+use super::tree_shows;
 use crate::app::{
     Content, DEFAULT_EXPAND_LEVELS, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SplitDef,
     TabStackDef, TableWidget, ViewDef, Widget, WindowDef,
@@ -483,7 +483,7 @@ pub(crate) fn widget_accepts(
             CheckedActionKind::Create {
                 owner, reference, ..
             },
-        ) => tree_children(sets, model, set, owner).contains(&reference),
+        ) => tree_shows(sets, model, set, owner, reference),
         (ShownData::Tree(_), _) => true,
     }
 }

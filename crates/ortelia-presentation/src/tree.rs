@@ -12,6 +12,9 @@
 //! the reference. This node is not an object ([`Node`]): the tree keeps it apart from its
 //! selection, which is empty while the node is highlighted.
 //!
+//! The objects of a child declared with `inline` have no row: their own children take their
+//! place. The node above another is then the nearest one that has a row.
+//!
 //! The selection follows the rules of the table (module `selection`) on the rows shown. An
 //! object hidden under a folded node stays selected.
 //!
@@ -103,6 +106,8 @@ impl Node {
 #[derive(Debug, Clone)]
 struct ChildList {
     reference: RefId,
+    /// `true`: they have no row, their own children take their place.
+    is_inline: bool,
     /// The intermediate node they are under; `None`: they are right under the object.
     group: Option<Group>,
 }
@@ -210,18 +215,21 @@ impl TreeView {
             .iter()
             .map(|class| child_lists(app, model, view.set, class.id()))
             .collect();
-        let classes = reachable_classes(model, [view.class], |class| {
-            let refs = &children[class.index()];
-            refs.iter()
-                .map(|child| (model.reference(child.reference).target(), true))
-                .collect()
-        });
-        let mut shown = vec![false; children.len()];
-        for class in &classes {
-            shown[class.index()] = true;
-        }
-        for (lists, _) in children.iter_mut().zip(shown).filter(|(_, shown)| !shown) {
-            lists.clear();
+        let reached = |has_rows: &dyn Fn(&ChildList) -> bool| {
+            reachable_classes(model, [view.class], |class| {
+                let lists = children[class.index()].iter();
+                lists
+                    .map(|child| (model.reference(child.reference).target(), has_rows(child)))
+                    .collect()
+            })
+        };
+        // Those with rows, and those on the way to them too.
+        let classes = reached(&|child| !child.is_inline);
+        let on_the_way = reached(&|_| true);
+        for (class, lists) in model.classes().iter().zip(&mut children) {
+            if !on_the_way.contains(&class.id()) {
+                lists.clear();
+            }
         }
         label_groups(&mut children, model, lookup);
         TreeView {
@@ -295,7 +303,7 @@ impl TreeView {
             let mut selection = std::mem::take(&mut self.selection);
             let changed = selection.retain_alive(&|obj| self.can_show(store, obj));
             self.selection = selection;
-            self.current_list = (self.current_list).filter(|node| self.can_show(store, node.obj));
+            self.current_list = (self.current_list).filter(|node| self.reaches(store, node.obj));
             if changed {
                 event = Some(self.selection_event(store));
             }
@@ -390,23 +398,42 @@ impl TreeView {
         node: Node,
     ) -> impl DoubleEndedIterator<Item = Node> + 'a {
         let Node { obj, list } = node;
-        let objects = move |reference: Option<RefId>| {
-            let objects = reference.map_or(&[][..], |r| store.children(obj, r));
-            objects.iter().map(|&child| Node::object(child))
-        };
-        let lists = match list {
-            Some(_) => &[][..],
-            None => &self.children[store.class_of(obj).index()][..],
-        };
-        let of_lists = lists.iter().flat_map(move |child| {
-            let reference = child.reference;
-            let (group, shown) = match child.group {
-                Some(_) => (Some(Node::list(obj, reference)), None),
-                None => (None, Some(reference)),
-            };
-            group.into_iter().chain(objects(shown))
-        });
-        of_lists.chain(objects(list))
+        let lists = self.children[store.class_of(obj).index()].iter();
+        lists
+            .filter(move |child| list.is_none_or(|reference| child.reference == reference))
+            .flat_map(move |child| {
+                // An object shows the intermediate node of a list, this node the objects.
+                let is_grouped = list.is_none() && child.group.is_some();
+                let group = is_grouped.then(|| Node::list(obj, child.reference));
+                let objects = (!is_grouped).then(|| self.objects_of(store, obj, child));
+                group.into_iter().chain(objects.into_iter().flatten())
+            })
+    }
+
+    /// The nodes of the objects of the list `child` of `obj`, or those that take their place.
+    fn objects_of<'a>(
+        &'a self,
+        store: &'a Store,
+        obj: ObjectId,
+        child: &'a ChildList,
+    ) -> impl DoubleEndedIterator<Item = Node> + 'a {
+        let objects = store.children(obj, child.reference).iter();
+        objects.flat_map(move |&obj| {
+            let node = Node::object(obj);
+            let content = child.is_inline.then(|| self.content_of(store, node));
+            let row = (!child.is_inline).then_some(node);
+            row.into_iter().chain(content.into_iter().flatten())
+        })
+    }
+
+    /// The children of `node`, which has no row. Boxed: the type of an iterator cannot hold itself,
+    /// as a class of C++ cannot have a member of its own type.
+    fn content_of<'a>(
+        &'a self,
+        store: &'a Store,
+        node: Node,
+    ) -> Box<dyn DoubleEndedIterator<Item = Node> + 'a> {
+        Box::new(self.children_of(store, node))
     }
 
     /// The child `reference` of the objects of the class of `parent`; `None` if the tree does not
@@ -416,12 +443,30 @@ impl TreeView {
         lists.iter().find(|child| child.reference == reference)
     }
 
-    /// The node right above `node`, shown or not; `None` for the root.
+    /// `true` if `obj` has no row, its children taking its place; never the start object.
+    fn is_inline(&self, store: &Store, obj: ObjectId) -> bool {
+        self.start != Some(obj)
+            && (store.container(obj))
+                .and_then(|(parent, reference)| self.child_list(store, parent, reference))
+                .is_some_and(|child| child.is_inline)
+    }
+
+    /// The node right above `node`, under a folded node or not; `None` for the root.
     fn parent_of(&self, store: &Store, node: Node) -> Option<Node> {
-        if node.list.is_some() {
-            return Some(Node::object(node.obj));
+        let mut above = match node.list {
+            Some(_) => Node::object(node.obj),
+            None => self.holder_of(store, node.obj)?,
+        };
+        // Past the objects without row.
+        while above.list.is_none() && self.is_inline(store, above.obj) {
+            above = self.holder_of(store, above.obj)?;
         }
-        let (parent, reference) = store.container(node.obj)?;
+        Some(above)
+    }
+
+    /// The node right above the object `obj`, with a row or not.
+    fn holder_of(&self, store: &Store, obj: ObjectId) -> Option<Node> {
+        let (parent, reference) = store.container(obj)?;
         let child = self.child_list(store, parent, reference);
         Some(match child.and_then(|child| child.group.as_ref()) {
             Some(_) => Node::list(parent, reference),
@@ -529,7 +574,7 @@ impl TreeView {
         }
         if self.unfolded_mut().remove(&row.node) {
             if let Some(cursor) = self.cursor_node()
-                && self.is_kept(store, cursor.obj)
+                && self.is_kept(store, cursor)
                 && self.nodes_above(store, cursor).any(|n| n == row.node)
             {
                 self.set_cursor_node(row.node);
@@ -558,7 +603,7 @@ impl TreeView {
         } else {
             self.unfold_levels(store, self.expand_levels);
         }
-        let kept = self.cursor_node().filter(|n| self.is_kept(store, n.obj));
+        let kept = self.cursor_node().filter(|&n| self.is_kept(store, n));
         let Some(mut node) = kept else {
             return;
         };
@@ -766,10 +811,15 @@ impl TreeView {
         }
     }
 
+    /// `true` if `obj` has a row, under a folded node or not. In O(depth).
+    fn can_show(&self, store: &Store, obj: ObjectId) -> bool {
+        self.reaches(store, obj) && !self.is_inline(store, obj)
+    }
+
     /// `true` if `obj` is the start object, or is reached from it by children: each step up to
     /// the start object goes through a child reference of the class of the parent. In
     /// O(depth).
-    fn can_show(&self, store: &Store, obj: ObjectId) -> bool {
+    fn reaches(&self, store: &Store, obj: ObjectId) -> bool {
         let Some(start) = self.start else {
             return false;
         };
@@ -851,12 +901,11 @@ impl TreeView {
             .into_iter()
             .rfind(|obj| deleted.contains(obj))?;
         let stays = |obj: ObjectId| ancestors(store, obj).all(|a| !deleted.contains(&a));
-        let (parent, _) = store.container(last)?;
         let siblings: Vec<ObjectId> = self
             .children_of(store, self.parent_of(store, Node::object(last))?)
             .filter(|node| node.list.is_none())
             .map(|node| node.obj)
-            .filter(|&obj| obj == last || self.is_kept(store, obj))
+            .filter(|&obj| obj == last || self.is_kept(store, Node::object(obj)))
             .collect();
         let position = siblings.iter().position(|&s| s == last)?;
         siblings[position + 1..]
@@ -872,7 +921,13 @@ impl TreeView {
             })
             // The nearest ancestor that stays: the start object at worst, never deleted by the
             // tree, unless it is deleted itself.
-            .or_else(|| ancestors(store, parent).find(|&a| stays(a)))
+            .or_else(|| {
+                let above = self.nodes_above(store, Node::object(last));
+                (above
+                    .filter(|node| node.list.is_none())
+                    .map(|node| node.obj))
+                .find(|&a| stays(a))
+            })
     }
 
     /// Selects `obj` alone, or nothing, after a deletion. The event of the selection.
@@ -916,23 +971,19 @@ impl TreeView {
 /// The children of the objects of `class` in a tree of the set `set`. The labels of the intermediate
 /// nodes are still empty: see [`label_groups`].
 fn child_lists(app: &CheckedApp, model: &Model, set: SetId, class: ClassId) -> Vec<ChildList> {
-    let declared = app.tree_section(model, set, class);
-    // A child without `group` and a child deduced from the model are the same.
-    let group_of = |reference: RefId| {
-        let child = declared?
-            .iter()
-            .find(|c| c.links.last() == Some(&reference))?;
-        child.group.then(|| Group {
-            name: model.reference(reference).name().to_owned(),
-            label: String::new(),
-            icon: child.icon,
-        })
-    };
-    let references = app.tree_children(model, set, class).into_iter();
-    references
-        .map(|reference| ChildList {
-            reference,
-            group: group_of(reference),
+    let links = app.tree_links(model, set, class).into_iter();
+    links
+        .map(|(reference, child)| {
+            let group = child.filter(|child| child.group).map(|child| Group {
+                name: model.reference(reference).name().to_owned(),
+                label: String::new(),
+                icon: child.icon,
+            });
+            ChildList {
+                reference,
+                is_inline: child.is_some_and(|child| child.inline),
+                group,
+            }
         })
         .collect()
 }
@@ -1236,6 +1287,8 @@ pub(crate) fn ancestors(store: &Store, obj: ObjectId) -> impl Iterator<Item = Ob
 mod filter_tests;
 #[cfg(test)]
 mod group_tests;
+#[cfg(test)]
+mod inline_tests;
 #[cfg(test)]
 mod selection_tests;
 #[cfg(test)]

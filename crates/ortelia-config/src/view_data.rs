@@ -8,7 +8,7 @@ use ortelia_model::metamodel::{ClassId, Model, RefId};
 
 use crate::check::{
     CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedTableView, ShownData, holder_of,
-    repeated_shortcuts, resolve_target, widget_accepts,
+    repeated_shortcuts, resolve_target, tree_shows, widget_accepts,
 };
 use crate::sets::SetId;
 use crate::shortcut::Shortcut;
@@ -97,6 +97,16 @@ pub struct ProposedAction {
     pub action: Option<usize>,
 }
 
+/// A list that a view shows.
+struct ShownList {
+    /// The class that holds it.
+    owner: ClassId,
+    reference: RefId,
+    /// `true` if a creation in it can apply: its holder, or the intermediate node of the list, has a
+    /// row to select.
+    can_create: bool,
+}
+
 impl CheckedApp {
     /// What fills `data`, data of this application.
     pub fn filled_by(&self, model: &Model, data: &ViewData) -> FilledBy<'_> {
@@ -167,12 +177,21 @@ impl CheckedApp {
         }
         let lists = if data.is_list {
             let holder = holder_of(&data.refs, model, self.root);
-            holder.zip(data.refs.last().copied()).into_iter().collect()
+            (holder.zip(data.refs.last().copied()).into_iter())
+                .map(|(owner, reference)| ShownList {
+                    owner,
+                    reference,
+                    can_create: true,
+                })
+                .collect()
         } else {
             self.lists_of_tree(model, data, set)
         };
         let mut kinds = Vec::new();
-        for &(owner, reference) in &lists {
+        for &ShownList {
+            owner, reference, ..
+        } in lists.iter().filter(|list| list.can_create)
+        {
             let classes = model.concrete_classes_of(model.reference(reference).target());
             kinds.extend(classes.map(|class| CheckedActionKind::Create {
                 owner,
@@ -180,7 +199,7 @@ impl CheckedApp {
                 class: class.id(),
             }));
         }
-        let mut targets = lists.iter().map(|&(_, r)| model.reference(r).target());
+        let mut targets = (lists.iter()).map(|list| model.reference(list.reference).target());
         if let Some(first) = targets.next() {
             let class = targets.all(|target| target == first).then_some(first);
             kinds.push(CheckedActionKind::Delete { class });
@@ -262,24 +281,28 @@ impl CheckedApp {
     /// The lists that a tree of the set `set` shows from `data`, each with the class that holds it:
     /// the highest whose own tree shows it, so that its subclasses share it. Those that a
     /// read-only source fills are left out, with all they hold. The nearest first.
-    fn lists_of_tree(&self, model: &Model, data: &ViewData, set: SetId) -> Vec<(ClassId, RefId)> {
+    fn lists_of_tree(&self, model: &Model, data: &ViewData, set: SetId) -> Vec<ShownList> {
         let read_only: Vec<&[RefId]> = self.read_only_targets().collect();
         // The path is kept as long as it leads to a read-only branch: out of these ways, each
         // class is visited once, even in a model that contains itself.
         let leads_there = |path: &Vec<RefId>| read_only.iter().any(|t| t.starts_with(path));
         let start = Some(data.refs.clone()).filter(leads_there);
-        let mut places: Vec<(ClassId, Option<Vec<RefId>>)> = Vec::new();
+        // With `true` if the objects of the class have a row there.
+        let mut places: Vec<(ClassId, bool, Option<Vec<RefId>>)> = Vec::new();
         for class in model.concrete_classes_of(data.class) {
-            places.push((class.id(), start.clone()));
+            places.push((class.id(), true, start.clone()));
         }
-        let mut seen: HashSet<(ClassId, Option<Vec<RefId>>)> = places.iter().cloned().collect();
+        let mut seen: HashSet<(ClassId, bool, Option<Vec<RefId>>)> =
+            places.iter().cloned().collect();
         // The references followed out of these ways: their classes are all in `places`.
-        let mut followed: HashSet<RefId> = HashSet::new();
-        let mut lists = Vec::new();
+        let mut followed: HashSet<(RefId, bool)> = HashSet::new();
+        let mut lists: Vec<ShownList> = Vec::new();
         let mut next = 0;
-        while let Some((class, path)) = places.get(next).cloned() {
+        while let Some((class, has_row, path)) = places.get(next).cloned() {
             next += 1;
-            for child in self.tree_children(model, set, class) {
+            for (child, options) in self.tree_links(model, set, class) {
+                let is_inline = options.is_some_and(|options| options.inline);
+                let is_grouped = options.is_some_and(|options| options.group);
                 let path = (path.as_ref())
                     .map(|path| [path.as_slice(), &[child]].concat())
                     .filter(leads_there);
@@ -288,17 +311,25 @@ impl CheckedApp {
                 {
                     continue;
                 }
-                if model.reference(child).is_many() {
-                    let list = (self.highest_holder(model, set, class, child), child);
-                    if !lists.contains(&list) {
-                        lists.push(list);
+                if model.reference(child).is_many() && !is_inline {
+                    let owner = self.highest_holder(model, set, class, child);
+                    let can_create = has_row || is_grouped;
+                    let known = (lists.iter_mut())
+                        .find(|list| (list.owner, list.reference) == (owner, child));
+                    match known {
+                        Some(list) => list.can_create |= can_create,
+                        None => lists.push(ShownList {
+                            owner,
+                            reference: child,
+                            can_create,
+                        }),
                     }
                 }
-                if path.is_none() && !followed.insert(child) {
+                if path.is_none() && !followed.insert((child, is_inline)) {
                     continue;
                 }
                 for inner in model.concrete_classes_of(model.reference(child).target()) {
-                    let place = (inner.id(), path.clone());
+                    let place = (inner.id(), !is_inline, path.clone());
                     if seen.insert(place.clone()) {
                         places.push(place);
                     }
@@ -312,7 +343,7 @@ impl CheckedApp {
     fn highest_holder(&self, model: &Model, set: SetId, class: ClassId, list: RefId) -> ClassId {
         let ancestors = model.class(class).ancestors();
         ancestors
-            .filter(|&ancestor| self.tree_children(model, set, ancestor).contains(&list))
+            .filter(|&ancestor| tree_shows(&self.sets, model, set, ancestor, list))
             .last()
             .unwrap_or(class)
     }

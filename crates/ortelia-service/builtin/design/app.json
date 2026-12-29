@@ -1086,8 +1086,8 @@
           { "lang": "fr", "text": "Icône du nœud" },
           { "lang": "en", "text": "Icon of the node" } ] },
       { "_type_": "ElementLabel", "element": "TreeChild.inline", "texts": [
-          { "lang": "fr", "text": "En ligne" },
-          { "lang": "en", "text": "Inline" } ] },
+          { "lang": "fr", "text": "Remplacer par ses enfants" },
+          { "lang": "en", "text": "Replace with its children" } ] },
       { "_type_": "ElementLabel", "element": "TreeChild.class", "texts": [
           { "lang": "fr", "text": "Classe" },
           { "lang": "en", "text": "Class" } ] },
