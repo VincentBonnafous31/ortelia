@@ -11,16 +11,16 @@ use crate::test_support::{
 use crate::tests::label_editor::edit_json;
 use crate::{AppState, TableIntent, TableView};
 
-const VIEW: &str = "personnes";
+pub(super) const VIEW: &str = "personnes";
 
 /// The directory whose persons have the table `section`, opened with its session state.
-fn open(section: &Json) -> (TempDir, AppState) {
+pub(super) fn open(section: &Json) -> (TempDir, AppState) {
     let dir = directory_edited(|app| presentation_of(app, "Personne")["table"] = section.clone());
     let state = opened(&dir);
     (dir, state)
 }
 
-fn opened(dir: &TempDir) -> AppState {
+pub(super) fn opened(dir: &TempDir) -> AppState {
     let mut state = open_with_session(&dir.path().join("app.json"));
     assert!(state.dialog().is_none(), "{:?}", state.open_errors());
     state.prepare();
@@ -28,7 +28,7 @@ fn opened(dir: &TempDir) -> AppState {
 }
 
 /// Closes `state` and opens it again, its persons having now the table `section`.
-fn reopened(dir: &TempDir, state: &AppState, section: &Json) -> AppState {
+pub(super) fn reopened(dir: &TempDir, state: &AppState, section: &Json) -> AppState {
     state.save_session();
     let path = dir.path().join("app.json");
     edit_json(&path, |app| {
@@ -64,7 +64,7 @@ fn shown(state: &AppState) -> Vec<&str> {
 }
 
 /// The position of the column `name` among those shown.
-fn position(state: &AppState, name: &str) -> usize {
+pub(super) fn position(state: &AppState, name: &str) -> usize {
     let mut columns = shown(state).into_iter();
     columns.position(|other| other == name).expect("shown")
 }
@@ -73,12 +73,12 @@ fn width(state: &AppState, name: &str) -> f32 {
     table(state).columns()[position(state, name)].width()
 }
 
-fn send(state: &mut AppState, intent: TableIntent) {
+pub(super) fn send(state: &mut AppState, intent: TableIntent) {
     send_to_table(state, VIEW, intent);
 }
 
 /// Shows or hides the column `name`.
-fn show(state: &mut AppState, name: &str, shown: bool) {
+pub(super) fn show(state: &mut AppState, name: &str, shown: bool) {
     let choice = names(state, |_| true)
         .iter()
         .position(|other| *other == name);
@@ -104,7 +104,7 @@ fn sorted_by(state: &AppState) -> Vec<&str> {
 }
 
 /// The texts of the column `name`, from the first row to the last.
-fn texts(state: &AppState, name: &str) -> Vec<String> {
+pub(super) fn texts(state: &AppState, name: &str) -> Vec<String> {
     let column = position(state, name);
     (0..table(state).row_count())
         .map(|row| {
@@ -200,7 +200,7 @@ fn reference_offered() {
             { "name": "owners", "type": "Person", "containment": false, "upperBound": -1 } ] },
         { "name": "Person",
           "attributes": [ { "name": "code", "type": "String", "identifier": true } ] } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.54", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.55", "id": "t", "name": "T",
         "icons": { "items": [] }, "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "m.model.json", "root": "Root" },

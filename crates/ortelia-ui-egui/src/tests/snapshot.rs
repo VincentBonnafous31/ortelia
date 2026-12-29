@@ -29,7 +29,7 @@ fn snapshot_harness<State>() -> HarnessBuilder<State> {
 }
 
 /// Draws the window without the cursor of its field, which blinks.
-fn without_cursor(harness: &mut Harness<'_, OrteliaApp>) {
+fn without_cursor<State>(harness: &mut Harness<'_, State>) {
     harness.ctx.memory_mut(|m| {
         if let Some(id) = m.focused() {
             m.surrender_focus(id);
@@ -1140,4 +1140,30 @@ fn tab_stack() {
     let mut harness = crate::tests::recorder_of(snapshot_harness(), state);
     harness.run();
     harness.snapshot("tab_stack");
+}
+
+/// The names and the situations filtered: their funnels full, the values of the second one listed.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn column_filter() {
+    let _lock = lock_app_tests();
+    let mut harness = crate::column_filter::tests::values_open(snapshot_harness());
+    without_cursor(&mut harness);
+    harness.snapshot("column_filter");
+}
+
+/// The sizes filtered: the bounds, the upper one unreadable.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn column_bounds() {
+    let _lock = lock_app_tests();
+    let mut harness = crate::column_filter::tests::bounds_open(snapshot_harness());
+    without_cursor(&mut harness);
+    harness.snapshot("column_bounds");
 }

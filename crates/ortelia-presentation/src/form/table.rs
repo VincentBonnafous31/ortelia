@@ -1363,7 +1363,7 @@ impl<'a> FormRef<'a> {
             shown = self.view.shown_rows(&path).count();
             all = self.view.all_rows(&path).count();
         }
-        counter(options, shown, all)
+        Some(counter(options.filter, shown, all))
     }
 
     /// The intent of a text typed in the filter of `cell`.

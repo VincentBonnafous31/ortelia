@@ -110,7 +110,7 @@ fn application_of(model: &str, edit: impl FnOnce(&mut Value, &mut Value)) -> (Te
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.54", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.55", "id": "t", "name": "T", "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -490,7 +490,8 @@ fn labels(state: &AppState) -> Vec<String> {
     columns.iter().map(|column| column.label.clone()).collect()
 }
 
-/// Scenarios "Même options que la vue table" and "Options d'une classe abstraite".
+/// Scenarios "Même options que la vue table", "Compteur d'un contenu sans filtre" and "Options
+/// d'une classe abstraite".
 #[test]
 fn options_of_one_section() {
     // The filter, the counter, the icons and the headers.
@@ -506,6 +507,7 @@ fn options_of_one_section() {
     };
     let (_dir, state) = application_with(|app, _| {
         presentation(app, "Titre")["table"]["counter"] = json!(true);
+        presentation(app, "Titre")["table"]["columnFilter"] = json!(true);
         presentation(app, "Note")["table"]["filter"] = json!(true);
     });
     assert_eq!(options(&state), (false, Some("3".into()), false, true));

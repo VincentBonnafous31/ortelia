@@ -45,7 +45,7 @@ Quand ni le modèle, ni la classe racine, ni les sources ne changent, un changem
 - **THEN** `personnes.json` est écrit sans question, et `app.json` n'est pas écrit
 
 ### Requirement: Réglages de l'utilisateur et valeurs déclarées
-Quand la configuration change, une valeur déclarée qui change SHALL l'emporter sur le réglage de l'utilisateur, et tout autre réglage SHALL être gardé. Sont comparés un à un, par l'identifiant de leur vue ou de leur split : la liste ordonnée des colonnes, la largeur de chaque colonne, son masquage, le tri, les parts d'un split, l'activité du suivi de la sélection et la taille de la fenêtre. Le filtre et la langue choisie SHALL être gardés. L'état de session enregistré ensuite SHALL porter les valeurs montrées.
+Quand la configuration change, une valeur déclarée qui change SHALL l'emporter sur le réglage de l'utilisateur, et tout autre réglage SHALL être gardé. Sont comparés un à un, par l'identifiant de leur vue ou de leur split : la liste ordonnée des colonnes, la largeur de chaque colonne, son masquage, le tri, les parts d'un split, l'activité du suivi de la sélection et la taille de la fenêtre. Les filtres, celui de chaque colonne compris, et la langue choisie SHALL être gardés. L'état de session enregistré ensuite SHALL porter les valeurs montrées.
 
 #### Scenario: Largeur déclarée changée
 - **WHEN** l'utilisateur a élargi `nom` à 200 points et `prenom` à 180, puis que la largeur déclarée de `nom` passe de 140 à 150
@@ -70,6 +70,10 @@ Quand la configuration change, une valeur déclarée qui change SHALL l'emporter
 #### Scenario: Colonne masquée en mode design
 - **WHEN** l'utilisateur a montré `notes`, puis que `taille` est déclarée masquée
 - **THEN** `taille` est masquée, et `notes` toujours montrée
+
+#### Scenario: Colonne filtrée gardée
+- **WHEN** la table ne garde que `MARIE` pour `situation`, puis que la largeur de `nom` est changée en mode design et appliquée
+- **THEN** la table montre les mêmes lignes, et `situation` est toujours filtrée
 
 ### Requirement: Vues reprises
 Une vue qui garde son identifiant et son genre de widget SHALL garder sa sélection, ses nœuds dépliés, l'objet qu'elle montre et ses onglets courants, tant qu'elle peut encore les montrer. Toute autre vue SHALL être comme à l'ouverture.

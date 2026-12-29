@@ -112,7 +112,7 @@ Afficher de gros volumes de logs, en lecture seule : une table des lignes (heure
 
 Étape 4 de l'application en cours, un changement par ligne, dans cet ordre :
 
-1. **Filtres** : par colonne, puis préparés dans la configuration, à partir de conditions.
+1. **Filtres préparés** dans la configuration, à partir de conditions : ils ont un nom, et l'utilisateur en choisit un dans une liste du bandeau ; l'un d'eux peut être actif à l'ouverture.
 2. **Styles** d'une ligne ou d'une cellule suivant une condition : couleur du texte et du fond, gras, italique, souligné, police. Un style a un nom et se déclare dans `app.json`, avec le vocabulaire de CSS ; les règles qui le choisissent sont celles des icônes. Ortelia ne lit pas de fichier CSS. L'aspect des lignes d'une table (hauteur, fond alterné) en fait partie.
 3. **Gros volumes** : mesurer l'ouverture, le tri, le filtre et le défilement avec 100 000 lignes, filtres et styles compris ; ne pas calculer les lignes d'une table cachée par un onglet.
 4. **Export** en CSV, XML et JSON, par une action.

@@ -307,6 +307,12 @@ pub(crate) fn drag<State>(harness: &mut Harness<'_, State>, from: egui::Pos2, to
     harness.run();
 }
 
+/// Types `text` in the widget that has the focus.
+pub(crate) fn type_text<State>(harness: &mut Harness<'_, State>, text: &str) {
+    harness.event(egui::Event::Text(text.to_owned()));
+    harness.run();
+}
+
 /// Turns the wheel over `at`: the content moves by `delta`, down if it is positive.
 pub(crate) fn scroll<State>(harness: &mut Harness<'_, State>, at: egui::Pos2, delta: f32) {
     harness.hover_at(at);
@@ -1053,7 +1059,7 @@ fn empty_window() {
     let _lock = lock_app_tests();
     let dir = tempfile::tempdir().expect("temporary folder");
     let path = dir.path().join("app.json");
-    let app = r#"{ "formatVersion": "0.54", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "actions": {},
+    let app = r#"{ "formatVersion": "0.55", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     std::fs::write(&path, app).expect("write");
     let state = AppState::open(&path);

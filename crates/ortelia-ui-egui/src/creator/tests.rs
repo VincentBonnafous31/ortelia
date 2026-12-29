@@ -10,7 +10,7 @@ use serde_json::{Value as Json, json};
 
 use crate::OrteliaApp;
 use crate::tests::design::{design_window, in_design, select_in_design, show_new_text};
-use crate::tests::{Recorder, directory_copy, dispatcher_of, lock_app_tests};
+use crate::tests::{Recorder, directory_copy, dispatcher_of, lock_app_tests, type_text};
 
 const BUTTON: &str = "Nouveau texte";
 
@@ -46,11 +46,6 @@ fn dialog<'h>(harness: &'h Harness<'static, OrteliaApp>) -> Node<'h> {
 fn text(harness: &Harness<'static, OrteliaApp>, label: &str) -> String {
     let field = dialog(harness).get_by_role_and_label(Role::TextInput, label);
     field.value().unwrap_or_default()
-}
-
-fn type_text(harness: &mut Harness<'static, OrteliaApp>, text: &str) {
-    harness.event(egui::Event::Text(text.to_owned()));
-    harness.run();
 }
 
 fn create_active(harness: &Harness<'static, OrteliaApp>) -> bool {

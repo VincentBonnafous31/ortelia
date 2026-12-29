@@ -8,6 +8,7 @@
 use std::fmt::Write;
 use std::sync::LazyLock;
 
+use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::Offset;
 use ortelia_config::{Align, DatePattern, Field, PatternItem, folded_value_text};
@@ -201,6 +202,21 @@ impl ValueFormat {
     /// tab becomes a space), as in a cell of a table. Empty for an absent value and for a
     /// boolean, which a check box shows.
     pub fn text(&self, value: Value<'_>, keep_lines: bool) -> String {
+        let with_time = matches!(value, Value::DateTime(_));
+        let default = || self.conventions.default_pattern(with_time);
+        let pattern = self.pattern.as_ref().unwrap_or_else(default);
+        self.text_in(pattern, value, keep_lines)
+    }
+
+    /// The text of `value` as it is typed: read back by [`ValueFormat::read`], whatever the pattern
+    /// of the format.
+    pub fn typed_text(&self, value: Value<'_>) -> String {
+        let with_time = matches!(value, Value::DateTime(_));
+        self.text_in(self.reading_pattern(with_time), value, false)
+    }
+
+    /// [`ValueFormat::text`], a date being written in `pattern`.
+    fn text_in(&self, pattern: &DatePattern, value: Value<'_>, keep_lines: bool) -> String {
         if let Some(text) = self.described_text(value) {
             return if keep_lines {
                 text.to_owned()
@@ -219,11 +235,11 @@ impl ValueFormat {
                 .and_then(|i| self.literals.get(i))
                 .cloned()
                 .unwrap_or_default(),
-            Value::Date(date) => self.date_text(date, None),
+            Value::Date(date) => render(pattern, self.conventions, date, None),
             Value::DateTime(instant) => {
                 // In UTC, whatever the time zone of the computer.
                 let civil = Offset::UTC.to_datetime(instant);
-                self.date_text(civil.date(), Some(civil))
+                render(pattern, self.conventions, civil.date(), Some(civil))
             }
         }
     }
@@ -236,12 +252,16 @@ impl ValueFormat {
             .map(|(_, text)| text.as_str())
     }
 
-    fn date_text(&self, date: Date, time: Option<DateTime>) -> String {
-        let pattern = match &self.pattern {
-            Some(pattern) => pattern,
-            None => self.conventions.default_pattern(time.is_some()),
-        };
-        render(pattern, self.conventions, date, time)
+    /// The value described by `text`, spaces around and case ignored, as the check of `app.json`
+    /// compares these texts.
+    fn described_value(&self, text: &str) -> Option<&OwnedValue> {
+        if self.texts.is_empty() {
+            return None;
+        }
+        let folded = folded_value_text(text);
+        (self.texts.iter())
+            .find(|(_, shown)| folded_value_text(shown) == folded)
+            .map(|(value, _)| value)
     }
 
     /// Reads a text typed for a value of type `attr_type`: the inverse of [`ValueFormat::text`].
@@ -263,17 +283,8 @@ impl ValueFormat {
         if text.is_empty() {
             return Read::Empty;
         }
-        // The text of a value described is read first, spaces around and case ignored, as the
-        // check of `app.json` compares these texts.
-        if !self.texts.is_empty() {
-            let folded = folded_value_text(text);
-            if let Some((value, _)) = self
-                .texts
-                .iter()
-                .find(|(_, shown)| folded_value_text(shown) == folded)
-            {
-                return Read::Value(value.clone());
-            }
+        if let Some(value) = self.described_value(text) {
+            return Read::Value(value.clone());
         }
         let value = match attr_type {
             AttrType::Int => read_int(text).map(OwnedValue::Int),
@@ -294,6 +305,36 @@ impl ValueFormat {
             AttrType::String | AttrType::Boolean | AttrType::Enum(_) => None,
         };
         value.map_or(Read::Unreadable, Read::Value)
+    }
+
+    /// Reads a text typed for a bound of values of type `attr_type`, as [`ValueFormat::read`]; a
+    /// date-time may be given by its day alone, in the format of the column or in that of the
+    /// language. The upper bound (`to`) of a date-time is the last instant written as it: the end
+    /// of its day, of its minute or of its second.
+    pub fn read_bound(&self, attr_type: AttrType, text: &str, to: bool) -> Read {
+        let typed = text.trim();
+        let is_instant = attr_type == AttrType::DateTime;
+        if !is_instant || typed.is_empty() || self.described_value(typed).is_some() {
+            return self.read(attr_type, text);
+        }
+        let pattern = self.reading_pattern(true);
+        let day = pattern.day_part();
+        let day_of_language = self.conventions.default_pattern(false);
+        let bound = |pattern: &DatePattern| {
+            let (date, time) = read_date(pattern, self.conventions, typed)?;
+            let instant = DateTime::from_parts(date, time);
+            let instant = Offset::UTC.to_timestamp(instant).ok()?;
+            if !to {
+                return Some(instant);
+            }
+            let unit = pattern.unit();
+            let micros = instant.as_microsecond();
+            Timestamp::from_microsecond(micros - micros.rem_euclid(unit) + unit - 1).ok()
+        };
+        ([Some(pattern), day.as_ref(), Some(day_of_language)].into_iter())
+            .flatten()
+            .find_map(bound)
+            .map_or(Read::Unreadable, |i| Read::Value(OwnedValue::DateTime(i)))
     }
 
     /// The pattern a date is read in: the pattern of the format if it is reversible, else the

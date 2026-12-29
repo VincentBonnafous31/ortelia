@@ -9,7 +9,7 @@
 //! cache key:
 //! 1. `base`: the objects of the list, in the order of the document (revision);
 //! 2. `sorted`: positions in `base`, sorted (revision, sort);
-//! 3. `rows`: `sorted`, filtered (revision, sort, filter).
+//! 3. `rows`: `sorted`, filtered (revision, sort, filter, filters of the columns).
 //!
 //! The icons of the cells are computed for the rows asked only, but those whose conditions
 //! compare an object to its neighbours: these conditions are evaluated for every row, once per
@@ -35,7 +35,6 @@ use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Edits;
 
 use crate::broker::Event;
-use crate::fold::{FilterWords, push_cell};
 use crate::format::Cell;
 use crate::images::Images;
 use crate::labels::LabelLookup;
@@ -47,9 +46,14 @@ use crate::{Intent, MenuNode};
 use ortelia_config::CheckedMenuEntry;
 
 mod columns;
+mod filters;
 
 pub use columns::Column;
 use columns::Source;
+use filters::OpenFilter;
+pub use filters::{
+    Bound, BoundView, FilterContent, FilterIntent, FilterValues, OpenFilterRef, ValueChoice,
+};
 
 /// The criteria of a sort: attributes and directions, the first one first.
 pub(crate) type SortCriteria = Vec<(Shown, SortOrder)>;
@@ -65,6 +69,8 @@ pub enum TableIntent {
     SortBy { column: usize, add: bool },
     /// The new text of the filter.
     SetFilter(String),
+    /// A change of the filters of the columns.
+    Filter(FilterIntent),
     /// The column at `from` goes to the position `to` (positions after the move).
     MoveColumn { from: usize, to: usize },
     /// The column at `column` was resized to `width` points.
@@ -134,6 +140,8 @@ pub struct TableView {
     /// The criteria, by attribute rather than position: moving a column does not change them.
     sort: SortCriteria,
     filter: String,
+    /// The filter of the column that the user opened.
+    open_filter: Option<OpenFilter>,
     /// Incremented when a column moves, appears or disappears: tells the interface that the columns
     /// changed places (egui keeps the widths by position).
     layout: u64,
@@ -163,7 +171,7 @@ pub struct TableView {
     /// The criteria of `sorted`; `None` after a change of revision.
     sorted_for: Option<SortCriteria>,
     rows: Vec<u32>,
-    /// The filter of `rows`; `None` after a new sort.
+    /// The filter of `rows`; `None` after a new sort, or a change of the filter of a column.
     rows_for: Option<String>,
 
     /// The number of computations of `rows`, for the tests.
@@ -215,6 +223,7 @@ impl TableView {
             columns,
             sort,
             filter: String::new(),
+            open_filter: None,
             layout: 0,
             generation: 0,
             selection: RowSelection::default(),
@@ -243,13 +252,15 @@ impl TableView {
     /// Computes the texts of the columns in the language of `lookup`: the headers, the labels
     /// of the literals, the texts of the values described and the conventions of the values.
     /// The columns keep their place, width and alignment; the sort, the filter and the
-    /// selection stay. The texts of the filter are prepared again in the new language, at the
-    /// next `prepare`; the sort does not depend on the language (folded raw values, literals in
-    /// the order of the model, stored values rather than their texts).
+    /// selection stay. The filter open is closed: its texts are those of the former language. The
+    /// texts of the filter are prepared again in the new language, at the next `prepare`; the sort
+    /// does not depend on the language (folded raw values, literals in the order of the model,
+    /// stored values rather than their texts).
     pub fn relabel(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
         for column in &mut self.columns {
             column.relabel(app, model, self.set, lookup);
         }
+        self.open_filter = None;
         self.filter_texts = None;
         self.rows_for = None;
     }
@@ -269,6 +280,7 @@ impl TableView {
             self.revision = Some(revision);
             self.text_keys.clear();
             self.filter_texts = None;
+            self.forget_open_content();
             self.sorted_for = None;
             self.choose_icons(store);
             event = self.forget_removed(store);
@@ -281,13 +293,14 @@ impl TableView {
             self.rows_for = None;
         }
         if self.rows_for.as_ref() != Some(&self.filter) {
-            self.filter_rows(store);
+            self.rows = self.kept_rows(store, None);
             self.rows_for = Some(self.filter.clone());
             #[cfg(test)]
             {
                 self.row_computations += 1;
             }
         }
+        self.fill_open_filter(store);
         event
     }
 
@@ -337,6 +350,11 @@ impl TableView {
             }
             TableIntent::SetFilter(text) => {
                 self.filter = text;
+                self.forget_open_content();
+                false
+            }
+            TableIntent::Filter(intent) => {
+                self.apply_filter(intent);
                 false
             }
             TableIntent::MoveColumn { from, to } => {
@@ -419,14 +437,17 @@ impl TableView {
         boxes.chain([MenuNode::Separator, reset]).collect()
     }
 
-    /// Shows or hides the column at `place`. Hidden, it leaves the filter, and the sort too if the
-    /// user can change it: no header would tell that the rows follow it, nor remove it.
+    /// Shows or hides the column at `place`. Hidden, it leaves the filter and loses its own, and
+    /// leaves the sort too if the user can change it: no header would tell that the rows follow it,
+    /// nor remove it.
     fn show_column(&mut self, place: usize, shown: bool) {
         let column = &mut self.columns[place];
         if column.visible == shown {
             return;
         }
         column.visible = shown;
+        column.filter = None;
+        self.open_filter = None;
         let property = column.shown;
         if !shown && self.options.sortable {
             self.sort.retain(|&(sorted, _)| sorted != property);
@@ -581,7 +602,7 @@ impl TableView {
     }
 
     /// The layout of the table, for the session state: the columns in their order with their width,
-    /// and those that the user showed or hid; the sort and the filter. Columns and criteria are
+    /// those that the user showed or hid, and their filters; the sort and the filter of text. Columns and criteria are
     /// named by the name of their attribute.
     pub fn session(&self, model: &Model) -> TableSession {
         let name = |shown: Shown| shown.name(model).to_owned();
@@ -593,6 +614,7 @@ impl TableView {
                     path: name(c.shown),
                     width: Some(c.width),
                     hidden: (c.visible != c.declared.visible).then_some(!c.visible),
+                    filter: c.filter_session(),
                 })
                 .collect(),
             sort: Some(
@@ -641,6 +663,10 @@ impl TableView {
             }
             if let Some(hidden) = saved.hidden.filter(|_| self.options.column_choice) {
                 column.visible = !hidden;
+            }
+            let filter = (saved.filter.as_ref()).filter(|_| self.options.column_filter);
+            if let Some(filter) = filter.filter(|_| column.visible) {
+                column.restore_filter(filter, model);
             }
         }
         // Those that were shown may have disappeared.
@@ -755,11 +781,11 @@ impl TableView {
         self.selection.after_context_click(obj)
     }
 
-    /// An object was created in the list by an action of the table: the filter is cleared, so
+    /// An object was created in the list by an action of the table: the filters are cleared, so
     /// that its row is shown, and it becomes the selection, which scrolls to it. The event of
     /// the selection.
     pub(crate) fn created(&mut self, obj: ObjectId) -> Event {
-        self.filter.clear();
+        self.clear_filters();
         self.selection.set_only(Some(obj))
     }
 
@@ -818,36 +844,6 @@ impl TableView {
             .collect();
         sort_key::sort_rows(&mut rows, &criteria);
         self.sorted = rows;
-    }
-
-    fn filter_rows(&mut self, store: &Store) {
-        let words = FilterWords::new(&self.filter);
-        if words.is_empty() {
-            self.rows = self.sorted.clone();
-            return;
-        }
-        // The text of every row, prepared at the first filter of a revision.
-        let texts = self.filter_texts.get_or_insert_with(|| {
-            self.base
-                .iter()
-                .map(|&obj| {
-                    let mut text = String::new();
-                    let class = store.class_of(obj);
-                    let shown = self.columns.iter().filter(|column| column.visible);
-                    let sources = shown.filter_map(|column| column.source(class));
-                    for source in sources.filter(|source| source.filterable()) {
-                        push_cell(source.cell(store, obj).text().unwrap_or(""), &mut text);
-                    }
-                    text
-                })
-                .collect()
-        });
-        self.rows = self
-            .sorted
-            .iter()
-            .copied()
-            .filter(|&i| words.all_in(&texts[i as usize]))
-            .collect();
     }
 }
 
@@ -914,13 +910,13 @@ pub(crate) fn sort_indicator<C>(
     })
 }
 
-/// The number of rows of a table with `options`, if it shows it: `3 / 10`, for 3 of its 10 rows, or
-/// `10` for a table without filter, which shows them all.
-pub(crate) fn counter(options: TableOptions, shown: usize, total: usize) -> Option<String> {
-    options.counter.then(|| match options.filter {
+/// The number of rows of a table: `3 / 10`, for 3 of its 10 rows, or `10` for a table that is not
+/// `filtered`, which shows them all.
+pub(crate) fn counter(filtered: bool, shown: usize, total: usize) -> String {
+    match filtered {
         true => format!("{shown} / {total}"),
         false => total.to_string(),
-    })
+    }
 }
 
 /// A width of a column, kept within the bounds of `app.json`: a width kept here can be
@@ -1033,7 +1029,9 @@ impl<'a> TableRef<'a> {
 
     /// The counter of its rows, `3 / 10`, or `10` without filter; `None` without counter.
     pub fn counter(&self) -> Option<String> {
-        counter(self.table.options, self.row_count(), self.total_count())
+        let options = self.table.options;
+        let filtered = options.filter || options.column_filter;
+        (options.counter).then(|| counter(filtered, self.row_count(), self.total_count()))
     }
 
     /// The cell at the row `row` (shown) and the column `column`, formatted now, with its icon.
@@ -1099,6 +1097,22 @@ impl<'a> TableRef<'a> {
     /// The text of the filter; `None` for a table without filter.
     pub fn filter(&self) -> Option<&'a str> {
         (self.table.options.filter).then_some(self.table.filter.as_str())
+    }
+
+    /// `true` if each of its headers has a funnel, which filters its column.
+    pub fn has_column_filters(&self) -> bool {
+        self.table.options.column_filter
+    }
+
+    /// `true` if the column at `column` is filtered.
+    pub fn is_filtered(&self, column: usize) -> bool {
+        let column = self.table.shown_columns().nth(column);
+        column.is_some_and(|column| column.filter.is_some())
+    }
+
+    /// The filter of a column that the user opened.
+    pub fn open_filter(&self) -> Option<OpenFilterRef<'a>> {
+        OpenFilterRef::of(*self)
     }
 
     /// The layout, to be compared: changes when columns change places, and when the design mode

@@ -726,6 +726,7 @@ fn check_table(
     (errors.len() == error_count).then_some(CheckedTable {
         options: TableOptions {
             filter: def.filter,
+            column_filter: header && def.column_filter,
             counter: def.counter,
             object_icon: def.object_icon,
             header,

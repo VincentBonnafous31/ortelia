@@ -876,6 +876,7 @@ fn table_of_a_presentation() {
         keys(table),
         [
             "filter",
+            "columnFilter",
             "counter",
             "objectIcon",
             "header",

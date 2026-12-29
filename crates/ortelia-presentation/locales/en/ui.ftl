@@ -16,6 +16,12 @@ dialog-more = … and { $count } more
 
 filter-hint = Filter
 filter-clear = Clear the filter
+filter-clear-all = Clear all filters
+filter-column = Filter the column
+filter-search = Search
+filter-all = (all)
+filter-from = From
+filter-to = To
 columns-reset = Reset columns
 
 ## Form

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- The button of a header that filters its column, drawn for Ortelia: a funnel, outlined, in a
+       blue that stays readable on a dark or a light theme. -->
+  <path d="M2.4 3 L13.6 3 L9.4 8.4 L9.4 11.8 L6.6 13.6 L6.6 8.4 Z" fill="none" stroke="#3b8be0"
+        stroke-width="1.3" stroke-linejoin="round"/>
+</svg>

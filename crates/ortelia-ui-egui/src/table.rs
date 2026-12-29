@@ -1,19 +1,20 @@
 //! The drawing of a table view: its band (buttons, filter, counter), the headers (sort, drag and
-//! drop), the cells. A table that declares nothing for its band has none.
+//! drop, filter of the column), the cells. A table that declares nothing for its band has none.
 //!
 //! Drawing only: the texts, the order and the widths come from the presentation, and every
 //! interaction becomes an intent of the table, returned to the caller, which addresses it to
 //! the view of the table.
 
 use crate::actions::ViewActions;
+use crate::column_filter::{self, FUNNEL_ROOM};
 use crate::icon::{self, ICON_SIZE};
 use crate::rows::{self, Arrows, HEADER_HEIGHT, RowsDrawn, WIDTH_TOLERANCE};
 use crate::scope;
 use egui::{Id, Layout, Response, Role, Sense, Vec2, WidgetInfo};
 use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
-    Align, CELL_ICON_ROOM, Cell, CellView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, TableIntent,
-    TableRef, UiTexts,
+    Align, CELL_ICON_ROOM, Cell, CellView, FilterIntent, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
+    TableIntent, TableRef, UiTexts,
 };
 
 /// The height of a row, in points.
@@ -48,7 +49,9 @@ pub(crate) fn draw_table_view(
     // The whole view, not shrunk to the rows: the scroll bar stays at the bottom of the view.
     egui::ScrollArea::horizontal()
         .auto_shrink(false)
-        .show(ui, |ui| intents.extend(draw_table(ui, table, actions)));
+        .show(ui, |ui| {
+            intents.extend(draw_table(ui, table, texts, actions))
+        });
     RowsDrawn {
         intents,
         least_bottom,
@@ -89,6 +92,7 @@ fn draw_band(
 fn draw_table(
     ui: &mut egui::Ui,
     table: TableRef<'_>,
+    texts: &UiTexts,
     actions: &mut ViewActions<'_>,
 ) -> Vec<TableIntent> {
     // The resizes of a frame use the positions of the columns before a move of the same frame:
@@ -125,6 +129,8 @@ fn draw_table(
     let mut clicked = false;
     // The headers together: a right click on any of them opens the menu of the columns.
     let mut headers = Vec::new();
+    let open_filter = table.open_filter();
+    let mut open_funnel = None;
 
     let mut builder = TableBuilder::new(ui)
         .id_salt(id)
@@ -206,13 +212,33 @@ fn draw_table(
                 header.col(|ui| {
                     let (response, drawn) = draw_header(ui, table, id, place, column);
                     header_intents.extend(drawn);
-                    headers.push(response);
+                    // Before its funnel: the menu of the columns is that of the first header.
+                    headers.push(response.clone());
+                    if table.has_column_filters() {
+                        let (label, filtered) = (column.header(), table.is_filtered(place));
+                        let funnel =
+                            column_filter::draw_funnel(ui, &response, label, filtered, texts);
+                        if funnel.clicked() {
+                            let toggle = FilterIntent::Toggle { column: place };
+                            header_intents.push(TableIntent::Filter(toggle));
+                        }
+                        headers.push(funnel.clone());
+                        if open_filter.is_some_and(|filter| filter.column() == place) {
+                            open_funnel = Some(funnel);
+                        }
+                    }
                 });
             }
         });
         with_header.body(draw_body);
     } else {
         builder.body(draw_body);
+    }
+    if let (Some(filter), Some(funnel)) = (open_filter, &open_funnel) {
+        // Before the intents of the headers: a click on another funnel closes this filter, then
+        // opens the other.
+        let changes = column_filter::draw_open_filter(ui, funnel, filter, texts);
+        row_intents.extend(changes.into_iter().map(TableIntent::Filter));
     }
     if let Some(headers) = headers.into_iter().reduce(|all, header| all.union(header)) {
         actions.column_menu(&headers);
@@ -245,7 +271,12 @@ fn draw_header(
         false => Sense::click(),
     };
     let response = ui.allocate_rect(rect, sense);
-    rows::draw_header(ui, &response, 4.0, column.header(), indicator.as_deref());
+    let right = match table.has_column_filters() {
+        true => FUNNEL_ROOM,
+        false => 4.0,
+    };
+    let label = column.header();
+    rows::draw_header(ui, &response, 4.0, right, label, indicator.as_deref());
 
     if table.is_sortable() && response.clicked() {
         intents.push(TableIntent::SortBy {

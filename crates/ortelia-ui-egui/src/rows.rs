@@ -5,6 +5,7 @@
 //! A widget calls [`scroll_target`] and [`read_arrows`] before its `TableBuilder` borrows the
 //! `Ui`, and [`register_focus`] after it, once its rows are drawn.
 
+use egui::text::{LayoutJob, TextWrapping};
 use egui::{Align, Align2, EventFilter, Id, Key, Layout, Role, Sense, WidgetInfo};
 use egui_extras::Column;
 use ortelia_presentation::{ObjectIcon, UiTexts};
@@ -25,6 +26,9 @@ const FOLLOW_RESERVE: f32 = 32.0;
 /// before the others and without header.
 const ICON_MARGIN: f32 = 2.0;
 pub(crate) const ICON_COLUMN: f32 = ICON_SIZE + 2.0 * ICON_MARGIN;
+
+/// The gap between the label of a header and the indicator of its sort, at the least.
+const INDICATOR_GAP: f32 = 4.0;
 
 /// The height of the headers of a table, in points.
 pub(crate) const HEADER_HEIGHT: f32 = 24.0;
@@ -107,8 +111,8 @@ pub(crate) fn scroll_target(
         .flatten()
 }
 
-/// `true` if the counter `counter` of the widget `id` changed since the previous frame; the
-/// first time it is seen, `first`.
+/// `true` if the counter `counter` of the widget `id` changed since the last frame that read it;
+/// the first time it is seen, `first`.
 pub(crate) fn counter_changed(ui: &egui::Ui, id: Id, counter: u64, first: bool) -> bool {
     let key = id.with("cursor_moves");
     let seen = ui.data(|d| d.get_temp::<u64>(key));
@@ -221,11 +225,13 @@ pub(crate) fn draw_band_filter(ui: &mut egui::Ui, filter: &str, texts: &UiTexts)
 }
 
 /// Draws the header of a column in the place of `response`: its label, then the indicator of its
-/// sort on the right, both `margin` away from the edges.
+/// sort on the right, `left` and `right` away from the edges. A label too long for the place left is
+/// cut, and shown whole under the pointer.
 pub(crate) fn draw_header(
     ui: &egui::Ui,
     response: &egui::Response,
-    margin: f32,
+    left: f32,
+    right: f32,
     label: &str,
     indicator: Option<&str>,
 ) {
@@ -238,12 +244,21 @@ pub(crate) fn draw_header(
     let painter = ui.painter();
     let font = egui::TextStyle::Button.resolve(ui.style());
     let color = ui.visuals().strong_text_color();
-    let left = rect.left_center() + egui::vec2(margin, 0.0);
-    painter.text(left, Align2::LEFT_CENTER, label, font.clone(), color);
+    let mut right = rect.right() - right;
     if let Some(indicator) = indicator {
-        let right = rect.right_center() - egui::vec2(margin, 0.0);
-        painter.text(right, Align2::RIGHT_CENTER, indicator, font, color);
+        let place = egui::pos2(right, rect.center().y);
+        let drawn = painter.text(place, Align2::RIGHT_CENTER, indicator, font.clone(), color);
+        right = drawn.left() - INDICATOR_GAP;
     }
+    let left = rect.left() + left;
+    let mut text = LayoutJob::simple_singleline(label.to_owned(), font, color);
+    text.wrap = TextWrapping::truncate_at_width((right - left).max(0.0));
+    let galley = painter.layout_job(text);
+    if galley.elided {
+        response.clone().on_hover_text(label);
+    }
+    let top = rect.center().y - galley.size().y / 2.0;
+    painter.galley(egui::pos2(left, top), galley, color);
 }
 
 /// Draws a filter of text, `width` wide, then its button that clears it: gives the new text if
@@ -269,3 +284,6 @@ pub(crate) fn draw_filter(
     let clear = !filter.is_empty() && ui.button("✖").on_hover_text(&texts.clear_filter).clicked();
     if clear { Some(String::new()) } else { changed }
 }
+
+#[cfg(test)]
+mod tests;

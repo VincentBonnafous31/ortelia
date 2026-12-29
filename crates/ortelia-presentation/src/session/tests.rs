@@ -24,6 +24,7 @@ fn state(order: SortOrder) -> SessionFile {
                 unkept: false,
                 columns: vec![ColumnSession {
                     hidden: None,
+                    filter: None,
                     path: "nom".to_owned(),
                     width: Some(180.0),
                 }],
