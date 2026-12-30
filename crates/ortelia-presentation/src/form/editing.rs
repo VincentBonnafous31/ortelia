@@ -94,8 +94,11 @@ impl FormView {
                 self.change_tree(&path, &action, store);
                 return;
             }
-            FormIntent::ContentSelect { path, row } => {
+            FormIntent::ContentSelect { path, row, reveal } => {
                 self.select_row(store, &path, row);
+                if reveal {
+                    self.show_row(path, row);
+                }
                 return;
             }
             intent @ (FormIntent::ContentClass { .. }

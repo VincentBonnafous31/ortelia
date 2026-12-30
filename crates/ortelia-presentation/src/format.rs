@@ -141,6 +141,15 @@ pub enum Cell {
 }
 
 impl Cell {
+    /// Its text, that of a boolean given by `boolean`; `None` without value.
+    pub(crate) fn described(self, boolean: impl FnOnce(bool) -> Option<String>) -> Option<String> {
+        match self {
+            Cell::Empty => None,
+            Cell::Text(text) => Some(text),
+            Cell::Check(checked) => boolean(checked),
+        }
+    }
+
     /// The text of the cell, for the filter: none for an empty cell or a check box.
     pub fn text(&self) -> Option<&str> {
         match self {
@@ -195,6 +204,16 @@ impl ValueFormat {
             Value::Unset => Cell::Empty,
             Value::Bool(b) => Cell::Check(b),
             other => Cell::Text(self.text(other, false)),
+        }
+    }
+
+    /// [`ValueFormat::cell`], a date being written in `pattern`, if there is one.
+    pub(crate) fn cell_in(&self, pattern: Option<&DatePattern>, value: Value<'_>) -> Cell {
+        match (pattern, value) {
+            (Some(pattern), Value::Date(_) | Value::DateTime(_)) => {
+                Cell::Text(self.text_in(pattern, value, false))
+            }
+            _ => self.cell(value),
         }
     }
 

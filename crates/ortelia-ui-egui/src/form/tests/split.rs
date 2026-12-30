@@ -9,7 +9,7 @@ use serde_json::{Value as Json, json};
 
 use super::content::{fields, type_at, view};
 use super::form;
-use super::row_form::items_with;
+use super::row_form::{items_with, names, select};
 use crate::tests::{Recorder, assert_near, double_click, drag, hold, places_in, scroll};
 
 /// `count` texts, one per line, from `first`.
@@ -47,15 +47,8 @@ fn items(count: usize, lines: &Json, first_only: bool) -> Harness<'static, Recor
 }
 
 /// The place of the first table of the form.
-fn table(harness: &Harness<'_, Recorder>) -> Rect {
+pub(super) fn table(harness: &Harness<'_, Recorder>) -> Rect {
     places_in(&form(harness), Role::Table)[0]
-}
-
-/// Clicks in the row of rank `row` among those drawn.
-fn select(harness: &mut Harness<'_, Recorder>, row: usize) {
-    // The names of the table come before that of the form under it.
-    let place = fields(harness, "name")[row].1;
-    type_at(harness, place, "");
 }
 
 /// Scenario "Ligne choisie après une autre": the height of the table does not depend on the form
@@ -84,7 +77,7 @@ fn height_kept_without_rows() {
         .get_by_role_and_label(Role::Button, "Supprimer")
         .click();
     harness.run();
-    assert_eq!(fields(&harness, "name").len(), 1);
+    assert_eq!(names(&harness).len(), 1);
     assert_eq!(table(&harness), before);
 }
 
@@ -127,7 +120,7 @@ fn form_scrolls_alone() {
     scroll_form_to_its_end(&mut harness);
     assert!(last(&harness));
     assert_eq!(table(&harness), before);
-    assert_eq!(fields(&harness, "name")[0].0, "I000");
+    assert_eq!(names(&harness)[0].0, "I000");
 }
 
 /// The form of another row is shown from its top, whatever the scrolling of the former one.
@@ -197,7 +190,7 @@ fn focus_followed_in_a_low_view() {
 }
 
 /// The first of three items in a tree, selected: its form, on the side `side`, is made of
-/// `elements`, and shows its name, that a table would leave out. With `followed`, a text comes
+/// `elements`. With `followed`, a text comes
 /// after the tree, and the view scrolls.
 fn item_in_a_tree(elements: Json, side: &str, followed: bool) -> Harness<'static, Recorder> {
     let mut harness = items_with(3, |app| {
@@ -289,7 +282,7 @@ fn limits_of_the_separator() {
     let from = separator(&harness, 0).center();
     hold(&mut harness, from, egui::pos2(from.x, view.top()));
     let shown = table(&harness);
-    let rows = fields(&harness, "name");
+    let rows = names(&harness);
     let whole = rows.iter().filter(|(_, rect)| shown.contains_rect(*rect));
     assert_eq!(whole.count(), 2, "{shown:?} {rows:?}");
     // Back under the pointer.

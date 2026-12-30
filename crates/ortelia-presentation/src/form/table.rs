@@ -25,15 +25,17 @@ use super::content::{
 use super::links::designable;
 use super::problems::RowProblems;
 use super::{
-    ContentCell, ContentId, ContentLine, ContentPath, FieldValue, FormCell, FormIntent, FormRef,
-    FormView, Owner, RowLine, TreeDetail,
+    ContentCell, ContentId, ContentLine, ContentPath, FormCell, FormIntent, FormRef, FormView,
+    Owner, RowLine, TreeDetail,
 };
 use crate::Intent;
 use crate::fold::{FilterWords, fold, push_cell};
+use crate::format::Cell;
 use crate::labels::with_unit;
 use crate::menu::MenuNode;
+use crate::selection::next_row;
 use crate::sort_key::{self, SortKey};
-use crate::table::{counter, first_sort, next_order, sort_indicator};
+use crate::table::{CellLayout, counter, first_sort, next_order, sort_indicator};
 use crate::texts::Message;
 use crate::validation::ValidationState;
 
@@ -73,11 +75,21 @@ pub struct TableColumn {
     /// For a content in columns, the object of the document that the column stands for, which
     /// its cells designate, and its full name: the header may be that of another one too.
     key: Option<(ObjectId, String)>,
+    /// How its texts are placed; `None` if its cells are edited in place.
+    pub texts: Option<CellLayout>,
+}
+
+/// A table that shows the form of its row selected.
+#[derive(Debug)]
+pub(super) struct RowTable {
+    pub(super) path: ContentPath,
+    /// `true` if its cells are texts.
+    pub(super) texts: bool,
 }
 
 /// A column to make, or one per object for a content in columns; with the property or the label
 /// key that two classes must have in common to share it.
-struct ColumnPlan<'a> {
+pub(super) struct ColumnPlan<'a> {
     /// Without the unit.
     label: &'a str,
     /// That of all its fields; `None` if they have none, or not the same.
@@ -88,9 +100,9 @@ struct ColumnPlan<'a> {
     name: Option<&'a str>,
     width: Option<f32>,
     /// For a content in columns, the target class of its reference `by`, and this reference.
-    by: Option<(ClassId, RefId)>,
-    check: bool,
-    members: Vec<(ClassId, usize)>,
+    pub(super) by: Option<(ClassId, RefId)>,
+    pub(super) check: bool,
+    pub(super) members: Vec<(ClassId, usize)>,
 }
 
 /// The cell of a row in a column.
@@ -212,7 +224,7 @@ pub struct RevealedRow {
     pub count: u64,
     /// Its place among the rows shown; `None` if it is no longer there.
     pub row: Option<usize>,
-    /// `true` for a row just added: the user types in it next.
+    /// `true` for a row just added whose first cell takes the focus: the user types in it next.
     pub added: bool,
 }
 
@@ -303,10 +315,10 @@ fn index_of(members: &[(ClassId, usize)], class: ClassId) -> Option<usize> {
 }
 
 impl FormView {
-    /// The columns of the table of the content of `path`, for the classes it accepts, in the order
-    /// of the model: those of the section `table` of each, or else the fields of its row form, then
-    /// its contents in columns. For a table with a row per object, the fields of the row form, with
-    /// the boxes of its contents.
+    /// The columns of the table of the content of `path`, for the classes that it accepts, in the
+    /// order of the model: those of the section `table` of each, or else the fields of its row
+    /// form, then its contents in columns. For a table with a row per object, the fields of the
+    /// row form, with the boxes of its contents.
     pub(super) fn table_columns(
         &self,
         store: &Store,
@@ -323,6 +335,7 @@ impl FormView {
         }
         let mut columns = Vec::new();
         for plan in plans {
+            let texts = (self.is_text_table(path)).then(|| self.text_layout(&plan));
             let Some((target, by)) = plan.by else {
                 columns.push(TableColumn {
                     label: with_unit(plan.label.to_owned(), plan.unit),
@@ -331,6 +344,7 @@ impl FormView {
                     check: plan.check,
                     fixed: row_per.map(Feature::Reference) == Some(plan.feature),
                     key: None,
+                    texts,
                 });
                 continue;
             };
@@ -352,6 +366,7 @@ impl FormView {
                         check: false,
                         fixed: false,
                         key: Some((key, name)),
+                        texts,
                     });
                 }
             }
@@ -361,7 +376,12 @@ impl FormView {
 
     /// `true` if the table of the content of `path` shows the form of its row selected.
     pub(super) fn has_form(&self, path: &ContentPath) -> bool {
-        self.row_tables.contains(path)
+        self.row_tables.iter().any(|table| table.path == *path)
+    }
+
+    /// `true` if the cells of the table of the content of `path` are texts.
+    pub(super) fn is_text_table(&self, path: &ContentPath) -> bool {
+        (self.row_tables.iter()).any(|table| table.texts && table.path == *path)
     }
 
     /// Sorts each table shown for the first time as a view of the same list: by the first sort of
@@ -700,9 +720,10 @@ impl FormView {
     }
 
     /// `true` if the object `object` of the content of `field` is a row of a table whose columns are
-    /// those of the section of its class.
-    pub(super) fn reads_section(&self, store: &Store, field: RefId, object: ContentId) -> bool {
-        (self.table_of(store, field, object)).is_some_and(|path| self.per_object(&path).is_none())
+    /// those of the section of its class, and whose cells are edited in place.
+    pub(super) fn edits_section(&self, store: &Store, field: RefId, object: ContentId) -> bool {
+        (self.table_of(store, field, object))
+            .is_some_and(|path| self.per_object(&path).is_none() && !self.is_text_table(&path))
     }
 
     /// Shows and selects the row of the object `object` just added in the draft of `field`, if a
@@ -722,6 +743,12 @@ impl FormView {
         }
     }
 
+    /// Shows the row of key `row`, one of those that the table of `path` shows.
+    pub(super) fn show_row(&mut self, path: ContentPath, row: ContentId) {
+        self.revealed = Some(Reveal::new(path, row, false));
+    }
+
+    /// Selects and shows the row of key `row`, which the filter may hide: it is cleared.
     fn reveal(&mut self, path: &ContentPath, row: ContentId, added: bool) {
         let table = self.table_state_mut(path);
         let other = table.select(row);
@@ -920,9 +947,12 @@ impl FormView {
             .map(|row| {
                 let mut cells = String::new();
                 for column in columns {
-                    let cell = form.column_cell(path.root(), row, column);
-                    let text = cell.map(|cell| cell.text());
-                    push_cell(&text.unwrap_or_default(), &mut cells);
+                    // The pattern of the column counts where it is shown.
+                    let look = (column.texts).and_then(|_| form.column_look(row.class, column));
+                    let shown = form.column_cell(path.root(), row, column);
+                    let shown = shown.map(|cell| cell.shown(look));
+                    let text = shown.as_ref().and_then(Cell::text);
+                    push_cell(text.unwrap_or_default(), &mut cells);
                 }
                 cells
             })
@@ -1309,8 +1339,14 @@ impl<'a> FormRef<'a> {
     /// The place of the row selected of the table of `cell` among those it shows; `None` if the
     /// filter hides it.
     pub fn selected_row(&self, cell: &ContentCell) -> Option<usize> {
-        let selected = self.view.table_state(&self.content_path(cell))?.selected?;
-        row_place(&self.table_rows(cell), selected)
+        let path = self.content_path(cell);
+        self.place_shown(&path, self.view.selected_key(&path)?)
+    }
+
+    /// The place of the row of key `key` among those that the table of `path` shows.
+    fn place_shown(&self, path: &ContentPath, key: ContentId) -> Option<usize> {
+        self.object?;
+        (self.view.shown_rows(path)).position(|row| row.key == key)
     }
 
     fn selected_line(&self, cell: &ContentCell) -> Option<&'a RowLine> {
@@ -1368,7 +1404,22 @@ impl<'a> FormRef<'a> {
         self.intent(FormIntent::ContentSelect {
             path: self.content_path(cell),
             row: row.key,
+            reveal: false,
         })
+    }
+
+    /// The intent of an arrow in a table of texts, down if `forward`, else up: selects the row
+    /// beside the one selected, or the first one without selection, and shows it. `None` at an end.
+    pub fn arrow_intent(&self, cell: &ContentCell, forward: bool) -> Option<Intent> {
+        let rows = self.table_rows(cell);
+        let selected = self.view.selected_key(&self.content_path(cell));
+        let selected = selected.and_then(|key| row_place(&rows, key));
+        let row = rows.get(next_row(selected, forward)?)?;
+        Some(self.intent(FormIntent::ContentSelect {
+            path: self.content_path(cell),
+            row: row.key,
+            reveal: true,
+        }))
     }
 
     /// The buttons above the table of `cell`: those that add, then those that act on the row
@@ -1421,15 +1472,16 @@ impl<'a> FormRef<'a> {
         }
     }
 
-    /// The row to show of the table of `cell`: the one just added or moved, or that of an object
-    /// received.
+    /// The row to show of the table of `cell`: the one just added or moved, that of an object
+    /// received, or the one reached by an arrow.
     pub fn revealed_row(&self, cell: &ContentCell) -> Option<RevealedRow> {
         let path = self.content_path(cell);
         let reveal = (self.view.revealed.as_ref()).filter(|reveal| reveal.path == path)?;
         Some(RevealedRow {
             count: reveal.count,
-            row: row_place(&self.table_rows(cell), reveal.row),
-            added: reveal.added,
+            row: self.place_shown(&path, reveal.row),
+            // In a table of texts, the form of the row takes the focus (`focus_request`).
+            added: reveal.added && !cell.is_text_table(),
         })
     }
 
@@ -1441,11 +1493,7 @@ impl<'a> FormRef<'a> {
                 if column.check {
                     return form.contents.get(index)?.check.as_ref();
                 }
-                let field = match column.key {
-                    None => form.fields.get(index),
-                    Some(_) => (form.contents.get(index)?.columns.as_ref()?.form.fields).first(),
-                };
-                field.map(|field| &field.cell)
+                (form.column_field(index, column.key.is_some())).map(|field| &field.cell)
             })
             .collect()
     }
@@ -1508,24 +1556,12 @@ impl<'a> TableCell<'a> {
             let checked = self.form.content_form(content).class.is_some();
             return SortKey::Value(Value::Bool(checked), AttrType::Boolean);
         }
-        let text = fold(&self.text());
+        let shown = self.shown(None);
+        let text = fold(shown.text().unwrap_or_default());
         if text.trim().is_empty() {
             SortKey::Absent
         } else {
             SortKey::Text(text.into())
-        }
-    }
-
-    /// The text of the cell, for the filter; empty for a check box.
-    fn text(&self) -> String {
-        match self.cell {
-            FormCell::Widget(field) => match self.form.value(field) {
-                FieldValue::Text(text) | FieldValue::Choice { text, .. } => text,
-                FieldValue::Check(_) => String::new(),
-            },
-            FormCell::Link(link) if link.list() => self.form.link_choice_text(link),
-            FormCell::Link(link) => self.form.link_text(link),
-            _ => String::new(),
         }
     }
 }

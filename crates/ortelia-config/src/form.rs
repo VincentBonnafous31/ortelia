@@ -267,6 +267,11 @@ pub struct ContentWithFormDef {
     /// The place of the form of the object selected.
     #[serde(default)]
     pub side: FormSide,
+    /// `true`: the cells of the table are edited in place, and the form of a row has only what
+    /// they do not show. Otherwise the table shows texts, and the form of the row selected is
+    /// where they are edited. Without effect with a tree.
+    #[serde(default, rename = "editInTable")]
+    pub edit_in_table: bool,
 }
 
 /// The widgets that show a list and let one of its objects be selected, chosen by `_type_`.
@@ -709,6 +714,8 @@ pub enum CheckedContentWidget {
         /// The single non-containment reference that gives one row per object it can designate;
         /// `None`: one row per object of the list.
         row_per: Option<RefId>,
+        /// `true`: its cells are texts, edited in the form of their row.
+        texts: bool,
     },
     /// In columns of the table of the object that holds them, for a list of a single concrete
     /// class: one column per object that `by`, a single non-containment reference of this
@@ -1191,13 +1198,14 @@ impl FormChecker<'_, '_> {
                 .filter(|&reference| self.model.reference(reference).is_containment());
             if let Some(reference) = content {
                 let widget = self.content_widget(field, reference, location)?;
+                let form_side = match &field.widget {
+                    Some(FieldWidget::ContentWithForm(both)) => Some(both.side),
+                    _ => None,
+                };
                 return Some(CheckedElement::Content(CheckedContentField {
                     reference,
                     widget,
-                    form_side: match &field.widget {
-                        Some(FieldWidget::ContentWithForm(both)) => Some(both.side),
-                        _ => None,
-                    },
+                    form_side,
                     label: field.label.clone(),
                     label_cell,
                     cell,
@@ -1318,6 +1326,10 @@ impl FormChecker<'_, '_> {
                         row_per,
                         // Later, once the actions are checked.
                         toolbar: Vec::new(),
+                        texts: matches!(
+                            widget,
+                            FieldWidget::ContentWithForm(both) if !both.edit_in_table
+                        ),
                     });
                 }
                 if let Some(tree) = widget.tree() {

@@ -35,6 +35,7 @@ mod looks;
 mod per_object;
 mod problems;
 mod refresh;
+mod row_texts;
 mod sizes;
 mod table;
 mod tree;
@@ -71,6 +72,7 @@ pub use creation::{CreationField, CreatorButton};
 pub use layout::{FormLayout, FormTab, TabsCell, TabsKey, TabsLayout};
 pub use looks::{RowIcons, RowStyles};
 use problems::FormValidation;
+pub use row_texts::RowTexts;
 pub use table::{AddButton, RevealedRow, TableButtons, TableCell, TableColumn};
 pub(crate) use table::{designated, next_number};
 pub use tree::{
@@ -148,7 +150,7 @@ pub struct FormView {
     per_object: Vec<per_object::PerObject>,
     /// The tables that show the form of their row selected, in the forms of other rows included,
     /// found with the layout.
-    row_tables: Vec<ContentPath>,
+    row_tables: Vec<table::RowTable>,
     /// The model edited, from which Ortelia fills the objects of some contents (see `prefill`).
     edited_classes: Option<EditedClasses>,
     /// The objects of these tables, at any depth, that have a problem, each with that of its row.
@@ -321,10 +323,12 @@ pub enum FormIntent {
         side: FormSide,
         size: Option<f32>,
     },
-    /// Selects the row of key `row` ([`RowLine::key`]) of the table of `path`.
+    /// Selects the row of key `row` ([`RowLine::key`]) of the table of `path`; with `reveal`, the
+    /// interface scrolls to it.
     ContentSelect {
         path: ContentPath,
         row: ContentId,
+        reveal: bool,
     },
     /// Chooses the class of the object of a row, or of an empty single reference; `None`: the
     /// empty entry, which removes the object of a single reference.

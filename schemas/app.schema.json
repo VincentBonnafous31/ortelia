@@ -2408,6 +2408,11 @@
                   "$ref": "#/definitions/FormSide"
                 }
               ]
+            },
+            "editInTable": {
+              "description": "`true`: the cells of the table are edited in place, and the form of a row has only what\nthey do not show. Otherwise the table shows texts, and the form of the row selected is\nwhere they are edited. Without effect with a tree.",
+              "type": "boolean",
+              "default": false
             }
           },
           "additionalProperties": false,

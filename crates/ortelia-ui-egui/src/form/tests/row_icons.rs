@@ -9,14 +9,17 @@ use serde_json::json;
 
 use super::content::{column, fields, focused_field, type_at};
 use super::form;
-use super::row_form::items_with;
+use super::row_form::{in_place, items_with, names};
 use crate::icon::ICON_SIZE;
 use crate::rows::HEADER_HEIGHT;
 use crate::tests::{Recorder, drag};
 
-/// Two items in a table with the icons of the rows; the second alone has one.
-fn two_items(icons: bool) -> Harness<'static, Recorder> {
+/// Two items in a table with the icons of the rows; the second alone has one. `edited`: in place.
+fn two_items(icons: bool, edited: bool) -> Harness<'static, Recorder> {
     items_with(2, |app| {
+        if edited {
+            in_place(app);
+        }
         app["icons"] = json!({ "items": [ { "id": "x", "file": "x.svg" } ] });
         let presentations = app["presentations"]["items"]
             .as_array_mut()
@@ -40,10 +43,10 @@ fn icons(harness: &Harness<'_, Recorder>) -> Vec<Rect> {
 /// Scenario "Colonnes alignées"; the table without the option keeps no room for the icons.
 #[test]
 fn cells_aligned() {
-    let harness = two_items(true);
-    let names = fields(&harness, "name");
-    let [first, second] = names.as_slice() else {
-        panic!("{names:?}")
+    let harness = two_items(true, false);
+    let texts = names(&harness);
+    let [first, second] = texts.as_slice() else {
+        panic!("{texts:?}")
     };
     let icons_drawn = icons(&harness);
     let [icon] = icons_drawn.as_slice() else {
@@ -52,24 +55,31 @@ fn cells_aligned() {
     assert_eq!(icon.size(), egui::Vec2::splat(ICON_SIZE));
     assert!(icon.right() <= second.1.left(), "{icon:?} {second:?}");
     assert!(second.1.y_range().contains(icon.center().y));
-    assert_eq!(first.1.x_range(), second.1.x_range());
+    assert_eq!(first.1.left(), second.1.left());
     let (header, _) = column(&harness, "name");
     assert!(header.x_range().contains(first.1.left()) && header.left() >= icon.right());
 
-    let harness = two_items(false);
+    let harness = two_items(false, false);
     assert!(icons(&harness).is_empty());
-    assert!(fields(&harness, "name")[0].1.left() < first.1.left());
+    assert!(names(&harness)[0].1.left() < first.1.left());
 }
 
-/// Scenario "Clic sur une icône": the detail is that of its row. Tab then goes from cell to cell,
-/// without a stop on the icons.
+/// Scenario "Clic sur une icône": the detail is that of its row, whether the cells are texts or not.
 #[test]
 fn row_selected_by_its_icon() {
-    let mut harness = two_items(true);
-    let icon = icons(&harness)[0];
-    assert!(fields(&harness, "code").is_empty());
-    type_at(&mut harness, icon, "");
-    assert_eq!(fields(&harness, "code")[0].0, "P001");
+    for edited in [false, true] {
+        let mut harness = two_items(true, edited);
+        let icon = icons(&harness)[0];
+        assert!(fields(&harness, "code").is_empty());
+        type_at(&mut harness, icon, "");
+        assert_eq!(fields(&harness, "code")[0].0, "P001", "{edited}");
+    }
+}
+
+/// Tab goes from cell to cell, without a stop on the icons.
+#[test]
+fn no_stop_on_the_icons() {
+    let mut harness = two_items(true, true);
 
     let first = fields(&harness, "name")[0].1;
     type_at(&mut harness, first, "");
@@ -86,6 +96,7 @@ fn row_selected_by_its_icon() {
 fn table_without_header() {
     let with_header = |header: bool| {
         items_with(2, |app| {
+            in_place(app);
             let presentations = app["presentations"]["items"].as_array_mut();
             let item = json!({ "class": "Item", "table": { "header": header } });
             presentations.expect("presentations").push(item);

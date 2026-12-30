@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use crate::chooser::tests::{rows, store};
 use crate::form::{FormCell, FormIntent, RowLine};
-use crate::test_support::{cell_labelled, form, icon_name, select_named_row};
+use crate::test_support::{cell_labelled, form, icon_name, select_named_row, shown_labels};
 use crate::tests::config_paths::{
     At, add, apply, button, content, design, directory_with, link, new_application, no_problem,
     open, text,
@@ -199,6 +199,11 @@ fn an_icon_for_each_kind() {
     assert_eq!(added.len(), KINDS.len(), "{added:?}");
 }
 
+/// The labels of the settings under the table.
+fn settings(state: &AppState) -> Vec<String> {
+    shown_labels(&form(state, FORM))[1..].to_vec()
+}
+
 /// Scenarios « Création » and « Référence choisie ».
 #[test]
 fn settings_of_a_creation() {
@@ -206,6 +211,16 @@ fn settings_of_a_creation() {
     assert_eq!(title(&state), None);
     select_named_row(&mut state, ADD);
     assert_eq!(title(&state).as_deref(), Some("Créer"));
+    let every = [
+        ID,
+        "Libellé",
+        "Raccourci",
+        "Classe du contenant",
+        "Référence",
+        "Classe",
+    ];
+    assert_eq!(settings(&state), every);
+    assert_eq!(value(&state, ID), ADD);
     assert!(value(&state, "Classe du contenant").contains("Annuaire"));
     assert_eq!(value(&state, "Référence"), "personnes");
     assert_eq!(value(&state, "Classe"), "");
@@ -220,7 +235,7 @@ fn action_without_other_setting() {
     let (_dir, mut state) = actions();
     add(&mut state, "items", 0, "Quit");
     assert_eq!(title(&state).as_deref(), Some("Quitter"));
-    assert!(form(&state, FORM).no_setting_text().is_some());
+    assert_eq!(settings(&state), [ID, "Libellé", "Raccourci"]);
 }
 
 /// Scenario « Suppression ajoutée ».

@@ -8,10 +8,10 @@ use ortelia_model::validation::{Problem, Severity};
 use serde_json::json;
 use tempfile::TempDir;
 
-use crate::form::{FieldValue, FormCell, FormIntent};
+use crate::form::{ContentLine, FieldValue, FormCell, FormIntent, Slot};
 use crate::test_support::{
-    cells_of, click as click_person, click_box, declare_prepared_filters, form, outline,
-    presentation_of, problems_shown, row_name, select_named_row, send_to_table, show_tab,
+    cells_of, click as click_person, click_box, content_table, declare_prepared_filters, form,
+    outline, presentation_of, problems_shown, row_name, select_named_row, send_to_table, show_tab,
     shown_labels, table,
 };
 use crate::tests::column_icon::change;
@@ -31,7 +31,9 @@ use crate::tests::model_editor::{
     unfold,
 };
 use crate::tree::tests::{labels, row as tree_row, tree};
-use crate::{AppState, ContentCell, FormRef, Intent, TableIntent, TreeButtons, TreeDetail};
+use crate::{
+    AppState, ContentCell, FormRef, FormSide, Intent, TableIntent, TreeButtons, TreeDetail,
+};
 
 const ROOT: &str = "Présentation : Racine";
 const DIRECTORY: &str = "Présentation : Annuaire";
@@ -93,10 +95,10 @@ fn presentation_of_a_class() {
             "Chemin",
             "Texte",
             "[x] Icône",
-            "Attribut de l'image",
             "Icône par défaut",
             "Règles",
             "Décorations",
+            "Image lue dans l'attribut",
             "[ ] Style",
             "[ ] Arbre",
         ]
@@ -904,6 +906,75 @@ fn tab_of_the_box_checked() {
         .filter(|name| ["DateField", "DateTimeField", "TextArea"].contains(name))
         .collect();
     assert_eq!(widgets, ["DateField", "DateTimeField"]);
+}
+
+/// Shows the list of the widget « Contenu et fiche » of the element selected by the class `class`,
+/// that of the line after the widget.
+fn choose_viewer(state: &mut AppState, class: &str) {
+    let class = crate::chooser::tests::model(state).class_id(class);
+    let (form, cell) = (holder(state, "widget"), content(state, "widget"));
+    let slot = match form.content_lines(&cell)[1] {
+        ContentLine::Empty {
+            parent, reference, ..
+        } => Slot::Empty { parent, reference },
+        ContentLine::Row(ref row) => Slot::Object(row.object),
+        ref line => panic!("{line:?}"),
+    };
+    let intent = form.class_intent(&cell, slot, Some(class.expect("class")));
+    run(state, intent);
+}
+
+/// Scenarios "Fiche à droite" and "Case selon la liste".
+#[test]
+fn list_with_the_form_of_its_row() {
+    let (_dir, mut state) = directory_with(|dir| {
+        edit_json(&dir.join("app.json"), |app| {
+            // The form shows an object of any class.
+            let view = &mut app["window"]["content"]["children"][1]["children"][1]["widget"];
+            view.as_object_mut().expect("a form").remove("class");
+        });
+    });
+    let editor = design(&mut state);
+    show_presentation(editor, DIRECTORY, FORM_TAB);
+    click_box(editor, FORM, "Formulaire");
+    add_element(editor, "Champ");
+    type_at(editor, At::Shown, "Chemin", "personnes");
+    fill(editor, "widget", 0, "ContentWithForm");
+    let widget = At::Row("widget", "ContentWithForm", 0);
+    // Whether the box is checked, if it is shown.
+    let in_place = |state: &AppState| {
+        let (_, line) = row(state, ("widget", "ContentWithForm", 0));
+        let form = holder(state, "widget");
+        let fields = &form.row_form(line.class).expect("its form").fields;
+        let shown = (line.fields.iter()).any(|&i| fields[i].label == "Table modifiable sur place");
+        shown.then(|| {
+            field(
+                state,
+                widget,
+                "Table modifiable sur place",
+                |form, cell| match cell {
+                    FormCell::Widget(widget) => form.value(widget) == FieldValue::Check(Some(true)),
+                    other => panic!("{other:?}"),
+                },
+            )
+        })
+    };
+    for (viewer, shown) in [
+        ("ContentTable", Some(false)),
+        ("ContentTree", None),
+        ("ContentTable", Some(false)),
+    ] {
+        choose_viewer(editor, viewer);
+        assert_eq!(in_place(editor), shown, "{viewer}");
+    }
+    choose_entry(editor, widget, "Place de la fiche", "À droite");
+    applied(&mut state);
+
+    select(&mut state, "Annuaire");
+    let (shown, list) = content_table(&state, PERSON_FORM);
+    assert!(list.is_text_table());
+    assert_eq!(list.form_side(), Some(FormSide::Right));
+    assert_eq!(shown.table_rows(list).len(), 10);
 }
 
 /// The boxes checked among the options of the table section shown.

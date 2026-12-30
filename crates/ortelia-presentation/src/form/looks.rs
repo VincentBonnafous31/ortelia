@@ -8,7 +8,7 @@
 use ortelia_config::{CheckedStyle, CheckedStyleSection};
 use ortelia_model::condition::Evaluator;
 use ortelia_model::document::Target;
-use ortelia_model::metamodel::{ClassId, RefId};
+use ortelia_model::metamodel::RefId;
 use ortelia_model::store::{ObjectId, Store};
 
 use super::choosing::Place;
@@ -21,36 +21,52 @@ use crate::sections::{Section, choice_among};
 
 /// The objects of a content, read for the time of a drawing. One value serves a whole drawing: a
 /// condition that compares an object to its neighbours counts them once, not for each row.
-struct RowObjects<'a> {
-    form: FormRef<'a>,
+pub(super) struct RowObjects<'a> {
+    pub(super) form: FormRef<'a>,
     field: RefId,
     /// The conditions read in the document.
     document: Evaluator<'a>,
     /// Those read in the copy of the content, once it is changed.
     copy: Option<Evaluator<'a>>,
+    /// The images of the objects of the copy.
+    copy_images: Option<Images<'a>>,
 }
 
 /// An object of a content, in the store where its conditions are read.
-struct RowObject<'r, 'a> {
-    store: &'a Store,
-    obj: ObjectId,
-    evaluator: &'r mut Evaluator<'a>,
-    in_copy: bool,
+pub(super) struct RowObject<'r, 'a> {
+    pub(super) store: &'a Store,
+    pub(super) obj: ObjectId,
+    pub(super) evaluator: &'r mut Evaluator<'a>,
+    /// Those of its store.
+    pub(super) images: Option<Images<'a>>,
 }
 
 impl<'a> RowObjects<'a> {
-    fn new(form: FormRef<'a>, field: RefId) -> RowObjects<'a> {
+    pub(super) fn new(form: FormRef<'a>, field: RefId) -> RowObjects<'a> {
+        // No source holds an object of a draft: its paths start where those of the list do.
+        let images = (form.object.zip(form.images)).and_then(|(parent, images)| {
+            images.from(Target::Reference {
+                parent,
+                reference: field,
+            })
+        });
         RowObjects {
             form,
             field,
             document: Evaluator::new(form.store),
             copy: (form.view.draft(field)).map(|draft| Evaluator::new(draft.store())),
+            // While a text is typed, no file is read: each beginning of a path would be looked for
+            // on the disk.
+            copy_images: match form.view.text_typed {
+                true => images.map(Images::already_read),
+                false => images,
+            },
         }
     }
 
     /// `object`, of key `key` (see [`RowLine::key`]). `follows_links` tells if what is asked of it
     /// depends on an object that it designates: it is then read in the document, if it is there.
-    fn find(
+    pub(super) fn find(
         &mut self,
         object: ContentId,
         key: ContentId,
@@ -74,13 +90,13 @@ impl<'a> RowObjects<'a> {
                 store: self.form.store,
                 obj,
                 evaluator: &mut self.document,
-                in_copy: false,
+                images: self.form.images,
             },
             None => RowObject {
                 store,
                 obj,
                 evaluator: self.copy.as_mut()?,
-                in_copy: true,
+                images: self.copy_images,
             },
         })
     }
@@ -90,14 +106,11 @@ impl<'a> RowObjects<'a> {
 pub struct RowIcons<'a> {
     objects: RowObjects<'a>,
     icons: &'a ObjectIcons,
-    /// The images of the objects of the copy.
-    copy_images: Option<Images<'a>>,
 }
 
 impl RowIcons<'_> {
     /// The icon of the object of `row`, from the values of the copy; `None` if its class gives it
-    /// none. While a text is typed, no file is read: each beginning of a path would be looked for
-    /// on the disk.
+    /// none.
     pub fn icon(&mut self, row: &RowLine) -> Option<ObjectIcon> {
         self.icon_of(row.object, row.key)
     }
@@ -106,14 +119,8 @@ impl RowIcons<'_> {
     pub(super) fn icon_of(&mut self, object: ContentId, key: ContentId) -> Option<ObjectIcon> {
         let icons = self.icons;
         let follows_links = |store: &Store, obj| icons.follows_links(store, obj);
-        let images = self.objects.form.images;
         let row = self.objects.find(object, key, follows_links)?;
-        let images = if row.in_copy {
-            self.copy_images
-        } else {
-            images
-        };
-        icons.icon_among(row.store, row.evaluator, row.obj, images)
+        icons.icon_among(row.store, row.evaluator, row.obj, row.images)
     }
 }
 
@@ -136,7 +143,8 @@ impl<'a> RowStyles<'a> {
     /// The style of the cell of `row`, whose style is `style`, in `column`.
     pub fn cell(&mut self, row: &RowLine, column: &TableColumn, style: RowStyle) -> CellStyle {
         let form = self.objects.form;
-        style.of_cell(self.choose(form.column_style(row.class, column), row))
+        let look = form.column_look(row.class, column);
+        style.of_cell(self.choose(look.and_then(|look| look.style.as_deref()), row))
     }
 
     /// The style that `section` gives to the object of `row`.
@@ -165,17 +173,9 @@ impl<'a> FormRef<'a> {
     /// The icons of the objects of the content `reference` of the object shown.
     pub(super) fn icons_of(&self, reference: RefId) -> Option<RowIcons<'a>> {
         let icons = &self.view.names.as_ref()?.icons;
-        let parent = self.object?;
-        // No source holds an object of a draft: its paths start where those of the list do.
-        let target = Target::Reference { parent, reference };
-        let images = self.images.and_then(|images| images.from(target));
         Some(RowIcons {
             objects: RowObjects::new(*self, reference),
             icons,
-            copy_images: match self.view.text_typed {
-                true => images.map(Images::already_read),
-                false => images,
-            },
         })
     }
 
@@ -186,16 +186,5 @@ impl<'a> FormRef<'a> {
             objects: RowObjects::new(*self, path.root()),
             selected: self.view.selected_key(&path),
         }
-    }
-
-    /// The section `style` of `column` for the rows of `class`, if it is a column of the section
-    /// `table` of this class.
-    fn column_style(
-        &self,
-        class: ClassId,
-        column: &TableColumn,
-    ) -> Option<&'a CheckedStyleSection> {
-        let field = self.row_form(class)?.fields.get(column.field_of(class)?)?;
-        field.style.as_deref()
     }
 }

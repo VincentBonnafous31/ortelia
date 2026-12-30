@@ -79,8 +79,7 @@ impl ObjectIcons {
         obj: ObjectId,
         images: Option<Images<'_>>,
     ) -> Option<ObjectIcon> {
-        let section = self.0.of(store, obj)?;
-        choice_among(section, evaluator, obj).icon(section, store, obj, images)
+        icon_among(self.0.of(store, obj)?, store, evaluator, obj, images)
     }
 
     /// `true` if the icon of `obj` depends on an object that it designates by a non-containment
@@ -104,11 +103,7 @@ impl CellIcons {
         declared: impl Iterator<Item = (ClassId, &'s CheckedColumnIcon)>,
     ) -> CellIcons {
         let sections = declared.filter_map(|(class, icon)| {
-            let section = match icon {
-                CheckedColumnIcon::Object => app.icon_of(model, set, class)?,
-                CheckedColumnIcon::Conditional(section) => section,
-            };
-            Some((class, section))
+            Some((class, column_section(app, model, set, class, icon)?))
         });
         CellIcons(ListSections::new(ClassSections::new(model, sections)))
     }
@@ -149,6 +144,33 @@ impl CellIcons {
         let (section, chosen) = self.0.chosen(store, obj, position)?;
         chosen.icon(section, store, obj, images)
     }
+}
+
+/// The section that gives the icon `icon` of a column for the objects of `class`, in the set `set`:
+/// that of these objects, or its own.
+pub(crate) fn column_section<'s>(
+    app: &'s CheckedApp,
+    model: &Model,
+    set: SetId,
+    class: ClassId,
+    icon: &'s CheckedColumnIcon,
+) -> Option<&'s CheckedIconSection> {
+    match icon {
+        CheckedColumnIcon::Object => app.icon_of(model, set, class),
+        CheckedColumnIcon::Conditional(section) => Some(section),
+    }
+}
+
+/// The icon that `section` gives to `obj`, one of many objects of `store`, whose conditions
+/// `evaluator` reads.
+pub(crate) fn icon_among(
+    section: &CheckedIconSection,
+    store: &Store,
+    evaluator: &mut Evaluator<'_>,
+    obj: ObjectId,
+    images: Option<Images<'_>>,
+) -> Option<ObjectIcon> {
+    choice_among(section, evaluator, obj).icon(section, store, obj, images)
 }
 
 impl Section for CheckedIconSection {

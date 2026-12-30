@@ -1009,4 +1009,5 @@ mod row_form;
 mod row_icons;
 mod split;
 pub(crate) mod tabs;
+mod text_table;
 mod tree;

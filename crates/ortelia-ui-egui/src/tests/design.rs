@@ -8,11 +8,13 @@ use ortelia_presentation::{
     AppState, ContentCell, ContentLine, FormCell, FormGrid, FormIntent, FormRef, Intent, LinkFate,
     MenuNode, Slot, TreeDetail, TreeIntent, ViewRef,
 };
+use serde_json::json;
 
 use crate::OrteliaApp;
 use crate::tests::saving::modified;
 use crate::tests::{
-    WINDOW, assert_near, directory_copy, drag, edited, lock_app_tests, places_in, show,
+    WINDOW, assert_near, directory_copy, drag, edited, lock_app_tests, places_in, presentation_of,
+    show,
 };
 
 /// The application of a copy of the directory, entered in design mode, in a harness of the
@@ -47,7 +49,7 @@ fn in_design_of(
     edit(&dir);
     let mut state = AppState::open(&dir.path().join("app.json"));
     state.dispatch(Intent::ToggleDesign);
-    assert!(state.design().is_some(), "design mode");
+    assert!(state.design().is_some(), "{:?}", state.open_errors());
     if let Some((width, height)) = size {
         state.dispatch(Intent::DesignWindowChanged {
             width,
@@ -790,8 +792,8 @@ fn act_on_columns(
 }
 
 /// The table of the actions (`form-contents`, `action-editor`): the kind of a row in the tooltip of
-/// its icon, the settings of the row selected under the table, and what is typed in a cell, then in
-/// these settings.
+/// its icon, the settings of the row selected under the table, and what is typed in them, which the
+/// cells show.
 #[test]
 fn table_of_the_actions() {
     let _lock = lock_app_tests();
@@ -808,38 +810,77 @@ fn table_of_the_actions() {
         icons.into_iter().map(|(_, kind)| kind).collect()
     };
     assert_eq!(kinds(&harness), ["Créer", "Supprimer"]);
-    // The cells of the shortcuts, from top to bottom.
-    let shortcut = |harness: &Harness<'static, OrteliaApp>, row: usize| {
+    let cell = |harness: &Harness<'static, OrteliaApp>, text: &str| {
         let table = harness.get_by_role_and_label(Role::Table, "Actions");
-        let mut cells: Vec<_> = table
-            .query_all_by_role_and_label(Role::TextInput, "Raccourci")
-            .map(|node| (node.rect(), node.value().unwrap_or_default()))
-            .collect();
-        cells.sort_by(|a, b| a.0.top().total_cmp(&b.0.top()));
-        cells.swap_remove(row)
+        let cell = table.query_by_role_and_label(Role::Label, text);
+        cell.map(|node| node.rect())
     };
-    let (cell, before) = shortcut(&harness, 0);
-    assert_eq!(before, "Ctrl+N");
-    click_at(&mut harness, cell.left_center() + egui::vec2(4.0, 0.0));
+    let setting = |harness: &Harness<'static, OrteliaApp>, label: &str| {
+        let form = design_window(harness).get_by_role(Role::Form);
+        let field = form.get_by_role_and_label(Role::TextInput, label);
+        (field.rect(), field.value().unwrap_or_default())
+    };
+    let first = cell(&harness, "Ctrl+N").expect("the first shortcut");
+    click_at(&mut harness, first.center());
+    let last = cell(&harness, "Delete").expect("the second one");
+    let (reference, value) = setting(&harness, "Référence");
+    assert!(reference.top() > last.bottom());
+    assert_eq!(value, "personnes");
+    for (label, typed) in [("Raccourci", "1"), ("Référence", "2")] {
+        let place = setting(&harness, label).0;
+        click_at(&mut harness, place.left_center() + egui::vec2(4.0, 0.0));
+        harness.key_press(egui::Key::End);
+        harness.run();
+        harness.event(egui::Event::Text(typed.to_owned()));
+        harness.run();
+    }
+    assert_eq!(setting(&harness, "Référence").1, "personnes2");
+    assert_eq!(setting(&harness, "Raccourci").1, "Ctrl+N1");
+    assert!(cell(&harness, "Ctrl+N1").is_some());
+}
+
+/// Scenario "Règle montrée d'un clic" (`presentation-editor`): the settings of the rule are beside
+/// the table, and nothing opens.
+#[test]
+fn rule_of_a_style_shown_by_a_click() {
+    let _lock = lock_app_tests();
+    let builder = Harness::builder().with_size([1400.0, 900.0]);
+    let edit = |dir: &tempfile::TempDir| {
+        edited(dir, "app.json", |app| {
+            app["styles"]["items"] = json!([ { "name": "discret" }, { "name": "alerte" } ]);
+            let rule = |value: &str, style: &str| {
+                json!({ "style": style, "when": { "_type_": "Compare", "path": "nom", "op": "EQ",
+                    "value": value } })
+            };
+            // Nothing above it in the form.
+            let person = presentation_of(app, "Personne").as_object_mut();
+            let person = person.expect("an object");
+            for section in ["label", "icon"] {
+                person.remove(section);
+            }
+            let rules = [rule("A", "discret"), rule("B", "alerte")];
+            person.insert("style".to_owned(), json!({ "rules": rules }));
+        });
+    };
+    let (_dir, mut harness) = in_design_of(builder, edit, Some((1300.0, 850.0)));
+    select_in_design(&mut harness.state_mut().state, "Présentation : Personne");
+    harness.run();
+    let rules = |harness: &Harness<'static, OrteliaApp>| {
+        let table = design_window(harness).get_by_role_and_label(Role::Table, "Règles");
+        let second = table.get_by_role_and_label(Role::Label, "Style : alerte");
+        (table.rect(), second.rect())
+    };
+    let (table, second) = rules(&harness);
+    click_at(&mut harness, second.center());
+    assert!(!egui::Popup::is_any_open(&harness.ctx));
     let form = design_window(&harness).get_by_role(Role::Form);
-    let setting = form.get_by_role_and_label(Role::TextInput, "Référence");
-    assert!(setting.rect().top() > shortcut(&harness, 1).0.bottom());
-    assert_eq!(setting.value().as_deref(), Some("personnes"));
-    let setting = setting.rect();
-    harness.key_press(egui::Key::End);
-    harness.run();
-    harness.event(egui::Event::Text("1".to_owned()));
-    harness.run();
-    assert_eq!(shortcut(&harness, 0).1, "Ctrl+N1");
-    click_at(&mut harness, setting.left_center() + egui::vec2(4.0, 0.0));
-    harness.key_press(egui::Key::End);
-    harness.run();
-    harness.event(egui::Event::Text("2".to_owned()));
-    harness.run();
-    let form = design_window(&harness).get_by_role(Role::Form);
-    let setting = form.get_by_role_and_label(Role::TextInput, "Référence");
-    assert_eq!(setting.value().as_deref(), Some("personnes2"));
-    assert_eq!(shortcut(&harness, 0).1, "Ctrl+N1");
+    let style = (form.query_all_by_role(Role::ComboBox))
+        .find(|list| list.value().as_deref() == Some("Style : alerte"));
+    let style = style.expect("the style of the rule").rect();
+    assert!(style.left() > table.right(), "{style:?} {table:?}");
+    assert_eq!(rules(&harness).0, table);
+    let design = harness.state().state.design().expect("design");
+    assert!(!design.is_modified());
 }
 
 /// The table of the presentations (`form-contents`, `presentation-editor`): the invitation, the
@@ -1100,8 +1141,8 @@ fn choice_rows(harness: &Harness<'static, OrteliaApp>) -> Vec<String> {
 }
 
 /// Scenario "Colonne d'une présentation" (`object-chooser`) in the interface: the button of a
-/// row of the table of the columns opens the dialog on the class of the presentation; the choice
-/// is shown in the field of the row.
+/// column, under the table, opens the dialog on the class of the presentation; the choice is shown
+/// in its field.
 #[test]
 fn path_of_a_column_chosen() {
     let _lock = lock_app_tests();
@@ -1114,8 +1155,12 @@ fn path_of_a_column_chosen() {
             .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
             .and_then(|field| field.value())
     };
+    act_on_columns(&mut harness, |form, cell| {
+        form.select_intent(cell, form.table_rows(cell)[0])
+    });
     assert_eq!(first(&harness).as_deref(), Some("nom"));
-    choice_buttons(&harness)[0].click();
+    // Below the part of the form in sight.
+    choice_buttons(&harness)[0].click_accesskit();
     harness.run();
     assert_eq!(choice_rows(&harness)[0], "Classe : Personne");
     let dialog = harness.get_by_role(Role::Dialog);
@@ -1257,7 +1302,6 @@ fn window_of_a_new_application() {
 pub(crate) fn label_sync_open(
     builder: egui_kittest::HarnessBuilder<OrteliaApp>,
 ) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
-    use serde_json::json;
     let (dir, mut harness) = in_design_with(builder, |dir| {
         edited(dir, "app.json", |app| {
             let labels = app["labels"]["items"].as_array_mut().expect("labels");
