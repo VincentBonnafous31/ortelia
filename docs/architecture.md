@@ -146,7 +146,7 @@ Une condition est un objet structuré, et non un texte à analyser : elle se dé
 
 - Un chemin est pointé et suit des références simples (`superClass.abstract`) ; un maillon vide ou non résolu rend un chemin sans valeur, jamais une erreur.
 - Les opérateurs permis pour chaque type sont une table de `ortelia-model`, que consultent la vérification et l'éditeur.
-- L'évaluation (`condition::Evaluator`) lit l'objet de départ à travers la copie de travail d'un formulaire, et tout autre objet dans le document. Elle compte les voisins d'un `Unique` une fois par conteneur.
+- L'évaluation (`condition::Evaluator`) lit l'objet de départ à travers la copie de travail d'un formulaire, et tout autre objet dans le document. Elle compte les voisins d'un `Unique` une fois par liste ; un formulaire garde les réponses d'une image à l'autre (`UniqueAnswers`), jusqu'à la prochaine modification.
 
 ### Validation
 
@@ -250,7 +250,7 @@ Les widgets ne se connaissent pas. Un widget envoie sa sélection sur les canaux
 
 Un formulaire n'a pas de sélection à envoyer : sur son canal `send` part l'objet d'une ligne que l'on ouvre, d'un double-clic, dans une table de contenu qui déclare `openRows` (module `form::opening`). C'est le seul cas où l'émetteur reçoit aussi son événement, s'il reçoit ce canal : il montre l'objet ouvert, et l'arbre le sélectionne.
 
-Une vue cachée sous un onglet reçoit comme les autres. Une pile d'onglets qui déclare `followSelection` regarde, après la livraison, quelle vue montre l'objet, et fait passer son onglet devant ; elle garde l'onglet courant s'il montre l'objet ou s'il a envoyé l'événement. Une vue cachée à qui l'événement donne une ligne courante défile jusqu'à elle quand son onglet est montré.
+Une vue cachée sous un onglet reçoit comme les autres. Une pile d'onglets qui déclare `followSelection` regarde, après la livraison, quelle vue montre l'objet, et fait passer son onglet devant ; elle garde l'onglet courant s'il montre l'objet ou s'il a envoyé l'événement. Une vue cachée à qui l'événement donne une ligne courante défile jusqu'à elle quand son onglet est montré. Une table cachée suit sa liste et sa sélection (`TableView::follow`), mais ne trie ni ne filtre ses lignes (`arrange`) avant d'être montrée : elle n'en a donc aucune entre-temps.
 
 ### Table et arbre
 

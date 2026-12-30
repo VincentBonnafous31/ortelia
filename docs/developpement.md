@@ -148,9 +148,12 @@ Ordres de grandeur pour 100 000 personnes, dans WSL2 :
 | filtre suivant | 6 ms | 200 ms |
 | validation du document | 8 ms | 200 ms |
 | table des problèmes, 100 000 lignes | 59 ms | 200 ms |
-| icône de colonne avec `Unique` | 57 ms | 200 ms |
-| style de ligne et de colonne avec `Unique` | 73 ms | 200 ms |
+| icône de colonne avec `Unique` | 66 ms | 200 ms |
+| style de ligne et de colonne avec `Unique` | 80 ms | 200 ms |
 | styles des cellules de 50 lignes, pour une image | moins de 0,1 ms | |
+| modification du document, la table étant cachée par un onglet | 13 ms | |
+| style avec `Unique` dans un formulaire, première image après une modification | 7 ms | |
+| le même, images suivantes | moins de 0,1 ms | |
 | aperçu, changement de la configuration | 46 ms | 200 ms |
 | aperçu, changement du modèle | 145 ms | 500 ms |
 | écriture du fichier | 40 ms | 1 s |

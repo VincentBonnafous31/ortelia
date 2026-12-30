@@ -1347,7 +1347,7 @@ fn unique_among_attributes_of_other_types() {
 }
 
 /// An evaluator counts the neighbours of a container once: in a package of 10 000 classes of
-/// distinct names but one, the duplicate is found with a single table.
+/// distinct names but one, the duplicate is found by a single count.
 #[test]
 fn unique_counted_once_per_container() {
     let mut meta = Meta::new();
@@ -1367,7 +1367,47 @@ fn unique_counted_once_per_container() {
         .filter(|&class| !evaluator.holds(&condition, class, &Edits::default()))
         .collect();
     assert_eq!(failing, [classes[42], duplicate]);
-    assert_eq!(evaluator.tables(), 1);
+    assert_eq!(evaluator.counted(), 1);
+}
+
+/// The answers kept are those of single evaluations, whatever the references compared, and serve
+/// the next evaluators; a value of a working copy is compared itself.
+#[test]
+fn unique_answers_kept() {
+    let mut meta = Meta::new();
+    let classes = ["A", "B", "A", "C"].map(|name| meta.class(name));
+    let conditions = [
+        r#"{ "_type_": "Unique", "path": "name" }"#,
+        r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "classes" }, { "reference": "enums" }] }"#,
+        // Not the list of the classes: none of them is counted.
+        r#"{ "_type_": "Unique", "path": "name", "among": [{ "reference": "enums" }] }"#,
+    ]
+    .map(|condition| meta.condition("Class", condition));
+    let answers = UniqueAnswers::default();
+    for _ in 0..2 {
+        for condition in &conditions {
+            let mut kept = Evaluator::keeping(meta.store(), &answers);
+            for class in classes {
+                assert_eq!(
+                    kept.holds(condition, class, &Edits::default()),
+                    holds(condition, meta.store(), class, &Edits::default())
+                );
+            }
+        }
+        assert_eq!(answers.counted(), conditions.len());
+    }
+
+    let name = meta.n.attr("Class", "name");
+    let unique_as = |text: &str| {
+        let values = [(name, crate::document::OwnedValue::Str(text.into()))];
+        let edits = Edits {
+            values: &values,
+            ..Edits::default()
+        };
+        Evaluator::keeping(meta.store(), &answers).holds(&conditions[0], classes[1], &edits)
+    };
+    assert!(!unique_as("C"));
+    assert!(unique_as("D"));
 }
 
 /// With a working copy, the object is compared to its neighbours with its new value, and not

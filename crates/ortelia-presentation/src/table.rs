@@ -2,7 +2,7 @@
 //!
 //! [`TableView`] holds the whole state of a table (order and widths of the columns, sort,
 //! filter) and its indexes, computed by [`TableView::prepare`] at each frame, only when what
-//! they depend on changed. [`TableRef`] is what the user interface reads: the columns, the
+//! they depend on changed; a table that a tab hides only follows its list. [`TableRef`] is what the user interface reads: the columns, the
 //! number of rows, and the cells, computed on demand, row by row, for the visible rows only.
 //!
 //! The rows are indexed in three stages, each with the parameters it was computed with, like a
@@ -346,22 +346,41 @@ impl TableView {
     /// is computed again. The objects no longer in the list leave the selection: the event of
     /// the new selection, if it changed.
     pub fn prepare(&mut self, document: &Document) -> Option<Event> {
+        let event = self.follow(document);
+        self.arrange(document.store());
+        event
+    }
+
+    /// The part of [`TableView::prepare`] that a table needs even hidden: its list, and the
+    /// selection of the objects still in it. At a new revision, the rows shown, positions in the
+    /// former list, are emptied until [`TableView::arrange`].
+    pub(crate) fn follow(&mut self, document: &Document) -> Option<Event> {
         let revision = document.revision();
         let store = document.store();
-        let mut event = None;
-        if self.revision != Some(revision) {
-            self.holder = self.find_holder(store);
-            self.base = (self.holder)
-                .map(|(parent, list)| store.children(parent, list).to_vec())
-                .unwrap_or_default();
-            self.revision = Some(revision);
-            self.text_keys.clear();
-            self.filter_texts = None;
-            self.prepared.forget_answers();
-            self.forget_open_content();
-            self.sorted_for = None;
+        if self.revision == Some(revision) {
+            return None;
+        }
+        self.holder = self.find_holder(store);
+        self.base = (self.holder)
+            .map(|(parent, list)| store.children(parent, list).to_vec())
+            .unwrap_or_default();
+        self.revision = Some(revision);
+        self.text_keys.clear();
+        self.filter_texts = None;
+        self.prepared.forget_answers();
+        self.forget_open_content();
+        self.sorted.clear();
+        self.sorted_for = None;
+        self.rows.clear();
+        self.forget_removed(store)
+    }
+
+    /// The other part, for a table shown: its icons, its styles and its rows, sorted and filtered,
+    /// for the list of the last [`TableView::follow`].
+    fn arrange(&mut self, store: &Store) {
+        // The first time for this list.
+        if self.sorted_for.is_none() {
             self.prepare_looks(store);
-            event = self.forget_removed(store);
         }
         // Each stage compares its key in place, and clears the key of the next one when it
         // computes again: nothing is cloned in a frame where nothing changed.
@@ -379,7 +398,6 @@ impl TableView {
             }
         }
         self.fill_open_filter(store);
-        event
     }
 
     /// Evaluates for every row the icons and the styles whose conditions compare an object to its
@@ -892,7 +910,13 @@ impl TableView {
     /// The object that takes the place of the objects `deleted`, before their deletion: the
     /// first row shown after the last row deleted, else the last row shown before it, else none.
     /// In O(rows shown).
-    pub(crate) fn replacement(&self, deleted: &HashSet<ObjectId>) -> Option<ObjectId> {
+    pub(crate) fn replacement(
+        &mut self,
+        deleted: &HashSet<ObjectId>,
+        store: &Store,
+    ) -> Option<ObjectId> {
+        // Hidden by a tab, it may not have its rows.
+        self.arrange(store);
         let shown = self.shown();
         let last = (0..self.rows.len()).rev().find(|&row| {
             shown
@@ -1278,6 +1302,8 @@ impl<'a> TableRef<'a> {
 mod choice_tests;
 #[cfg(test)]
 mod class_tests;
+#[cfg(test)]
+mod hidden_tests;
 #[cfg(test)]
 mod icon_tests;
 #[cfg(test)]

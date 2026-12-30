@@ -7,8 +7,10 @@
 //! allocation, except for `Unique` (the values of the neighbours, counted once per container
 //! by an [`Evaluator`]) and `Cycle` (the objects reached so far).
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -77,28 +79,48 @@ impl<'s> ValueKey<'s> {
     }
 }
 
-/// The neighbours of one `Unique` term in one container, for an attribute of one type. The term
-/// is known by its address: the conditions live in the model, which outlives the evaluator, and
-/// a term gives the same attribute name and the same `among` for every object.
+/// The answers to the `Unique` terms asked of the objects of one store. They can be kept after the
+/// [`Evaluator`] that found them, until a value of the store changes: their owner then replaces
+/// them. They hold identifiers and no value, which would borrow the store.
+///
+/// A `RefCell`, like a `mutable` member in C++: they are completed while they are read.
+#[derive(Debug, Default)]
+pub struct UniqueAnswers(RefCell<HashMap<AnswerKey, HashSet<ObjectId>>>);
+
+/// One `Unique` term asked of the children of `container` in `holder`, for an attribute of one type.
+/// The term is known by its address: the conditions outlive the answers, and a term gives the same
+/// attribute name and the same `among` for every object. The set of the answers holds the children
+/// whose value is not unique.
 #[derive(Debug, PartialEq, Eq, Hash)]
-struct NeighbourKey {
+struct AnswerKey {
     container: ObjectId,
+    holder: RefId,
     term: usize,
     attr_type: AttrType,
 }
 
-/// The neighbours counted for one [`NeighbourKey`]: the references whose children were counted,
-/// and the number of children with each value.
+impl UniqueAnswers {
+    /// The number of lists whose neighbours were counted, for the tests.
+    #[doc(hidden)]
+    pub fn counted(&self) -> usize {
+        self.0.borrow().len()
+    }
+}
+
+/// Where an evaluator keeps the answers to the `Unique` terms.
 #[derive(Debug)]
-struct Neighbours<'s> {
-    references: Vec<RefId>,
-    counts: HashMap<ValueKey<'s>, u32>,
+enum Answers<'s> {
+    /// Nowhere, for a single evaluation.
+    None,
+    Own(UniqueAnswers),
+    /// They outlive it.
+    Kept(&'s UniqueAnswers),
 }
 
 /// Evaluates conditions on the objects of one store, which does not change while it lives.
 ///
-/// The first `Unique` evaluated for a container counts once the values of its neighbours; the
-/// next ones, for the other children of that container, look their value up in that table. The
+/// The first `Unique` evaluated for a list counts once the values of the neighbours, and answers for
+/// all the objects of the list; the next ones, for these objects, look the answer up. The
 /// cost of validating a package of `n` classes is thus linear in `n`, not quadratic (like a
 /// `HashMap<String, Integer>` of counts in Java).
 #[derive(Debug)]
@@ -106,8 +128,7 @@ pub struct Evaluator<'s> {
     store: &'s Store,
     /// For the store of a draft, the document that it was copied from.
     document: Option<&'s Store>,
-    /// `None` for a single evaluation ([`holds`]): no table, a scan.
-    neighbours: Option<HashMap<NeighbourKey, Neighbours<'s>>>,
+    answers: Answers<'s>,
 }
 
 impl<'s> Evaluator<'s> {
@@ -115,7 +136,16 @@ impl<'s> Evaluator<'s> {
         Evaluator {
             store,
             document: None,
-            neighbours: Some(HashMap::new()),
+            answers: Answers::Own(UniqueAnswers::default()),
+        }
+    }
+
+    /// Reads in `answers` those of the `Unique` terms, and adds those that it finds.
+    pub fn keeping(store: &'s Store, answers: &'s UniqueAnswers) -> Evaluator<'s> {
+        Evaluator {
+            store,
+            document: None,
+            answers: Answers::Kept(answers),
         }
     }
 
@@ -125,7 +155,7 @@ impl<'s> Evaluator<'s> {
         Evaluator {
             store,
             document: None,
-            neighbours: None,
+            answers: Answers::None,
         }
     }
 
@@ -310,7 +340,7 @@ impl<'s> Evaluator<'s> {
     /// `true` if no neighbour of `obj` has its value of the attribute named `attr`: the other
     /// children of its container in the references named `among`, or in the reference that holds
     /// it when `among` is empty. A neighbour without such an attribute of the same type, or a
-    /// value absent, does not count. `term` identifies the `Unique` (see [`NeighbourKey`]).
+    /// value absent, does not count. `term` identifies the `Unique` (see [`AnswerKey`]).
     fn unique(
         &mut self,
         term: usize,
@@ -332,36 +362,44 @@ impl<'s> Evaluator<'s> {
             return true;
         };
         let attr_type = model.attribute(own).attr_type();
-        let Some(tables) = &mut self.neighbours else {
-            // A single evaluation: the first neighbour of the same value decides.
-            let references = neighbour_references(store, container, holder, among);
-            return !references.iter().any(|&reference| {
-                store.children(container, reference).iter().any(|&child| {
-                    child != obj && neighbour_value(store, child, attr, attr_type) == Some(value)
-                })
-            });
+        // The answers are those of the values stored.
+        let is_stored = ValueKey::of(store.get(obj, own)) == Some(value);
+        let answers = match &self.answers {
+            Answers::Own(answers) if is_stored => answers,
+            Answers::Kept(answers) if is_stored => answers,
+            // The first neighbour of the same value decides.
+            _ => {
+                let references = neighbour_references(store, container, holder, among);
+                return !references.iter().any(|&reference| {
+                    store.children(container, reference).iter().any(|&child| {
+                        child != obj
+                            && neighbour_value(store, child, attr, attr_type) == Some(value)
+                    })
+                });
+            }
         };
-        let key = NeighbourKey {
+        let key = AnswerKey {
             container,
+            holder,
             term,
             attr_type,
         };
-        let neighbours = tables.entry(key).or_insert_with(|| {
+        let mut answers = answers.0.borrow_mut();
+        let repeated = answers.entry(key).or_insert_with(|| {
             let references = neighbour_references(store, container, holder, among);
-            let counts = count_values(store, container, &references, attr, attr_type);
-            Neighbours { references, counts }
+            repeated_children(store, container, holder, &references, attr, attr_type)
         });
-        // `obj` itself is counted with its stored value if it is among the children counted.
-        let counted_self = neighbours.references.contains(&holder)
-            && ValueKey::of(store.get(obj, own)) == Some(value);
-        let same = neighbours.counts.get(&value).copied().unwrap_or(0) - u32::from(counted_self);
-        same == 0
+        !repeated.contains(&obj)
     }
 
-    /// The number of tables of neighbours built so far.
+    /// The number of lists whose neighbours were counted so far.
     #[cfg(test)]
-    pub(crate) fn tables(&self) -> usize {
-        self.neighbours.as_ref().map_or(0, HashMap::len)
+    pub(crate) fn counted(&self) -> usize {
+        match &self.answers {
+            Answers::None => 0,
+            Answers::Own(answers) => answers.counted(),
+            Answers::Kept(answers) => answers.counted(),
+        }
     }
 }
 
@@ -409,23 +447,46 @@ fn neighbour_value<'s>(
     ValueKey::of(store.get(child, theirs))
 }
 
-/// The number of children with each value, among the children of `container` in `references`.
-fn count_values<'s>(
-    store: &'s Store,
+/// The children of `container` in `holder` of which a neighbour, among its children in
+/// `references`, has the same value. Each value is read once: it is the whole cost.
+fn repeated_children(
+    store: &Store,
     container: ObjectId,
+    holder: RefId,
     references: &[RefId],
     attr: &str,
     attr_type: AttrType,
-) -> HashMap<ValueKey<'s>, u32> {
-    let mut counts = HashMap::new();
+) -> HashSet<ObjectId> {
+    let value_of = |child| neighbour_value(store, child, attr, attr_type);
+    let lengths = (references.iter()).map(|&reference| store.children(container, reference).len());
+    // The values met, most often all different; with the first child of `holder` that has it, until
+    // another child is found.
+    let mut met: HashMap<ValueKey<'_>, Option<ObjectId>> = HashMap::with_capacity(lengths.sum());
+    let mut repeated = HashSet::new();
     for &reference in references {
         for &child in store.children(container, reference) {
-            if let Some(value) = neighbour_value(store, child, attr, attr_type) {
-                *counts.entry(value).or_insert(0) += 1;
+            let Some(value) = value_of(child) else {
+                continue;
+            };
+            let listed = (reference == holder).then_some(child);
+            match met.entry(value) {
+                Entry::Vacant(entry) => {
+                    entry.insert(listed);
+                }
+                Entry::Occupied(mut entry) => {
+                    repeated.extend(entry.get_mut().take());
+                    repeated.extend(listed);
+                }
             }
         }
     }
-    counts
+    if !references.contains(&holder) {
+        let children = store.children(container, holder).iter().copied();
+        repeated.extend(
+            children.filter(|&child| value_of(child).is_some_and(|value| met.contains_key(&value))),
+        );
+    }
+    repeated
 }
 
 /// The object reached from `obj` by the single references `via` (`obj` itself if there is

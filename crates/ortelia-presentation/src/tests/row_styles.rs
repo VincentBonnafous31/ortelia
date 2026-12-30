@@ -1,16 +1,18 @@
 //! Tests of the styles of the rows of a content in a table (specification `styles`), on the blocks
 //! of `section_columns`: titles and notes.
 
+use ortelia_model::value::OwnedValue;
 use serde_json::{Value, json};
+use tempfile::TempDir;
 
 use crate::test_support::equal;
 use crate::tests::config_paths::apply;
 use crate::tests::content::{revision, run};
-use crate::tests::label_editor::type_label;
+use crate::tests::label_editor::{type_label, type_only};
 use crate::tests::section_columns::{
     application_with, choose_columns, presentation, row, select, table,
 };
-use crate::{AppState, CellStyle, Color, FormIntent};
+use crate::{AppState, CellStyle, Color, ContentId, FormIntent};
 
 const RED: Color = Color([0xff, 0, 0]);
 
@@ -104,18 +106,91 @@ fn style_of_a_column() {
     assert_eq!(cell(&state, 2, "Nom"), own);
 }
 
-/// A condition that compares a row to its neighbours: those of the copy.
-#[test]
-fn duplicates_of_the_copy() {
-    let (_dir, mut state) = application_with(|app, _| {
+/// The blocks, in red if another one has the same name.
+fn with_duplicates() -> (TempDir, AppState) {
+    application_with(|app, _| {
         declare(app);
         let unique = json!({ "_type_": "Unique", "path": "nom" });
         let twice = json!({ "_type_": "Not", "condition": unique });
         presentation(app, "Bloc")["style"] = json!({ "rules": [
             { "when": twice, "style": "urgent" } ] });
-    });
+    })
+}
+
+/// How many times the neighbours were counted since the last change.
+fn counted(state: &AppState) -> usize {
+    table(state).0.answers_counted()
+}
+
+/// Scenario "Nom rendu double puis annulé": the neighbours of the copy.
+#[test]
+fn duplicates_of_the_copy() {
+    let (_dir, mut state) = with_duplicates();
     assert_eq!(red(&state), [false; 3]);
     let line = row(&state, 2);
     type_label(&mut state, line, "Nom", "un");
+    assert_eq!(red(&state), [true, false, true]);
+    let line = row(&state, 1);
+    type_only(&mut state, &line, "Nom", "un");
+    assert_eq!(red(&state), [true; 3]);
+    run(
+        &mut state,
+        crate::Intent::form("proprietes", FormIntent::Cancel),
+    );
+    assert_eq!(red(&state), [false; 3]);
+}
+
+/// Scenario "Images sans modification".
+#[test]
+fn neighbours_counted_once() {
+    let (_dir, mut state) = with_duplicates();
+    assert_eq!(counted(&state), 0);
+    for _ in 0..3 {
+        assert_eq!(red(&state), [false; 3]);
+        state.prepare();
+        assert_eq!(counted(&state), 1);
+    }
+    let (form, cell) = table(&state);
+    let filter = form.filter_intent(cell, "un".into());
+    run(&mut state, filter);
+    assert_eq!(counted(&state), 1);
+    // The form of a row beside the table: the contents are computed again, not the neighbours.
+    select(&mut state, 0);
+    assert_eq!(counted(&state), 1);
+}
+
+/// The same in a text being typed, from the first character, which makes the copy.
+#[test]
+fn neighbours_counted_once_while_typing() {
+    let (_dir, mut state) = with_duplicates();
+    let line = row(&state, 2);
+    for (text, expected) in [("u", [false; 3]), ("un", [true, false, true])] {
+        type_only(&mut state, &line, "Nom", text);
+        for _ in 0..2 {
+            assert_eq!(red(&state), expected);
+            state.prepare();
+            assert_eq!(counted(&state), 1, "{text}");
+        }
+    }
+}
+
+/// Scenario "Document modifié ailleurs".
+#[test]
+fn neighbours_of_the_document_changed() {
+    let (_dir, mut state) = with_duplicates();
+    assert_eq!(red(&state), [false; 3]);
+    let objects = [0, 2].map(|index| match row(&state, index).object {
+        ContentId::Document(obj) => obj,
+        ContentId::Draft(_) => panic!("no copy yet"),
+    });
+    state.change_document(|document| {
+        let store = document.store();
+        let nom = |obj| store.model().class(store.class_of(obj)).attribute("nom");
+        let [first, last] = objects.map(|obj| (obj, nom(obj).expect("nom")));
+        let name = OwnedValue::from(store.get(first.0, first.1));
+        let edited = document.edit().set(last.0, last.1, name.as_value());
+        edited.expect("a name");
+    });
+    state.prepare();
     assert_eq!(red(&state), [true, false, true]);
 }

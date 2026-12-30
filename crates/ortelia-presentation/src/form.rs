@@ -211,6 +211,9 @@ pub struct FormView {
     /// The number of the changes of the texts of the contents (see
     /// [`FormRef::content_version`]).
     content_version: u64,
+    /// What the conditions of its rows that compare them to their neighbours found, until the
+    /// values change.
+    answers: looks::KeptAnswers,
     /// The problems of the objects of the drafts that have some, by content field and object
     /// of the draft, computed with `layout`.
     draft_problems: HashMap<(RefId, ObjectId), Vec<Problem>>,
@@ -508,6 +511,7 @@ impl FormView {
             focus: None,
             revealed: None,
             content_version: 0,
+            answers: looks::KeptAnswers::default(),
             draft_problems: HashMap::new(),
             drafts_key: None,
             conditions: typing::Conditions::of(model),
@@ -692,6 +696,8 @@ impl FormView {
             }
         }
         self.tree_classes = tree_classes;
+        // The conditions are known by their address.
+        self.forget_answers();
         if self.created.is_some() {
             self.remove_dialog_buttons();
         }
