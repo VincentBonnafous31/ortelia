@@ -65,7 +65,7 @@ impl Drawer<'_> {
                 ui.push_id(content.class, |ui| {
                     drawer.draw_grid(ui, grid, layout, width)
                 });
-                self.intents.append(&mut drawer.intents);
+                self.take(drawer);
             }
         });
     }
@@ -163,7 +163,7 @@ impl Drawer<'_> {
                     });
                 });
             }
-            self.intents.append(&mut drawer.intents);
+            self.take(drawer);
         }
         // The values among of an enum: one box per literal, named by it.
         for (literal, checked) in row.literals.iter().flatten() {

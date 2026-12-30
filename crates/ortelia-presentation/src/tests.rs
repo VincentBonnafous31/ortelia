@@ -20,6 +20,7 @@ mod imported_models;
 pub(crate) mod label_editor;
 mod language;
 pub(crate) mod links;
+pub(crate) mod list_sizes;
 mod menu_editor;
 pub(crate) mod model_editor;
 pub(crate) mod presentation_editor;

@@ -21,7 +21,7 @@ Une application est un dossier :
 | `*.model.json` | le modèle : ce que sont les données |
 | les fichiers de données | un fichier JSON par source |
 | `icons/` | les icônes, en SVG |
-| `app.session.json` | vos réglages (tailles, tri, langue) ; le supprimer ramène ceux de l'application |
+| `app.session.json` | vos réglages (tailles, séparations, tri, langue) ; le supprimer ramène ceux de l'application |
 
 **Le modèle** décrit des classes, leurs attributs et leurs références. Une référence *contient* ses objets (un annuaire contient des personnes) ou les *désigne* (une personne désigne son responsable). Tous les objets forment un arbre, qui part d'un objet de la **classe racine**.
 
@@ -116,7 +116,7 @@ Un titre ou un menu cite un texte par sa clé. Le bouton `+` après le champ cr�
 
 ### Présenter les classes
 
-Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ, à retoucher dans les onglets sous la table.
+Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ, à retoucher dans les onglets sous la table. Comme partout où une liste a une fiche, tirer la séparation donne plus de place à l'une ou à l'autre.
 
 - **Libellé / Icône / Style / Arbre** : le nom d'un objet (un attribut, ou un texte comme `{prenom} {nom}`), son icône, avec des règles et des décorations selon des conditions, le [style](#styles) de ses lignes, et ce qu'un arbre montre sous lui. Dans le texte d'un libellé, la partie entre `<i>` et `</i>` est en italique dans les arbres, et disparaît quand rien de ce qu'elle cite n'a de valeur : `{name} <i><- {superClass}</i>`.
 - **Table** : le filtre, celui de chaque colonne, le nombre d'éléments, l'icône de l'objet au début de chaque ligne et les en-têtes ; les colonnes, leur largeur et leur format, une icône et un [style](#styles) par colonne, le tri de départ. Cinq cases disent ce que l'utilisateur change : trier, élargir et déplacer les colonnes, les choisir, et garder ces réglages d'une ouverture à l'autre. Dans un formulaire, une table ne suit que les deux premières, et ses colonnes ne se filtrent pas. L'onglet **Filtres préparés** donne un nom et un libellé à une condition, de la même sorte que celles des icônes. **Actif à l'ouverture** choisit ce filtre au départ ; un seul peut l'être. Les filtres préparés ne servent que dans les vues. Ces réglages valent pour toutes les tables de la classe, vues et formulaires ; pour en avoir de différents dans une vue, lui donner un autre jeu de présentations. Sans section **Table**, une table n'a ni filtre ni nombre d'éléments. Sans colonne déclarée, elle a une colonne par attribut. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent. Une colonne **Masquée** est prête, avec sa largeur et son format, mais ne se montre pas au départ.
@@ -372,7 +372,7 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
    - **Arbre** : supprimer `interventions` des enfants.
 2. Onglet **Formulaire**.
    - Sélectionner `Champ : latitude`, ajouter un **Groupe** ; bouton `+` de son libellé : clé `groupe-position`, texte `Position`. Y glisser `latitude`, `longitude` et `altitude`, dans cet ordre.
-   - Sélectionner `Champ : description`, ajouter un **Champ** de chemin `interventions`. Widget **Contenu et fiche**, **Liste** : **Table du contenu**. **Place de la fiche** : **En dessous**, ou **À droite** pour essayer. Les colonnes viennent de la présentation d'`Intervention`, ci-dessous ; les autres attributs se montrent dans la fiche.
+   - Sélectionner `Champ : description`, ajouter un **Champ** de chemin `interventions`. Widget **Contenu et fiche**, **Liste** : **Table du contenu**. **Place de la fiche** : **En dessous**, ou **À droite** pour essayer. La séparation entre la table et la fiche se tire à la souris, et un double-clic lui rend sa place de départ ; elle est la même pour toutes les stations, et retrouvée à l'ouverture suivante. Les colonnes viennent de la présentation d'`Intervention`, ci-dessous ; les autres attributs se montrent dans la fiche.
    - `Champ : description` : widget **Zone de texte** de `3` lignes.
 3. Onglet **Table** : cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes** ; le filtre et le nombre d'éléments le sont déjà. Cocher **Masquée** pour `latitude` et `longitude`, de largeur `100`, et supprimer `description` : un clic droit sur un en-tête les proposera toutes les trois. Colonne `code` : cocher **Style**, de style par défaut `code`. Onglet **Tri** : ajouter un critère, `code`. Onglet **Filtres préparés**, en ajouter trois ; le libellé se crée par son bouton `+` :
 

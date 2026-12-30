@@ -104,15 +104,9 @@ Afficher de gros volumes de logs, en lecture seule : une table des lignes (heure
 
 Étape 5 de l'application en cours. Les formulaires du mode design sont les plus chargés : c'est là que les défauts se voient. Une correction reste une option ou une règle valable pour toute application.
 
-1. **Une place fixe pour une liste et sa fiche** (`ContentWithForm`). Aujourd'hui, la hauteur de la table ou de l'arbre dépend de la fiche montrée dessous : elle change à chaque sélection. À la place :
-   - une séparation que l'on déplace, que la fiche soit dessous ou à droite ;
-   - sa position gardée dans l'état de session, y compris celui de la fenêtre de design ;
-   - la liste et la fiche défilent chacune de leur côté, et occupent à elles deux toute la place disponible.
-
-   À décider : ce qui partage une même position (chaque champ de chaque classe, ou tout le formulaire), et le cas d'une fiche qui contient elle-même une liste avec sa fiche.
-2. **Un clic sélectionne une ligne sans rien ouvrir**. Aujourd'hui, un clic sur une liste de choix l'ouvre aussitôt. Quand la table n'a que cette colonne, comme les règles d'un style, il ne reste presque aucun endroit où cliquer pour seulement voir la fiche d'une ligne. À décider : le premier clic sélectionne et le second modifie, ou une table avec fiche montre des textes et la fiche seule modifie.
-3. **Conditions** : un composant plus simple à lire et à construire.
-4. **Formulaires**, bonnes pratiques à appliquer :
+1. **Un clic sélectionne une ligne sans rien ouvrir**. Aujourd'hui, un clic sur une liste de choix l'ouvre aussitôt. Quand la table n'a que cette colonne, comme les règles d'un style, il ne reste presque aucun endroit où cliquer pour seulement voir la fiche d'une ligne. À décider : le premier clic sélectionne et le second modifie, ou une table avec fiche montre des textes et la fiche seule modifie.
+2. **Conditions** : un composant plus simple à lire et à construire.
+3. **Formulaires**, bonnes pratiques à appliquer :
    - libellé et champ sur la même ligne, libellés alignés à droite ;
    - peu de niveaux imbriqués ;
    - un champ sans objet rendu non modifiable plutôt que masqué (aujourd'hui, une condition ne sait que masquer) ;

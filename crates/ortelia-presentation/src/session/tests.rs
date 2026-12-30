@@ -36,6 +36,7 @@ fn state(order: SortOrder) -> SessionFile {
                 prepared_filter: Some("maries".to_owned()),
                 follow_selection: Some(false),
             }),
+            form: None,
         }],
         containers: vec![ContainerSession {
             id: "principal".to_owned(),

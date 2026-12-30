@@ -12,7 +12,7 @@ use super::dialogs::DialogKind;
 use super::{AppState, DEFAULT_SIZE, DEFAULT_TITLE, OpenedApp, WindowViewModel};
 use crate::labels::LabelLookup;
 use crate::language::Initial;
-use crate::layout::{LayoutNode, ViewContent, WindowLayout};
+use crate::layout::{LayoutNode, ViewContent, ViewNode, WindowLayout};
 use crate::session::{
     ContainerSession, SessionFile, SourceSession, SplitSession, TabsSession, TreeSession,
     ViewSession, WindowSession,
@@ -94,7 +94,7 @@ impl AppState {
     /// application does not have are ignored, as are the shares of a split that are not one
     /// per child, each finite and strictly positive.
     fn restore(&mut self, saved: &SessionFile, file: &Path) {
-        self.design_window = saved.design.and_then(design::DesignWindow::restored);
+        self.restore_design(saved);
         if let Some(window) = &saved.window {
             if let Some(width) = window
                 .width
@@ -115,8 +115,8 @@ impl AppState {
         tracing::info!(path = %file.display(), views, containers, "session state restored");
     }
 
-    /// Restores the tables, the following of the trees and the shares of the splits of `saved`:
-    /// the numbers of the tables and of the splits restored.
+    /// Restores the tables, the sizes of the lists of the forms, the following of the trees and the
+    /// shares of the splits of `saved`: the numbers of the views and of the splits restored.
     pub(crate) fn restore_views(&mut self, saved: &SessionFile) -> (usize, usize) {
         let mut restored = 0;
         let mut restored_containers = 0;
@@ -127,6 +127,7 @@ impl AppState {
             // Two fields borrowed apart: the model read, the tables changed.
             let model = context.document().model();
             for view in layout.views_mut() {
+                restored += usize::from(restore_form(view, &saved.views, model));
                 // The following of the selection of a tree that still has the button; the first
                 // entry of the identifier counts, as for the tables.
                 let saved_tree = saved.trees.iter().find(|t| t.view == view.id());
@@ -186,7 +187,7 @@ impl AppState {
             // application keeps following the system.
             language: (app.wanted.chosen).then(|| app.wanted.language.clone()),
             sources: source_sessions(chosen_locations(&app.context)),
-            design: self.design_window.map(design::DesignWindow::session),
+            design: self.design_session(),
             ..layout_state(&app.layout, model, self.reported_window_size())
         })
     }
@@ -291,6 +292,7 @@ impl AppState {
             is_design: false,
             system_languages: Vec::new(),
             design_window: None,
+            design_views: None,
             preview: None,
             stale: None,
             stale_lines: Vec::new(),
@@ -369,10 +371,11 @@ fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32
                 ViewContent::Table(table) => Some(ViewSession {
                     id: view.id().to_owned(),
                     table: Some(table.session(layout::table_model(table.document(), model))),
+                    form: None,
                 }),
-                // A form keeps nothing in the session state, nor a tree: the identifiers of
-                // its objects last only for the session.
-                ViewContent::Form(_) | ViewContent::Tree(_) | ViewContent::Empty => None,
+                ViewContent::Form(_) => form_session(view, model),
+                // Nothing of the objects of a tree: their identifiers last only for the session.
+                ViewContent::Tree(_) | ViewContent::Empty => None,
             })
             .collect(),
         containers: (layout.splits().into_iter())
@@ -405,6 +408,29 @@ fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32
             .collect(),
         design: None,
     }
+}
+
+/// The state of `view`, if it is a form whose lists the user sized.
+pub(crate) fn form_session(view: &ViewNode, model: &Model) -> Option<ViewSession> {
+    let ViewContent::Form(form) = &view.content else {
+        return None;
+    };
+    Some(ViewSession {
+        id: view.id().to_owned(),
+        table: None,
+        form: Some(form.session(model)?),
+    })
+}
+
+/// Restores the sizes of the lists of `view`, if it is a form that `saved` names: `true` then.
+pub(crate) fn restore_form(view: &mut ViewNode, saved: &[ViewSession], model: &Model) -> bool {
+    let mut entries = saved.iter().filter(|saved| saved.id == view.id());
+    let saved = entries.find_map(|saved| saved.form.as_ref());
+    let (Some(saved), ViewContent::Form(form)) = (saved, &mut view.content) else {
+        return false;
+    };
+    form.restore(saved, model);
+    true
 }
 
 /// A size of the window, kept within the bounds of `window` in `app.json`.

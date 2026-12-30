@@ -176,17 +176,15 @@ fn keyboard() {
     assert_eq!(press(Key::ArrowRight), Some(3));
 }
 
-/// Scenarios "Long formulaire" and "Place laissée libre": the tree fills the view, gives way to
-/// the settings of the node selected, which stays in sight, and scrolls to a node that the arrows
-/// reach.
+/// Scenarios "Long formulaire" and "Place laissée libre": the settings of the node selected are in
+/// sight under the tree, which keeps its height and its rows, and scrolls to a node that the
+/// arrows reach.
 #[test]
 fn long_tree() {
     let mut harness = items(50);
     let view = view(&harness, Role::Label);
     let full = tree(&harness).rect();
-    let gap = view.bottom() - full.bottom();
-    assert!((0.0..60.0).contains(&gap), "{full:?} {view:?}");
-    // The last row wholly in sight, which the settings will cover.
+    // The last row wholly in sight.
     let last = (0..50)
         .map(|i| format!("I{i:03}"))
         .filter(|name| {
@@ -195,13 +193,12 @@ fn long_tree() {
         })
         .last()
         .expect("a row");
-    // More frames than a click takes: the tree shrinks, then its scrolling is animated.
-    tree(&harness).get_by_label(&last).click();
+    let place = tree(&harness).get_by_label(&last).rect();
+    click(&mut harness, &last);
     harness.run_steps(12);
     let area = tree(&harness).rect();
-    assert!(area.bottom() < full.bottom(), "{area:?} {full:?}");
-    let row = tree(&harness).get_by_label(&last).rect();
-    assert!(area.expand(1.0).contains_rect(row), "{area:?} {row:?}");
+    assert_eq!(area, full);
+    assert_eq!(tree(&harness).get_by_label(&last).rect(), place);
     let name = form(&harness)
         .get_by_role_and_label(Role::TextInput, "name")
         .rect();
@@ -213,6 +210,16 @@ fn long_tree() {
     }
     let row = tree(&harness).get_by_label("I040").rect();
     assert!(area.expand(1.0).contains_rect(row), "{area:?} {row:?}");
+}
+
+/// A tree without nodes has the size of any other, and its separator.
+#[test]
+fn empty_tree() {
+    let (full, empty) = (items(50), items(0));
+    assert_eq!(tree(&empty).rect(), tree(&full).rect());
+    let separator =
+        |harness: &Harness<'_, Recorder>| form(harness).get_by_role(Role::Splitter).rect();
+    assert_eq!(separator(&empty), separator(&full));
 }
 
 /// The typing in the settings keeps the focus and the cursor when the content is copied, and
