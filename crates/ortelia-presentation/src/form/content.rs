@@ -1099,6 +1099,7 @@ impl FormView {
             return;
         }
         let since = std::mem::replace(&mut self.drafts_revision, revision);
+        self.answers.document_changed();
         // A draft prepared is kept too while its content is the same: a dialog open on one of its
         // rows declares an object, then answers this row.
         self.strip_lost_rows(document.store());
@@ -1189,6 +1190,7 @@ impl FormView {
         let obj = in_draft(draft, object);
         let done = obj.is_some_and(|obj| op(draft, obj));
         if done {
+            self.answers.copy_changed(field);
             // A draft prepared is a change from now on; its objects keep their identifiers.
             if self.is_prepared(field) {
                 self.prepared.retain(|&prepared| prepared != field);
@@ -1464,6 +1466,7 @@ impl FormView {
         validation: &ValidationState,
     ) -> HashMap<(RefId, ObjectId), Severity> {
         self.texts_changed();
+        self.forget_copy_answers();
         self.columns = (contents.iter())
             .filter(|content| content.table && !content.hidden)
             .map(|content| {

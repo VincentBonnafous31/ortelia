@@ -116,10 +116,9 @@ Bien plus tard :
 
 Étape 4 de l'application en cours, un changement par ligne, dans cet ordre :
 
-1. **Gros volumes** : mesurer l'ouverture, le tri, le filtre et le défilement avec 100 000 lignes, filtres et styles compris ; ne pas calculer les lignes d'une table cachée par un onglet ; dans la table d'un formulaire, garder d'un dessin à l'autre les voisins comptés par une icône ou un style (`Unique`).
-2. **Export** en CSV, XML et JSON, par une action.
-3. **Listes rassemblées** : les interventions de toutes les stations dans une table, avec une colonne lue sur le parent, le nom de la station.
-4. **Regroupement des lignes**.
+1. **Export** en CSV, XML et JSON, par une action.
+2. **Listes rassemblées** : les interventions de toutes les stations dans une table, avec une colonne lue sur le parent, le nom de la station.
+3. **Regroupement des lignes**.
 
 ## Formulaire
 

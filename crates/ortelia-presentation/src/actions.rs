@@ -705,8 +705,8 @@ impl AppState {
         let store = context.document().store();
         // Computed while the objects still exist.
         let deleted: HashSet<ObjectId> = objects.iter().copied().collect();
-        let replacement = match &node.content {
-            ViewContent::Table(table) => table.replacement(&deleted),
+        let replacement = match &mut node.content {
+            ViewContent::Table(table) => table.replacement(&deleted, store),
             ViewContent::Tree(tree) => tree.replacement(&deleted, store),
             ViewContent::Form(_) | ViewContent::Empty => None,
         };

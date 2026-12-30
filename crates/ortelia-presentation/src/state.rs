@@ -427,14 +427,8 @@ impl AppState {
         // Three fields borrowed apart: the document read, the layout changed, the broker read.
         let document = context.document();
         let problems = problems.as_ref().map(problems::ProblemsDocument::document);
-        // All the widgets first, then the events. (The loop holds every view mutably: nothing could
-        // be delivered within it.)
-        let mut events = Vec::new();
-        for view in layout.views_mut() {
-            if let Some(event) = view.prepare(document, problems) {
-                events.push((view.id().to_owned(), event));
-            }
-        }
+        // All the widgets first, then the events.
+        let events = layout.prepare(document, problems);
         let has_events = !events.is_empty();
         for (source, event) in events {
             // Delivered only: the tab stacks keep their tab, the user selected nothing.
@@ -445,9 +439,7 @@ impl AppState {
         if has_events {
             // An event may have given its list to a table, whose rows are not computed yet. Nothing
             // more is sent: a selection received holds only objects of the list.
-            for view in layout.views_mut() {
-                view.prepare(document, problems);
-            }
+            layout.prepare(document, problems);
         }
         // A form whose object or document changed since its last intent shows the right cells,
         // with the analysis of the revision (validated once per revision).

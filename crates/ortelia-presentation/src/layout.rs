@@ -58,6 +58,20 @@ impl WindowLayout {
         (self.root.as_mut()).map_or_else(Vec::new, LayoutNode::views_mut)
     }
 
+    /// Brings the widgets of the views up to date (see [`ViewNode::prepare`]), at each frame. The
+    /// events that they send, each with the view that sends it.
+    pub(crate) fn prepare(
+        &mut self,
+        document: &Document,
+        problems: Option<&Document>,
+    ) -> Vec<(String, Event)> {
+        let mut events = Vec::new();
+        if let Some(root) = &mut self.root {
+            root.prepare(document, problems, true, &mut events);
+        }
+        events
+    }
+
     pub(crate) fn splits(&self) -> Vec<&SplitNode> {
         (self.root.as_ref()).map_or_else(Vec::new, LayoutNode::splits)
     }
@@ -388,6 +402,34 @@ impl LayoutNode {
         }
     }
 
+    /// Brings its views up to date, and adds their events to `events` (see
+    /// [`WindowLayout::prepare`]); `is_shown`: no tab hides this node.
+    fn prepare(
+        &mut self,
+        document: &Document,
+        problems: Option<&Document>,
+        is_shown: bool,
+        events: &mut Vec<(String, Event)>,
+    ) {
+        if let LayoutNode::View(view) = self {
+            let event = view.prepare(document, problems, is_shown);
+            events.extend(event.map(|event| (view.id.clone(), event)));
+            return;
+        }
+        for rank in 0..self.children().len() {
+            let is_shown = is_shown && self.shows_child(rank);
+            self.children_mut()[rank].prepare(document, problems, is_shown, events);
+        }
+    }
+
+    /// `false` for a tab that is not the current one.
+    fn shows_child(&self, rank: usize) -> bool {
+        match self {
+            LayoutNode::TabStack(stack) => stack.current == rank,
+            LayoutNode::Split(_) | LayoutNode::View(_) => true,
+        }
+    }
+
     /// The nodes of the tree, depth first, each before its children.
     fn nodes(&self) -> Vec<&LayoutNode> {
         let mut nodes = Vec::new();
@@ -433,11 +475,8 @@ impl LayoutNode {
 
     /// `true` if the content `id` is on the screen: no tab hides it.
     fn shows(&self, id: &str) -> bool {
-        let shown = match self {
-            LayoutNode::TabStack(stack) => std::slice::from_ref(&stack.children[stack.current]),
-            node => node.children(),
-        };
-        self.id() == id || shown.iter().any(|child| child.shows(id))
+        let mut children = self.children().iter().enumerate();
+        self.id() == id || children.any(|(rank, child)| self.shows_child(rank) && child.shows(id))
     }
 
     /// The split or the tab stack that holds the content `id`, and the rank of `id` there.
@@ -618,24 +657,27 @@ impl ViewNode {
     }
 
     /// Brings the widget of the view up to date with its document, at each frame: `document`, or
-    /// `problems` for a table of the document of the problems. Returns the event the widget
+    /// `problems` for a table of the document of the problems. A table that is not on the screen
+    /// (`is_shown`) computes its rows once it is. Returns the event the widget
     /// sends, if this changed its selection: only a table or a tree has one, and never a table
     /// of the problems, whose selection changes only by a rebuild then.
     pub(crate) fn prepare(
         &mut self,
         document: &Document,
         problems: Option<&Document>,
+        is_shown: bool,
     ) -> Option<Event> {
         match &mut self.content {
-            ViewContent::Table(table) => match (table.document(), problems) {
-                (TableDocument::App, _) => table.prepare(document),
-                (TableDocument::Problems, Some(problems)) => {
-                    // Thrown away: a rebuild sends nothing.
-                    let _ = table.prepare(problems);
-                    None
-                }
-                (TableDocument::Problems, None) => None,
-            },
+            ViewContent::Table(table) => {
+                let is_app = table.document() == TableDocument::App;
+                let document = if is_app { document } else { problems? };
+                let event = match is_shown {
+                    true => table.prepare(document),
+                    false => table.follow(document),
+                };
+                // Thrown away for the problems: a rebuild sends nothing.
+                event.filter(|_| is_app)
+            }
             ViewContent::Tree(tree) => tree.prepare(document),
             ViewContent::Form(_) | ViewContent::Empty => None,
         }

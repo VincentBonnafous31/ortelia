@@ -92,6 +92,8 @@ fn stack_without_the_option() {
     let (_dir, mut state) = open(content);
     choose(&mut state, "Z1");
     assert_eq!(current(&state, "pile"), "stations");
+    show(&mut state, "zones");
+    state.prepare();
     assert_eq!(selected_names(&state, "zones"), ["Z1"]);
 }
 
@@ -194,8 +196,10 @@ fn selection_sent_by_the_current_tab() {
     content["children"][1] = table("autres", "/stations");
     let (_dir, mut state) = open(content);
     click(&mut state, "stations", "S1");
-    assert_eq!(selected_names(&state, "autres"), ["S1"]);
     assert_eq!(current(&state, "pile"), "stations");
+    show(&mut state, "autres");
+    state.prepare();
+    assert_eq!(selected_names(&state, "autres"), ["S1"]);
 }
 
 /// Scenario "Objet retiré de la sélection": the objects left are not a choice of the user.

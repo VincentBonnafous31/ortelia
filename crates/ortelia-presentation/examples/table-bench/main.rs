@@ -7,8 +7,10 @@
 //! rebuild of the document of the problems after the name of each person was emptied (under 200 ms
 //! for 100 000 problems), of the icons of a column whose condition compares each person to its
 //! neighbours (under 200 ms per revision), of the styles of its rows by the same condition, then of
-//! those of a page of rows by a condition on each person alone, and of the rebuild of the application after a change of
-//! its model in design mode (under 500 ms).
+//! those of a page of rows by a condition on each person alone, of a change of the document while a
+//! tab hides the table, sorted and filtered, of the styles by `Unique` of a page of rows of a form
+//! that shows the persons in a table, for the first image after a change then for the next one, and
+//! of the rebuild of the application after a change of its model in design mode (under 500 ms).
 //!
 //! ```text
 //! cargo xtask gen-data --model annuaire --count 100000 --out ~/annuaire-100k
@@ -127,6 +129,8 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     steps.push(timed_problems(path)?);
     steps.push(timed_icons(path, &view)?);
     steps.extend(timed_styles(path, &view)?);
+    steps.push(timed_hidden(path, &view)?);
+    steps.extend(timed_form_styles(path)?);
     steps.extend(timed_column_filter(path, &view)?);
     steps.push(timed_prepared_filter(path, &view)?);
     steps.push(timed_preview(path, &view)?);
@@ -349,7 +353,7 @@ fn timed_styles(path: &Path, view: &str) -> Result<[Step; 2], Vec<String>> {
     let styled = |when: serde_json::Value| {
         opened_with(path, |app| {
             app["styles"]["items"] = serde_json::json!([ { "name": "essai", "bold": true } ]);
-            for person in presentations_of_persons(app) {
+            for person in presentations_of(app, "Personne") {
                 let rules = serde_json::json!({ "rules": [ { "when": when, "style": "essai" } ] });
                 person["style"] = rules.clone();
                 person["table"]["columns"][0]["style"] = rules;
@@ -388,20 +392,126 @@ fn timed_styles(path: &Path, view: &str) -> Result<[Step; 2], Vec<String>> {
     Ok([revision, page])
 }
 
+/// Times a revision while a tab hides the table `view`, sorted and filtered: its rows are not
+/// computed.
+fn timed_hidden(path: &Path, view: &str) -> Result<Step, Vec<String>> {
+    let mut state = opened_with(path, |app| {
+        let content = app["window"]["content"].take();
+        app["window"]["content"] = serde_json::json!({ "_type_": "TabStack", "id": "essai",
+            "children": [ { "_type_": "Split", "id": "essai-1", "direction": "vertical",
+                "children": [ content, empty_view("essai-2") ] }, empty_view("essai-3") ] });
+    })?;
+    state.dispatch(Intent::table(view, TableIntent::SetFilter("d".into())));
+    state.prepare();
+    let (stack, tab) = ("essai".into(), "essai-3".into());
+    state.dispatch(Intent::ShowTab { stack, tab });
+    state.prepare();
+    rename_first(&mut state);
+    let name = "change while a tab hides the table (validation and tree included)";
+    let step = timed(&mut state, view, name, None);
+    // Otherwise, a table shown would be measured.
+    match step.rows {
+        Some(0) => Ok(Step { rows: None, ..step }),
+        _ => Err(vec!["the table hidden has rows".to_owned()]),
+    }
+}
+
+/// Gives `content` to the window, without its menu, whose actions may name views it no longer has.
+fn set_content(app: &mut serde_json::Value, content: serde_json::Value) {
+    app["window"]["content"] = content;
+    if let Some(window) = app["window"].as_object_mut() {
+        window.remove("menu");
+    }
+}
+
+/// A click on the row `row` of the tree `arbre`.
+fn click_row(row: usize) -> Intent {
+    let click = TreeIntent::ClickRow {
+        row,
+        toggle: false,
+        range: false,
+    };
+    Intent::tree("arbre", click)
+}
+
+fn empty_view(id: &str) -> serde_json::Value {
+    serde_json::json!({ "_type_": "View", "id": id, "widget": { "_type_": "Empty" } })
+}
+
+/// Times the styles of a page of rows of the form of the directory, which shows its persons in a
+/// table, by a condition `Unique`: for the first image after a change, then for the next one.
+fn timed_form_styles(path: &Path) -> Result<[Step; 2], Vec<String>> {
+    let unique = serde_json::json!({ "_type_": "Unique", "path": "nom" });
+    let mut state = opened_with(path, |app| {
+        app["styles"]["items"] = serde_json::json!([ { "name": "essai", "bold": true } ]);
+        // Every row has the style, whatever the condition gives.
+        let style = serde_json::json!({ "default": "essai",
+            "rules": [ { "when": unique, "style": "essai" } ] });
+        presentations_of(app, "Personne").for_each(|person| person["style"] = style.clone());
+        for directory in presentations_of(app, "Annuaire") {
+            directory["form"] = serde_json::json!({ "elements": [ { "_type_": "Field",
+                "path": "personnes", "widget": { "_type_": "ContentTable" } } ] });
+        }
+        app["channels"] = serde_json::json!([ { "id": "essai" } ]);
+        let content = serde_json::json!({ "_type_": "Split", "id": "essai-1",
+            "direction": "horizontal", "children": [
+                { "_type_": "View", "id": "arbre", "widget": {
+                    "_type_": "Tree", "data": "/", "expandLevels": 1, "send": "essai" } },
+                { "_type_": "View", "id": "fiche", "widget": {
+                    "_type_": "Form", "class": "Annuaire", "receive": ["essai"] } } ] });
+        set_content(app, content);
+    })?;
+    // The directory, just under the root.
+    state.dispatch(click_row(1));
+    state.prepare();
+    rename_first(&mut state);
+    state.prepare();
+    let first = timed_page(&state, "styles `Unique` of 50 rows of a form, first image")?;
+    let next = timed_page(&state, "styles `Unique` of 50 rows of a form, next image")?;
+    Ok([first, next])
+}
+
+/// Times the styles of a page of rows of the table of the form `fiche`.
+fn timed_page(state: &AppState, name: &'static str) -> Result<Step, Vec<String>> {
+    let missing = || vec!["the form of the directory has no table".to_owned()];
+    let Some(ViewRef::Form(form)) = state.view("fiche") else {
+        return Err(missing());
+    };
+    let cells = form.form().map_or(&[][..], |grid| &grid.cells);
+    let table = (cells.iter()).find_map(|cell| match cell {
+        FormCell::Content(cell) => Some(cell),
+        _ => None,
+    });
+    let table = table.ok_or_else(missing)?;
+    let rows = form.table_rows(table);
+    let start = Instant::now();
+    let mut styles = form.row_styles(table);
+    let page = rows.iter().take(PAGE);
+    let bold = page.filter(|row| styles.row(row).style().bold).count();
+    let time = start.elapsed();
+    // Otherwise, conditions that are not read would be measured.
+    if bold != PAGE.min(rows.len()) || bold == 0 {
+        return Err(vec!["a row of the page has no style".to_owned()]);
+    }
+    Ok(Step {
+        name,
+        time,
+        rows: Some(rows.len()),
+    })
+}
+
 /// Times the rebuild of the document of the problems: the application opened again with a table
 /// of the problems alone in its window, the attribute `nom` of each person emptied by one transaction, then
 /// the `prepare` that follows, timed: the validation of the document, the rebuild of the
 /// document of the problems and the preparation of its table. The rows are those of the table.
 fn timed_problems(path: &Path) -> Result<Step, Vec<String>> {
     let mut state = opened_with(path, |app| {
-        app["window"]["content"] = serde_json::json!({
+        let content = serde_json::json!({
             "_type_": "View",
             "id": "problemes",
             "widget": { "_type_": "Table", "document": "ortelia:problems", "data": "/problems" }
         });
-        if let Some(object) = app["window"].as_object_mut() {
-            object.remove("menu");
-        }
+        set_content(app, content);
     })?;
     // One transaction: the name of each person removed.
     state.change_document(|document| {
@@ -435,19 +545,20 @@ fn in_design_mode(path: &Path) -> AppState {
     state
 }
 
-/// The presentations of `Personne`.
-fn presentations_of_persons(
-    app: &mut serde_json::Value,
-) -> impl Iterator<Item = &mut serde_json::Value> + '_ {
+/// The presentations of `class`.
+fn presentations_of<'a>(
+    app: &'a mut serde_json::Value,
+    class: &'static str,
+) -> impl Iterator<Item = &'a mut serde_json::Value> {
     let presentations = app["presentations"]["items"].as_array_mut();
-    (presentations.into_iter().flatten()).filter(|presentation| presentation["class"] == "Personne")
+    (presentations.into_iter().flatten()).filter(move |presentation| presentation["class"] == class)
 }
 
 /// Their table sections.
 fn tables_of_persons(
     app: &mut serde_json::Value,
 ) -> impl Iterator<Item = &mut serde_json::Value> + '_ {
-    presentations_of_persons(app).map(|presentation| &mut presentation["table"])
+    presentations_of(app, "Personne").map(|presentation| &mut presentation["table"])
 }
 
 /// Times the filter of the names, whose columns the application now lets filter, each person having
@@ -567,14 +678,7 @@ fn timed_apply(
     text: &str,
 ) -> Result<Duration, Vec<String>> {
     let in_design = |intent| Intent::Design(Box::new(intent));
-    state.dispatch(in_design(Intent::tree(
-        "arbre",
-        TreeIntent::ClickRow {
-            row,
-            toggle: false,
-            range: false,
-        },
-    )));
+    state.dispatch(in_design(click_row(row)));
     state.prepare();
     let intents = match state.design().and_then(|design| design.view("proprietes")) {
         Some(ViewRef::Form(form)) => form.form().and_then(|grid| {
