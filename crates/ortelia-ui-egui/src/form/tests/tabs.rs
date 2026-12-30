@@ -1,14 +1,15 @@
 //! Tests of the drawing of the tabs of a form (specification `form-tabs`), without a screen: the
 //! titles, their marks, and what the current tab holds.
 
-use egui::Role;
 use egui::accesskit::Toggled;
+use egui::{Key, Rangef, Role};
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, Node};
 use ortelia_presentation::{AppState, FormCell, Intent, TabsCell, ViewRef};
 use serde_json::{Value as Json, json};
 
 use super::{form, harness, loaded, view_right, widget};
+use crate::tabs::tests::{assert_line, line_under, outline};
 use crate::tests::{Recorder, directory_copy, edited, field_intent, show, take_intents};
 
 /// The directory whose form of `Personne` has one tab for each of `tabs`: its title and the
@@ -97,17 +98,77 @@ fn click_on_a_title() {
     }
 }
 
-/// Scenario "Vue étroite": the titles that do not fit go to the next line.
+/// The sides of the form, whose first title is `first`.
+fn across(harness: &Harness<'_, Recorder>, first: &str) -> Rangef {
+    Rangef::new(title(harness, first).rect().left(), view_right(harness))
+}
+
+/// Scenario "Titre courant ouvert sur son contenu".
 #[test]
-fn titles_in_a_narrow_view() {
-    let titles = [
-        "Coordonnées",
-        "Situation de famille",
-        "Inscription",
-        "Observations",
+fn current_title_open_on_its_content() {
+    let tabs: &[(&str, &[&str])] = &[
+        ("Un", &["nom"]),
+        ("Deux", &["prenom"]),
+        ("Trois", &["taille"]),
     ];
+    let mut state = show(directory_with_tabs(tabs), "Dupont");
+    let intent = tab_intent(&state, 1);
+    state.dispatch(intent);
+    let harness = harness(state);
+    let current = title(&harness, "Deux").rect();
+    assert_line(
+        &line_under(&harness, current),
+        across(&harness, "Un"),
+        Some(current),
+    );
+    let looks = ["Un", "Deux", "Trois"].map(|text| outline(&harness, title(&harness, text).rect()));
+    assert_eq!(looks[0], looks[2]);
+    assert_ne!(looks[0].1.color, looks[1].1.color);
+}
+
+/// Scenarios "Focus d'un titre" and "Titre survolé": the title of the current tab and that of
+/// another one.
+#[test]
+fn title_with_the_focus_or_hovered() {
+    let mut harness = harness(show(directory_with_tabs(TABS), "Dupont"));
+    let titles = ["Identité", "Divers"];
+    let places = |harness: &Harness<'_, Recorder>| titles.map(|text| title(harness, text).rect());
+    let at_rest = places(&harness);
+    let looks = |harness: &Harness<'_, Recorder>| at_rest.map(|place| outline(harness, place));
+    let before = looks(&harness);
+    for (rank, text) in titles.into_iter().enumerate() {
+        let other = 1 - rank;
+        title(&harness, text).focus();
+        harness.run();
+        assert_eq!(places(&harness), at_rest, "{text} moved");
+        assert_ne!(looks(&harness)[rank], before[rank], "{text}");
+        assert_eq!(looks(&harness)[other], before[other], "{text}");
+        harness.key_press(Key::Escape);
+        harness.run();
+        assert_eq!(looks(&harness), before);
+
+        harness.hover_at(at_rest[rank].center());
+        harness.run();
+        assert_eq!(places(&harness), at_rest, "{text} moved");
+        assert_ne!(looks(&harness)[rank], before[rank], "{text}");
+        assert_eq!(looks(&harness)[other], before[other], "{text}");
+        harness.hover_at(egui::Pos2::ZERO);
+        harness.run();
+        assert_eq!(looks(&harness), before);
+    }
+}
+
+const FOUR_TITLES: [&str; 4] = [
+    "Coordonnées",
+    "Situation de famille",
+    "Inscription",
+    "Observations",
+];
+
+/// The form with four tabs, of these titles, in a view too narrow for them.
+fn narrow_view() -> Harness<'static, Recorder> {
     let paths = [["nom"], ["prenom"], ["taille"], ["notes"]];
-    let tabs: Vec<(&str, &[&str])> = (titles.into_iter().zip(&paths))
+    let tabs: Vec<(&str, &[&str])> = (FOUR_TITLES.into_iter().zip(&paths))
         .map(|(title, paths)| (title, &paths[..]))
         .collect();
     let mut state = show(directory_with_tabs(&tabs), "Dupont");
@@ -115,10 +176,16 @@ fn titles_in_a_narrow_view() {
         split: "principal".into(),
         shares: vec![0.7, 0.3],
     });
-    let harness = harness(state);
+    harness(state)
+}
+
+/// Scenario "Vue étroite": the titles that do not fit go to the next line.
+#[test]
+fn titles_in_a_narrow_view() {
+    let harness = narrow_view();
     // The grid starts with its labels.
     let left = widget(&harness, Role::Label, "Nom").rect().left();
-    let rects = titles.map(|text| title(&harness, text).rect());
+    let rects = FOUR_TITLES.map(|text| title(&harness, text).rect());
     for rect in rects {
         assert!(
             rect.left() >= left - 1.0 && rect.right() <= view_right(&harness),
@@ -129,6 +196,17 @@ fn titles_in_a_narrow_view() {
     // The first field is under the last title.
     let name = widget(&harness, Role::TextInput, "Nom").rect();
     assert!(name.top() >= rects[3].bottom(), "{name:?} {rects:?}");
+}
+
+/// Scenario "Titres sur plusieurs lignes": the current one is in the first line.
+#[test]
+fn line_under_each_line_of_titles() {
+    let harness = narrow_view();
+    let first = title(&harness, FOUR_TITLES[0]).rect();
+    let last = title(&harness, FOUR_TITLES[3]).rect();
+    let across = across(&harness, FOUR_TITLES[0]);
+    assert_line(&line_under(&harness, first), across, Some(first));
+    assert_line(&line_under(&harness, last), across, None);
 }
 
 /// The name of the person erased in the first tab, the second one being current.

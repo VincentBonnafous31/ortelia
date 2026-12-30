@@ -105,9 +105,8 @@ Afficher de gros volumes de logs, en lecture seule : une table des lignes (heure
 Étape 5 de l'application en cours. Les formulaires du mode design sont les plus chargés : c'est là que les défauts se voient. Une correction reste une option ou une règle valable pour toute application.
 
 1. **Présentations dans l'arbre de design** : le nœud « Présentations » garde la table des classes et ses cases, sans fiche dessous ; chaque classe qui a une présentation devient un nœud enfant, dont le formulaire a toute la hauteur pour ses onglets.
-2. **Onglets plus visibles** : un contour arrondi, qui rattache l'onglet courant à son contenu. Pour tous les onglets, ceux de la fenêtre et ceux des formulaires.
-3. **Conditions** : un composant plus simple à lire et à construire.
-4. **Formulaires**, bonnes pratiques à appliquer :
+2. **Conditions** : un composant plus simple à lire et à construire.
+3. **Formulaires**, bonnes pratiques à appliquer :
    - libellé et champ sur la même ligne, libellés alignés à droite ;
    - peu de niveaux imbriqués ;
    - un champ sans objet rendu non modifiable plutôt que masqué (aujourd'hui, une condition ne sait que masquer) ;

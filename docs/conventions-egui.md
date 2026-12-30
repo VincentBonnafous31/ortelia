@@ -54,6 +54,7 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - **Erreur d'un champ** : cadre tracé après le dessin, hors du widget (`rect_stroke`, `StrokeKind::Outside`), messages en infobulle, y compris pour un champ désactivé (`on_disabled_hover_text`).
 - **Ligne de contenu** : chaque champ est une boîte de taille connue d'avance (`allocate_ui_with_layout`), pour que `horizontal_wrapped` passe à la ligne avant lui.
 - **Contenu en table ou en arbre** : il défile seul. S'il a une fiche, sa taille vient de la présentation, ou d'une taille de départ, et n'est bornée qu'au dessin : elle ne dépend jamais de ce qui est mesuré dans la fiche ni du nombre de lignes, sinon la liste bougerait à chaque sélection.
+- **Titres d'onglets** (module `tabs`) : le même dessin pour un formulaire, une pile de la fenêtre et la boîte d'images. Le contour est un rectangle arrondi dont le bas est coupé par le rectangle de découpe ; il est dessiné sous le texte, entre les deux temps d'un `WidgetAtom` (`allocate`, puis `paint`). La ligne sous les titres s'interrompt sous le titre courant.
 - **Boutons d'une liste en colonne** (module `form::buttons`) : la colonne est prise sur la place de la liste, jamais sur celle de la fiche. Sa largeur (`column_room`) compte dans les largeurs minimales, et sa hauteur dans celle de la liste, qui n'est donc jamais plus basse que ses boutons.
 - **Séparation d'une liste et de sa fiche** : elle suit la position du pointeur, moins l'écart où il l'a prise, et non ses déplacements ; au-delà d'une butée, elle attend qu'il revienne. Elle a `Sense::CLICK | Sense::DRAG`, sans focus, pour la même raison que les lignes d'une table.
 - **Tab dans une table** : le `TableBuilder` a `Sense::CLICK`, sans focus, et les boutons d'une cellule aussi ; sinon Tab s'arrêterait sur chacun.
@@ -80,6 +81,7 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - L'arbre est reconstruit à chaque `AppState::generation`. L'onglet actif d'une pile est remis à celui de la présentation avant chaque image ; après elle, une différence est un clic.
 - egui_tiles n'a qu'une taille minimale, commune aux largeurs et aux hauteurs : `layout/limits.rs` corrige les parts après un déplacement, pour garder deux lignes.
 - egui_tiles ne dit pas quand une séparation est relâchée : `SplitReleased` est émis à la première image sans bouton enfoncé.
+- La ligne sous les titres d'une pile est dessinée dans `tab_bar_trailing_ui`, appelé après le dernier titre, et découpée à la place de la pile (`Tiles::rect`) : dans la zone qui défile, elle s'arrêterait avant les flèches.
 
 ## Glisser-déposer
 

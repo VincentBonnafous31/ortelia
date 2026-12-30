@@ -14,6 +14,7 @@ use ortelia_presentation::{
 
 use super::VIEW_MARGIN;
 use crate::OrteliaApp;
+use crate::tabs::tests::{assert_line, line_under};
 use crate::tests::selection::numbered_persons;
 use crate::tests::{
     Recorder, WINDOW, assert_near, cell, directory, directory_copy, directory_with, dispatcher_of,
@@ -562,6 +563,21 @@ fn tabs_of_a_stack() {
     assert_eq!(harness.state().intents, [shown("proprietes")]);
     assert!(form_drawn(&harness));
     assert!(tab(&harness, "proprietes").1 && !tab(&harness, "personnes").1);
+}
+
+/// Scenarios "Pile de deux vues" and "Autre onglet choisi" of the line under the titles.
+#[test]
+fn line_under_the_titles_of_a_stack() {
+    let _lock = lock_app_tests();
+    let mut harness = recorder_dispatching(stacked());
+    harness.run();
+    let across = table_tile(&harness);
+    for title in ["proprietes", "personnes"] {
+        tab(&harness, title).0.click();
+        harness.run();
+        let current = tab(&harness, title).0.rect();
+        assert_line(&line_under(&harness, current), across, Some(current));
+    }
 }
 
 /// The submenu of a stack outlines it, its tabs included.
