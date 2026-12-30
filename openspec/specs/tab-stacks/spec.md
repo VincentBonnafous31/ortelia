@@ -123,3 +123,14 @@ Une pile qui déclare `followSelection` SHALL, après la livraison d'un événem
 #### Scenario: Ligne visible
 - **WHEN** dans un test sans écran, la table `personnes` de 50 personnes est dans un onglet caché d'une pile qui suit la sélection, et qu'on clique sur la cinquantième dans l'arbre
 - **THEN** l'onglet de la table est montré, et la ligne de cette personne est visible
+
+### Requirement: Contour des titres d'une pile
+Les titres d'une pile SHALL être dessinés comme ceux d'un formulaire (voir « Contour des titres » de `form-tabs`) : leur ligne va d'un bord à l'autre de la pile, et s'interrompt sous le titre courant.
+
+#### Scenario: Pile de deux vues
+- **WHEN** dans un test sans écran, une pile montre la seconde de ses deux vues
+- **THEN** la ligne va du bord gauche de la pile au bord gauche du second titre, puis de son bord droit au bord droit de la pile
+
+#### Scenario: Autre onglet choisi
+- **WHEN** dans un test sans écran, on clique sur le titre de la première vue
+- **THEN** la ligne s'interrompt sous ce titre, et passe sous le second

@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use crate::drag;
 use crate::scope::{self, Scope};
-use egui::{CursorIcon, DragAndDrop, PointerButton, Rect, Sense};
+use egui::{Align, CursorIcon, DragAndDrop, Layout, PointerButton, Rect, Sense, UiBuilder};
 use egui_tiles::{
     Behavior, Container, EditAction, Linear, LinearDir, SimplificationOptions, TabState, Tabs,
     Tile, TileId, Tiles, Tree, UiResponse,
@@ -32,9 +32,6 @@ mod limits;
 /// none around the tiles, so that they reach the edges of the window. The widgets of a view do
 /// not touch the separators.
 pub(crate) const VIEW_MARGIN: i8 = 8;
-
-/// The space before the title of a tab, in points.
-const TAB_SPACING: f32 = 4.0;
 
 /// A difference of share below this is a rounding, not a move of a separator: a point in a
 /// window of 4000 points is 0.00025.
@@ -428,6 +425,26 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
         UiResponse::None
     }
 
+    /// After the titles of a tab stack: the line under them, across the stack.
+    fn tab_bar_trailing_ui(
+        &mut self,
+        tiles: &Tiles<Pane>,
+        ui: &mut egui::Ui,
+        tile_id: TileId,
+        tabs: &Tabs,
+    ) {
+        let Some(stack) = tiles.rect(tile_id) else {
+            return;
+        };
+        let bottom = stack.top() + self.tab_bar_height(ui.style());
+        let current = (self.title_rects.iter())
+            .find(|(tab, seen)| tabs.is_active(*tab) && seen.is_positive())
+            .map(|(_, seen)| seen.x_range());
+        // The titles scroll, not the line.
+        let painter = ui.painter().with_clip_rect(stack);
+        tabs::draw_line(&painter, stack.x_range(), bottom, current);
+    }
+
     /// The title of a tab, as those of a form.
     fn tab_ui(
         &mut self,
@@ -438,16 +455,20 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
         tab: &TabState,
     ) -> egui::Response {
         let title = self.titles.get(&tile_id).map_or("", String::as_str);
-        let response = (ui.push_id(id, |ui| {
-            ui.add_space(TAB_SPACING);
+        // On the line at the bottom of the bar.
+        let on_line = UiBuilder::new()
+            .id_salt(id)
+            .layout(Layout::left_to_right(Align::Max));
+        let response = (ui.scope_builder(on_line, |ui| {
+            ui.add_space(tabs::TITLE_GAP);
             tabs::draw_title(ui, title, None, tab.active)
         }))
         .inner;
+        let seen = response.rect.intersect(ui.clip_rect());
+        self.title_rects.push((tile_id, seen));
         if !self.movable {
             return response;
         }
-        let seen = response.rect.intersect(ui.clip_rect());
-        self.title_rects.push((tile_id, seen));
         let response = response.interact(Sense::DRAG);
         if let Some(content) = content_of(tiles, self.containers, tile_id) {
             hold_from(&response, content);

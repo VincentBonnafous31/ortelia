@@ -524,8 +524,7 @@ impl Drawer<'_> {
         });
     }
 
-    /// Draws tabs: their titles, with the marks of their problems, a line, then the grid of the
-    /// current one.
+    /// Draws tabs: their titles, with the marks of their problems, then the grid of the current one.
     fn draw_tabs(&mut self, ui: &mut egui::Ui, cell: &TabsCell, layouts: &TabsLayout) {
         let (form, problems) = (self.form, self.problems);
         let titles = (cell.tabs.iter().enumerate()).map(|(rank, tab)| Title {
@@ -537,7 +536,6 @@ impl Drawer<'_> {
         if let Some(rank) = tabs::draw_titles(ui, titles, current) {
             self.intents.push(form.tab_intent(cell, rank));
         }
-        ui.separator();
         let width = ui.available_width();
         // The rank in the identifiers: the fields of two tabs would share theirs otherwise, and
         // what Ctrl+Z gives back with them.
