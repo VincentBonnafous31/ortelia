@@ -943,6 +943,20 @@ fn design_table_form() {
     harness.snapshot("design_table_form");
 }
 
+/// The options of the table of `Personne`, in their groups.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn design_table_options() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 900.0]);
+    let (_dir, mut harness) = crate::tests::design::in_high_design(builder);
+    crate::tests::design::show_table_options(&mut harness);
+    harness.snapshot("design_table_options");
+}
+
 /// Scenario "Arbre conforme" (`ui-snapshots`): the elements of the form of
 /// `Personne` in a tree, its buttons above, and the settings of the one selected under it.
 #[test]

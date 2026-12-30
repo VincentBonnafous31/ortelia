@@ -41,6 +41,8 @@ const ROOT: &str = "Présentation : Racine";
 const DIRECTORY: &str = "Présentation : Annuaire";
 /// The node of the presentations.
 const NODE: &str = "Présentations";
+/// The tab of the options of a table section.
+const OPTIONS: &str = "Options";
 /// The view of the main window that shows a person.
 const PERSON_FORM: &str = "proprietes";
 
@@ -114,19 +116,7 @@ fn presentation_of_a_class() {
         [
             "|Libellé / Icône / Style / Arbre|Formulaire|Table*|Comportement des champs|",
             "[x] Table",
-            "Filtre",
-            "Filtre par colonne",
-            "Nombre d'éléments",
-            "Icône de l'objet",
-            "En-tête",
-            "Trier",
-            "Élargir",
-            "Déplacer",
-            "Choisir les colonnes",
-            "Garder les réglages",
-            "Fond alterné",
-            "Hauteur des lignes",
-            "|Colonnes*|Filtres préparés|Tri|",
+            "|Colonnes*|Filtres préparés|Tri|Options|",
             "<Colonnes>",
         ]
     );
@@ -136,6 +126,36 @@ fn presentation_of_a_class() {
     );
     show_tab(editor, FORM, "Tri");
     assert_eq!(content(editor, "sort").label(), Some("Tri"));
+}
+
+/// Scenario "Options rangées dans leur onglet".
+#[test]
+fn options_in_their_tab() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    show_tab(editor, FORM, OPTIONS);
+    assert_eq!(
+        shown(editor)[2..],
+        [
+            "|Colonnes|Filtres préparés|Tri|Options*|",
+            "[Affichage]",
+            "En-tête",
+            "Icône de l'objet",
+            "Fond alterné",
+            "Hauteur des lignes",
+            "[Bandeau et filtres]",
+            "Filtre",
+            "Nombre d'éléments",
+            "Filtre par colonne",
+            "[Ce que l'utilisateur peut faire]",
+            "Trier",
+            "Élargir",
+            "Déplacer",
+            "Choisir les colonnes",
+            "Garder les réglages",
+        ]
+    );
 }
 
 /// Scenarios "Présentation d'un jeu" and "Jeu de présentations".
@@ -1255,6 +1275,7 @@ fn options_of_a_table() {
     assert_eq!(table(&state).filter(), Some(""));
     let editor = design(&mut state);
     show_presentation(editor, PERSON, TABLE);
+    show_tab(editor, FORM, OPTIONS);
     assert_eq!(options_checked(editor), ["Filtre", "Nombre d'éléments"]);
     change(editor, At::Shown, "Filtre", |form, field| {
         form.toggle_intent(field)
@@ -1288,6 +1309,7 @@ fn look_of_the_rows() {
     assert_eq!(look(&state), (RowHeight::Normal, true));
     let editor = design(&mut state);
     show_presentation(editor, PERSON, TABLE);
+    show_tab(editor, FORM, OPTIONS);
     choose_entry(editor, At::Shown, "Hauteur des lignes", "Grande");
     // Without value in the file, the box is not checked: checked, then unchecked.
     for _ in 0..2 {
@@ -1299,6 +1321,7 @@ fn look_of_the_rows() {
     assert_eq!(look(&state), (RowHeight::Large, false));
     let editor = design(&mut state);
     show_presentation(editor, PERSON, TABLE);
+    show_tab(editor, FORM, OPTIONS);
     choose_entry(editor, At::Shown, "Hauteur des lignes", "Serrée");
     applied(&mut state);
     assert_eq!(look(&state), (RowHeight::Compact, false));
@@ -1311,6 +1334,7 @@ fn columns_to_choose() {
     assert!(state.column_menu("personnes").is_empty());
     let editor = design(&mut state);
     show_presentation(editor, PERSON, TABLE);
+    show_tab(editor, FORM, OPTIONS);
     change(editor, At::Shown, "Choisir les colonnes", |form, field| {
         form.toggle_intent(field)
     });
@@ -1327,6 +1351,7 @@ fn columns_to_filter() {
     assert!(!table(&state).has_column_filters());
     let editor = design(&mut state);
     show_presentation(editor, PERSON, TABLE);
+    show_tab(editor, FORM, OPTIONS);
     change(editor, At::Shown, "Filtre par colonne", |form, field| {
         form.toggle_intent(field)
     });
@@ -1417,6 +1442,7 @@ fn table_deduced() {
     let paths = column_paths(editor).into_iter();
     let paths: Vec<String> = paths.map(|path| format!("Champ : {path}")).collect();
     assert_eq!(paths, fields);
+    show_tab(editor, FORM, OPTIONS);
     assert_eq!(
         options_checked(editor),
         [
