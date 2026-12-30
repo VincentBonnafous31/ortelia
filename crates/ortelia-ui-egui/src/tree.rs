@@ -100,11 +100,7 @@ fn draw_band(ui: &mut egui::Ui, tree: TreeRef<'_>, texts: &UiTexts) -> Vec<TreeI
                 }
                 ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
                     for (uri, name, intent) in folding.into_iter().flatten() {
-                        // Without frame until hovered, as the button on the right.
-                        let button =
-                            egui::Button::new(icon::builtin(uri)).frame_when_inactive(false);
-                        let response = ui.add(button).on_hover_text(name).accessible_name(name);
-                        if response.clicked() {
+                        if icon::named(ui.add(icon::button(uri)), name).clicked() {
                             intents.push(intent);
                         }
                     }

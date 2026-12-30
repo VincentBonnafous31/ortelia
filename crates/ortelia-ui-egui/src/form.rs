@@ -25,6 +25,7 @@ use ortelia_presentation::{
 use crate::tabs::{self, Title};
 use crate::{calendar, cell_style, icon, rows, scope};
 
+mod buttons;
 mod content;
 mod split;
 mod table;
@@ -916,18 +917,19 @@ fn min_widths(ui: &egui::Ui, form: FormRef<'_>, grid: &FormGrid, layout: &FormLa
                     });
                 inner.max(content::head_min_width(ui, cell)) + frame
             }
-            FormCell::Content(cell) if cell.is_tree() || cell.has_row_form() => {
+            FormCell::Content(cell) if cell.is_tree() || cell.is_table() => {
+                let list = table::TABLE_MIN + buttons::column_room(form, cell);
                 match cell.form_side() {
                     // The form of the row scrolls sideways alone.
-                    Some(FormSide::Right) => 2.0 * table::TABLE_MIN + split::GAP,
-                    Some(FormSide::Below) if form.fills_view(cell) => table::TABLE_MIN,
+                    Some(FormSide::Right) => list + split::GAP + table::TABLE_MIN,
+                    Some(FormSide::Below) if form.fills_view(cell) => list,
                     _ => match (form.selected_form(cell), layout.object(index)) {
                         (Some(TreeDetail::Object { form, .. }), Some(layout)) => {
                             let grid = form.form();
                             let inner = grid.map_or(0.0, |grid| inner(*form, grid, layout));
-                            (inner + frame).max(table::TABLE_MIN)
+                            (inner + frame).max(list)
                         }
-                        _ => table::TABLE_MIN,
+                        _ => list,
                     },
                 }
             }
@@ -989,11 +991,10 @@ fn widget_min_width(ui: &egui::Ui, cell: &FormCell) -> f32 {
         FormCell::Link(cell) if cell.list() => COMBO_MIN,
         FormCell::Link(_) => TEXT_MIN,
         FormCell::Widget(field) => field_min_width(ui, field),
-        // The cells that hold a grid are measured by `min_widths`.
+        // The cells that hold a grid, the tables and the trees are measured by `min_widths`.
         FormCell::Group { .. } | FormCell::Tabs(_) | FormCell::Separator => 0.0,
-        // The rows wrap in the width they have, and the columns of a table share theirs.
         FormCell::Content(cell) if cell.is_form() => ui.spacing().icon_width,
-        FormCell::Content(cell) if cell.is_table() => table::TABLE_MIN,
+        // The rows wrap in the width they have.
         FormCell::Content(_) => COMBO_MIN,
     }
 }

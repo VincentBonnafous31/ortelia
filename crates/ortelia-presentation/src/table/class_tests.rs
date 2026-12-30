@@ -45,7 +45,7 @@ pub(super) fn open_with_styles(styles: Json, presentations: Json) -> (TempDir, A
             "widget": { "_type_": "Table", "data": format!("/{list}") } })
     };
     let icon = |id: &str| json!({ "id": id, "file": "i.svg" });
-    let app = json!({ "formatVersion": "0.58", "id": "r", "name": "R",
+    let app = json!({ "formatVersion": "0.59", "id": "r", "name": "R",
         "styles": { "items": styles }, "icons": { "items": [ icon("a"), icon("b") ] },
         "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },

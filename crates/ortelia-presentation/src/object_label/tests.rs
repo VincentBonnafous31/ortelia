@@ -95,7 +95,7 @@ fn employee_label(presentations: &str) -> String {
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile"),
     );
     let text = format!(
-        r#"{{ "formatVersion": "0.58", "id": "a", "name": "A", "icons": {{}}, "styles": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.59", "id": "a", "name": "A", "icons": {{}}, "styles": {{}}, "actions": {{}},
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": [
                  {{ "_type_": "ElementLabel", "element": "Personne", "texts": [
                      {{ "lang": "fr", "text": "Personne" }} ] }},

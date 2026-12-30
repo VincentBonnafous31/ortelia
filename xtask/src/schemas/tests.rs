@@ -597,7 +597,7 @@ fn polymorphic_elements_of_a_form() {
     assert_eq!(consts("ContentViewer"), ["ContentTable", "ContentTree"]);
     assert_eq!(keys(form), ["_type_", "prefill"]);
     // Scenario "Widget `ContentTree`": its keys are optional, the four ones of `fill` are not.
-    assert_eq!(keys(tree), ["_type_", "fill", "prefill"]);
+    assert_eq!(keys(tree), ["_type_", "buttons", "fill", "prefill"]);
     assert_eq!(tree["required"], serde_json::json!(["_type_"]));
     assert_eq!(tree["additionalProperties"], false);
     let fill = &definitions["FillDef"];
@@ -607,7 +607,14 @@ fn polymorphic_elements_of_a_form() {
     );
     assert_eq!(fill["additionalProperties"], false);
     assert_eq!(form["additionalProperties"], false);
-    assert_eq!(keys(table), ["_type_", "toolbar", "rowPer"]);
+    assert_eq!(keys(table), ["_type_", "buttons", "toolbar", "rowPer"]);
+    // Scenario "Clé `buttons`": it is optional, with its two places.
+    let places: Vec<&serde_json::Value> = (definitions["ButtonsPlace"]["oneOf"].as_array())
+        .expect("two places")
+        .iter()
+        .map(|place| &place["const"])
+        .collect();
+    assert_eq!(places, ["above", "left"]);
     assert_eq!(table["required"], serde_json::json!(["_type_"]));
     assert_eq!(keys(columns), ["_type_", "by", "value"]);
     assert_eq!(

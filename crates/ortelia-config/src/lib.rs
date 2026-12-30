@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.58), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.59), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -56,13 +56,13 @@ pub use error::{ConfigError, ConfigWarning, DeclarationKind};
 pub use features::{CheckedFeature, folded_value_text};
 pub use file_chooser::{CheckedFileChooser, FileChooserId};
 pub use form::{
-    CellDef, CheckedCell, CheckedContentField, CheckedContentWidget, CheckedElement, CheckedField,
-    CheckedFill, CheckedGrid, CheckedTab, CheckedWidget, ContentColumnsDef, ContentFormDef,
-    ContentRefusal, ContentTableDef, ContentTreeDef, ContentViewer, ContentWithFormDef,
-    DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef, FieldWidget, FillDef, FillFault,
-    FormDef, FormSide, GridColumnDef, GroupDef, NoOptions, Prefill, RowPerFault, SeparatorDef,
-    TEXT_AREA_ROWS, TabDef, TabsDef, TextAreaDef, TextDef, ToolbarFault, accepts, deduced_form,
-    default_grid, default_widget, default_widget_of,
+    ButtonsPlace, CellDef, CheckedCell, CheckedContentField, CheckedContentWidget, CheckedElement,
+    CheckedField, CheckedFill, CheckedGrid, CheckedTab, CheckedWidget, ContentColumnsDef,
+    ContentFormDef, ContentRefusal, ContentTableDef, ContentTreeDef, ContentViewer,
+    ContentWithFormDef, DEFAULT_TEXT_AREA_ROWS, DateFieldDef, Element, FieldDef, FieldWidget,
+    FillDef, FillFault, FormDef, FormSide, GridColumnDef, GroupDef, NoOptions, Prefill,
+    RowPerFault, SeparatorDef, TEXT_AREA_ROWS, TabDef, TabsDef, TextAreaDef, TextDef, ToolbarFault,
+    accepts, deduced_form, default_grid, default_widget, default_widget_of,
 };
 pub use icon::{
     CheckedColumnIcon, CheckedDecoration, CheckedIconSection, ColumnIconDef, Corner, DecorationDef,

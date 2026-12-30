@@ -45,7 +45,7 @@ fn application_with(
     notes: Json,
     edit: impl FnOnce(&mut Json),
 ) -> (TempDir, AppState) {
-    let mut app = json!({ "formatVersion": "0.58", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.59", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

@@ -13,16 +13,16 @@
 //! others: of a fixed width, without header.
 
 use egui::{
-    Align, Button, Color32, Layout, Rangef, Rect, Role, ScrollArea, Sense, TextStyle, TextWrapMode,
+    Align, Color32, Layout, Rangef, Rect, Role, ScrollArea, Sense, TextStyle, TextWrapMode,
     UiBuilder, WidgetInfo, accesskit,
 };
 use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
-    AddButton, CellStyle, ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormLayout,
-    FormRef, Intent, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowLine, RowStyles, TableButtons,
-    TableColumn,
+    CellStyle, ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormLayout, FormRef,
+    Intent, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowLine, RowStyles, TableColumn,
 };
 
+use super::buttons::ListButtons;
 use super::content::row_field_width;
 use super::split::{ListRoom, ListRows};
 use super::{CellFocus, Drawer, buttons_extra, frame_problems, min_width, mouse_acts, text_width};
@@ -46,8 +46,6 @@ const WIDE: f32 = 320.0;
 const MEASURED_ROWS: usize = 500;
 /// The room of the arrow of the sort in a header.
 const INDICATOR_ROOM: f32 = 16.0;
-/// Beyond this number of classes, a menu adds the objects instead of a button per class.
-const MAX_ADD_BUTTONS: usize = 3;
 
 /// The widths of the columns, kept in the memory of egui: measured once for the object shown.
 #[derive(Debug, Clone)]
@@ -102,8 +100,12 @@ impl Drawer<'_> {
         cell: &ContentCell,
         layout: Option<&FormLayout>,
     ) {
-        self.draw_table_bar(ui, cell);
-        self.draw_with_detail(ui, cell, layout, |drawer, ui, room| {
+        let mut buttons = (self.form.table_buttons(cell))
+            .map(|buttons| ListButtons::of_table(buttons, self.texts));
+        // Those that stay are at the left of the rows.
+        let above = buttons.take_if(|_| !self.form.has_button_column(cell));
+        self.draw_table_bar(ui, cell, above);
+        self.draw_with_detail(ui, cell, layout, buttons, |drawer, ui, room| {
             drawer.draw_table_rows(ui, cell, room)
         });
     }
@@ -309,16 +311,21 @@ impl Drawer<'_> {
         limits
     }
 
-    /// Draws the line above a table: its label, its buttons, the entries of its toolbar, then its
-    /// filter and the counter of its rows if it has them.
-    fn draw_table_bar(&mut self, ui: &mut egui::Ui, cell: &ContentCell) {
+    /// Draws the line above a table: its label, its buttons `buttons`, unless they are at its left,
+    /// the entries of its toolbar, then its filter and the counter of its rows if it has them.
+    fn draw_table_bar(
+        &mut self,
+        ui: &mut egui::Ui,
+        cell: &ContentCell,
+        buttons: Option<ListButtons<'_>>,
+    ) {
         let form = self.form;
         ui.horizontal_wrapped(|ui| {
             if let Some(label) = cell.label() {
                 ui.add(egui::Label::new(label).extend());
             }
-            if let Some(buttons) = form.table_buttons(cell) {
-                self.draw_table_buttons(ui, buttons);
+            if let Some(buttons) = buttons {
+                self.draw_button_line(ui, buttons);
             }
             menu::draw_entries(
                 ui,
@@ -334,60 +341,8 @@ impl Drawer<'_> {
         });
     }
 
-    fn draw_table_buttons(&mut self, ui: &mut egui::Ui, buttons: TableButtons<'_>) {
-        let texts = self.texts;
-        self.draw_add_buttons(ui, buttons.add, MAX_ADD_BUTTONS);
-        self.draw_table_button(ui, &texts.button_delete, buttons.remove);
-        if let Some([up, down]) = buttons.moves {
-            self.draw_table_button(ui, &texts.content_move_up, up);
-            self.draw_table_button(ui, &texts.content_move_down, down);
-        }
-    }
-
-    /// Draws the buttons that add an object: one per class up to `most` of them, else a menu.
-    pub(super) fn draw_add_buttons(
-        &mut self,
-        ui: &mut egui::Ui,
-        buttons: Vec<AddButton<'_>>,
-        most: usize,
-    ) {
-        let texts = self.texts;
-        let add = |class: Option<&str>| format!("+ {}", class.unwrap_or(&texts.content_add));
-        if buttons.len() > most {
-            let enabled = buttons.iter().any(|button| button.intent.is_some());
-            ui.add_enabled_ui(enabled, |ui| {
-                ui.menu_button(add(None), |ui| {
-                    for button in buttons {
-                        if ui.button(button.class.unwrap_or_default()).clicked() {
-                            self.intents.extend(button.intent);
-                            ui.close();
-                        }
-                    }
-                });
-            });
-        } else {
-            for button in buttons {
-                self.draw_table_button(ui, &add(button.class), button.intent);
-            }
-        }
-    }
-
-    /// Draws a button, disabled without intent.
-    pub(super) fn draw_table_button(
-        &mut self,
-        ui: &mut egui::Ui,
-        text: &str,
-        intent: Option<Intent>,
-    ) -> egui::Response {
-        let response = ui.add_enabled(intent.is_some(), Button::new(text));
-        if response.clicked() {
-            self.intents.extend(intent);
-        }
-        response
-    }
-
-    /// Draws the cell of `row` in the column at `place`, with `style`. Gives `true` if the user chose its row:
-    /// by a press in the cell, or by giving the focus to its widget.
+    /// Draws the cell of `row` in the column at `place`, with `style`. Gives `true` if the user chose
+    /// its row: by a press in the cell, or by giving the focus to its widget.
     fn draw_table_cell(
         &mut self,
         ui: &mut egui::Ui,

@@ -10,13 +10,14 @@
 //! the presentation tells the place, its mark and its intent.
 
 use egui::scroll_area::ScrollAreaOutput;
-use egui::{DragAndDrop, Rangef, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind};
+use egui::{Button, DragAndDrop, Rangef, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind};
 use egui_extras::TableBuilder;
 use ortelia_presentation::{
     ContentCell, ContentId, ContentTree, DropMark, FormLayout, MenuBarButton, TreeArrow,
-    TreeButtons, TreePointer,
+    TreePointer,
 };
 
+use super::buttons::ListButtons;
 use super::split::{ListRoom, ListRows};
 use super::table::rows_area;
 use super::{Drawer, mark_problems};
@@ -44,16 +45,34 @@ impl Drawer<'_> {
         cell: &ContentCell,
         layout: Option<&FormLayout>,
     ) {
-        let form = self.form;
+        let (mut buttons, fill, menu_bar) = match self.form.tree_buttons(cell) {
+            Some(buttons) => {
+                let (list, fill, menu_bar) = ListButtons::of_tree(buttons, self.texts);
+                (Some(list), fill, menu_bar)
+            }
+            None => (None, None, None),
+        };
+        // Those that stay are at the left of the nodes.
+        let above = buttons.take_if(|_| !self.form.has_button_column(cell));
         ui.horizontal_wrapped(|ui| {
             if let Some(label) = cell.label() {
                 ui.add(egui::Label::new(label).extend());
             }
-            if let Some(buttons) = form.tree_buttons(cell) {
-                self.draw_tree_buttons(ui, buttons);
+            if let Some(buttons) = above {
+                self.draw_button_line(ui, buttons);
+            }
+            if let Some((text, intent)) = fill {
+                self.draw_button(ui, Button::new(text), intent);
+            }
+            if let Some(MenuBarButton { intent }) = menu_bar {
+                let texts = self.texts;
+                let tip = &texts.menu_bar_default_tip;
+                self.draw_button(ui, Button::new(&texts.menu_bar_default), intent)
+                    .on_hover_text(tip)
+                    .on_disabled_hover_text(tip);
             }
         });
-        self.draw_with_detail(ui, cell, layout, |drawer, ui, room| {
+        self.draw_with_detail(ui, cell, layout, buttons, |drawer, ui, room| {
             drawer.draw_tree_rows(ui, cell, room)
         });
     }
@@ -83,31 +102,6 @@ impl Drawer<'_> {
             .rect_stroke(area, 2.0, line, egui::StrokeKind::Outside);
         mark_problems(ui, response, self.problems.tree(cell));
         limits
-    }
-
-    fn draw_tree_buttons(&mut self, ui: &mut egui::Ui, buttons: TreeButtons<'_>) {
-        let texts = self.texts;
-        if buttons.add.is_empty() {
-            self.draw_table_button(ui, &format!("+ {}", texts.content_add), None);
-        } else {
-            self.draw_add_buttons(ui, buttons.add, 1);
-        }
-        self.draw_table_button(ui, &texts.button_delete, buttons.remove);
-        let [up, down] = buttons.moves;
-        self.draw_table_button(ui, &texts.content_move_up, up);
-        self.draw_table_button(ui, &texts.content_move_down, down);
-        let [enter, leave] = buttons.nest;
-        self.draw_table_button(ui, &texts.content_enter, enter);
-        self.draw_table_button(ui, &texts.content_leave, leave);
-        if let Some((text, intent)) = buttons.fill {
-            self.draw_table_button(ui, text, intent);
-        }
-        if let Some(MenuBarButton { intent }) = buttons.menu_bar {
-            let tip = &texts.menu_bar_default_tip;
-            self.draw_table_button(ui, &texts.menu_bar_default, intent)
-                .on_hover_text(tip)
-                .on_disabled_hover_text(tip);
-        }
     }
 
     /// Draws the nodes of `tree` in `ui`; `true` if it scrolls to one to show.

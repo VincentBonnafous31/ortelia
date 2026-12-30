@@ -1,7 +1,7 @@
 //! The cell of a content field: how the objects of its reference are shown, and what a table or a
 //! tree has around them.
 
-use ortelia_config::{CheckedMenuEntry, FormSide, TableOptions};
+use ortelia_config::{ButtonsPlace, CheckedMenuEntry, FormSide, TableOptions};
 use ortelia_model::metamodel::RefId;
 
 use crate::form::tree::TreeHead;
@@ -14,6 +14,7 @@ pub struct ContentCell {
     pub(super) display: Display,
     /// For a table or a tree, where the form of its object selected is; `None`: no such form.
     pub(super) form_side: Option<FormSide>,
+    pub(super) buttons: ButtonsPlace,
 }
 
 /// How a content field shows its objects.
@@ -57,6 +58,7 @@ impl ContentCell {
             reference,
             display: Display::Table(TableHead::default()),
             form_side: None,
+            buttons: ButtonsPlace::Above,
         }
     }
 
@@ -108,6 +110,12 @@ impl ContentCell {
     /// For a table or a tree, where the form of its object selected is; `None`: no such form.
     pub fn form_side(&self) -> Option<FormSide> {
         self.form_side
+    }
+
+    /// `true` if its widget declares the buttons of the table or of the tree at its left (see
+    /// [`FormRef::has_button_column`](crate::FormRef::has_button_column)).
+    pub(crate) fn buttons_at_left(&self) -> bool {
+        self.buttons == ButtonsPlace::Left
     }
 
     /// `true` for a table with the form of its row selected (see

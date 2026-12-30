@@ -12,6 +12,7 @@
 use egui::{CursorIcon, Rangef, Rect, Role, ScrollArea, Sense, Vec2, WidgetInfo, pos2, vec2};
 use ortelia_presentation::{ContentCell, FormLayout, FormSide, Slot, TreeDetail};
 
+use super::buttons::{ListButtons, column_room};
 use super::table::draw_invitation;
 use super::{Drawer, Page, child_at, group_frame};
 use crate::{drag, rows, scope};
@@ -38,9 +39,17 @@ pub(super) struct ListRows {
     pub(super) count: usize,
 }
 
+/// The room of a list.
+#[derive(Clone, Copy)]
+pub(super) struct ListRoom {
+    share: ListShare,
+    /// The height of the buttons at its left: it is at least as high.
+    least: f32,
+}
+
 /// What a list shares its room with.
 #[derive(Clone, Copy)]
-pub(super) enum ListRoom {
+enum ListShare {
     /// No form.
     Alone,
     /// The form of its row, under it. `most`: the greatest height of the list.
@@ -63,39 +72,69 @@ impl Drawer<'_> {
         let pitch = rows.row_height + ui.spacing().item_spacing.y;
         // The room of a row in an empty list: it does not pass for a line.
         let wanted = rows.head + rows.count.max(1) as f32 * pitch;
-        let least = rows::least_bottom(ui, rows.head, rows.row_height);
+        let least = rows::least_bottom(ui, rows.head, rows.row_height).max(room.least);
         let page = self.page;
-        let height = match room {
-            ListRoom::Alone => {
+        let height = match room.share {
+            ListShare::Alone => {
                 let left = page.height - (ui.cursor().top() - page.top);
-                wanted.min(left.max(rows.head + ALONE_ROWS * pitch).floor())
+                let most = left.max(rows.head + ALONE_ROWS * pitch).floor();
+                wanted.min(most)
             }
-            ListRoom::Over { most } => {
+            ListShare::Over { most } => {
                 let limits = Rangef::new(least, most.max(least));
                 let start = (START_SHARE * page.height).max(rows.head + START_ROWS * pitch);
                 let size = self.form.list_size(cell).unwrap_or(start.floor());
                 return (limits.clamp(size), limits);
             }
-            ListRoom::Beside {
+            ListShare::Beside {
                 height: Some(height),
             } => height.max(least).max(LEAST_SIDE),
-            ListRoom::Beside { height: None } => wanted.min(page.height.max(least)),
+            ListShare::Beside { height: None } => wanted.min(page.height.max(least)),
         };
+        let height = height.max(room.least);
         (height, Rangef::point(height))
     }
 
-    /// Draws the list of `cell` by `rows`, which gives the limits of its height, then, if it has
-    /// one, the form of its row selected, placed by `layout`, and the separator between them.
+    /// Draws at the cursor the buttons `buttons` in a column, if any, and at their right the list by
+    /// `rows`, which gives the limits of its height, in the room that `share` leaves.
+    fn draw_list(
+        &mut self,
+        ui: &mut egui::Ui,
+        cell: &ContentCell,
+        buttons: Option<ListButtons<'_>>,
+        share: ListShare,
+        rows: impl FnOnce(&mut Self, &mut egui::Ui, ListRoom) -> Rangef,
+    ) -> Rangef {
+        let Some(buttons) = buttons else {
+            return rows(self, ui, ListRoom { share, least: 0.0 });
+        };
+        let mut place = ui.available_rect_before_wrap();
+        place.max.y = f32::INFINITY;
+        let mut column = child_at(ui, "buttons", place);
+        self.draw_button_column(&mut column, buttons);
+        let column = column.min_rect();
+        place.min.x += column_room(self.form, cell);
+        let mut child = child_at(ui, "rows", place);
+        let least = column.height();
+        let limits = rows(self, &mut child, ListRoom { share, least });
+        ui.allocate_rect(column.union(child.min_rect()), Sense::hover());
+        limits
+    }
+
+    /// Draws the list of `cell` by `rows`, which gives the limits of its height, with its buttons
+    /// `buttons` at its left, if any; then, if it has one, the form of its row selected, placed by
+    /// `layout`, and the separator between them.
     pub(super) fn draw_with_detail(
         &mut self,
         ui: &mut egui::Ui,
         cell: &ContentCell,
         layout: Option<&FormLayout>,
+        buttons: Option<ListButtons<'_>>,
         rows: impl FnOnce(&mut Self, &mut egui::Ui, ListRoom) -> Rangef,
     ) {
         let form = self.form;
         let Some(side) = cell.form_side() else {
-            rows(self, ui, ListRoom::Alone);
+            self.draw_list(ui, cell, buttons, ListShare::Alone, rows);
             return;
         };
         let id = scope::id(
@@ -116,7 +155,8 @@ impl Drawer<'_> {
             FormSide::Below => {
                 let most = whole.map_or(self.page.height, |whole| whole - GAP - LEAST_SIDE);
                 let mut child = child_at(ui, "list", below(origin.x, origin.y, right));
-                let limits = rows(self, &mut child, ListRoom::Over { most });
+                let share = ListShare::Over { most };
+                let limits = self.draw_list(&mut child, cell, buttons, share, rows);
                 let list = child.min_rect();
                 let mut place = below(origin.x, list.bottom() + GAP, right);
                 if whole.is_some() {
@@ -126,12 +166,14 @@ impl Drawer<'_> {
             }
             FormSide::Right => {
                 let width = right - origin.x;
-                let limits = Rangef::new(LEAST_SIDE, (width - GAP - LEAST_SIDE).max(LEAST_SIDE));
+                let least = LEAST_SIDE + column_room(form, cell);
+                let limits = Rangef::new(least, (width - GAP - LEAST_SIDE).max(least));
                 let start = ((width - GAP) / 2.0).floor();
                 let size = form.list_size(cell).unwrap_or(start);
                 let edge = origin.x + limits.clamp(size);
                 let mut child = child_at(ui, "list", below(origin.x, origin.y, edge));
-                rows(self, &mut child, ListRoom::Beside { height: whole });
+                let share = ListShare::Beside { height: whole };
+                self.draw_list(&mut child, cell, buttons, share, rows);
                 let list = child.min_rect();
                 let mut place = below(edge + GAP, origin.y, right);
                 if whole.is_some() {

@@ -30,7 +30,7 @@ fn workspace_model() -> Model {
 /// view.
 fn app(sources: Value) -> Value {
     json!({
-        "formatVersion": "0.58",
+        "formatVersion": "0.59",
         "id": "ws",
         "name": "WS",
         "presentations": {}, "icons": {}, "styles": {}, "actions": {},
