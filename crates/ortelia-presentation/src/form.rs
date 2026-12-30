@@ -35,6 +35,7 @@ mod looks;
 mod per_object;
 mod problems;
 mod refresh;
+mod sizes;
 mod table;
 mod tree;
 mod typing;
@@ -43,7 +44,7 @@ mod view;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use ortelia_config::{CheckedApp, SetId};
+use ortelia_config::{CheckedApp, FormSide, SetId};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::draft::Draft;
 use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
@@ -179,6 +180,8 @@ pub struct FormView {
     columns: Vec<(ContentPath, Vec<TableColumn>)>,
     /// The filter, the sort and the row selected of each table that has one of them.
     tables: Vec<table::TableState>,
+    /// The sizes that the user gave to the lists shown with the form of their row.
+    sizes: sizes::ListSizes,
     /// `true` if a filter or a sort changed since the last refresh: out of the copy, it changes
     /// neither the lines nor the columns, only the rows that the tables show.
     tables_changed: bool,
@@ -310,6 +313,13 @@ pub enum FormIntent {
     Tree {
         path: ContentPath,
         action: TreeAction,
+    },
+    /// Gives the size `size`, in points, to the list of `reference` shown with the form of its row
+    /// on the side `side`; `None`: the size it starts with.
+    ResizeList {
+        reference: RefId,
+        side: FormSide,
+        size: Option<f32>,
     },
     /// Selects the row of key `row` ([`RowLine::key`]) of the table of `path`.
     ContentSelect {
@@ -462,6 +472,7 @@ impl FormView {
             hidden_lines: Vec::new(),
             columns: Vec::new(),
             tables: Vec::new(),
+            sizes: sizes::ListSizes::default(),
             tables_changed: false,
             text_typed: false,
             received: None,

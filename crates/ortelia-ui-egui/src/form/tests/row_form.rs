@@ -88,15 +88,15 @@ pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<
     wide_driver(state)
 }
 
-/// Scenarios "Longue table au-dessus d'une fiche" and "Place laissée libre": the table fills the view
-/// and scrolls alone, and gives way to the form of the row selected, both in sight.
+/// Scenario "Longue table au-dessus d'une fiche": the table scrolls alone, and the form of the row
+/// selected is in sight under it.
 #[test]
 fn form_under_a_long_table_in_sight() {
     let mut harness = items(100);
     let view = view(&harness, Role::Label);
     let table = form(&harness).get_by_role(Role::Table).rect();
-    let gap = view.bottom() - table.bottom();
-    assert!((0.0..60.0).contains(&gap), "{table:?} {view:?}");
+    let share = table.height() / view.height();
+    assert!((0.35..0.45).contains(&share), "{table:?} {view:?}");
     assert!(form(&harness).get_by_label(INVITE).rect().top() >= table.bottom());
     assert!(fields(&harness, "code").is_empty());
 
@@ -105,11 +105,8 @@ fn form_under_a_long_table_in_sight() {
     let parts = fields(&harness, "code");
     let texts: Vec<&str> = parts.iter().map(|(text, _)| text.as_str()).collect();
     assert_eq!(texts, ["P000"]);
-    let bottom = form(&harness).get_by_role(Role::Table).rect().bottom();
-    assert!(parts[0].1.top() >= bottom && view.contains_rect(parts[0].1));
-    // The form did not scroll.
-    let top = form(&harness).get_by_role(Role::Table).rect().top();
-    assert_eq!(top, table.top());
+    assert_eq!(form(&harness).get_by_role(Role::Table).rect(), table);
+    assert!(parts[0].1.top() >= table.bottom() && view.contains_rect(parts[0].1));
     assert!(form(&harness).query_by_label(INVITE).is_none());
 
     let second = fields(&harness, "name")[1].1;
@@ -117,8 +114,8 @@ fn form_under_a_long_table_in_sight() {
     assert_eq!(fields(&harness, "code")[0].0, "P001");
 }
 
-/// Scenario "Place laissée libre": a click in the last row wholly in sight, which the form then
-/// covers, starts the typing there, and the row stays in sight.
+/// Scenario "Place laissée libre": a click in the last row wholly in sight starts the typing there,
+/// and the row keeps its place.
 #[test]
 fn last_row_in_sight_selected() {
     let mut harness = items(100);
@@ -139,27 +136,12 @@ fn last_row_in_sight_selected() {
     harness.run_steps(12);
     harness.event(egui::Event::Text("x".to_owned()));
     harness.run_steps(12);
-    let area = table(&harness);
-    assert!(area.bottom() < full.bottom(), "{area:?} {full:?}");
+    assert_eq!(table(&harness), full);
     let shown = fields(&harness, "name");
     let typed = shown.iter().find(|(text, _)| text.len() == 5);
-    let (text, rect) = typed.unwrap_or_else(|| panic!("{name} not typed in: {shown:?}"));
+    let (text, typed) = typed.unwrap_or_else(|| panic!("{name} not typed in: {shown:?}"));
     assert_eq!(text.replace('x', ""), name);
-    assert!(area.expand(1.0).contains_rect(*rect), "{area:?} {rect:?}");
-}
-
-/// A short table keeps the height of its rows, the form right under it.
-#[test]
-fn form_right_under_a_short_table() {
-    let mut harness = items(2);
-    let last = fields(&harness, "name")[1].1;
-    type_at(&mut harness, last, "");
-    let table = form(&harness).get_by_role(Role::Table).rect();
-    let part = fields(&harness, "code")[0].1;
-    assert!(
-        part.top() - table.bottom() < part.height(),
-        "{table:?} {part:?}"
-    );
+    assert_eq!(*typed, rect);
 }
 
 /// The two lists of a part have each their name on their button that adds, which is also its
@@ -193,7 +175,8 @@ fn buttons_named_by_their_list() {
     assert!(size[0].1.bottom() <= button("+ nuts").top() + 1.0);
 }
 
-/// Scenario "Fiche à droite": the table keeps the whole height, and the form is beside its top.
+/// Scenario "Fiche à droite": the table has the whole height and keeps its width, and the form is
+/// beside its top.
 #[test]
 fn form_on_the_right() {
     let mut harness = items_with(100, |app| {

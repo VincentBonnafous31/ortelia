@@ -12,6 +12,7 @@ use super::configuration::{configure, edit_source, reasons};
 use super::*;
 use crate::state::DialogKind;
 use crate::test_support::{entry, file_names, outline};
+use crate::tests::list_sizes::{design_heights, resize_presentations};
 
 /// An empty folder named `stock`.
 pub(super) fn stock() -> (TempDir, PathBuf) {
@@ -570,6 +571,28 @@ fn session_of_a_repaired_application() {
     save_design(&mut state);
     state.save_session();
     assert!(read(&dir, SESSION).contains("200"));
+}
+
+/// A size of the window of design given up during a repair does not come back from the file.
+#[test]
+fn size_given_up_during_a_repair() {
+    let dir = broken();
+    let list = json!({ "class": "Presentations", "reference": "items", "height": 150.0 });
+    let view = json!({ "id": "proprietes", "form": { "lists": [ list ] } });
+    let session = json!({ "formatVersion": "1", "design": { "views": [view] } });
+    fs::write(dir.path().join(SESSION), session.to_string()).expect("written");
+    let mut state = repair(&dir);
+    assert_eq!(design_heights(&state).len(), 1);
+    resize_presentations(&mut state, None);
+    assert_eq!(design_heights(&state), []);
+    fs::write(
+        dir.path().join(MODEL),
+        test_file("annuaire/annuaire.model.json"),
+    )
+    .expect("written");
+    state.dispatch(Intent::ToggleDesign);
+    assert!(state.design().is_none() && state.open_errors().is_empty());
+    assert_eq!(design_heights(&state), []);
 }
 
 /// Scenario "Application non réparable" (`app-launch`), and the intent without effect.

@@ -50,9 +50,6 @@ struct Pane {
 /// is released or Escape pressed. Never dropped by egui_tiles, which would change its own tree.
 struct HeldContent(String);
 
-/// A click or a drag, without the focus of the keyboard: a drag starts beyond a small distance.
-const GRAB: Sense = Sense::CLICK.union(Sense::DRAG);
-
 /// The tree of egui_tiles of the layout of an application, and the tiles of its containers.
 pub(crate) struct LayoutTiles {
     tree: Tree<Pane>,
@@ -389,7 +386,11 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
             let texts = state.texts();
             let mut actions = ViewActions::of(state, view);
             if let Some(band) = state.view_band(view) {
-                let sense = if self.movable { GRAB } else { Sense::hover() };
+                let sense = if self.movable {
+                    drag::GRAB
+                } else {
+                    Sense::hover()
+                };
                 let grip = view_config::draw_band(ui, view, &band, sense, &mut self.intents);
                 hold_from(&grip, view);
                 if self.movable {

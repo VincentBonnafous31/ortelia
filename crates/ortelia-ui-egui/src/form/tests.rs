@@ -1007,5 +1007,6 @@ mod contained;
 pub(crate) mod content;
 mod row_form;
 mod row_icons;
+mod split;
 pub(crate) mod tabs;
 mod tree;

@@ -30,7 +30,7 @@ use crate::{AppState, FormIntent, Intent, TreeIntent};
 
 /// The first content of the view `view` shown in rows or in a table, but one with a row per object,
 /// with the form that shows it: that of the view, or of an object that it contains.
-fn content_in<'a>(state: &'a AppState, view: &str) -> (FormRef<'a>, &'a ContentCell) {
+pub(crate) fn content_in<'a>(state: &'a AppState, view: &str) -> (FormRef<'a>, &'a ContentCell) {
     (cells_of(form(state, view)).into_iter())
         .find_map(|(form, cell)| match cell {
             FormCell::Content(content) if !content.is_form() && content.row_per().is_none() => {

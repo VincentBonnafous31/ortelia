@@ -20,8 +20,8 @@ use ortelia_service::app::{AppContext, DesignFile, DesignFiles, SourceLocation, 
 use tracing::{info, warn};
 
 use crate::language::Initial;
-use crate::session::{self, DesignWindowSession, SessionFile};
-use crate::state::{DialogKind, bounded_window_size};
+use crate::session::{self, DesignWindowSession, SessionFile, ViewSession};
+use crate::state::{DialogKind, bounded_window_size, form_session, restore_form};
 use crate::texts::Message;
 use crate::view_config::ViewStates;
 use crate::{AppState, Intent, language};
@@ -38,7 +38,7 @@ pub struct DesignWindow {
 impl DesignWindow {
     /// The window of the session state: a size that is not finite is ignored, the position kept
     /// only if finite.
-    pub(crate) fn restored(saved: DesignWindowSession) -> Option<DesignWindow> {
+    pub(crate) fn restored(saved: &DesignWindowSession) -> Option<DesignWindow> {
         let (width, height) = (saved.width?, saved.height?);
         if !(width.is_finite() && height.is_finite()) {
             return None;
@@ -63,12 +63,14 @@ impl DesignWindow {
         }
     }
 
-    pub(crate) fn session(self) -> DesignWindowSession {
+    /// Its size and its position, for the session state, without the views.
+    fn session(self) -> DesignWindowSession {
         DesignWindowSession {
             width: Some(self.width),
             height: Some(self.height),
             x: self.position.map(|(x, _)| x),
             y: self.position.map(|(_, y)| y),
+            views: Vec::new(),
         }
     }
 }
@@ -215,13 +217,47 @@ impl AppState {
         if self.design.is_none() {
             return;
         }
-        self.design_window = DesignWindow::restored(DesignWindowSession {
-            width: Some(width),
-            height: Some(height),
-            x: position.map(|(x, _)| x),
-            y: position.map(|(_, y)| y),
+        let window = DesignWindow {
+            width,
+            height,
+            position,
+        };
+        self.design_window = DesignWindow::restored(&window.session()).or(self.design_window);
+    }
+
+    /// Takes the size, the position and the views of the window of design from the session state
+    /// `saved`, if it has them.
+    pub(crate) fn restore_design(&mut self, saved: &SessionFile) {
+        if let Some(design) = &saved.design {
+            self.design_window = DesignWindow::restored(design);
+            self.design_views = Some(design.views.clone());
+        }
+    }
+
+    /// The size, the position and the views of the window of design, for the session state; `None`
+    /// if nothing is known of them.
+    pub(crate) fn design_session(&self) -> Option<DesignWindowSession> {
+        let views = self.current_design_views().unwrap_or_default();
+        if self.design_window.is_none() && views.is_empty() {
+            return None;
+        }
+        let window = self.design_window.map(DesignWindow::session);
+        Some(DesignWindowSession {
+            views,
+            ..window.unwrap_or_default()
         })
-        .or(self.design_window);
+    }
+
+    /// The state of the views of the window of design: now in the design mode, else when it was
+    /// last left; `None` if it is not known.
+    fn current_design_views(&self) -> Option<Vec<ViewSession>> {
+        let Some(app) = self.design().and_then(|design| design.app.as_ref()) else {
+            return self.design_views.clone();
+        };
+        let model = app.context.document().model();
+        let views = app.layout.views();
+        let states = views.iter().filter_map(|view| form_session(view, model));
+        Some(states.collect())
     }
 
     /// `true` if the design mode can be entered: an application opened, whose root model is not
@@ -262,13 +298,19 @@ impl AppState {
                 None => return,
             },
         };
-        let state = AppState::open_design_in(
+        let mut state = AppState::open_design_in(
             files.model,
             Some(files.configuration),
             Some(&app.language),
             &self.system_languages,
             self.text_language,
         );
+        if let (Some(design), Some(views)) = (&mut state.app, &self.design_views) {
+            let model = design.context.document().model();
+            for view in design.layout.views_mut() {
+                restore_form(view, views, model);
+            }
+        }
         info!(app = %app.context.app_file().display(), "design mode entered");
         self.design = Some(Box::new(DesignSession {
             state,
@@ -318,9 +360,9 @@ impl AppState {
             language::of_new_application(repair.chosen_language(), &self.system_languages);
         let context = AppContext::empty(&repair.app_file, &language, false);
         let mut state = AppState::opened(context, Initial::proposed(language));
-        state.design_window = (repair.saved.as_ref())
-            .and_then(|saved| saved.design)
-            .and_then(DesignWindow::restored);
+        if let Some(saved) = &repair.saved {
+            state.restore_design(saved);
+        }
         state.repair = Some(repair);
         self.replace_by(state);
         self.enter_design();
@@ -346,6 +388,7 @@ impl AppState {
         state.reported_size = Some(self.reported_window_size());
         state.system_languages = std::mem::take(&mut self.system_languages);
         state.design_window = self.design_window.or(state.design_window);
+        state.design_views = self.design_views.take().or(state.design_views);
         state.window_resize = self.window_resize;
         state.generation = self.generation + 1;
         state.icons_generation = self.icons_generation + 1;
@@ -540,6 +583,7 @@ impl AppState {
     }
 
     fn end_design(&mut self) {
+        self.design_views = self.current_design_views();
         self.design = None;
         info!("design mode left");
         if !self.quit_requested {

@@ -45,7 +45,7 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - Un URI est oublié par `ctx.forget_image` avant d'être donné avec d'autres octets. L'image d'un fichier porte un numéro et une version dans son URI.
 - Les images d'une boîte fermée sont libérées au début de l'image suivante (`image_chooser::release_closed`) ; celles que l'arbre montre aussi se réenregistrent à leur dessin.
 
-## Formulaire (modules `form`, `form::content`, `form::table`, `form::tree`)
+## Formulaire (modules `form`, `form::content`, `form::table`, `form::tree`, `form::split`)
 
 - **Placement.** Chaque cellule est dessinée dans un `Ui` enfant (`new_child`, qui ne réserve rien) ; la place de toute la grille est réservée à la fin par `allocate_rect`. Une cellule sans placement (élément masqué) n'est ni mesurée ni dessinée. La grille a une marge de 4 points (`GRID_MARGIN`), place du cadre d'un champ en erreur.
 - **Saisie.** Un `TextEdit` travaille sur une copie locale du texte donné par la présentation, avec un `id_salt` stable. `changed()` émet la frappe, `lost_focus()` (aussi à Entrée) la valide. L'intention est appliquée avant l'image suivante : la frappe ne saute pas.
@@ -53,7 +53,8 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - **Boutons après un champ** (`…`, `+`, calendrier) : le widget est dessiné dans la largeur disponible moins celle des boutons ; la largeur minimale de la cellule les compte.
 - **Erreur d'un champ** : cadre tracé après le dessin, hors du widget (`rect_stroke`, `StrokeKind::Outside`), messages en infobulle, y compris pour un champ désactivé (`on_disabled_hover_text`).
 - **Ligne de contenu** : chaque champ est une boîte de taille connue d'avance (`allocate_ui_with_layout`), pour que `horizontal_wrapped` passe à la ligne avant lui.
-- **Contenu en table ou en arbre** : il défile seul. S'il a une fiche sous lui, il prend la moitié de la partie visible du formulaire, ou davantage si le reste laisse de la place libre (`Filling`, mesuré à l'image précédente). Avec une fiche à sa droite, chacun prend la moitié de la largeur. Rien ne rétrécit tant qu'un bouton de la souris est enfoncé.
+- **Contenu en table ou en arbre** : il défile seul. S'il a une fiche, sa taille vient de la présentation, ou d'une taille de départ, et n'est bornée qu'au dessin : elle ne dépend jamais de ce qui est mesuré dans la fiche ni du nombre de lignes, sinon la liste bougerait à chaque sélection.
+- **Séparation d'une liste et de sa fiche** : elle suit la position du pointeur, moins l'écart où il l'a prise, et non ses déplacements ; au-delà d'une butée, elle attend qu'il revienne. Elle a `Sense::CLICK | Sense::DRAG`, sans focus, pour la même raison que les lignes d'une table.
 - **Tab dans une table** : le `TableBuilder` a `Sense::CLICK`, sans focus, et les boutons d'une cellule aussi ; sinon Tab s'arrêterait sur chacun.
 - **Sélection d'une ligne** : au moment où l'on presse le bouton ou que le widget *prend* le focus (`gained_focus`), jamais tant qu'il l'*a* (`has_focus`).
 

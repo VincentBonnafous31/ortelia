@@ -166,19 +166,19 @@ Dans la ligne d'un contenu montré en lignes, un champ au widget `ContentTree` S
 - **THEN** ses objets se montrent en lignes, sous cette ligne
 
 ### Requirement: Affichage d'un contenu en arbre
-L'interface SHALL dessiner les nœuds comme ceux d'un arbre de la fenêtre, dans une zone à la hauteur de ses lignes, trois lignes au moins, au plus la moitié de la partie visible du formulaire ou davantage si le reste du formulaire laisse de la place libre, qui défile seule ; quand elle rétrécit, le nœud sélectionné SHALL rester visible ; les réglages SHALL suivre le défilement du formulaire. Le nœud d'un objet ajouté ou reçu SHALL être amené dans la partie visible, une fois. Un clic sur une ligne, un triangle ou un bouton SHALL produire l'intention correspondante.
+L'interface SHALL dessiner les nœuds comme ceux d'un arbre de la fenêtre, dans une zone qui défile seule. Avec une fiche, cette zone SHALL avoir la taille que donne `form-contents` (« Place de la fiche ») ; sans fiche, la hauteur de ses lignes, au plus ce qui reste de la partie visible du formulaire, ou dix lignes s'il en reste moins. Le nœud d'un objet ajouté ou reçu SHALL être amené dans la partie visible, une fois. Un clic sur une ligne, un triangle ou un bouton SHALL produire l'intention correspondante.
 
 #### Scenario: Clic sur une ligne
 - **WHEN** dans un test sans écran, on clique sur la ligne d'un groupe, puis sur son triangle
 - **THEN** l'interface émet la sélection de ce nœud, puis son repli
 
 #### Scenario: Long formulaire
-- **WHEN** l'arbre a cinquante nœuds
-- **THEN** les réglages du nœud sélectionné se voient dessous ; s'ils ne tiennent pas dans l'autre moitié, l'arbre garde la moitié de la partie visible du formulaire
+- **WHEN** l'arbre a cinquante nœuds et une fiche dessous, et que l'on sélectionne un nœud
+- **THEN** les premiers réglages de ce nœud se voient dessous
 
 #### Scenario: Place laissée libre
-- **WHEN** l'arbre a cinquante nœuds et que ce qui le suit prend moins de la moitié de la partie visible du formulaire
-- **THEN** l'arbre s'étend jusqu'à ce que le formulaire remplisse la vue ; un clic sur la dernière ligne visible montre ses réglages, et cette ligne reste visible
+- **WHEN** l'arbre a cinquante nœuds, et que l'on sélectionne un nœud qui a peu de réglages, puis un autre qui en a beaucoup
+- **THEN** l'arbre garde sa hauteur, et chaque ligne sa place
 
 ### Requirement: Déplacer un nœud à la souris
 Un nœud d'un contenu en arbre SHALL pouvoir être glissé et déposé à une autre place du même arbre, avec son contenu et ses références, dans la copie de travail seulement. Le nœud déposé SHALL devenir le nœud sélectionné, ses ancêtres dépliés ; la saisie en cours SHALL être lue avant le déplacement. Commencer un geste SHALL NOT changer la sélection. Un geste abandonné (Échap, ou bouton relâché hors d'une place possible) SHALL NOT rien changer. Dans une source en lecture seule, et sur un écran tactile, où le doigt fait défiler les lignes, un nœud SHALL NOT se glisser.

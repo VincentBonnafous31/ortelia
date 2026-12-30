@@ -307,10 +307,14 @@ fn opened(
     harness
 }
 
-/// Opens the dialog of the icon by default, by its button.
+/// Opens the dialog of the icon by default, by its button, that the form scrolls to.
 fn open_dialog(harness: &mut Harness<'static, OrteliaApp>) {
+    const LIST: &str = "Icône par défaut";
+    (design_window(harness).get_by_role_and_label(Role::ComboBox, LIST)).scroll_to_me();
+    // The scrolling is animated.
+    harness.run_steps(10);
     let form = design_window(harness).get_by_role(Role::Form);
-    let list = form.get_by_role_and_label(Role::ComboBox, "Icône par défaut");
+    let list = form.get_by_role_and_label(Role::ComboBox, LIST);
     let line = list.rect().y_range();
     let mut buttons = form.query_all_by_label(OPEN);
     let button = buttons.find(|button| line.contains(button.rect().center().y));

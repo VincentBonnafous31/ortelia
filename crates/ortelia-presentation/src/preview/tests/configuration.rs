@@ -14,6 +14,7 @@ use crate::test_support::{
     split, table_view,
 };
 use crate::tests::label_editor::label;
+use crate::tests::list_sizes;
 use crate::{FilterIntent, FormCell};
 
 const APP: &str = "app.json";
@@ -79,6 +80,28 @@ pub(super) fn reasons(state: &mut AppState) -> Vec<String> {
 fn columns(json: &mut Json) -> &mut Vec<Json> {
     let columns = &mut json["presentations"]["items"][2]["table"]["columns"];
     columns.as_array_mut().expect("columns")
+}
+
+/// Scenario "Configuration appliquée" (`session-state`): the size of a list of a form is not
+/// declared, and stays.
+#[test]
+fn size_of_a_list_kept() {
+    let dir = list_sizes::stations();
+    let mut state = enter(&dir);
+    crate::tree::tests::select_row(&mut state, 1);
+    state.prepare();
+    list_sizes::resize(&mut state, Some(200.0));
+    let forms = |state: &AppState| -> Vec<_> {
+        let views = state.session().expect("opened").views;
+        views.into_iter().filter_map(|view| view.form).collect()
+    };
+    let (before, title) = (forms(&state), state.window().title.clone());
+    assert_eq!(before.len(), 1);
+    configure(&mut state, |json| {
+        json["window"]["title"] = json!("Réseau");
+    });
+    assert_ne!(state.window().title, title);
+    assert_eq!(forms(&state), before);
 }
 
 /// The configuration in French only.

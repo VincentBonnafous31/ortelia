@@ -26,6 +26,7 @@ use crate::tabs::{self, Title};
 use crate::{calendar, cell_style, icon, rows, scope};
 
 mod content;
+mod split;
 mod table;
 mod tree;
 
@@ -68,10 +69,10 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
         texts,
         intents: Vec::new(),
         page: Page::default(),
-        inner: false,
         cell: None,
         style: CellStyle::default(),
         awaits_focus,
+        to_show: None,
     };
     // The banner at the top, then the buttons at the bottom: both out of the scroll area,
     // always in sight, however long the form.
@@ -101,9 +102,7 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
                             top: ui.cursor().top(),
                             height,
                         };
-                        let filling = Filling::begin(ui, &form);
                         drawer.draw_grid(ui, grid, layout, width);
-                        filling.end(ui, &form);
                     });
             });
     });
@@ -174,10 +173,10 @@ pub(crate) fn draw_creation_fields(
             texts,
             intents: Vec::new(),
             page: Page::default(),
-            inner: false,
             cell: None,
             style: CellStyle::default(),
             awaits_focus: focus,
+            to_show: None,
         };
         // The widget keeps its identifier when a field comes or goes before it: that of a
         // language follows its object.
@@ -256,6 +255,20 @@ pub(crate) fn outlined(
     response.on_hover_text(text).on_disabled_hover_text(text)
 }
 
+/// A child of `ui` in `area`, whose bottom may be infinite, named by `salt`.
+fn child_at(ui: &mut egui::Ui, salt: impl egui::AsIdSalt, area: Rect) -> egui::Ui {
+    let builder = UiBuilder::new()
+        .id_salt(salt)
+        .max_rect(area)
+        .layout(Layout::top_down(Align::Min));
+    ui.new_child(builder)
+}
+
+/// `true` while a button of the mouse acts: what it touches is already in sight.
+fn mouse_acts(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.pointer.any_down() || i.pointer.any_click())
+}
+
 /// What the drawing of a form needs, and the intents it gathers.
 struct Drawer<'a> {
     form: FormRef<'a>,
@@ -263,110 +276,24 @@ struct Drawer<'a> {
     texts: &'a UiTexts,
     intents: Vec<Intent>,
     page: Page,
-    /// `true` for the form of an object of a content, inside the form of the object shown.
-    inner: bool,
     /// The focus of the widget drawn, in a cell of a table.
     cell: Option<CellFocus>,
     /// The look of the texts of this cell, whose colour and font its `ui` already has.
     style: CellStyle,
     /// `true` until a field takes the focus: in a dialog that opens, or for an object just created.
     awaits_focus: bool,
+    /// The place to bring in sight: that of the widget that the keyboard has just reached, or of the
+    /// rows where an object has just come. A scroll area keeps to itself what is asked in it; this
+    /// is for the one that holds it.
+    to_show: Option<Rect>,
 }
 
-/// The visible part of a form, for a table that scrolls alone in what remains of it: the top of
-/// the grid, which follows the scrolling of the form, and its height.
+/// The visible part of a form, or of the form of a row that scrolls alone, for the lists that it
+/// holds: the top of the grid, which follows the scrolling, and its height.
 #[derive(Debug, Clone, Copy, Default)]
 struct Page {
     top: f32,
     height: f32,
-}
-
-/// The rows of a form (a content in a tree or in a table, with a form under it) that fill the room
-/// that the rest of the form leaves free. The rest is drawn after them, so its height is that of the previous frame, kept in the memory of egui.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct Filling {
-    /// The height of the form without these rows, in the previous frame; `None` without them.
-    rest: Option<f32>,
-    /// Their height in this frame: only the first content drawn, for two of them would take the
-    /// same room twice. A table of the object shown lets a content of the form under it be this
-    /// one.
-    rows: Option<f32>,
-    /// `true` if a content other than a table of the object shown asked for the room in this frame,
-    /// and in the previous one.
-    under: bool,
-    under_before: bool,
-    /// Their height in the previous frame, and the visible height of the form then.
-    before: Option<(f32, f32)>,
-    /// The visible height of the form.
-    page: f32,
-}
-
-impl Filling {
-    fn id(ui: &egui::Ui, form: &FormRef<'_>) -> Id {
-        scope::id(ui.ctx(), ("form_filling", form.id()))
-    }
-
-    /// Before the grid: no rows are drawn yet.
-    fn begin(ui: &egui::Ui, form: &FormRef<'_>) -> Filling {
-        let id = Filling::id(ui, form);
-        ui.data_mut(|d| {
-            let filling: &mut Filling = d.get_temp_mut_or_default(id);
-            filling.before = filling.rows.take().map(|rows| (rows, filling.page));
-            filling.under_before = std::mem::take(&mut filling.under);
-            *filling
-        })
-    }
-
-    /// The height of rows that need `wanted`, in a form of visible height `page`: at most
-    /// `room`, or more if the rest of the form leaves it free; `true` if they
-    /// shrink. Not while a button of the mouse is down: the widget pressed stays under it.
-    /// `above`: the rows of a table of the object shown, above the form of one of them.
-    fn height(
-        ui: &egui::Ui,
-        form: &FormRef<'_>,
-        page: f32,
-        (wanted, room): (f32, f32),
-        above: bool,
-    ) -> (f32, bool) {
-        let id = Filling::id(ui, form);
-        let pressed = ui.input(|i| i.pointer.any_down());
-        ui.data_mut(|d| {
-            let filling: &mut Filling = d.get_temp_mut_or_default(id);
-            filling.under |= !above;
-            if filling.rows.is_some() || (above && filling.under_before) {
-                return (wanted.min(room), false);
-            }
-            let free = filling.rest.map_or(0.0, |rest| (page - rest).floor());
-            let held = (filling.before)
-                .filter(|&(_, before)| pressed && before == page)
-                .map_or(0.0, |(rows, _)| rows);
-            let height = wanted.min(room.max(free).max(held));
-            filling.page = page;
-            filling.rows = Some(height);
-            (
-                height,
-                filling.before.is_some_and(|(before, _)| height < before),
-            )
-        })
-    }
-
-    /// After the grid: measures the rest, and draws once more if it changed.
-    fn end(self, ui: &egui::Ui, form: &FormRef<'_>) {
-        let id = Filling::id(ui, form);
-        let total = ui.min_rect().height();
-        let rest = ui.data_mut(|d| {
-            let filling: &mut Filling = d.get_temp_mut_or_default(id);
-            filling.rest = filling.rows.map(|rows| total - rows);
-            filling.rest
-        });
-        let changed = match (self.rest, rest) {
-            (Some(before), Some(now)) => (before - now).abs() >= 1.0,
-            (before, now) => before.is_some() != now.is_some(),
-        };
-        if changed {
-            ui.ctx().request_repaint();
-        }
-    }
 }
 
 /// The focus of the widget of a cell of a table.
@@ -390,11 +317,23 @@ impl Drawer<'_> {
             texts: self.texts,
             intents: Vec::new(),
             page: self.page,
-            inner: true,
             cell: None,
             style: CellStyle::default(),
             awaits_focus: false,
+            to_show: None,
         }
+    }
+
+    /// Takes what `drawer`, that of an object of a content, gathered.
+    fn take(&mut self, drawer: Drawer<'_>) {
+        self.intents.extend(drawer.intents);
+        self.to_show = drawer.to_show.or(self.to_show);
+    }
+
+    /// Brings `place` in sight.
+    fn show(&mut self, ui: &egui::Ui, place: Rect) {
+        ui.scroll_to_rect(place, None);
+        self.to_show = Some(place);
     }
 
     /// Links the widget of `response` to its label and, in a cell of a table, follows its focus.
@@ -415,10 +354,15 @@ impl Drawer<'_> {
         self.follow_cell_focus(response);
     }
 
-    /// In a cell of a table, gives the focus to the widget of `response` if the cell must take
-    /// it, and tells the cell that it has it: for each widget where Tab stops, the radio buttons
-    /// of a group and the `…` button of a field that cannot be typed in included.
+    /// Brings in sight the widget of `response` if the keyboard has just reached it. In a cell of
+    /// a table, also gives it the focus if the cell must take it, and tells the cell that it has
+    /// it. For each widget where Tab stops, the radio buttons of a group and the `…` button of a
+    /// field that cannot be typed in included.
     fn follow_cell_focus(&mut self, response: &egui::Response) {
+        if response.gained_focus() && !mouse_acts(&response.ctx) {
+            response.scroll_to_me(None);
+            self.to_show = Some(response.rect);
+        }
         let Some(cell) = &mut self.cell else {
             return;
         };
@@ -436,7 +380,7 @@ impl Drawer<'_> {
     /// least; its text on the side `align`. In a cell of a table, it has the look of the cell, and no
     /// frame as long as it has not the focus.
     fn draw_text_edit(
-        &self,
+        &mut self,
         ui: &mut egui::Ui,
         text: &mut String,
         width: f32,
@@ -458,7 +402,17 @@ impl Drawer<'_> {
         if let Some(layouter) = &mut layouter {
             edit = edit.layouter(layouter);
         }
-        ui.add(edit)
+        let output = edit.show(ui);
+        let response = output.response.response;
+        if response.changed()
+            && let Some(range) = output.cursor_range
+        {
+            // The cursor, not the whole of a long text; egui brings it in sight in the nearest
+            // scroll area.
+            let cursor = output.galley.pos_from_cursor(range.primary);
+            self.to_show = Some(cursor.translate(output.galley_pos.to_vec2()));
+        }
+        response
     }
 
     /// The sense of the button beside a widget: in a cell of a table where one can type, Tab
@@ -522,12 +476,7 @@ impl Drawer<'_> {
             );
             // The `id_salt` of the cell keeps the identifiers of its widgets from one frame to
             // the next: egui keeps the cursor of a text field under its identifier.
-            let mut child = ui.new_child(
-                UiBuilder::new()
-                    .max_rect(rect)
-                    .id_salt(index)
-                    .layout(Layout::top_down(Align::Min)),
-            );
+            let mut child = child_at(ui, index, rect);
             match cell {
                 // What holds a grid of its own.
                 FormCell::Group { title, grid } => {
@@ -968,19 +917,18 @@ fn min_widths(ui: &egui::Ui, form: FormRef<'_>, grid: &FormGrid, layout: &FormLa
                 inner.max(content::head_min_width(ui, cell)) + frame
             }
             FormCell::Content(cell) if cell.is_tree() || cell.has_row_form() => {
-                let detail = form.selected_form(cell);
-                let inner = match (detail, layout.object(index)) {
-                    (Some(TreeDetail::Object { form, .. }), Some(layout)) => {
-                        (form.form()).map_or(0.0, |grid| inner(*form, grid, layout)) + frame
-                    }
-                    _ => 0.0,
-                };
                 match cell.form_side() {
-                    // Each one takes half of the width.
-                    Some(FormSide::Right) => {
-                        2.0 * inner.max(table::TABLE_MIN) + ui.spacing().item_spacing.x
-                    }
-                    _ => inner.max(table::TABLE_MIN),
+                    // The form of the row scrolls sideways alone.
+                    Some(FormSide::Right) => 2.0 * table::TABLE_MIN + split::GAP,
+                    Some(FormSide::Below) if form.fills_view(cell) => table::TABLE_MIN,
+                    _ => match (form.selected_form(cell), layout.object(index)) {
+                        (Some(TreeDetail::Object { form, .. }), Some(layout)) => {
+                            let grid = form.form();
+                            let inner = grid.map_or(0.0, |grid| inner(*form, grid, layout));
+                            (inner + frame).max(table::TABLE_MIN)
+                        }
+                        _ => table::TABLE_MIN,
+                    },
                 }
             }
             cell => min_width(ui, cell),

@@ -17,7 +17,8 @@ use crate::OrteliaApp;
 use crate::tests::selection::numbered_persons;
 use crate::tests::{
     Recorder, WINDOW, assert_near, cell, directory, directory_copy, directory_with, dispatcher_of,
-    drag, edited, filter_field, hold, lock_app_tests, recorder_of, show, take_intents, test_file,
+    double_click, drag, edited, filter_field, hold, lock_app_tests, recorder_of, show,
+    take_intents, test_file,
 };
 
 /// A harness with the window of the annuaire that draws `state` and records its intents. A
@@ -462,17 +463,7 @@ fn separator_double_clicked() {
     let mut harness = layout_recorder(directory());
     harness.run();
     let pos = separator(&harness);
-    harness.hover_at(pos);
-    harness.run();
-    for pressed in [true, false, true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-    }
-    harness.run();
+    double_click(&mut harness, pos);
     assert_eq!(resized_splits(&harness), [("principal".to_owned(), 2)]);
     let parts = parts_received(&mut harness);
     assert!(parts.iter().all(|p| (p - 0.5).abs() < 1e-6), "{parts:?}");
@@ -857,17 +848,7 @@ fn separator_released_by_a_double_click() {
     let mut harness = recorder_dispatching(directory());
     harness.run();
     let pos = separator(&harness);
-    harness.hover_at(pos);
-    harness.run();
-    for pressed in [true, false, true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-    }
-    harness.run();
+    double_click(&mut harness, pos);
     assert_eq!(releases(&harness), ["principal"]);
 }
 

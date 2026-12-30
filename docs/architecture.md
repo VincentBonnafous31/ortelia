@@ -278,7 +278,7 @@ Les problèmes sont aussi rangés dans un document à part, du modèle `ortelia:
 
 ### État de session
 
-Les réglages de l'utilisateur (taille de la fenêtre, colonnes, tri, parts des splits, onglets, langue, emplacements des sources) sont dans `app.session.json`, à côté de `app.json`, qui n'est jamais écrit en utilisation normale. Une vue y est retrouvée par son identifiant, et un réglage qui ne correspond plus à rien, ou que l'application ne laisse plus changer, est ignoré. Une table peut ne pas garder les siens (`keepSettings`) : ils durent alors tant que l'application est ouverte.
+Les réglages de l'utilisateur (taille de la fenêtre, colonnes, tri, parts des splits, onglets, tailles des listes d'un formulaire, langue, emplacements des sources) sont dans `app.session.json`, à côté de `app.json`, qui n'est jamais écrit en utilisation normale. Une vue y est retrouvée par son identifiant, et un réglage qui ne correspond plus à rien, ou que l'application ne laisse plus changer, est ignoré. Une table peut ne pas garder les siens (`keepSettings`) : ils durent alors tant que l'application est ouverte.
 
 ### Quitter, ouvrir, perdre des modifications
 
@@ -320,6 +320,7 @@ Un champ peut désigner une référence de contenance. Le contenu se montre de c
 - Un contenu est désigné par son chemin depuis l'objet montré (`ContentPath`), qui ne change ni à la copie, ni à Appliquer. L'interface nomme ses widgets par l'objet, non par la place : un tri ne mêle pas les saisies.
 - Les colonnes d'une table viennent, pour chaque classe de ses lignes, de la section table de sa présentation, la même que lit une vue table ; à défaut, des champs de son formulaire. Les deux tables ont les mêmes options et le même tri de départ, et comparent leurs lignes par la même clé (`sort_key`). Une cellule est toujours un champ que l'on modifie.
 - La fiche (`FormRef::row_detail`, `tree_detail`) est le formulaire de la classe, sans ce que la table ou l'arbre montre déjà. Elle peut montrer elle-même une table et sa fiche : l'état de chaque table est rangé par son chemin.
+- La taille d'une liste avec fiche ne dépend que de l'utilisateur, qui déplace la séparation. Le module `form::sizes` la garde par référence, et non par chemin : la même pour tous les objets, et retrouvée à l'ouverture suivante, aussi dans la fenêtre de design. La présentation dit si la liste termine la vue (`FormRef::fills_view`) : la liste et la fiche se partagent alors la place et défilent chacune seule.
 - Deux options font les écrans du mode design : `rowPer` (une ligne par objet qu'une référence peut désigner, qu'il existe déjà ou non) et `ContentColumns` (une colonne par objet désigné, comme une par langue).
 
 ### Champs d'une condition

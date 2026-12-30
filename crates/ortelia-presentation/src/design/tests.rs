@@ -374,7 +374,7 @@ fn size_of_the_window_of_design_kept() {
     state.dispatch(Intent::CloseDesign);
     // Closed, then the application: the size is kept, not the design mode.
     let session = state.session().expect("session");
-    let design = session.design.expect("design window");
+    let design = session.design.as_ref().expect("design window");
     assert_eq!((design.width, design.height), (Some(700.0), Some(500.0)));
     assert_eq!((design.x, design.y), (None, None));
     let text = serde_json::to_string(&session).expect("JSON");

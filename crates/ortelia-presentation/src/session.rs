@@ -57,8 +57,9 @@ pub struct SessionFile {
     pub design: Option<DesignWindowSession>,
 }
 
-/// The size of the window of design, in points, and its position on the screen, if known.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+/// The size of the window of design, in points, and its position on the screen, if known; the state
+/// of its views.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DesignWindowSession {
     pub width: Option<f32>,
@@ -67,6 +68,9 @@ pub struct DesignWindowSession {
     pub x: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub y: Option<f32>,
+    /// Those whose lists the user sized. A new and optional key.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<ViewSession>,
 }
 
 /// A tree, named by the identifier of its view: the state of its button "Follow selection".
@@ -125,14 +129,37 @@ pub struct SplitSession {
     pub weights: Vec<f32>,
 }
 
-/// A view, named by its identifier. Each kind of widget has its own key (`table` today; a form
-/// or a tree later), next to the others.
+/// A view, named by its identifier. Each kind of widget has its own key (`table`, `form`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ViewSession {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub table: Option<TableSession>,
+    /// A new and optional key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form: Option<FormSession>,
+}
+
+/// What the user chose in a form: the sizes of its lists.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FormSession {
+    pub lists: Vec<ListSession>,
+}
+
+/// The size of a list shown with the form of its row, in points: its height with this form under
+/// it, its width with it on its right.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListSession {
+    /// The class that declares its reference, then this one.
+    pub class: String,
+    pub reference: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<f32>,
 }
 
 /// The layout of a table.
@@ -201,8 +228,9 @@ pub struct SortSession {
 /// The state of an application whose configuration changed: `user`, its state just before;
 /// `before` and `after`, those that the former and the new `app.json` declare. A value whose
 /// declaration changed is that of `after`; any other is that of the user. The views and the
-/// containers are those of `after`; the filters of text and of the columns, the language, the
-/// locations of the sources and the window of design have no declaration, and stay.
+/// containers are those of `after`; the filters of text and of the columns, the sizes of the lists
+/// of the forms, the language, the locations of the sources and the window of design have no
+/// declaration, and stay.
 pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> SessionFile {
     let window = after.window.as_ref().map(|after| {
         let user = user.window.clone().unwrap_or_default();
@@ -216,6 +244,9 @@ pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> Se
         let view = file.views.iter().find(|view| view.id == id)?;
         view.table.clone()
     };
+    // Not declared: the state of a form view is only that of the user.
+    let forms = (user.views.iter())
+        .filter(|view| view.form.is_some() && after.views.iter().all(|other| other.id != view.id));
     let views = (after.views.iter())
         .map(|view| {
             let states = (table(&user, &view.id), table(before, &view.id));
@@ -228,8 +259,10 @@ pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> Se
             ViewSession {
                 id: view.id.clone(),
                 table,
+                form: None,
             }
         })
+        .chain(forms.cloned())
         .collect();
     let split = |file: &SessionFile, id: &str| {
         let container = file.containers.iter().find(|c| c.id == id)?;

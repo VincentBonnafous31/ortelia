@@ -65,6 +65,14 @@ impl FormView {
                 self.sort_by(store, &path, column);
                 return;
             }
+            FormIntent::ResizeList {
+                reference,
+                side,
+                size,
+            } => {
+                self.sizes.set(reference, side, size);
+                return;
+            }
             FormIntent::ShowTab { key, tab } => {
                 self.leave_field(store);
                 self.show_tab(key, tab);
@@ -242,6 +250,7 @@ impl FormView {
             | FormIntent::ContentSelect { .. }
             | FormIntent::Tree { .. }
             | FormIntent::ShowTab { .. }
+            | FormIntent::ResizeList { .. }
             | FormIntent::ContentClass { .. }
             | FormIntent::ContentAdd { .. }
             | FormIntent::ContentRemove { .. }

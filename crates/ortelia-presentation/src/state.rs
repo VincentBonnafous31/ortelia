@@ -24,7 +24,7 @@ use crate::images::{ImageFiles, Images};
 use crate::labels::LabelLookup;
 use crate::language::Initial;
 use crate::layout::{LayoutNode, ViewContent, WindowLayout};
-use crate::session::SessionFile;
+use crate::session::{SessionFile, ViewSession};
 use crate::sources::FileRequest;
 use crate::table::{TableRef, TableView};
 use crate::texts::{Catalog, TextLanguage};
@@ -38,7 +38,10 @@ use opening::{check_constraint_messages, check_source_labels};
 
 pub(crate) use dialogs::DialogKind;
 pub use dialogs::{DialogButton, DialogViewModel};
-pub(crate) use opening::{bounded_window_size, chosen_locations, declared_state, source_sessions};
+pub(crate) use opening::{
+    bounded_window_size, chosen_locations, declared_state, form_session, restore_form,
+    source_sessions,
+};
 
 /// The object at `data`, single containment references from the root, each step taking the
 /// first child; `None` if an object of the path is missing. The start object of a tree, and the
@@ -152,6 +155,9 @@ pub struct AppState {
     /// The size and position of the window of design given last, or restored from the session
     /// state; `None` before.
     pub(crate) design_window: Option<design::DesignWindow>,
+    /// The state of the views of the window of design, as it was when last closed or restored from
+    /// the session state: the sizes of the lists of its forms; `None` before.
+    pub(crate) design_views: Option<Vec<ViewSession>>,
     /// The preview of the models edited, from the design mode until the application follows the
     /// model of the file again.
     pub(crate) preview: Option<Box<preview::Preview>>,

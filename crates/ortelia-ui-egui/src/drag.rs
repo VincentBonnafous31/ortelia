@@ -1,7 +1,10 @@
-//! What the drags of Ortelia share: the nodes of a content in a tree (module `form::tree`) and
-//! the contents of the window (module `layout`). Each finds its places and draws their mark.
+//! What the drags of Ortelia share: the nodes of a content in a tree (module `form::tree`), the
+//! contents of the window (module `layout`) and the edge of a list (module `form::split`). Each finds its places and draws their mark.
 
-use egui::{Color32, CursorIcon, DragAndDrop, Pos2, Ui};
+use egui::{Color32, CursorIcon, DragAndDrop, Pos2, Sense, Ui};
+
+/// A click or a drag, without the focus of the keyboard: a drag starts beyond a small distance.
+pub(crate) const GRAB: Sense = Sense::CLICK.union(Sense::DRAG);
 
 /// While something is held: the position of the pointer, and `true` in the frame where the
 /// button is released. Forgets what is held once the button is up; `None` if the release was

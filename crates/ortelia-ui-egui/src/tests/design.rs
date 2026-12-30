@@ -11,7 +11,9 @@ use ortelia_presentation::{
 
 use crate::OrteliaApp;
 use crate::tests::saving::modified;
-use crate::tests::{WINDOW, directory_copy, edited, lock_app_tests, show};
+use crate::tests::{
+    WINDOW, assert_near, directory_copy, drag, edited, lock_app_tests, places_in, show,
+};
 
 /// The application of a copy of the directory, entered in design mode, in a harness of the
 /// whole egui application, which draws the window of design inside the main one.
@@ -1103,7 +1105,7 @@ fn choice_rows(harness: &Harness<'static, OrteliaApp>) -> Vec<String> {
 #[test]
 fn path_of_a_column_chosen() {
     let _lock = lock_app_tests();
-    let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    let (_dir, mut harness) = in_high_design(Harness::builder().with_size([1200.0, 900.0]));
     show_table_form(&mut harness);
     let first = |harness: &Harness<'static, OrteliaApp>| {
         design_window(harness)
@@ -1129,6 +1131,30 @@ fn path_of_a_column_chosen() {
     harness.run();
     assert!(harness.query_by_role(Role::Dialog).is_none());
     assert_eq!(first(&harness).as_deref(), Some("notes"));
+}
+
+/// Scenario "Poignée glissée" (`form-contents`): the table of the columns of `Personne`, in the
+/// form of its presentation, is sized by its edge; that of the presentations does not change.
+#[test]
+fn table_of_the_columns_resized() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_high_design(Harness::builder().with_size([1200.0, 900.0]));
+    show_table_form(&mut harness);
+    let places = |harness: &Harness<'static, OrteliaApp>, role: Role| {
+        places_in(&design_window(harness).get_by_role(Role::Form), role)
+    };
+    let drag_edge = |harness: &mut Harness<'static, OrteliaApp>, rank: usize, down: f32| {
+        let from = places(harness, Role::Splitter)[rank].center();
+        drag(harness, from, from + egui::vec2(0.0, down));
+    };
+    // The edge of the inner table comes in sight.
+    drag_edge(&mut harness, 0, -90.0);
+    let before = places(&harness, Role::Table);
+    assert_eq!(before.len(), 2);
+    drag_edge(&mut harness, 1, 40.0);
+    let after = places(&harness, Role::Table);
+    assert_eq!(after[0], before[0]);
+    assert_near(after[1].height(), before[1].height() + 40.0);
 }
 
 /// Scenario "Données d'une table" (`object-chooser`) in the interface: the data of a view are

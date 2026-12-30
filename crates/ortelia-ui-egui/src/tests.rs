@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use egui::Role;
-use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
+use egui_kittest::{Harness, Node};
 use ortelia_config::ConfigError;
 use ortelia_presentation::{AppState, Cell, Intent, TableIntent, TextLanguage, ViewRef};
 use ortelia_service::app::OpenError;
@@ -314,6 +314,32 @@ pub(crate) fn drag<State>(harness: &mut Harness<'_, State>, from: egui::Pos2, to
     harness.run();
     harness.drop_at(to);
     harness.run();
+}
+
+/// Clicks twice at `at`.
+pub(crate) fn double_click<State>(harness: &mut Harness<'_, State>, at: egui::Pos2) {
+    // One frame per event, of 0.25 s by default: the two clicks would be too far apart.
+    (harness.ctx).options_mut(|options| options.input_options.max_double_click_delay = 2.0);
+    harness.hover_at(at);
+    harness.run();
+    for pressed in [true, false, true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    harness.run();
+}
+
+/// The places of the nodes of role `role` in `node`, from top to bottom.
+pub(crate) fn places_in(node: &Node<'_>, role: Role) -> Vec<egui::Rect> {
+    let mut places: Vec<egui::Rect> = (node.query_all_by_role(role))
+        .map(|node| node.rect())
+        .collect();
+    places.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    places
 }
 
 /// Types `text` in the widget that has the focus.
