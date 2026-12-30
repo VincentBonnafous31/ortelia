@@ -16,8 +16,8 @@ use crate::test_support::{
 };
 use crate::tests::column_icon::change;
 use crate::tests::config_paths::{
-    At, add, apply, choose_entry, choose_row, content, design, directory, directory_with, field,
-    fill, follow, holder, no_problem, open, row, text, texts, type_at,
+    At, add, applied, apply, choose_entry, choose_row, content, design, directory, directory_with,
+    field, fill, follow, holder, no_problem, open, row, text, texts, type_at,
 };
 use crate::tests::content::run;
 use crate::tests::creator::create_text;
@@ -63,14 +63,6 @@ fn columns_of(state: &AppState, name: &str) -> Vec<String> {
     columns.map(|column| column.label.clone()).collect()
 }
 
-/// Applies in the window of design: no problem, and the main window follows.
-fn applied(state: &mut AppState) {
-    apply(design(state));
-    no_problem(design(state));
-    follow(state);
-    assert_eq!(state.preview_stale(), None);
-}
-
 /// The messages that frame the box of label `label`.
 fn framed(state: &AppState, label: &str) -> Vec<String> {
     let shown = form(state, FORM);
@@ -96,7 +88,7 @@ fn presentation_of_a_class() {
     assert_eq!(
         shown(editor),
         [
-            "|Libellé / Icône / Arbre*|Formulaire|Table|Comportement des champs|",
+            "|Libellé / Icône / Style / Arbre*|Formulaire|Table|Comportement des champs|",
             "[x] Libellé",
             "Chemin",
             "Texte",
@@ -105,6 +97,7 @@ fn presentation_of_a_class() {
             "Icône par défaut",
             "Règles",
             "Décorations",
+            "[ ] Style",
             "[ ] Arbre",
         ]
     );
@@ -112,7 +105,7 @@ fn presentation_of_a_class() {
     assert_eq!(
         shown(editor),
         [
-            "|Libellé / Icône / Arbre|Formulaire|Table*|Comportement des champs|",
+            "|Libellé / Icône / Style / Arbre|Formulaire|Table*|Comportement des champs|",
             "[x] Table",
             "Filtre",
             "Filtre par colonne",
@@ -153,7 +146,7 @@ fn presentation_of_a_set() {
     assert!(!tree(editor).expandable(tree_row(editor, &set)));
     select(editor, &set);
     select_named_row(editor, "Personne");
-    let tabs = "|Libellé / Icône / Arbre*|Formulaire|Table|Comportement des champs|";
+    let tabs = "|Libellé / Icône / Style / Arbre*|Formulaire|Table|Comportement des champs|";
     assert_eq!(
         shown(editor),
         [
@@ -163,6 +156,7 @@ fn presentation_of_a_set() {
             tabs,
             "[ ] Libellé",
             "[ ] Icône",
+            "[ ] Style",
             "[ ] Arbre"
         ]
     );
@@ -177,7 +171,7 @@ fn tabs_in_english() {
     select(editor, "Presentation: Personne");
     assert_eq!(
         shown_labels(&form(editor, FORM))[1],
-        "|Label / Icon / Tree*|Form|Table|Field behavior|"
+        "|Label / Icon / Style / Tree*|Form|Table|Field behavior|"
     );
 }
 
@@ -239,12 +233,19 @@ fn tree_deduced_again() {
     let boxes = |state: &AppState| shown(state)[1..].to_vec();
     assert_eq!(
         boxes(editor),
-        ["[ ] Libellé", "[ ] Icône", "[x] Arbre", "Enfants"]
+        [
+            "[ ] Libellé",
+            "[ ] Icône",
+            "[ ] Style",
+            "[x] Arbre",
+            "Enfants"
+        ]
     );
     click_box(editor, FORM, "Arbre");
     applied(&mut state);
     let editor = design(&mut state);
-    assert_eq!(boxes(editor), ["[ ] Libellé", "[ ] Icône", "[ ] Arbre"]);
+    let none = ["[ ] Libellé", "[ ] Icône", "[ ] Style", "[ ] Arbre"];
+    assert_eq!(boxes(editor), none);
     assert_eq!(labels(&state), before);
 }
 
@@ -348,7 +349,7 @@ fn tab_kept_for_another_presentation() {
     let editor = design(&mut state);
     show_presentation(editor, PERSON, TABLE);
     select(editor, DIRECTORY);
-    let tabs = "|Libellé / Icône / Arbre|Formulaire|Table*|Comportement des champs|";
+    let tabs = "|Libellé / Icône / Style / Arbre|Formulaire|Table*|Comportement des champs|";
     assert_eq!(shown(editor), [tabs, "[ ] Table"]);
     show_tab(editor, FORM, LABEL_ICON_TREE);
     select(editor, PERSON);
@@ -711,7 +712,15 @@ fn classes_of_the_directory() {
         .collect();
     assert_eq!(
         headers,
-        ["Classe", "Libellé", "Icône", "Arbre", "Formulaire", "Table"]
+        [
+            "Classe",
+            "Libellé",
+            "Icône",
+            "Style",
+            "Arbre",
+            "Formulaire",
+            "Table"
+        ]
     );
     // Scenario "Table à une ligne par objet" (`form-contents`).
     assert_eq!(shown.content_filter(cell), Some(""));
@@ -837,7 +846,10 @@ fn classes_sorted_by_a_box() {
     let headers: Vec<&str> = (shown.content_columns(cell).expect("a table").iter())
         .map(|column| column.label.as_str())
         .collect();
-    assert_eq!(headers, ["Class", "Label", "Icon", "Tree", "Form", "Table"]);
+    assert_eq!(
+        headers,
+        ["Class", "Label", "Icon", "Style", "Tree", "Form", "Table"]
+    );
 }
 
 /// Scenario "Case décochée" (`form-contents`), and a value given back without any change.

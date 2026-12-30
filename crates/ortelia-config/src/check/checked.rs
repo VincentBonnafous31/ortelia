@@ -1,5 +1,7 @@
 //! What the check gives: the application resolved to the identifiers of its model.
 
+use std::sync::Arc;
+
 use ortelia_model::builder::{DataPath, PathSegment};
 use ortelia_model::condition::CheckedCondition;
 use ortelia_model::fragment::Shape;
@@ -13,6 +15,7 @@ use crate::pattern::DatePattern;
 use crate::sets::SetId;
 use crate::shortcut::Shortcut;
 use crate::shown::Shown;
+use crate::style::CheckedStyleSection;
 use crate::template::CheckedTemplate;
 
 /// A source checked against the model.
@@ -211,6 +214,9 @@ pub struct CheckedPresentation {
     pub features: Vec<CheckedFeature>,
     /// The icon of an object; deduced: no icon.
     pub icon: Option<CheckedIconSection>,
+    /// The style of the row of an object; deduced: no style. Shared by the classes that inherit
+    /// it: what its conditions count among the neighbours of an object is counted once.
+    pub style: Option<Arc<CheckedStyleSection>>,
 }
 
 /// A child of a tree, checked: the objects reached by a path of references.
@@ -341,6 +347,8 @@ pub struct CheckedColumn {
     /// Only for a date or a date-time.
     pub format: Option<DatePattern>,
     pub icon: Option<CheckedColumnIcon>,
+    /// Shared, as that of a presentation.
+    pub style: Option<Arc<CheckedStyleSection>>,
     /// `true`: its cells show their icon only. It has one.
     pub hide_value: bool,
     /// `true`: not shown at first. One column of the table at least is.
@@ -356,6 +364,7 @@ impl CheckedColumn {
             align: None,
             format: None,
             icon: None,
+            style: None,
             hide_value: false,
             hidden: false,
         }

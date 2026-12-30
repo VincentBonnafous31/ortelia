@@ -1,7 +1,7 @@
 //! The declarations of `app.json` that others cite by identifier, once checked: the choosers and
-//! the creators, cited by the descriptions of properties.
+//! the creators, cited by the descriptions of properties, the icons and the styles.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::error::ConfigError;
 use crate::location::Errors;
@@ -68,5 +68,58 @@ impl<T> Declared<T> {
                 Some(index)
             }
         }
+    }
+}
+
+/// The declarations of a kind whose uses are followed, to warn of those that nothing cites: the
+/// icons and the styles.
+#[derive(Debug)]
+pub(crate) struct Cited<T> {
+    /// Each identifier once, in the order of the file.
+    items: Vec<T>,
+    by_id: HashMap<String, usize>,
+    cited: Vec<bool>,
+    /// The identifiers declared more than once.
+    repeated: HashSet<String>,
+}
+
+impl<T> Cited<T> {
+    pub(crate) fn new() -> Cited<T> {
+        Cited {
+            items: Vec::new(),
+            by_id: HashMap::new(),
+            cited: Vec::new(),
+            repeated: HashSet::new(),
+        }
+    }
+
+    /// Adds the declaration of identifier `id`. One already declared is left out; `true` the
+    /// first time: the caller reports it, once for each identifier.
+    #[must_use]
+    pub(crate) fn add(&mut self, id: &str, item: T) -> bool {
+        if self.by_id.contains_key(id) {
+            return self.repeated.insert(id.to_owned());
+        }
+        self.by_id.insert(id.to_owned(), self.items.len());
+        self.items.push(item);
+        self.cited.push(false);
+        false
+    }
+
+    /// The declaration of identifier `id`, now cited, with its index; `None` if there is none.
+    pub(crate) fn cite(&mut self, id: &str) -> Option<(usize, &T)> {
+        let &index = self.by_id.get(id)?;
+        self.cited[index] = true;
+        Some((index, &self.items[index]))
+    }
+
+    /// The declarations that nothing cites, with their index: that of the file if no identifier
+    /// is declared twice.
+    pub(crate) fn unused(&self) -> impl Iterator<Item = (usize, &T)> {
+        (self.items.iter().enumerate()).filter(|&(index, _)| !self.cited[index])
+    }
+
+    pub(crate) fn into_items(self) -> Vec<T> {
+        self.items
     }
 }

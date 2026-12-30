@@ -47,12 +47,12 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.56", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.57", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
               "texts": [ { "lang": "fr", "text": "P" } ] } ] },
-        "icons": { "items": [ { "id": "i", "file": "i.svg" } ] },
+        "styles": {}, "icons": { "items": [ { "id": "i", "file": "i.svg" } ] },
         "model": { "file": "m.model.json", "root": "Racine" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "target": "/annuaire" } ],
         "channels": [ { "id": "c" } ],
@@ -365,6 +365,19 @@ fn cases() -> Vec<Case> {
         (vec![("/presentations/items/1/icon/image", json!("age"))],
          &["presentations.items[1].icon.image config-icon-image"]),
         (vec![("/presentations/items/0/icon", json!({}))], &["presentations.items[0].icon config-empty-icon-section"]),
+        // The styles.
+        (vec![("/styles/items", json!([ { "name": "s", "color": "red" }, { "name": "s" }, { "name": "" } ])),
+              ("/presentations/items/1/style", json!({ "default": "s" }))],
+         &["styles.items[0].color config-invalid-color",
+           "styles.items[1].name config-duplicate-style",
+           "styles.items[2].name config-empty-style-name"]),
+        (vec![("/presentations/items/1/style", json!({ "default": "x",
+                  "rules": [ { "style": "x", "when": condition("x") } ] }))],
+         &["presentations.items[1].style.default config-unknown-style",
+           "presentations.items[1].style.rules[0].style config-unknown-style",
+           "presentations.items[1].style.rules[0].when.path config-condition"]),
+        (vec![("/presentations/items/1/table/columns/1/style", json!({}))],
+         &["presentations.items[1].table.columns[1].style config-empty-style-section"]),
         // The form.
         (vec![("/presentations/items/1/form/elements/1/elements/-", field("x"))],
          &["presentations.items[1].form.elements[1].elements[1].path config-unknown-field"]),
@@ -579,6 +592,7 @@ fn cases() -> Vec<Case> {
         (vec![("/window/content/children/0/widget/send", Value::Null)],
          &["channels[0].id config-channel-without-sender"]),
         (vec![("/icons/items/-", json!({ "id": "j", "file": "j.svg" }))], &["icons.items[1].id config-unused-icon"]),
+        (vec![("/styles/items", json!([ { "name": "s" } ]))], &["styles.items[0].name config-unused-style"]),
         // Without root, then without model: the declarations that need one.
         (vec![("/model/root", Value::Null)],
          &["sources[0] config-no-root", "choosers[0] config-no-root", "creators[0] config-no-root",

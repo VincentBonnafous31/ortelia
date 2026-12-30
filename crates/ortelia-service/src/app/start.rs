@@ -208,6 +208,7 @@ fn start_text(folder: &Path, language: &str, model: Option<&str>) -> String {
         "name": name,
         "labels": { "languages": [ { "code": language } ] },
         "icons": {},
+        "styles": {},
         "actions": {},
         "presentations": {},
         "window": {},

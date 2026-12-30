@@ -42,6 +42,9 @@ config-problems-table-key = vue `{ $view }` : une table du document des problèm
 config-key-without-receive = vue `{ $view }` : `{ $key }` demande un canal reçu par la vue
 config-duplicate-channel = channels : `{ $channel }` est déclaré deux fois
 config-duplicate-icon = icons : `{ $icon }` est déclarée deux fois
+config-empty-style-name = styles : un style a un nom vide
+config-duplicate-style = styles : `{ $style }` est déclaré deux fois
+config-invalid-color = style `{ $style }` : `{ $code }` n'est pas une couleur : il faut `#` suivi de six chiffres hexadécimaux
 config-unknown-channel = vue `{ $view }` : aucun canal `{ $channel }` dans `channels`
 config-duplicate-receive = vue `{ $view }` : `receive` nomme deux fois le canal `{ $channel }`
 config-split-children = split `{ $split }` : `children` demande au moins deux contenus (il en a { $count })
@@ -107,6 +110,8 @@ config-duplicate-value-text = présentation de `{ $class }` : descripteur `{ $pa
 config-condition = présentation de `{ $class }` : condition `{ $location }` : { $detail }
 config-unknown-icon = présentation de `{ $class }` : `{ $location }` : l'icône `{ $icon }` n'est pas déclarée dans `icons`
 config-empty-icon-section = présentation de `{ $class }` : la section `icon` n'a ni image, ni icône par défaut, ni règle, ni décoration
+config-unknown-style = présentation de `{ $class }` : `{ $location }` : le style `{ $style }` n'est pas déclaré dans `styles`
+config-empty-style-section = présentation de `{ $class }` : `{ $location }` n'a ni style par défaut, ni règle
 config-icon-image = présentation de `{ $class }` : `{ $location }` : `{ $path }` ne mène pas à un attribut de type texte
 config-empty-column-icon = présentation de `{ $class }` : colonne `{ $path }` : `icon` n'a ni image, ni icône par défaut, ni règle, ni décoration
 config-hidden-column = présentation de `{ $class }` : colonne `{ $path }` : `hideValue` demande une icône
@@ -204,6 +209,7 @@ config-constraint-message = aucun texte n'a la clé `{ $key }` : le message de l
 config-channel-without-sender = canal `{ $channel }` reçu, mais aucun widget n'y envoie
 config-unused-channel = canal `{ $channel }` ni envoyé ni reçu
 config-unused-icon = icône `{ $icon }` citée par aucune présentation
+config-unused-style = style `{ $style }` cité par aucune présentation
 config-icon-unreadable = icône `{ $icon }` : { $detail }
 
 ## Errors of a date format

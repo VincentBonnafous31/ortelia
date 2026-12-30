@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 use crate::error::ConfigError;
 use crate::icon::IconDef;
+use crate::style::StyleDef;
 mod actions;
 mod choosers;
 pub(super) mod presentations;
@@ -31,7 +32,7 @@ pub use window::{
 };
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.56";
+pub const APP_FORMAT_VERSION: &str = "0.57";
 
 /// A whole `app.json`: the definition of an application.
 //
@@ -51,6 +52,8 @@ pub struct AppFile {
     pub labels: LabelsDef,
     /// The icons of the application.
     pub icons: IconsDef,
+    /// The styles of the application.
+    pub styles: StylesDef,
     /// The model; without it, the application has no data.
     #[serde(default)]
     pub model: Option<ModelSection>,
@@ -106,6 +109,16 @@ pub struct IconsDef {
     /// no meaning.
     #[serde(default)]
     pub items: Vec<IconDef>,
+}
+
+/// The styles of the application.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct StylesDef {
+    /// The styles: the presentations cite them by their name. Their order has no meaning.
+    #[serde(default)]
+    pub items: Vec<StyleDef>,
 }
 
 /// The model of the application.

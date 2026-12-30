@@ -7,7 +7,7 @@ Appliquer aux objets la présentation déclarée pour leur classe dans `app.json
 ## Requirements
 
 ### Requirement: Sections héritées une à une
-Le libellé (`label`), la table (`table`), le formulaire (`form`), l'arbre (`tree`) et l'icône (`icon`) qui valent pour une classe SHALL être, chacun, la section déclarée par la classe la plus proche qui la déclare : la classe elle-même, puis ses classes mères, de la plus proche à la plus lointaine. Une présentation qui ne déclare pas une section MUST NOT masquer celle d'une classe plus haute. Une section est prise en entier : la section `icon` d'une sous-classe remplace celle de sa classe mère, règles et décorations comprises.
+Le libellé (`label`), la table (`table`), le formulaire (`form`), l'arbre (`tree`), l'icône (`icon`) et le style (`style`) qui valent pour une classe SHALL être, chacun, la section déclarée par la classe la plus proche qui la déclare : la classe elle-même, puis ses classes mères, de la plus proche à la plus lointaine. Une présentation qui ne déclare pas une section MUST NOT masquer celle d'une classe plus haute. Une section est prise en entier : la section `icon` d'une sous-classe remplace celle de sa classe mère, règles et décorations comprises.
 
 #### Scenario: Sous-classe qui ne déclare qu'une table
 - **WHEN** `Employe` hérite de `Personne`, que la présentation de `Employe` ne déclare qu'une table, et que la présentation de `Personne` déclare le libellé `nom` et un formulaire
@@ -32,6 +32,10 @@ Le libellé (`label`), la table (`table`), le formulaire (`form`), l'arbre (`tre
 #### Scenario: Icône redéclarée en entier
 - **WHEN** la présentation de `Feature` déclare l'icône par défaut `propriete` et la décoration `multiple`, et que celle de `Attribute` déclare la seule icône par défaut `attribut`
 - **THEN** l'icône d'un attribut de borne supérieure -1 est `attribut`, sans décoration
+
+#### Scenario: Style hérité
+- **WHEN** `Employe` hérite de `Personne`, que la présentation de `Employe` ne déclare qu'une table, et que celle de `Personne` déclare une section `style`
+- **THEN** la section `style` d'un employé est celle de `Personne`
 
 ### Requirement: Descripteurs de propriété
 La section `features` d'une présentation SHALL décrire des propriétés de sa classe, une entrée par propriété : un attribut, ou une référence qui cite un sélecteur (`chooser`), un créateur (`creator`) ou les deux. Pour une classe et une propriété, le descripteur SHALL être l'entrée de la classe la plus proche, elle-même puis ses classes mères, qui décrit cette propriété, prise en entier. Un attribut que nulle classe ne décrit SHALL être modifiable, sans valeur montrée par un texte, ni sélecteur, ni créateur.

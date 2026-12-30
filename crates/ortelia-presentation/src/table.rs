@@ -11,9 +11,9 @@
 //! 2. `sorted`: positions in `base`, sorted (revision, sort);
 //! 3. `rows`: `sorted`, filtered (revision, sort, filter, filters of the columns, prepared filter).
 //!
-//! The icons of the cells are computed for the rows asked only, but those whose conditions
-//! compare an object to its neighbours: these conditions are evaluated for every row, once per
-//! revision (`CellIcons::prepare`).
+//! The icons and the styles of the cells are computed for the rows asked only, but those whose
+//! conditions compare an object to its neighbours: these conditions are evaluated for every row,
+//! once per revision (`ListSections::prepare`).
 //!
 //! The columns are those of each class of the rows (module `columns`): a column has a source per
 //! class, and a cell is empty when the class of its row has none.
@@ -35,6 +35,7 @@ use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Edits;
 
 use crate::broker::Event;
+use crate::cell_style::{CellStyle, ListStyles, RowStyle};
 use crate::format::Cell;
 use crate::images::Images;
 use crate::labels::LabelLookup;
@@ -140,6 +141,8 @@ pub struct TableView {
     options: TableOptions,
     /// The icons of the objects of the rows, before the first column; `None` without this option.
     row_icons: Option<CellIcons>,
+    /// The styles of its rows.
+    row_styles: ListStyles,
     /// In their order, those that are not shown included: the positions of the intents and of
     /// [`TableRef`] are among those shown.
     columns: Vec<Column>,
@@ -189,9 +192,9 @@ pub struct TableView {
     /// like a `mutable` member in C++): `cell` only gets `&self`.
     #[cfg(test)]
     formatted_cells: std::cell::Cell<usize>,
-    /// The number of icons prepared for every row, for the tests.
+    /// The number of icons and of styles evaluated for every row, for the tests.
     #[cfg(test)]
-    icon_computations: usize,
+    list_evaluations: usize,
 }
 
 impl TableView {
@@ -220,6 +223,7 @@ impl TableView {
         let prepared = section.map(|table| PreparedFilters::new(&table.prepared_filters));
         let row_icons = (set.filter(|_| options.object_icon))
             .map(|set| CellIcons::of_objects(app, model, set, view.class));
+        let row_styles = ListStyles::of_rows(app, model, set, view.class);
         let mut table = TableView {
             id: view.id.clone(),
             document: view.document,
@@ -230,6 +234,7 @@ impl TableView {
             follow: view.follow_selection,
             options,
             row_icons,
+            row_styles,
             columns,
             sort,
             filter: String::new(),
@@ -254,7 +259,7 @@ impl TableView {
             #[cfg(test)]
             formatted_cells: std::cell::Cell::new(0),
             #[cfg(test)]
-            icon_computations: 0,
+            list_evaluations: 0,
         };
         table.relabel(app, model, lookup);
         table
@@ -295,7 +300,7 @@ impl TableView {
             self.prepared.forget_answers();
             self.forget_open_content();
             self.sorted_for = None;
-            self.choose_icons(store);
+            self.prepare_looks(store);
             event = self.forget_removed(store);
         }
         // Each stage compares its key in place, and clears the key of the next one when it
@@ -317,14 +322,23 @@ impl TableView {
         event
     }
 
-    /// Evaluates for every row the icons whose conditions compare an object to its neighbours.
-    fn choose_icons(&mut self, store: &Store) {
+    /// Evaluates for every row the icons and the styles whose conditions compare an object to its
+    /// neighbours.
+    fn prepare_looks(&mut self, store: &Store) {
         let columns = (self.columns.iter_mut()).filter_map(|column| column.icons.as_mut());
         for icons in columns.chain(&mut self.row_icons) {
             icons.prepare(store, &self.base);
             #[cfg(test)]
             {
-                self.icon_computations += usize::from(icons.is_prepared());
+                self.list_evaluations += usize::from(icons.is_prepared());
+            }
+        }
+        let columns = self.columns.iter_mut().map(|column| &mut column.styles);
+        for styles in columns.chain([&mut self.row_styles]) {
+            styles.prepare(store, &self.base);
+            #[cfg(test)]
+            {
+                self.list_evaluations += usize::from(styles.is_prepared());
             }
         }
     }
@@ -1034,9 +1048,34 @@ impl<'a> TableRef<'a> {
 
     /// The icon of the object of the row `row` (shown); `None` if its class gives it none.
     pub fn row_icon(&self, row: usize) -> Option<ObjectIcon> {
-        let position = *self.table.rows.get(row)? as usize;
-        let obj = self.table.base[position];
+        let (obj, position) = self.placed(row)?;
         (self.table.row_icons.as_ref()?).icon(self.store, obj, position, self.images)
+    }
+
+    /// The style of the row `row` (shown), selected or not: that of the place of its icon, and
+    /// what [`TableRef::cell_style`] completes.
+    pub fn row_style(&self, row: usize) -> RowStyle {
+        let own = self.placed(row).and_then(|(obj, position)| {
+            let styles = &self.table.row_styles;
+            styles.style(self.store, obj, position)
+        });
+        RowStyle::new(own, self.is_selected(row))
+    }
+
+    /// The style of the cell at the row `row` (shown), whose style is `style`, and the column
+    /// `column`.
+    pub fn cell_style(&self, row: usize, column: usize, style: RowStyle) -> CellStyle {
+        let own = self.placed(row).and_then(|(obj, position)| {
+            let styles = &self.table.shown_columns().nth(column)?.styles;
+            styles.style(self.store, obj, position)
+        });
+        style.of_cell(own)
+    }
+
+    /// The object of the row `row` (shown), with its position in the list.
+    fn placed(&self, row: usize) -> Option<(ObjectId, usize)> {
+        let position = *self.table.rows.get(row)? as usize;
+        Some((self.table.base[position], position))
     }
 
     /// The number of rows shown.
@@ -1064,18 +1103,15 @@ impl<'a> TableRef<'a> {
             value: Cell::Empty,
             hidden: None,
         };
-        let (Some(&position), Some(column)) = (
-            self.table.rows.get(row),
-            self.table.shown_columns().nth(column),
-        ) else {
+        let (Some((obj, position)), Some(column)) =
+            (self.placed(row), self.table.shown_columns().nth(column))
+        else {
             return empty;
         };
         #[cfg(test)]
         self.table
             .formatted_cells
             .set(self.table.formatted_cells.get() + 1);
-        let position = position as usize;
-        let obj = self.table.base[position];
         let Some(source) = column.source(self.store.class_of(obj)) else {
             return empty;
         };
@@ -1183,5 +1219,7 @@ mod icon_tests;
 mod received_tests;
 #[cfg(test)]
 mod selection_tests;
+#[cfg(test)]
+mod style_tests;
 #[cfg(test)]
 mod tests;

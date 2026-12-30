@@ -6,6 +6,7 @@
 
 mod actions;
 mod calendar;
+mod cell_style;
 mod chooser;
 mod column_filter;
 mod creator;
@@ -311,7 +312,8 @@ fn draw_main_window(
     state: &AppState,
     layout: Option<&mut LayoutTiles>,
 ) -> Vec<Intent> {
-    // The icons, registered at the first frame of the application.
+    // The bold font and the icons, registered at the first frame of the application.
+    cell_style::install_font(ui.ctx());
     icon::register(ui.ctx(), state.icons(), state.icons_generation());
     let mut intents = Vec::new();
     // Back in the window: another program may have changed the images meanwhile.

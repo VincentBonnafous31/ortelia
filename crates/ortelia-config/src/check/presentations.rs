@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 
@@ -32,6 +33,7 @@ use crate::location::Errors;
 use crate::pattern::DatePattern;
 use crate::sets::{CheckedSet, SetId};
 use crate::shown::{Shown, resolve_shown};
+use crate::style::StyleTable;
 use crate::template::check_template;
 
 /// The place of the presentation `index` of the set `set` (0: the default set).
@@ -50,6 +52,12 @@ pub(crate) struct PresentationScope<'a> {
     pub(crate) labels: &'a Labels,
     pub(crate) choosers: &'a Choosers,
     pub(crate) creators: &'a Declared<CheckedCreator>,
+}
+
+/// The icons and the styles that the presentations cite: each citation is noted.
+pub(super) struct Looks {
+    pub(super) icons: IconTable,
+    pub(super) styles: StyleTable,
 }
 
 /// `error`, found in a presentation of the set `set`, wrapped with the name of the set if it is
@@ -349,7 +357,7 @@ pub(super) fn check_presentations(
     set: usize,
     defs: &[PresentationDef],
     scope: &PresentationScope<'_>,
-    icons: &mut IconTable,
+    looks: &mut Looks,
     errors: &mut Errors<'_>,
 ) -> HashMap<ClassId, CheckedPresentation> {
     // References copied out of the scope: shorter names below.
@@ -372,7 +380,7 @@ pub(super) fn check_presentations(
         let table = def
             .table
             .as_ref()
-            .and_then(|table| check_table(model, class, table, icons, errors));
+            .and_then(|table| check_table(model, class, table, looks, errors));
         let form = def
             .form
             .as_ref()
@@ -381,17 +389,19 @@ pub(super) fn check_presentations(
             let errors = &mut errors.at("label");
             check_label(model, class, label, languages, labels, errors)
         });
-        let tree = def
-            .tree
-            .as_ref()
-            .and_then(|tree| check_tree_children(model, class, &tree.children, icons, errors));
+        let tree = def.tree.as_ref().and_then(|tree| {
+            check_tree_children(model, class, &tree.children, &mut looks.icons, errors)
+        });
         let features = check_features(scope, class, &def.features, errors);
         let icon = def.icon.as_ref().and_then(|icon| {
             let empty = ConfigError::EmptyIconSection {
                 class: model.class(class).name().to_owned(),
             };
-            icons.check_section(model, class, icon, "icon", empty, errors)
+            (looks.icons).check_section(model, class, icon, "icon", empty, errors)
         });
+        let style = (def.style.as_ref())
+            .and_then(|style| (looks.styles).check_section(model, class, style, "style", errors))
+            .map(Arc::new);
         let presentation = CheckedPresentation {
             label,
             tree,
@@ -399,6 +409,7 @@ pub(super) fn check_presentations(
             form,
             features,
             icon,
+            style,
         };
         if presentations.insert(class, presentation).is_some() {
             errors.push(
@@ -621,7 +632,7 @@ fn check_table(
     model: &Model,
     class: ClassId,
     def: &TableDef,
-    icons: &mut IconTable,
+    looks: &mut Looks,
     errors: &mut Errors<'_>,
 ) -> Option<CheckedTable> {
     let class_name = model.class(class).name();
@@ -629,8 +640,14 @@ fn check_table(
     let mut checked: Vec<CheckedColumn> = Vec::new();
     for (index, column) in def.columns.iter().enumerate() {
         let place = format!("table.columns[{index}]");
-        let icon = (column.icon.as_ref())
-            .and_then(|icon| check_column_icon(model, class, column, icon, &place, icons, errors));
+        let icon = (column.icon.as_ref()).and_then(|icon| {
+            check_column_icon(model, class, column, icon, &place, &mut looks.icons, errors)
+        });
+        let style = column.style.as_ref().and_then(|style| {
+            let place = format!("{place}.style");
+            (looks.styles).check_section(model, class, style, &place, errors)
+        });
+        let style = style.map(Arc::new);
         let errors = &mut errors.at(&place);
         let named = |path: &str| (class_name.to_owned(), path.to_owned());
         let Some(shown) = resolve_shown(model, class, &column.path) else {
@@ -687,6 +704,7 @@ fn check_table(
             align: column.align,
             format,
             icon,
+            style,
             hide_value: column.hide_value,
             hidden: column.hidden,
         });

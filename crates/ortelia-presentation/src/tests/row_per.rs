@@ -8,7 +8,7 @@ use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
 use crate::form::{ContentCell, FormCell, FormRef, RowLine};
-use crate::test_support::{cells_of, folder, form, open_dir};
+use crate::test_support::{cells_of, equal, folder, form, open_dir};
 use crate::tests::content::run;
 use crate::tree::tests::tree_intent;
 use crate::{AppState, FormIntent, Intent, TreeDetail, TreeIntent};
@@ -36,7 +36,16 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 /// The application, the root selected: three themes, and the notes `notes`. `element`: the only
 /// one of the form of the root.
 fn application(element: Json, notes: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.56", "id": "t", "name": "T", "icons": {}, "actions": {},
+    application_with(element, notes, |_| ())
+}
+
+/// [`application`], its `app.json` changed by `edit`.
+fn application_with(
+    element: Json,
+    notes: Json,
+    edit: impl FnOnce(&mut Json),
+) -> (TempDir, AppState) {
+    let mut app = json!({ "formatVersion": "0.57", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -51,6 +60,7 @@ fn application(element: Json, notes: Json) -> (TempDir, AppState) {
                     "send": "sel", "receive": ["sel"] } },
                 { "_type_": "View", "id": VIEW,
                   "widget": { "_type_": "Form", "receive": ["sel"] } } ] } } });
+    edit(&mut app);
     let themes = ["t1", "t2", "t3"].map(|nom| json!({ "nom": nom }));
     // Read before the notes: an identifier of a note of the document names nothing in a draft.
     let before: Vec<Json> = (0..20).map(|_| json!({})).collect();
@@ -225,4 +235,38 @@ fn table_of_an_object_contained() {
         form.row_detail(cell),
         Some(TreeDetail::Object { .. })
     ));
+}
+
+/// The style of a row follows its class, and that of a column of the table section has no effect
+/// here (specification `styles`). A condition on the theme designated is read in the document while
+/// the note is changed: the copy keeps its target by name.
+#[test]
+fn style_of_a_row() {
+    let notes = json!([ { "cible": "t2", "texte": "a" } ]);
+    let (_dir, mut state) = application_with(notes_table(), notes, |app| {
+        app["styles"]["items"] = json!([
+            { "name": "fort", "bold": true }, { "name": "code", "monospace": true } ]);
+        let columns = json!([ { "path": "texte", "style": { "default": "code" } } ]);
+        let rule = json!({ "when": equal("cible.nom", "t2"), "style": "fort" });
+        let items = app["presentations"]["items"].as_array_mut();
+        items.expect("a list").push(json!({ "class": "Note",
+            "table": { "columns": columns }, "style": { "rules": [ rule ] } }));
+    });
+    let bold = |state: &AppState| -> Vec<bool> {
+        let (form, cell) = table(state);
+        let columns = form.content_columns(cell).expect("columns");
+        let mut styles = form.row_styles(cell);
+        (form.table_rows(cell).into_iter())
+            .map(|row| {
+                let own = styles.row(row);
+                for column in columns {
+                    assert_eq!(styles.cell(row, column, own), own.style());
+                }
+                own.style().bold
+            })
+            .collect()
+    };
+    assert_eq!(bold(&state), [false, true, false]);
+    type_text(&mut state, 1, "texte", "b");
+    assert_eq!(bold(&state), [false, true, false]);
 }

@@ -353,3 +353,10 @@ La fenêtre de design SHALL avoir un test de capture de la boîte de création d
 #### Scenario: Boîte de création d'un modèle conforme
 - **WHEN** on rend cette fenêtre sur la plateforme de rendu retenue
 - **THEN** l'image concorde avec sa référence `design_import_model`
+
+### Requirement: Capture d'une table à styles
+Une capture SHALL montrer une vue table dont des lignes et une colonne ont des styles : fond coloré, gras, italique, souligné, barré et chasse fixe, avec une ligne sélectionnée. Une autre SHALL montrer la même en thème clair.
+
+#### Scenario: Rendu des styles
+- **WHEN** le test de capture dessine cette table dans les deux thèmes
+- **THEN** les images sont celles de référence

@@ -12,8 +12,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ortelia_config::Color;
+
 use crate::builtin;
-use crate::library::{self, Background, Color};
+use crate::library::{self, Background};
 
 /// The folder `test-data/` of the repository.
 pub fn test_data() -> PathBuf {

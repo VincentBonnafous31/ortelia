@@ -21,7 +21,8 @@ use ortelia_model::value::Value;
 
 use super::choosing::Place;
 use super::content::{ContentCell, ContentId, ContentPath, GridFor, Owner, in_draft};
-use super::table::{AddButton, Reveal, RevealedRow, RowIcons};
+use super::looks::RowIcons;
+use super::table::{AddButton, Reveal, RevealedRow};
 use super::{CellProblems, FormIntent, FormProblemSet, FormRef, FormView, TypingContext};
 use crate::chooser::Walker;
 use crate::texts::Message;

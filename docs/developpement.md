@@ -149,6 +149,8 @@ Ordres de grandeur pour 100 000 personnes, dans WSL2 :
 | validation du document | 8 ms | 200 ms |
 | table des problèmes, 100 000 lignes | 59 ms | 200 ms |
 | icône de colonne avec `Unique` | 57 ms | 200 ms |
+| style de ligne et de colonne avec `Unique` | 73 ms | 200 ms |
+| styles des cellules de 50 lignes, pour une image | moins de 0,1 ms | |
 | aperçu, changement de la configuration | 46 ms | 200 ms |
 | aperçu, changement du modèle | 145 ms | 500 ms |
 | écriture du fichier | 40 ms | 1 s |
@@ -164,7 +166,7 @@ L'exemple mesure le chargement, la mémoire, l'accès et la modification du Stor
 
 ## Taille de l'exécutable
 
-La version Windows fait 21 Mo, celle de Linux 37 Mo avec ses symboles. Les tests n'y sont pas : ils sont compilés à part, par `#[cfg(test)]`. La CI affiche la taille des deux exécutables dans le résumé de l'exécution, et avertit au-delà d'une limite (`max_mb` dans `ci.yml`).
+La version Windows fait 22 Mo, celle de Linux 37 Mo avec ses symboles. Les tests n'y sont pas : ils sont compilés à part, par `#[cfg(test)]`. La CI affiche la taille des deux exécutables dans le résumé de l'exécution, et avertit au-delà d'une limite (`max_mb` dans `ci.yml`).
 
 Parts mesurées sous Windows, à partir du plan de l'éditeur de liens (`/MAP`), avant le réglage de `panic` ci-dessous :
 
@@ -172,7 +174,7 @@ Parts mesurées sous Windows, à partir du plan de l'éditeur de liens (`/MAP`),
 |---|---:|
 | Ortelia | 31 % |
 | carte graphique (wgpu, naga) | 24 % |
-| egui, eframe et la fenêtre, dont 1,4 Mo de polices | 19 % |
+| egui, eframe et la fenêtre, dont 1,4 Mo de polices (1,7 Mo avec la police grasse des styles) | 19 % |
 | dessin du texte | 10 % |
 | expressions régulières | 6 % |
 | SVG et images | 5 % |

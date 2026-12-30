@@ -17,7 +17,7 @@ pub(crate) const APPLICATION: &str = "Application : Annuaire des personnes";
 pub(crate) const PERSON: &str = "Présentation : Personne";
 
 // The tabs of the form of a presentation.
-pub(crate) const LABEL_ICON_TREE: &str = "Libellé / Icône / Arbre";
+pub(crate) const LABEL_ICON_TREE: &str = "Libellé / Icône / Style / Arbre";
 pub(crate) const TABLE: &str = "Table";
 pub(crate) const BEHAVIOR: &str = "Comportement des champs";
 
@@ -318,10 +318,12 @@ fn creations_in_the_configuration() {
     let has = |entries: &[String], label: &str| entries.iter().any(|l| l.trim() == label);
     let entry = "Nouveau jeu de présentations";
     assert!(has(&entries, entry), "{entry}: {entries:#?}");
-    // The labels, the icons and the actions are there, and what they hold is added in their form.
+    // The labels, the icons, the styles and the actions are there, and what they hold is added in their form.
     for entry in [
         "Nouvelle icône",
         "Icônes de l'application",
+        "Nouveau style",
+        "Styles de l'application",
         "Supprimer",
         "Nouvelle classe",
         "Nouvelle fenêtre",

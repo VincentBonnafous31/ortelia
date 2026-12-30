@@ -7,8 +7,6 @@
 //! object is computed by ortelia-presentation. A column of a table has an icon too: that of the
 //! object of the row, or one of its own, declared and checked as a section `icon`.
 
-use std::collections::{HashMap, HashSet};
-
 use ortelia_model::condition::{
     CheckedCondition, ConditionDef, ConditionError, ConditionErrorKind, check_condition,
     resolve_attribute,
@@ -16,6 +14,7 @@ use ortelia_model::condition::{
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use serde::Deserialize;
 
+use crate::declared::Cited;
 use crate::error::{ConfigError, ConfigWarning};
 use crate::form::NoOptions;
 use crate::location::{Errors, Warnings};
@@ -244,46 +243,24 @@ pub struct CheckedDecoration {
     pub corner: Corner,
 }
 
-/// The icons of the application, while the presentations are checked: their identifiers, and
-/// whether a presentation cites them.
+/// The icons of the application, while the presentations are checked.
 pub(crate) struct IconTable {
-    /// The icons declared, each identifier once, in their order.
-    pub(crate) icons: Vec<IconDef>,
-    by_id: HashMap<String, IconId>,
-    cited: Vec<bool>,
+    icons: Cited<IconDef>,
 }
 
 impl IconTable {
     /// Checks the declared icons: each identifier once. A second declaration is reported once,
     /// and left out.
     pub(crate) fn new(defs: &[IconDef], errors: &mut Errors<'_>) -> IconTable {
-        let mut table = IconTable {
-            icons: Vec::new(),
-            by_id: HashMap::new(),
-            cited: Vec::new(),
-        };
-        // The identifiers declared more than once, reported once each.
-        let mut reported = HashSet::new();
+        let mut icons = Cited::new();
         for (index, def) in defs.iter().enumerate() {
-            if table.by_id.contains_key(&def.id) {
-                if reported.insert(def.id.as_str()) {
-                    let errors = &mut errors.at(&format!("icons.items[{index}]"));
-                    errors.push(
-                        "id",
-                        ConfigError::DuplicateIcon {
-                            icon: def.id.clone(),
-                        },
-                    );
-                }
-                continue;
+            if icons.add(&def.id, def.clone()) {
+                let errors = &mut errors.at(&format!("icons.items[{index}]"));
+                let icon = def.id.clone();
+                errors.push("id", ConfigError::DuplicateIcon { icon });
             }
-            table
-                .by_id
-                .insert(def.id.clone(), IconId(table.icons.len()));
-            table.icons.push(def.clone());
-            table.cited.push(false);
         }
-        table
+        IconTable { icons }
     }
 
     /// The icon `id`, now cited; if there is none, an error on the key `key` of the object that
@@ -297,7 +274,7 @@ impl IconTable {
         id: &str,
         errors: &mut Errors<'_>,
     ) -> Option<IconId> {
-        let Some(&icon) = self.by_id.get(id) else {
+        let Some((icon, _)) = self.icons.cite(id) else {
             errors.push(
                 key,
                 ConfigError::UnknownIcon {
@@ -308,8 +285,7 @@ impl IconTable {
             );
             return None;
         };
-        self.cited[icon.0] = true;
-        Some(icon)
+        Some(IconId(icon))
     }
 
     /// Checks a section `icon` for the objects of `class`: each icon declared, each condition
@@ -415,17 +391,15 @@ impl IconTable {
 
     /// The warnings of the icons that no presentation cites, in the order of the file.
     pub(crate) fn warnings(&self, warnings: &mut Warnings<'_>) {
-        // Without error, the icons are those of the file, in the same order.
-        for (index, (icon, &cited)) in self.icons.iter().zip(&self.cited).enumerate() {
-            if !cited {
-                let warnings = &mut warnings.at(&format!("icons.items[{index}]"));
-                warnings.push(
-                    "id",
-                    ConfigWarning::UnusedIcon {
-                        icon: icon.id.clone(),
-                    },
-                );
-            }
+        for (index, icon) in self.icons.unused() {
+            let warnings = &mut warnings.at(&format!("icons.items[{index}]"));
+            let icon = icon.id.clone();
+            warnings.push("id", ConfigWarning::UnusedIcon { icon });
         }
+    }
+
+    /// The icons, in the order of the file: an [`IconId`] is an index here.
+    pub(crate) fn into_icons(self) -> Vec<IconDef> {
+        self.icons.into_items()
     }
 }

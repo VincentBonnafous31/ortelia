@@ -19,6 +19,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable};
 use ortelia_config::ConfigError;
 use ortelia_presentation::{AppState, Cell, Intent, TableIntent, TextLanguage, ViewRef};
 use ortelia_service::app::OpenError;
+use serde_json::Value as Json;
 
 use super::*;
 
@@ -180,6 +181,14 @@ impl eframe::App for Recorder {
 /// The intents recorded since the last call.
 pub(crate) fn take_intents(harness: &mut Harness<'_, Recorder>) -> Vec<Intent> {
     std::mem::take(&mut harness.state_mut().intents)
+}
+
+/// The presentation of the class `class` in `app`, an `app.json`.
+pub(crate) fn presentation_of<'a>(app: &'a mut Json, class: &str) -> &'a mut Json {
+    let presentations = app["presentations"]["items"].as_array_mut();
+    (presentations.expect("presentations").iter_mut())
+        .find(|presentation| presentation["class"] == class)
+        .unwrap_or_else(|| panic!("no presentation of {class}"))
 }
 
 /// `state`, an application of the persons, the person `name` selected in its table
@@ -1059,7 +1068,7 @@ fn empty_window() {
     let _lock = lock_app_tests();
     let dir = tempfile::tempdir().expect("temporary folder");
     let path = dir.path().join("app.json");
-    let app = r#"{ "formatVersion": "0.56", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "actions": {},
+    let app = r#"{ "formatVersion": "0.57", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     std::fs::write(&path, app).expect("write");
     let state = AppState::open(&path);

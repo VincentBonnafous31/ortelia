@@ -305,7 +305,7 @@ fn conditions_of_the_visible_rows_only() {
     };
     assert!((15..=25).contains(&with_icon(120..=160)));
     assert_eq!(table.formatted_cells.get(), 41);
-    assert_eq!(table.icon_computations, 0);
+    assert_eq!(table.list_evaluations, 0);
 }
 
 /// Scenario « Nom en double »: the neighbours are counted once per revision.
@@ -332,14 +332,14 @@ fn duplicates_counted_once() {
         apply(&mut table, &context, TableIntent::SetFilter(text.into()));
     }
     assert_eq!(duplicates(&table, &context), ["Nom 42", "Nom 42"]);
-    assert_eq!(table.icon_computations, 1);
+    assert_eq!(table.list_evaluations, 1);
 
     // Another name, another revision.
     let obj = table.base[7];
     set_person(&mut context, obj, "nom", Value::Str("Nom 7"));
     table.prepare(context.document());
     assert!(duplicates(&table, &context).is_empty());
-    assert_eq!(table.icon_computations, 2);
+    assert_eq!(table.list_evaluations, 2);
 }
 
 /// The table of the problems shows its columns without icon.

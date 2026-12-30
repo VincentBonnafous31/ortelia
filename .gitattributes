@@ -3,3 +3,5 @@
 * text=auto eol=lf
 # Snapshot references: never convert line endings in images.
 *.png binary
+# The bold font of the interface.
+*.ttf binary

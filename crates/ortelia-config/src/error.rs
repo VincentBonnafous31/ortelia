@@ -377,6 +377,21 @@ pub enum ConfigError {
     },
     /// The icon of the column `path` has no image, no default, no rule and no decoration.
     EmptyColumnIcon { class: String, path: String },
+    /// A style has an empty name.
+    EmptyStyleName,
+    /// Two styles have the same name.
+    DuplicateStyle { style: String },
+    /// A colour of a style is not `#` followed by six hexadecimal digits.
+    InvalidColor { style: String, code: String },
+    /// The section `style` of a presentation, or of a column of its table, cites at `location` a
+    /// style that `styles` does not declare.
+    UnknownStyle {
+        class: String,
+        location: String,
+        style: String,
+    },
+    /// The section `style` at `location` has no default and no rule.
+    EmptyStyleSection { class: String, location: String },
     /// The column `path` hides its value and has no icon: its cells would be empty.
     HiddenColumn { class: String, path: String },
     /// All the columns of the table of `class` are hidden at first.
@@ -650,6 +665,8 @@ pub enum ConfigWarning {
     UnusedChannel { channel: String },
     /// An icon is cited by no presentation.
     UnusedIcon { icon: String },
+    /// A style is cited by no presentation.
+    UnusedStyle { style: String },
 }
 
 impl std::error::Error for ConfigError {}

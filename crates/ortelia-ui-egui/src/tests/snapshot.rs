@@ -70,6 +70,51 @@ fn table_icons() {
     harness.snapshot("table_icons");
 }
 
+/// Draws the persons with styles, those of their rows and those of two columns, one row selected.
+fn styled_table_snapshot(theme: egui::Theme, name: &str) {
+    let _lock = lock_app_tests();
+    let state = crate::cell_style::tests::styled_table(true);
+    let builder = snapshot_harness().with_theme(theme);
+    let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot(name);
+}
+
+/// Scenario "Rendu des styles".
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn table_styles() {
+    styled_table_snapshot(egui::Theme::Dark, "table_styles");
+}
+
+/// The same in the light theme.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn table_styles_light() {
+    styled_table_snapshot(egui::Theme::Light, "table_styles_light");
+}
+
+/// The same persons in the widgets of a form.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn form_table_styles() {
+    let _lock = lock_app_tests();
+    let state = crate::cell_style::tests::styled_form();
+    let builder = snapshot_harness().with_size([900.0, 400.0]);
+    let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("form_table_styles");
+}
+
 /// The annuaire passed to English by the intent of the menu, as the snapshot `form` (Dupont
 /// shown, the form at 60 % of the width): the columns of the table beyond the third do not fit
 /// at the size of the snapshots, the form shows the values. The menu `View`, the English

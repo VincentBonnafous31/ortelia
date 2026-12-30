@@ -12,7 +12,9 @@ use tempfile::TempDir;
 use crate::chooser::tests::store;
 use crate::form::{FormCell, FormIntent, RowLine};
 use crate::test_support::{folder, form, icon_name, open_dir, svg};
-use crate::tests::config_paths::{At, add, apply, content, design, directory, follow, no_problem};
+use crate::tests::config_paths::{
+    At, add, apply, content, design, directory, follow, new_application, no_problem,
+};
 use crate::tests::content::{content_cell_of, revision, rows_of, run};
 use crate::tests::design_config::{PERSON, editor};
 use crate::tests::image::content as svg_of;
@@ -123,7 +125,7 @@ fn one_node_for_the_icons() {
     let shown = labels(&state);
     let place = shown.iter().position(|label| label == ICONS).expect("node");
     assert_eq!(shown[place - 1], "Libellés");
-    assert!(shown[place + 1].contains("personnes"), "{shown:?}");
+    assert_eq!(shown[place + 1], "Styles");
     assert!(!tree(&state).expandable(row(&state, ICONS)));
     let of_icon = |label: &&String| label.starts_with("Icône : ");
     assert_eq!(shown.iter().find(of_icon), None);
@@ -134,12 +136,8 @@ fn one_node_for_the_icons() {
 /// Scenario « Application neuve ».
 #[test]
 fn node_of_a_new_application() {
-    let dir = tempfile::tempdir().expect("temporary folder");
-    let mut state = AppState::new_application(dir.path(), &["fr-FR".into()]);
-    state.prepare();
-    state.dispatch(Intent::ToggleDesign);
+    let (_dir, mut state) = new_application();
     let editor = design(&mut state);
-    editor.prepare();
     select(editor, ICONS);
     assert_eq!(headers(editor), [ID, FILE]);
     assert_eq!(ids(editor), [""; 0]);
@@ -262,8 +260,8 @@ fn icons_when(condition: Json, typed: &str) -> [Vec<String>; 2] {
           "attributes": [ { "name": "name", "type": "String", "identifier": true } ],
           "references": [ { "name": "next", "type": "Item", "containment": false } ] } ] } ] }"#;
     let icon = |id: &str| json!({ "id": id, "file": format!("{id}.svg") });
-    let app = json!({ "formatVersion": "0.56", "id": "t", "name": "T",
-        "actions": {}, "icons": { "items": [ icon("x"), icon("y") ] },
+    let app = json!({ "formatVersion": "0.57", "id": "t", "name": "T",
+        "actions": {}, "styles": {}, "icons": { "items": [ icon("x"), icon("y") ] },
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

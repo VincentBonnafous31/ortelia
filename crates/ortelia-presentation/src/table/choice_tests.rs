@@ -200,8 +200,8 @@ fn reference_offered() {
             { "name": "owners", "type": "Person", "containment": false, "upperBound": -1 } ] },
         { "name": "Person",
           "attributes": [ { "name": "code", "type": "String", "identifier": true } ] } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.56", "id": "t", "name": "T",
-        "icons": { "items": [] }, "channels": [], "actions": { "items": [] },
+    let app = json!({ "formatVersion": "0.57", "id": "t", "name": "T",
+        "styles": {}, "icons": { "items": [] }, "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "m.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

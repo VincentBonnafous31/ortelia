@@ -11,13 +11,14 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.56" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.57" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
               "references": [
                 { "name": "labels", "type": "Labels", "lowerBound": 1 },
                 { "name": "icons", "type": "Icons", "lowerBound": 1 },
+                { "name": "styles", "type": "Styles", "lowerBound": 1 },
                 { "name": "model", "type": "ModelSection" },
                 { "name": "sources", "type": "Source", "upperBound": -1 },
                 { "name": "channels", "type": "Channel", "upperBound": -1 },
@@ -80,6 +81,12 @@
               ]
             },
             {
+              "name": "Styles",
+              "references": [
+                { "name": "items", "type": "Style", "upperBound": -1, "ordered": false }
+              ]
+            },
+            {
               "name": "Actions",
               "references": [
                 { "name": "items", "type": "Action", "upperBound": -1, "ordered": false }
@@ -90,6 +97,19 @@
               "attributes": [
                 { "name": "id", "type": "String", "lowerBound": 1, "identifier": true },
                 { "name": "file", "type": "String", "lowerBound": 1 }
+              ]
+            },
+            {
+              "name": "Style",
+              "attributes": [
+                { "name": "name", "type": "String", "lowerBound": 1, "identifier": true },
+                { "name": "color", "type": "String" },
+                { "name": "backgroundColor", "type": "String" },
+                { "name": "bold", "type": "Boolean", "defaultValue": "false" },
+                { "name": "italic", "type": "Boolean", "defaultValue": "false" },
+                { "name": "underline", "type": "Boolean", "defaultValue": "false" },
+                { "name": "strikethrough", "type": "Boolean", "defaultValue": "false" },
+                { "name": "monospace", "type": "Boolean", "defaultValue": "false" }
               ]
             },
             {
@@ -252,6 +272,7 @@
                 { "name": "form", "type": "FormSection" },
                 { "name": "tree", "type": "TreeSection" },
                 { "name": "icon", "type": "IconSection" },
+                { "name": "style", "type": "StyleSection" },
                 { "name": "features", "type": "PropertyDescriptor", "upperBound": -1 }
               ]
             },
@@ -316,7 +337,8 @@
                 { "name": "hidden", "type": "Boolean", "defaultValue": "false" }
               ],
               "references": [
-                { "name": "icon", "type": "ColumnIcon" }
+                { "name": "icon", "type": "ColumnIcon" },
+                { "name": "style", "type": "StyleSection" }
               ]
             },
             {
@@ -572,6 +594,20 @@
               "references": [
                 { "name": "when", "type": "Condition", "lowerBound": 1 },
                 { "name": "icon", "type": "Icon", "lowerBound": 1, "containment": false }
+              ]
+            },
+            {
+              "name": "StyleSection",
+              "references": [
+                { "name": "default", "type": "Style", "containment": false },
+                { "name": "rules", "type": "StyleRule", "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "StyleRule",
+              "references": [
+                { "name": "when", "type": "Condition", "lowerBound": 1 },
+                { "name": "style", "type": "Style", "lowerBound": 1, "containment": false }
               ]
             },
             {

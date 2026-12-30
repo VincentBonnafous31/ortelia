@@ -18,12 +18,14 @@ use egui::{
 };
 use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
-    AddButton, ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormLayout, FormRef,
-    Intent, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowLine, TableButtons, TableColumn,
+    AddButton, CellStyle, ContentCell, ContentId, FieldKind, FieldValue, FormCell, FormLayout,
+    FormRef, Intent, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowLine, RowStyles, TableButtons,
+    TableColumn,
 };
 
 use super::content::row_field_width;
 use super::{CellFocus, Drawer, Filling, buttons_extra, frame_problems, min_width, text_width};
+use crate::cell_style;
 use crate::menu::{self, Place};
 use crate::rows::{self, HEADER_HEIGHT, ICON_COLUMN, WIDTH_TOLERANCE, counter_changed};
 use crate::scope;
@@ -48,7 +50,7 @@ const MAX_ADD_BUTTONS: usize = 3;
 /// The widths of the columns, kept in the memory of egui: measured once for the object shown.
 #[derive(Debug, Clone)]
 struct ColumnWidths {
-    /// The object shown, the columns and the scale they were measured for.
+    /// The form, the object shown, the columns and the scale they were measured for.
     measured_for: egui::Id,
     /// The width of the widest value of each column, or the one the user gave it.
     natural: Vec<f32>,
@@ -122,8 +124,9 @@ impl Drawer<'_> {
         };
 
         let spacing = ui.spacing().item_spacing;
-        let (widths, refitted) = table.column_widths(ui);
-        let row_height = table.row_height(ui, &widths);
+        let mut row_styles = form.row_styles(cell);
+        let (widths, refitted) = table.column_widths(ui, &mut row_styles);
+        let row_height = table.row_height(ui, &widths, &mut row_styles);
         let pitch = row_height + spacing.y;
         let has_header = cell.has_header();
         let head = rows::header_room(ui, has_header);
@@ -224,8 +227,10 @@ impl Drawer<'_> {
                         // Before the cells: the highlighting applies to those added after it.
                         row.set_selected(state.selected == Some(row.index()));
                         let mut chosen = false;
+                        let row_style = row_styles.row(line);
                         if icons {
                             row.col(|ui| {
+                                cell_style::paint_background(ui, &painter, &row_style.style());
                                 chosen |= pressed_in(ui);
                                 let object_icon = row_icons.as_mut().and_then(|i| i.icon(line));
                                 if let Some(object_icon) = object_icon {
@@ -237,9 +242,12 @@ impl Drawer<'_> {
                                 }
                             });
                         }
-                        for place in 0..columns.len() {
+                        for (place, column) in columns.iter().enumerate() {
+                            let style = row_styles.cell(line, column, row_style);
                             row.col(|ui| {
-                                chosen |= self.draw_table_cell(ui, table, &mut state, line, place);
+                                cell_style::begin(ui, &painter, &style);
+                                chosen |=
+                                    self.draw_table_cell(ui, table, &mut state, line, place, style);
                             });
                         }
                         if state.awaited == Some(line.key) {
@@ -372,7 +380,7 @@ impl Drawer<'_> {
         response
     }
 
-    /// Draws the cell of `row` in the column at `place`. Gives `true` if the user chose its row:
+    /// Draws the cell of `row` in the column at `place`, with `style`. Gives `true` if the user chose its row:
     /// by a press in the cell, or by giving the focus to its widget.
     fn draw_table_cell(
         &mut self,
@@ -381,6 +389,7 @@ impl Drawer<'_> {
         state: &mut RowsState,
         row: &RowLine,
         place: usize,
+        style: CellStyle,
     ) -> bool {
         let rect = ui.max_rect();
         let pressed = pressed_in(ui);
@@ -408,6 +417,7 @@ impl Drawer<'_> {
 
         let problems = self.problems.table_cell(table.cell, &shown);
         let mut drawer = self.of_object(shown.form, &problems);
+        drawer.style = style;
         drawer.cell = Some(CellFocus {
             wanted: state.awaited == Some(row.key),
             gained: false,
@@ -531,7 +541,7 @@ impl Table<'_> {
 
     /// The widths of the columns, for the width available in `ui`; `true` if they are not those of
     /// the previous frame, which egui keeps.
-    fn column_widths(self, ui: &egui::Ui) -> (Vec<f32>, bool) {
+    fn column_widths(self, ui: &mut egui::Ui, styles: &mut RowStyles<'_>) -> (Vec<f32>, bool) {
         let Table {
             id, form, columns, ..
         } = self;
@@ -540,12 +550,9 @@ impl Table<'_> {
         let available = ui.available_width() - gaps - spacing.scroll.allocated_width();
         let labels: Vec<&str> = columns.iter().map(|column| column.label.as_str()).collect();
         let scale = ui.ctx().pixels_per_point().to_bits();
-        // Those that the presentation declares change without the object, in the design mode.
-        let declared: Vec<Option<u32>> = (columns.iter())
-            .map(|column| column.width.map(f32::to_bits))
-            .collect();
-        let header = self.cell.has_header();
-        let measured_for = id.with((form.object(), labels, declared, scale, header));
+        // What the presentation declares (widths, styles, header) changes without the object, in
+        // the design mode, which builds the form again.
+        let measured_for = id.with((form.build(), form.object(), labels, scale));
 
         let key = id.with("widths");
         let kept = ui
@@ -558,7 +565,7 @@ impl Table<'_> {
         }
         let (natural, least) = match kept {
             Some(kept) => (kept.natural, kept.least),
-            None => self.measured(ui),
+            None => self.measured(ui, styles),
         };
         let fitted = fit(&natural, &least, available);
         let widths = ColumnWidths {
@@ -572,8 +579,8 @@ impl Table<'_> {
         (fitted, true)
     }
 
-    /// The natural width and the least width of each column.
-    fn measured(self, ui: &egui::Ui) -> (Vec<f32>, Vec<f32>) {
+    /// The natural width and the least width of each column, each text in the font of its style.
+    fn measured(self, ui: &mut egui::Ui, styles: &mut RowStyles<'_>) -> (Vec<f32>, Vec<f32>) {
         let Table {
             form,
             cell,
@@ -582,28 +589,41 @@ impl Table<'_> {
             ..
         } = self;
         let margins = 2.0 * (CELL_MARGIN + ui.spacing().button_padding.x);
+        let rows: Vec<_> = (rows.iter().take(MEASURED_ROWS))
+            .map(|&row| (row, styles.row(row)))
+            .collect();
         (columns.iter())
             .map(|column| {
-                let least = (form.column_widgets(column).into_iter())
+                let mut least = (form.column_widgets(column).into_iter())
                     .map(|widget| min_width(ui, widget))
-                    .fold(0.0, f32::max)
-                    + 2.0 * CELL_MARGIN;
+                    .fold(0.0, f32::max);
                 let header = match cell.has_header() {
                     true => text_width(ui, column.label.as_str()) + margins + INDICATOR_ROOM,
                     false => 0.0,
                 };
-                let widest = (rows.iter().take(MEASURED_ROWS))
-                    .filter_map(|row| form.table_cell(cell, row, column))
-                    .map(|shown| row_field_width(ui, shown.form, shown.cell) + 2.0 * CELL_MARGIN)
-                    .fold(header, f32::max);
+                let mut widest = 0.0_f32;
+                for &(row, row_style) in &rows {
+                    let Some(shown) = form.table_cell(cell, row, column) else {
+                        continue;
+                    };
+                    let style = styles.cell(row, column, row_style);
+                    let (min, width) = cell_style::measured(ui, &style, |ui| {
+                        let width = row_field_width(ui, shown.form, shown.cell);
+                        (min_width(ui, shown.cell), width)
+                    });
+                    least = least.max(min);
+                    widest = widest.max(width);
+                }
+                let least = least + 2.0 * CELL_MARGIN;
+                let widest = header.max(widest + 2.0 * CELL_MARGIN);
                 (column.width.unwrap_or(widest.min(WIDE)).max(least), least)
             })
             .unzip()
     }
 
     /// The height of the rows, the same for all: that of a line, or of the longest text of a column
-    /// of text areas, wrapped in its width.
-    fn row_height(self, ui: &egui::Ui, widths: &[f32]) -> f32 {
+    /// of text areas, wrapped in its width, in the font of its style.
+    fn row_height(self, ui: &mut egui::Ui, widths: &[f32], styles: &mut RowStyles<'_>) -> f32 {
         let Table {
             id,
             form,
@@ -633,25 +653,31 @@ impl Table<'_> {
         }
         let text_line = ui.text_style_height(&TextStyle::Body);
         let margins = 2.0 * (ui.spacing().button_padding + egui::Vec2::splat(CELL_MARGIN));
-        let height = (rows.iter())
-            .flat_map(|row| areas.iter().map(move |area| (row, area)))
-            .filter_map(|(row, &(column, width))| {
-                Some((form.table_cell(cell, row, column)?, width))
-            })
-            .map(|(shown, width)| match shown.cell {
-                FormCell::Widget(field) => match (field.kind(), shown.form.value(field)) {
-                    (FieldKind::TextArea { rows }, FieldValue::Text(text)) => {
-                        let room = width - margins.x - buttons_extra(ui, shown.cell);
-                        let text = egui::WidgetText::from(text)
-                            .into_galley(ui, Some(TextWrapMode::Wrap), room, TextStyle::Body)
-                            .size();
-                        text.y.max(rows as f32 * text_line) + margins.y
-                    }
-                    _ => line,
-                },
-                _ => line,
-            })
-            .fold(line, f32::max);
+        let mut height = line;
+        for row in rows {
+            let row_style = styles.row(row);
+            for &(column, width) in &areas {
+                let Some(shown) = form.table_cell(cell, row, column) else {
+                    continue;
+                };
+                let FormCell::Widget(field) = shown.cell else {
+                    continue;
+                };
+                let (FieldKind::TextArea { rows: least }, FieldValue::Text(text)) =
+                    (field.kind(), shown.form.value(field))
+                else {
+                    continue;
+                };
+                let room = width - margins.x - buttons_extra(ui, shown.cell);
+                let style = styles.cell(row, column, row_style);
+                let text = cell_style::measured(ui, &style, |ui| {
+                    egui::WidgetText::from(text)
+                        .into_galley(ui, Some(TextWrapMode::Wrap), room, TextStyle::Body)
+                        .size()
+                });
+                height = height.max(text.y.max(least as f32 * text_line) + margins.y);
+            }
+        }
         let kept = RowHeight {
             version,
             widths: widths.to_vec(),

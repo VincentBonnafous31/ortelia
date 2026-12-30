@@ -9,9 +9,9 @@
 //! An image chosen in the library is written as a file of the application, by
 //! [`add_image`](crate::images::add_image): nothing here is needed to draw it later.
 
-use std::fmt;
 use std::sync::LazyLock;
 
+use ortelia_config::Color;
 use serde::Deserialize;
 
 /// The library, as its file describes it.
@@ -80,14 +80,9 @@ pub const LICENCES: &str = concat!(
     include_str!("../../../LICENSE-APACHE")
 );
 
-/// A colour, without transparency: red, green, blue.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Color(pub [u8; 3]);
-
 /// The colour of a pictogram on a background too light for a white one: that of the background
 /// of the dark theme.
 const DARK: Color = Color([0x1b, 0x1b, 0x1b]);
-const WHITE: Color = Color([0xff, 0xff, 0xff]);
 
 /// The contrast from which a pictogram can be told from its background: that asked by WCAG 2
 /// for a graphical object.
@@ -107,47 +102,6 @@ pub const COLORS: [(&str, Color); 11] = [
     ("brown", Color([0xa0, 0x71, 0x4a])),
     ("grey", Color([0x7f, 0x88, 0x93])),
 ];
-
-impl Color {
-    /// The colour of code `code`: six hexadecimal digits, with or without `#`, in any case.
-    pub fn parse(code: &str) -> Option<Color> {
-        let code = code.trim();
-        let digits = code.strip_prefix('#').unwrap_or(code);
-        // `from_str_radix` would accept a sign.
-        if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return None;
-        }
-        let code = u32::from_str_radix(digits, 16).ok()?;
-        let [_, red, green, blue] = code.to_be_bytes();
-        Some(Color([red, green, blue]))
-    }
-
-    /// The contrast of two colours by the formula of WCAG 2: from 1, the same, to 21.
-    fn contrast(self, other: Color) -> f64 {
-        let (a, b) = (self.luminance(), other.luminance());
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
-
-    fn luminance(self) -> f64 {
-        let [red, green, blue] = self.0.map(|part| {
-            let part = f64::from(part) / 255.0;
-            if part <= 0.04045 {
-                part / 12.92
-            } else {
-                ((part + 0.055) / 1.055).powf(2.4)
-            }
-        });
-        0.2126 * red + 0.7152 * green + 0.0722 * blue
-    }
-}
-
-/// The code of the colour: `#2f7fd6`.
-impl fmt::Display for Color {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [red, green, blue] = self.0;
-        write!(f, "#{red:02x}{green:02x}{blue:02x}")
-    }
-}
 
 /// What is behind the pictogram.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,8 +128,8 @@ impl Library {
             true => "",
             false => ", modified for Ortelia",
         };
-        let readable = match color.contrast(WHITE) >= MIN_CONTRAST {
-            true => WHITE,
+        let readable = match color.contrast(Color::WHITE) >= MIN_CONTRAST {
+            true => Color::WHITE,
             false => DARK,
         };
         // The part of the side that the pictogram takes, its colour, and the shape behind it.

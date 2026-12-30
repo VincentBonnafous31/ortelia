@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.56",
+  "formatVersion": "0.57",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -240,6 +240,15 @@
       { "id": "avertissement-4", "file": "icons/avertissement-4.svg" }
     ]
   },
+  "styles": {
+    "items": [
+      { "name": "code", "monospace": true },
+      { "name": "hors-service", "color": "#808080", "strikethrough": true },
+      { "name": "alerte-jaune", "backgroundColor": "#f2cc3a" },
+      { "name": "alerte-orange", "backgroundColor": "#e8842c" },
+      { "name": "alerte-rouge", "backgroundColor": "#b3261e", "bold": true }
+    ]
+  },
   "model": { "file": "reseau-meteo.model.json", "root": "Reseau" },
   "sources": [{ "_type_": "File", "id": "reseau", "target": "/", "format": "json", "file": "reseau-exemple.json" }],
   "channels": [{ "id": "selection" }],
@@ -321,6 +330,7 @@
             }
           ]
         },
+        "style": { "rules": [{ "style": "hors-service", "when": { "_type_": "Compare", "path": "active", "op": "EQ", "value": "false" } }] },
         "tree": { "children": [{ "path": "equipements" }] },
         "table": {
           "filter": true,
@@ -357,7 +367,7 @@
             }
           ],
           "columns": [
-            { "path": "code" },
+            { "path": "code", "style": { "default": "code" } },
             { "path": "nom" },
             { "path": "latitude", "width": 100, "hidden": true },
             { "path": "longitude", "width": 100, "hidden": true },
@@ -481,8 +491,18 @@
             }
           ],
           "columns": [
-            { "path": "code" },
-            { "path": "niveau", "icon": { "_type_": "ObjectIcon" } },
+            { "path": "code", "style": { "default": "code" } },
+            {
+              "path": "niveau",
+              "icon": { "_type_": "ObjectIcon" },
+              "style": {
+                "rules": [
+                  { "style": "alerte-jaune", "when": { "_type_": "Compare", "path": "niveau", "op": "EQ", "value": "JAUNE" } },
+                  { "style": "alerte-orange", "when": { "_type_": "Compare", "path": "niveau", "op": "EQ", "value": "ORANGE" } },
+                  { "style": "alerte-rouge", "when": { "_type_": "Compare", "path": "niveau", "op": "EQ", "value": "ROUGE" } }
+                ]
+              }
+            },
             { "path": "debut" },
             { "path": "fin" }
           ],

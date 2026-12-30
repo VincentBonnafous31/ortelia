@@ -6,7 +6,8 @@
 //! ms), of the writing of its first source (aim: under a second for 100 000 persons), of the
 //! rebuild of the document of the problems after the name of each person was emptied (under 200 ms
 //! for 100 000 problems), of the icons of a column whose condition compares each person to its
-//! neighbours (under 200 ms per revision), and of the rebuild of the application after a change of
+//! neighbours (under 200 ms per revision), of the styles of its rows by the same condition, then of
+//! those of a page of rows by a condition on each person alone, and of the rebuild of the application after a change of
 //! its model in design mode (under 500 ms).
 //!
 //! ```text
@@ -125,6 +126,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     steps.push(timed_writing(&context)?);
     steps.push(timed_problems(path)?);
     steps.push(timed_icons(path, &view)?);
+    steps.extend(timed_styles(path, &view)?);
     steps.extend(timed_column_filter(path, &view)?);
     steps.push(timed_prepared_filter(path, &view)?);
     steps.push(timed_preview(path, &view)?);
@@ -318,6 +320,13 @@ fn timed_icons(path: &Path, view: &str) -> Result<Step, Vec<String>> {
             });
         }
     })?;
+    rename_first(&mut state);
+    let name = "icons by a condition `Unique` (validation and sort included)";
+    Ok(timed(&mut state, view, name, None))
+}
+
+/// Changes the name of the first person of the document: a new revision.
+fn rename_first(state: &mut AppState) {
     state.change_document(|document| {
         let Some((person, persons)) = persons(document) else {
             return;
@@ -328,13 +337,55 @@ fn timed_icons(path: &Path, view: &str) -> Result<Step, Vec<String>> {
             (document.edit().set(first, name, name_given)).expect("a text");
         }
     });
+}
+
+/// The rows that a window shows at once, about.
+const PAGE: usize = 50;
+
+/// Times a revision of a table whose rows have a style when their name appears twice, as
+/// [`timed_icons`]; then the styles of the cells of a page of rows, which an image asks, by a
+/// condition on each person alone.
+fn timed_styles(path: &Path, view: &str) -> Result<[Step; 2], Vec<String>> {
+    let styled = |when: serde_json::Value| {
+        opened_with(path, |app| {
+            app["styles"]["items"] = serde_json::json!([ { "name": "essai", "bold": true } ]);
+            for person in presentations_of_persons(app) {
+                let rules = serde_json::json!({ "rules": [ { "when": when, "style": "essai" } ] });
+                person["style"] = rules.clone();
+                person["table"]["columns"][0]["style"] = rules;
+            }
+        })
+    };
+    let mut state = styled(serde_json::json!({ "_type_": "Not",
+        "condition": { "_type_": "Unique", "path": "nom" } }))?;
+    rename_first(&mut state);
+    let name = "styles by a condition `Unique` (validation and sort included)";
+    let revision = timed(&mut state, view, name, None);
+
+    let state = styled(serde_json::json!(
+        { "_type_": "Compare", "path": "situation", "op": "EQ", "value": "MARIE" }))?;
+    let Some(ViewRef::Table(table)) = state.view(view) else {
+        return Err(vec!["the window has no table".to_owned()]);
+    };
     let start = Instant::now();
-    state.prepare();
-    Ok(Step {
-        name: "icons by a condition `Unique` (validation and sort included)",
-        time: start.elapsed(),
-        rows: Some(rows(&state, view)),
-    })
+    let mut bold = 0;
+    for row in 0..PAGE.min(table.row_count()) {
+        let row_style = table.row_style(row);
+        for column in 0..table.columns().len() {
+            bold += usize::from(table.cell_style(row, column, row_style).bold);
+        }
+    }
+    let time = start.elapsed();
+    // Otherwise, conditions that are not read would be measured.
+    if bold == 0 {
+        return Err(vec!["no cell of the page has a style".to_owned()]);
+    }
+    let page = Step {
+        name: "styles of the cells of 50 rows, for an image",
+        time,
+        rows: Some(table.row_count()),
+    };
+    Ok([revision, page])
 }
 
 /// Times the rebuild of the document of the problems: the application opened again with a table
@@ -384,14 +435,19 @@ fn in_design_mode(path: &Path) -> AppState {
     state
 }
 
-/// The table sections of the presentations of `Personne`.
-fn tables_of_persons(
+/// The presentations of `Personne`.
+fn presentations_of_persons(
     app: &mut serde_json::Value,
 ) -> impl Iterator<Item = &mut serde_json::Value> + '_ {
     let presentations = app["presentations"]["items"].as_array_mut();
-    (presentations.into_iter().flatten())
-        .filter(|presentation| presentation["class"] == "Personne")
-        .map(|presentation| &mut presentation["table"])
+    (presentations.into_iter().flatten()).filter(|presentation| presentation["class"] == "Personne")
+}
+
+/// Their table sections.
+fn tables_of_persons(
+    app: &mut serde_json::Value,
+) -> impl Iterator<Item = &mut serde_json::Value> + '_ {
+    presentations_of_persons(app).map(|presentation| &mut presentation["table"])
 }
 
 /// Times the filter of the names, whose columns the application now lets filter, each person having

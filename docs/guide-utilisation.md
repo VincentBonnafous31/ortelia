@@ -27,7 +27,7 @@ Une application est un dossier :
 
 **Une source** remplit une branche de cet arbre avec un fichier.
 
-**Une présentation** dit comment une classe se montre partout : son libellé, son icône, ses colonnes, son formulaire, ses enfants dans un arbre. Une classe hérite des présentations de ses super-classes, section par section. Sans présentation, Ortelia déduit une table et un formulaire du modèle.
+**Une présentation** dit comment une classe se montre partout : son libellé, son icône, ses colonnes, son formulaire, ses enfants dans un arbre, l'aspect de ses lignes. Une classe hérite des présentations de ses super-classes, section par section. Sans présentation, Ortelia déduit une table et un formulaire du modèle.
 
 **Une vue** est une place dans la fenêtre : une table, un arbre ou un formulaire.
 
@@ -118,8 +118,8 @@ Un titre ou un menu cite un texte par sa clé. Le bouton `+` après le champ cr�
 
 Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ, à retoucher dans les onglets sous la table.
 
-- **Libellé / Icône / Arbre** : le nom d'un objet (un attribut, ou un texte comme `{prenom} {nom}`), son icône, avec des règles et des décorations selon des conditions, et ce qu'un arbre montre sous lui. Dans le texte d'un libellé, la partie entre `<i>` et `</i>` est en italique dans les arbres, et disparaît quand rien de ce qu'elle cite n'a de valeur : `{name} <i><- {superClass}</i>`.
-- **Table** : le filtre, celui de chaque colonne, le nombre d'éléments, l'icône de l'objet au début de chaque ligne et les en-têtes ; les colonnes, leur largeur et leur format, une icône par colonne, le tri de départ. Cinq cases disent ce que l'utilisateur change : trier, élargir et déplacer les colonnes, les choisir, et garder ces réglages d'une ouverture à l'autre. Dans un formulaire, une table ne suit que les deux premières, et ses colonnes ne se filtrent pas. L'onglet **Filtres préparés** donne un nom et un libellé à une condition, de la même sorte que celles des icônes. **Actif à l'ouverture** choisit ce filtre au départ ; un seul peut l'être. Les filtres préparés ne servent que dans les vues. Ces réglages valent pour toutes les tables de la classe, vues et formulaires ; pour en avoir de différents dans une vue, lui donner un autre jeu de présentations. Sans section **Table**, une table n'a ni filtre ni nombre d'éléments. Sans colonne déclarée, elle a une colonne par attribut. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent. Une colonne **Masquée** est prête, avec sa largeur et son format, mais ne se montre pas au départ.
+- **Libellé / Icône / Style / Arbre** : le nom d'un objet (un attribut, ou un texte comme `{prenom} {nom}`), son icône, avec des règles et des décorations selon des conditions, le [style](#styles) de ses lignes, et ce qu'un arbre montre sous lui. Dans le texte d'un libellé, la partie entre `<i>` et `</i>` est en italique dans les arbres, et disparaît quand rien de ce qu'elle cite n'a de valeur : `{name} <i><- {superClass}</i>`.
+- **Table** : le filtre, celui de chaque colonne, le nombre d'éléments, l'icône de l'objet au début de chaque ligne et les en-têtes ; les colonnes, leur largeur et leur format, une icône et un [style](#styles) par colonne, le tri de départ. Cinq cases disent ce que l'utilisateur change : trier, élargir et déplacer les colonnes, les choisir, et garder ces réglages d'une ouverture à l'autre. Dans un formulaire, une table ne suit que les deux premières, et ses colonnes ne se filtrent pas. L'onglet **Filtres préparés** donne un nom et un libellé à une condition, de la même sorte que celles des icônes. **Actif à l'ouverture** choisit ce filtre au départ ; un seul peut l'être. Les filtres préparés ne servent que dans les vues. Ces réglages valent pour toutes les tables de la classe, vues et formulaires ; pour en avoir de différents dans une vue, lui donner un autre jeu de présentations. Sans section **Table**, une table n'a ni filtre ni nombre d'éléments. Sans colonne déclarée, elle a une colonne par attribut. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent. Une colonne **Masquée** est prête, avec sa largeur et son format, mais ne se montre pas au départ.
 - **Formulaire** : les champs, en arbre, que l'on range à la souris dans des groupes et des onglets. Chacun peut n'être visible que sous une condition (**Visible si**). **Champs manquants** ajoute les attributs que rien ne montre.
 - **Comportement des champs** : un champ non modifiable, une valeur montrée par un texte, un bouton de choix ou de création.
 
@@ -128,6 +128,19 @@ Les dates se formatent par motif : `dd/MM/yyyy`, `d MMMM yyyy`.
 ### Choisir une icône
 
 Le bouton `…` d'un champ d'icône ouvre une boîte à deux onglets. **Mes images** montre le dossier `icons`, et **Importer un fichier…** y copie un SVG. **Bibliothèque** propose des icônes par thème, dans la couleur et le fond voulus.
+
+### Styles
+
+Un style est un aspect qui a un nom : couleur du texte et du fond, gras, italique, souligné, barré, chasse fixe (tous les caractères de la même largeur). Nœud **Styles** de l'application : une ligne par style. Une couleur s'écrit comme en CSS, `#` suivi de six chiffres hexadécimaux : `#b3261e`. Un fond sans couleur de texte donne un texte noir ou blanc, le plus lisible des deux.
+
+Une présentation choisit ensuite les styles, à deux endroits :
+
+- **pour toute la ligne** : onglet **Libellé / Icône / Style / Arbre**, case **Style** ;
+- **pour une colonne** : onglet **Table**, case **Style** de la colonne sélectionnée.
+
+Chacun a un style par défaut et des règles, avec les mêmes conditions que les icônes. La première règle vraie donne le style, et elle seule. Quand la ligne et la colonne ont un style, la couleur de la colonne l'emporte, et le reste s'ajoute : une cellule peut être barrée par sa ligne et grasse par sa colonne.
+
+Les styles valent dans les tables des vues et dans celles des formulaires. Une ligne sélectionnée garde les couleurs de la sélection.
 
 ### Choisir un fichier
 
@@ -237,11 +250,11 @@ Nœud **Libellés** : remplacer les noms par les textes voulus dans les colonnes
 
 Nœud **Présentations** : la table a une ligne par classe, et les réglages de la ligne sélectionnée sont dessous.
 
-1. `Annuaire`, onglet **Libellé / Icône / Arbre** : cocher **Icône**, bouton `…` de **Icône par défaut**, onglet **Bibliothèque**, choisir `carnet`. Appliquer.
+1. `Annuaire`, onglet **Libellé / Icône / Style / Arbre** : cocher **Icône**, bouton `…` de **Icône par défaut**, onglet **Bibliothèque**, choisir `carnet`. Appliquer.
 2. `Personne`, même onglet : cocher **Icône**, choisir `personne` de la même façon. Appliquer.
 3. Nœud **Icônes** : renommer l'identifiant `carnet` en `annuaire`. Appliquer. La présentation suit.
 4. Nœud **Présentations**, `Racine` puis `Annuaire` : cocher **Arbre**, déjà rempli. Appliquer après chacune.
-5. `Personne`, onglet **Libellé / Icône / Arbre** : cocher **Libellé** ; le chemin proposé est `nom`.
+5. `Personne`, onglet **Libellé / Icône / Style / Arbre** : cocher **Libellé** ; le chemin proposé est `nom`.
 6. Onglet **Table** : cocher **Table**, qui propose un filtre, le nombre d'éléments et une colonne par attribut. Supprimer la colonne `notes`. Largeurs `140` pour `nom` et `120` pour `prenom` ; format `dd/MM/yyyy` pour `date_naissance`. Onglet **Tri** : ajouter deux critères, `nom` puis `prenom`.
 7. Onglet **Formulaire** : cocher **Formulaire**, qui propose un champ par attribut. Dans la table des classes, cocher une case montre aussi son onglet.
    - Sélectionner `Champ : nom`, ajouter un **Groupe**. Bouton `+` de son libellé : clé `personne-identite`, `Identité`, `Identity`. Glisser dans ce groupe les champs `nom`, `prenom` et `date_naissance`, dans cet ordre.
@@ -336,21 +349,32 @@ La contrainte `position` a la sévérité **Avertissement** ; les autres gardent
 
 Les présentations viennent avant les vues : la configuration d'un arbre propose une action par liste qu'il montre.
 
+Nœud **Styles**, en ajouter cinq, puis appliquer :
+
+| Nom | Texte | Fond | Cases cochées |
+|---|---|---|---|
+| `code` | | | **Chasse fixe** |
+| `hors-service` | `#808080` | | **Barré** |
+| `alerte-jaune` | | `#f2cc3a` | |
+| `alerte-orange` | | `#e8842c` | |
+| `alerte-rouge` | | `#b3261e` | **Gras** |
+
 Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet **Bibliothèque**, avec leur couleur. Appliquer après chaque classe.
 
-**`Reseau`**, onglet **Libellé / Icône / Arbre** : cocher **Icône** (`carte`, bleu), **Libellé** et **Arbre**, déjà remplis. Pour chacun des deux enfants de l'arbre, cocher **Nœud intermédiaire** et choisir son icône : `relais radio`, vert, pour `stations` ; `avertissement`, vert, pour `zones`. L'arbre aura ainsi un nœud par liste. (**Remplacer par ses enfants** saute un niveau : cochée pour `stations`, cette case montre directement les équipements, sans ligne pour les stations.)
+**`Reseau`**, onglet **Libellé / Icône / Style / Arbre** : cocher **Icône** (`carte`, bleu), **Libellé** et **Arbre**, déjà remplis. Pour chacun des deux enfants de l'arbre, cocher **Nœud intermédiaire** et choisir son icône : `relais radio`, vert, pour `stations` ; `avertissement`, vert, pour `zones`. L'arbre aura ainsi un nœud par liste. (**Remplacer par ses enfants** saute un niveau : cochée pour `stations`, cette case montre directement les équipements, sans ligne pour les stations.)
 
 **`Station`** :
 
-1. Onglet **Libellé / Icône / Arbre**.
+1. Onglet **Libellé / Icône / Style / Arbre**.
    - **Icône** : `relais radio`, vert. Ajouter une règle, de condition **Comparaison** : chemin `active`, valeur `faux` ; son icône est `relais radio`, gris.
    - **Libellé** : vider **Chemin**, puis bouton `+` de **Texte** : clé `libelle-station`, texte `{nom} ({code})`.
+   - **Style** : ajouter une règle de style `hors-service`, de condition **Comparaison** : chemin `active`, valeur `faux`.
    - **Arbre** : supprimer `interventions` des enfants.
 2. Onglet **Formulaire**.
    - Sélectionner `Champ : latitude`, ajouter un **Groupe** ; bouton `+` de son libellé : clé `groupe-position`, texte `Position`. Y glisser `latitude`, `longitude` et `altitude`, dans cet ordre.
    - Sélectionner `Champ : description`, ajouter un **Champ** de chemin `interventions`. Widget **Contenu et fiche**, **Liste** : **Table du contenu**. **Place de la fiche** : **En dessous**, ou **À droite** pour essayer. Les colonnes viennent de la présentation d'`Intervention`, ci-dessous ; les autres attributs se montrent dans la fiche.
    - `Champ : description` : widget **Zone de texte** de `3` lignes.
-3. Onglet **Table** : cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes** ; le filtre et le nombre d'éléments le sont déjà. Cocher **Masquée** pour `latitude` et `longitude`, de largeur `100`, et supprimer `description` : un clic droit sur un en-tête les proposera toutes les trois. Onglet **Tri** : ajouter un critère, `code`. Onglet **Filtres préparés**, en ajouter trois ; le libellé se crée par son bouton `+` :
+3. Onglet **Table** : cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes** ; le filtre et le nombre d'éléments le sont déjà. Cocher **Masquée** pour `latitude` et `longitude`, de largeur `100`, et supprimer `description` : un clic droit sur un en-tête les proposera toutes les trois. Colonne `code` : cocher **Style**, de style par défaut `code`. Onglet **Tri** : ajouter un critère, `code`. Onglet **Filtres préparés**, en ajouter trois ; le libellé se crée par son bouton `+` :
 
    | Nom | Libellé | Condition |
    |---|---|---|
@@ -380,7 +404,7 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
 
 1. **Icône** : `avertissement`, vert. Ajouter trois règles de condition **Comparaison** sur `niveau`, avec la même icône : `JAUNE` en ocre, `ORANGE` en orange, `ROUGE` en rouge.
 2. **Libellé** : `code`, déjà proposé. **Arbre** : supprimer les deux enfants.
-3. Onglet **Table** : décocher **Filtre** et cocher **Filtre par colonne**. Icône de la colonne `niveau`, **Icône de l'objet**, qui reprend les règles ci-dessus. Onglet **Tri** : critère `niveau`, **Décroissant** : un énuméré se trie dans l'ordre de ses littéraux. Deux filtres préparés : `en-cours`, `En cours`, de condition **Non** puis **Valeur renseignée** sur `fin` ; `orange-rouge`, `Orange ou rouge`, de condition **Valeur parmi** sur `niveau`, avec les valeurs `ORANGE` et `ROUGE`.
+3. Onglet **Table** : décocher **Filtre** et cocher **Filtre par colonne**. Icône de la colonne `niveau`, **Icône de l'objet**, qui reprend les règles ci-dessus. Cocher aussi son **Style**, avec trois règles de condition **Comparaison** sur `niveau` : `JAUNE`, `ORANGE` et `ROUGE` donnent `alerte-jaune`, `alerte-orange` et `alerte-rouge`. Colonne `code` : style par défaut `code`. Onglet **Tri** : critère `niveau`, **Décroissant** : un énuméré se trie dans l'ordre de ses littéraux. Deux filtres préparés : `en-cours`, `En cours`, de condition **Non** puis **Valeur renseignée** sur `fin` ; `orange-rouge`, `Orange ou rouge`, de condition **Valeur parmi** sur `niveau`, avec les valeurs `ORANGE` et `ROUGE`.
 4. Onglet **Formulaire** : après `Champ : fin`, ajouter un **Champ** `emprise`, de widget **Formulaire du contenu**, puis un **Champ** `mailles`, de widget **Contenu et fiche**, **Liste** : **Table du contenu**. La fiche d'une maille montrera ses coins.
 
 **`Polygone`** et **`Maille`**, onglet **Formulaire** : ajouter un **Champ** `sommets` au premier et `coins` à la seconde, de widget **Table du contenu** : une table seule, sans fiche.

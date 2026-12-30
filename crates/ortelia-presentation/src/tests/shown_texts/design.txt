@@ -163,7 +163,7 @@ view problemes
     menu ["Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau sélecteur de fichier", "Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.56") []
+      Text("0.57") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -190,6 +190,11 @@ view problemes
     banner Some("Icônes")
       label Icônes
       content ["Icône"]
+  row 2 Styles
+    menu ["Supprimer"]
+    banner Some("Styles")
+      label Styles
+      content ["Style"]
   row 2 Canal : objet
     menu ["Supprimer"]
     banner Some("Canal : objet")
@@ -434,7 +439,7 @@ view problemes
     menu ["New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New file chooser", "New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.56") []
+      Text("0.57") []
       label Identifier
       Text("essai") []
       label Name
@@ -461,6 +466,11 @@ view problemes
     banner Some("Icons")
       label Icons
       content ["Icon"]
+  row 2 Styles
+    menu ["Delete"]
+    banner Some("Styles")
+      label Styles
+      content ["Style"]
   row 2 Channel: objet
     menu ["Delete"]
     banner Some("Channel: objet")

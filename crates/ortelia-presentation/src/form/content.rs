@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use ortelia_config::{
     CheckedApp, CheckedColumn, CheckedContentField, CheckedContentWidget, CheckedElement,
-    CheckedField, CheckedGrid, CheckedMenuEntry, CheckedWidget, FormSide, SetId, Shown,
-    TableOptions, default_widget, default_widget_of,
+    CheckedField, CheckedGrid, CheckedMenuEntry, CheckedStyleSection, CheckedWidget, FormSide,
+    SetId, Shown, TableOptions, default_widget, default_widget_of,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
@@ -330,6 +330,8 @@ pub struct RowForm {
     /// The columns that the section `table` of the class gives to a table; `None`: the fields of
     /// the form.
     pub(super) section: Option<RowSection>,
+    /// The section `style` of the class, for the rows of a table.
+    pub(super) style: Option<Arc<CheckedStyleSection>>,
 }
 
 /// What the section `table` of its class gives to the rows of a table.
@@ -427,6 +429,8 @@ pub struct RowField {
     pub cell: FormCell,
     /// The conditions under which it is shown: that of the field and those of its groups.
     visible: Vec<Arc<CheckedCondition>>,
+    /// The style of its cells, that of the column of the section `table` for which it was made.
+    pub(super) style: Option<Arc<CheckedStyleSection>>,
 }
 
 impl RowField {
@@ -759,6 +763,9 @@ fn row_form_of(
     let mut form = RowForm::default();
     builder.flatten(checked, &[], &mut form);
     builder.label_contents(&mut form, kind.table);
+    if kind.table {
+        form.style = app.style_of(model, set, class).cloned();
+    }
     if kind.table
         && kind.section
         && let Some(columns) = declared_columns(app, model, set, class)
@@ -896,11 +903,12 @@ impl Builder<'_, '_> {
             key: field.label.clone(),
             cell,
             visible,
+            style: None,
         }
     }
 
     /// Adds to `form` a field per column of `columns`: that of `checked`, the form of the class, for
-    /// the same property, or one without option; with the format of the column.
+    /// the same property, or one without option; with the format and the style of the column.
     fn add_section(
         &mut self,
         columns: &[&CheckedColumn],
@@ -922,7 +930,8 @@ impl Builder<'_, '_> {
                 *pattern = Some(format.clone());
             }
             let visible = visible.into_iter().cloned().map(Arc::new).collect();
-            let field = self.row_field(&field, visible);
+            let mut field = self.row_field(&field, visible);
+            field.style.clone_from(&column.style);
             form.fields.push(field);
         }
         form.section = Some(RowSection {

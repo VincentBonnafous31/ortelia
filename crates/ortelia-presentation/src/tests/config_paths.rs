@@ -46,6 +46,16 @@ pub(crate) fn directory_with(edit: impl FnOnce(&std::path::Path)) -> (TempDir, A
     (dir, state)
 }
 
+/// A new application in design mode, in an empty folder.
+pub(crate) fn new_application() -> (TempDir, AppState) {
+    let dir = tempfile::tempdir().expect("temporary folder");
+    let mut state = AppState::new_application(dir.path(), &["fr-FR".into()]);
+    state.prepare();
+    state.dispatch(Intent::ToggleDesign);
+    design(&mut state).prepare();
+    (dir, state)
+}
+
 pub(crate) fn directory() -> (TempDir, AppState) {
     directory_with(|_| {})
 }
@@ -67,6 +77,14 @@ pub(crate) fn design(state: &mut AppState) -> &mut AppState {
 pub(crate) fn follow(state: &mut AppState) {
     state.dispatch(Intent::Design(Box::new(Intent::CloseDialog)));
     state.prepare();
+}
+
+/// Applies in the window of design: no problem, and the main window follows.
+pub(crate) fn applied(state: &mut AppState) {
+    apply(design(state));
+    no_problem(design(state));
+    follow(state);
+    assert_eq!(state.preview_stale(), None);
 }
 
 /// The content of the reference `name`, with the form that shows it: that of the view, or of an
@@ -752,7 +770,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.56", "id": "m", "name": "M", "icons": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.57", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

@@ -409,6 +409,24 @@ impl ToUserMessage for ConfigError {
                 .text("class", class)
                 .text("location", location)
                 .text("icon", icon),
+            ConfigError::EmptyStyleName => m("config-empty-style-name"),
+            ConfigError::DuplicateStyle { style } => {
+                m("config-duplicate-style").text("style", style)
+            }
+            ConfigError::InvalidColor { style, code } => m("config-invalid-color")
+                .text("style", style)
+                .text("code", code),
+            ConfigError::UnknownStyle {
+                class,
+                location,
+                style,
+            } => m("config-unknown-style")
+                .text("class", class)
+                .text("location", location)
+                .text("style", style),
+            ConfigError::EmptyStyleSection { class, location } => m("config-empty-style-section")
+                .text("class", class)
+                .text("location", location),
             ConfigError::EmptyIconSection { class } => {
                 m("config-empty-icon-section").text("class", class)
             }
@@ -843,6 +861,9 @@ impl ToUserMessage for ConfigWarning {
             ConfigWarning::UnusedIcon { icon } => {
                 UserMessage::new("config-unused-icon").text("icon", icon)
             }
+            ConfigWarning::UnusedStyle { style } => {
+                UserMessage::new("config-unused-style").text("style", style)
+            }
         }
     }
 }
@@ -1243,6 +1264,21 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::EmptyIconSection {
             class: class.clone(),
         },
+        ConfigError::EmptyStyleName,
+        ConfigError::DuplicateStyle { style: s("alerte") },
+        ConfigError::InvalidColor {
+            style: s("alerte"),
+            code: s("red"),
+        },
+        ConfigError::UnknownStyle {
+            class: s("Personne"),
+            location: s("style.default"),
+            style: s("alert"),
+        },
+        ConfigError::EmptyStyleSection {
+            class: s("Personne"),
+            location: s("style"),
+        },
         ConfigError::IconImage {
             class: class.clone(),
             location: s("icon.image"),
@@ -1631,6 +1667,7 @@ pub fn samples() -> Vec<UserMessage> {
             channel: s("personne"),
         },
         ConfigWarning::UnusedIcon { icon: s("station") },
+        ConfigWarning::UnusedStyle { style: s("alerte") },
     ];
     let mut samples: Vec<UserMessage> = errors.iter().map(ToUserMessage::user_message).collect();
     samples.extend(warnings.iter().map(ToUserMessage::user_message));
