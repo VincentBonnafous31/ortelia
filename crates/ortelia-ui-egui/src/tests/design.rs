@@ -674,6 +674,12 @@ pub(crate) fn show_table_form(harness: &mut Harness<'static, OrteliaApp>) {
     show_tab(harness, "Table");
 }
 
+/// Shows the options of the table of `Personne` in the window of design.
+pub(crate) fn show_table_options(harness: &mut Harness<'static, OrteliaApp>) {
+    show_table_form(harness);
+    show_tab(harness, "Options");
+}
+
 /// Clicks on the tab `title` of the form of the window of design.
 pub(crate) fn show_tab(harness: &mut Harness<'static, OrteliaApp>, title: &str) {
     design_window(harness)

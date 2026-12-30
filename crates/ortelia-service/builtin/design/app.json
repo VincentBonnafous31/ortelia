@@ -1694,6 +1694,18 @@
       { "_type_": "TextLabel", "key": "onglet-tri", "texts": [
           { "lang": "fr", "text": "Tri" },
           { "lang": "en", "text": "Sort" } ] },
+      { "_type_": "TextLabel", "key": "onglet-options", "texts": [
+          { "lang": "fr", "text": "Options" },
+          { "lang": "en", "text": "Options" } ] },
+      { "_type_": "TextLabel", "key": "groupe-affichage", "texts": [
+          { "lang": "fr", "text": "Affichage" },
+          { "lang": "en", "text": "Display" } ] },
+      { "_type_": "TextLabel", "key": "groupe-bandeau-filtres", "texts": [
+          { "lang": "fr", "text": "Bandeau et filtres" },
+          { "lang": "en", "text": "Toolbar and filters" } ] },
+      { "_type_": "TextLabel", "key": "groupe-gestes", "texts": [
+          { "lang": "fr", "text": "Ce que l'utilisateur peut faire" },
+          { "lang": "en", "text": "What the user can do" } ] },
       { "_type_": "TextLabel", "key": "onglet-comportement", "texts": [
           { "lang": "fr", "text": "Comportement des champs" },
           { "lang": "en", "text": "Field behavior" } ] },
@@ -2995,20 +3007,7 @@
     {
       "class": "TableSection",
       "form": {
-        "columns": [{}, { "grow": 1 }, {}, { "grow": 1 }, {}, { "grow": 1 }],
         "elements": [
-          { "_type_": "Field", "path": "filter" },
-          { "_type_": "Field", "path": "columnFilter" },
-          { "_type_": "Field", "path": "counter" },
-          { "_type_": "Field", "path": "objectIcon" },
-          { "_type_": "Field", "path": "header" },
-          { "_type_": "Field", "path": "sortable" },
-          { "_type_": "Field", "path": "resizable" },
-          { "_type_": "Field", "path": "movable" },
-          { "_type_": "Field", "path": "columnChoice" },
-          { "_type_": "Field", "path": "keepSettings" },
-          { "_type_": "Field", "path": "striped" },
-          { "_type_": "Field", "path": "rowHeight" },
           { "_type_": "Tabs", "tabs": [
               { "label": "onglet-colonnes", "elements": [
                   { "_type_": "Field", "path": "columns",
@@ -3023,6 +3022,32 @@
               { "label": "onglet-tri", "elements": [
                   { "_type_": "Field", "path": "sort",
                     "widget": { "_type_": "ContentTable", "buttons": "left" } }
+                ] },
+              { "label": "onglet-options", "elements": [
+                  { "_type_": "Group", "label": "groupe-affichage",
+                    "columns": [{}, { "grow": 1 }, {}, { "grow": 1 }, {}, { "grow": 1 }],
+                    "elements": [
+                      { "_type_": "Field", "path": "header" },
+                      { "_type_": "Field", "path": "objectIcon" },
+                      { "_type_": "Field", "path": "striped" },
+                      { "_type_": "Field", "path": "rowHeight" }
+                    ] },
+                  { "_type_": "Group", "label": "groupe-bandeau-filtres",
+                    "columns": [{}, { "grow": 1 }, {}, { "grow": 1 }, {}, { "grow": 1 }],
+                    "elements": [
+                      { "_type_": "Field", "path": "filter" },
+                      { "_type_": "Field", "path": "counter" },
+                      { "_type_": "Field", "path": "columnFilter" }
+                    ] },
+                  { "_type_": "Group", "label": "groupe-gestes",
+                    "columns": [{}, { "grow": 1 }, {}, { "grow": 1 }, {}, { "grow": 1 }],
+                    "elements": [
+                      { "_type_": "Field", "path": "sortable" },
+                      { "_type_": "Field", "path": "resizable" },
+                      { "_type_": "Field", "path": "movable" },
+                      { "_type_": "Field", "path": "columnChoice" },
+                      { "_type_": "Field", "path": "keepSettings" }
+                    ] }
                 ] }
             ] }
         ]
