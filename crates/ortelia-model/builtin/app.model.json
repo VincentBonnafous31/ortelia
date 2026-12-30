@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.58" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.59" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -491,7 +491,10 @@
             {
               "name": "ContentViewer",
               "abstract": true,
-              "superClass": "FieldWidget"
+              "superClass": "FieldWidget",
+              "attributes": [
+                { "name": "buttons", "type": "ButtonsPlace", "defaultValue": "above" }
+              ]
             },
             {
               "name": "ContentTable",
@@ -847,6 +850,10 @@
             {
               "name": "FormSide",
               "literals": [{ "name": "below" }, { "name": "right" }]
+            },
+            {
+              "name": "ButtonsPlace",
+              "literals": [{ "name": "above" }, { "name": "left" }]
             },
             {
               "name": "SortOrder",

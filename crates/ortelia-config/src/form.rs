@@ -295,6 +295,19 @@ pub enum FormSide {
     Right,
 }
 
+/// Where the buttons that add, remove and move the objects of a list are, from the table or the
+/// tree.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum ButtonsPlace {
+    /// On a line, each with its text.
+    #[default]
+    Above,
+    /// In a column, each with its icon, whose tooltip is the text.
+    Left,
+}
+
 /// A widget without options.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
@@ -306,6 +319,9 @@ pub struct NoOptions {}
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ContentTableDef {
+    /// Where the buttons of the table are: those that add, remove and move its objects.
+    #[serde(default)]
+    pub buttons: ButtonsPlace,
     /// The entries shown after the buttons of the table, as those of the toolbar of a table of
     /// the window: actions of the window only, for the rows are not the selection of a view.
     #[serde(default)]
@@ -367,6 +383,9 @@ const PREFILLED: [&str; 6] = ["label", "icon", "style", "tree", "form", "table"]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ContentTreeDef {
+    /// Where the buttons of the tree are: those that add, remove and move its objects.
+    #[serde(default)]
+    pub buttons: ButtonsPlace,
     /// A button that adds the objects that the tree lacks. Without it, no such button.
     #[serde(default)]
     pub fill: Option<FillDef>,
@@ -467,6 +486,13 @@ impl FieldWidget {
             },
             _ => None,
         }
+    }
+
+    /// Where the buttons of its table or of its tree are.
+    fn buttons(&self) -> ButtonsPlace {
+        (self.table().map(|table| table.buttons))
+            .or_else(|| self.tree().map(|tree| tree.buttons))
+            .unwrap_or_default()
     }
 
     /// The place of the keys of its table or of its tree, in the field at `location`.
@@ -596,6 +622,8 @@ pub struct CheckedContentField {
     pub widget: CheckedContentWidget,
     /// For a table or a tree, the place of the form of its object selected; `None`: no such form.
     pub form_side: Option<FormSide>,
+    /// For a table or a tree, where its buttons are.
+    pub buttons: ButtonsPlace,
     /// The key of the label; `None`: the label of the reference.
     pub label: Option<String>,
     pub label_cell: CheckedCell,
@@ -926,6 +954,7 @@ pub fn deduced_form(model: &Model, class: ClassId, contents: bool) -> CheckedGri
                 reference: reference.id(),
                 widget: CheckedContentWidget::Rows,
                 form_side: None,
+                buttons: ButtonsPlace::default(),
                 label: None,
                 label_cell: CheckedCell::ONE,
                 cell: CheckedCell::ONE,
@@ -1206,6 +1235,9 @@ impl FormChecker<'_, '_> {
                     reference,
                     widget,
                     form_side,
+                    buttons: (field.widget.as_ref())
+                        .map(FieldWidget::buttons)
+                        .unwrap_or_default(),
                     label: field.label.clone(),
                     label_cell,
                     cell,

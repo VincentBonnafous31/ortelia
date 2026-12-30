@@ -2285,6 +2285,14 @@
               "type": "string",
               "const": "ContentTable"
             },
+            "buttons": {
+              "description": "Where the buttons of the table are: those that add, remove and move its objects.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ButtonsPlace"
+                }
+              ]
+            },
             "toolbar": {
               "description": "The entries shown after the buttons of the table, as those of the toolbar of a table of\nthe window: actions of the window only, for the rows are not the selection of a view.",
               "type": "array",
@@ -2360,6 +2368,14 @@
               "type": "string",
               "const": "ContentTree"
             },
+            "buttons": {
+              "description": "Where the buttons of the tree are: those that add, remove and move its objects.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ButtonsPlace"
+                }
+              ]
+            },
             "fill": {
               "description": "A button that adds the objects that the tree lacks. Without it, no such button.",
               "anyOf": [
@@ -2420,6 +2436,21 @@
             "_type_",
             "viewer"
           ]
+        }
+      ]
+    },
+    "ButtonsPlace": {
+      "description": "Where the buttons that add, remove and move the objects of a list are, from the table or the\ntree.",
+      "oneOf": [
+        {
+          "description": "On a line, each with its text.",
+          "type": "string",
+          "const": "above"
+        },
+        {
+          "description": "In a column, each with its icon, whose tooltip is the text.",
+          "type": "string",
+          "const": "left"
         }
       ]
     },
@@ -2542,6 +2573,14 @@
               "type": "string",
               "const": "ContentTable"
             },
+            "buttons": {
+              "description": "Where the buttons of the table are: those that add, remove and move its objects.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ButtonsPlace"
+                }
+              ]
+            },
             "toolbar": {
               "description": "The entries shown after the buttons of the table, as those of the toolbar of a table of\nthe window: actions of the window only, for the rows are not the selection of a view.",
               "type": "array",
@@ -2570,6 +2609,14 @@
             "_type_": {
               "type": "string",
               "const": "ContentTree"
+            },
+            "buttons": {
+              "description": "Where the buttons of the tree are: those that add, remove and move its objects.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ButtonsPlace"
+                }
+              ]
             },
             "fill": {
               "description": "A button that adds the objects that the tree lacks. Without it, no such button.",

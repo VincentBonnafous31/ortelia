@@ -20,7 +20,7 @@ use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
 
 use super::content::{
-    GridFor, RowField, RowForm, RowPart, TableHead, contents_of, head_above, row_form,
+    AddLine, GridFor, RowField, RowForm, RowPart, TableHead, contents_of, head_above, row_form,
 };
 use super::links::designable;
 use super::problems::RowProblems;
@@ -228,7 +228,7 @@ pub struct RevealedRow {
     pub added: bool,
 }
 
-/// The buttons above a table: see [`FormRef::table_buttons`]. An intent `None`: the button is
+/// The buttons of a table: see [`FormRef::table_buttons`]. An intent `None`: the button is
 /// disabled.
 #[derive(Debug)]
 pub struct TableButtons<'a> {
@@ -1422,16 +1422,30 @@ impl<'a> FormRef<'a> {
         }))
     }
 
-    /// The buttons above the table of `cell`: those that add, then those that act on the row
+    /// `true` if the buttons of the table or of the tree `cell` are icons in a column at its left;
+    /// `false` if they are above it, with their texts, or if it has none.
+    pub fn has_button_column(&self, cell: &ContentCell) -> bool {
+        cell.buttons_at_left()
+            && match cell.is_tree() {
+                true => self.object.is_some(),
+                false => self.add_line(cell).is_some(),
+            }
+    }
+
+    /// The line that adds a row to the table of `cell`; `None` if the table has no buttons: without
+    /// object, or in a source in read-only mode.
+    fn add_line(&self, cell: &ContentCell) -> Option<&'a AddLine> {
+        match self.view.lines_of(&self.content_path(cell))?.last() {
+            Some(ContentLine::Add(add)) if self.content_editable() => Some(add),
+            _ => None,
+        }
+    }
+
+    /// The buttons of the table of `cell`: those that add, then those that act on the row
     /// selected. `None` without object, or in a source in read-only mode.
     pub fn table_buttons(&self, cell: &ContentCell) -> Option<TableButtons<'a>> {
         let path = self.content_path(cell);
-        let Some(ContentLine::Add(add)) = self.view.lines_of(&path)?.last() else {
-            return None;
-        };
-        if !self.content_editable() {
-            return None;
-        }
+        let add = self.add_line(cell)?;
         let classes = self.content_classes(cell.reference());
         let selected = self.selected_line(cell);
         let ordered = (self.store.model().reference(cell.reference())).is_ordered();

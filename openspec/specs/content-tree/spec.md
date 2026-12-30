@@ -83,7 +83,7 @@ La place d'un objet d'une classe donnée SHALL être la première qui l'accepte 
 - **THEN** il vient juste après cet élément, et non dans un onglet
 
 ### Requirement: Boutons d'un contenu en arbre
-Au-dessus de l'arbre, un bouton « Ajouter » SHALL proposer dans un menu les classes concrètes qui ont une place, ou ajouter directement s'il n'y en a qu'une. L'objet ajouté SHALL recevoir les valeurs par défaut de sa classe et devenir le nœud sélectionné, ses ancêtres dépliés. « Supprimer » SHALL retirer le nœud sélectionné avec son contenu, sans boîte de confirmation, et sélectionner celui qui prend sa place, sinon le précédent, sinon son conteneur. Les boutons sans effet, et tous pour une source en lecture seule, SHALL être désactivés.
+Au-dessus de l'arbre, ou à sa gauche (voir « Boutons en colonne » de `form-contents`), un bouton « Ajouter » SHALL proposer dans un menu les classes concrètes qui ont une place, ou ajouter directement s'il n'y en a qu'une. L'objet ajouté SHALL recevoir les valeurs par défaut de sa classe et devenir le nœud sélectionné, ses ancêtres dépliés. « Supprimer » SHALL retirer le nœud sélectionné avec son contenu, sans boîte de confirmation, et sélectionner celui qui prend sa place, sinon le précédent, sinon son conteneur. Les boutons sans effet, et tous pour une source en lecture seule, SHALL être désactivés.
 
 #### Scenario: Classes proposées
 - **WHEN** aucun nœud n'est sélectionné dans l'arbre d'un formulaire
@@ -100,6 +100,10 @@ Au-dessus de l'arbre, un bouton « Ajouter » SHALL proposer dans un menu les cl
 #### Scenario: Lecture seule
 - **WHEN** l'objet montré vient d'une source en lecture seule
 - **THEN** les boutons sont désactivés, et un nœud se sélectionne
+
+#### Scenario: Boutons à gauche
+- **WHEN** dans un test sans écran, l'arbre des éléments d'un formulaire déclare `"buttons": "left"`
+- **THEN** « Ajouter », « Supprimer », « Monter », « Descendre », « Entrer » et « Sortir » sont l'un sous l'autre à gauche de l'arbre, et le bouton de `fill` reste au-dessus de lui
 
 ### Requirement: Déplacer un nœud
 « Monter » et « Descendre » SHALL déplacer le nœud sélectionné d'un rang dans sa liste, si elle est ordonnée. « Entrer » SHALL le mettre à la fin du nœud précédent de sa liste, ou, si celui-ci ne l'accepte pas, à la fin de son dernier enfant, et ainsi de suite. « Sortir » SHALL le mettre juste après le plus proche de ses ancêtres dont la liste l'accepte. Le nœud SHALL garder son contenu, ses références et la sélection. Un déplacement impossible SHALL avoir son bouton désactivé.

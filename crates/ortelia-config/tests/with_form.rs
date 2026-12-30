@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use ortelia_config::{
-    AppFile, CheckedContentField, CheckedContentWidget, CheckedElement, ConfigError,
+    AppFile, ButtonsPlace, CheckedContentField, CheckedContentWidget, CheckedElement, ConfigError,
     ContentRefusal, FormSide, RowPerFault,
 };
 use ortelia_model::metamodel::{Model, ModelFile};
@@ -19,7 +19,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 
 /// The application whose form of `Page` shows the reference `path` by `widget`.
 fn parse(path: &str, widget: &Value) -> Result<AppFile, String> {
-    let app = json!({ "formatVersion": "0.58", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.59", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Page" },
         "presentations": { "items": [ { "class": "Page", "form": { "elements": [
@@ -76,6 +76,33 @@ fn table_edited_in_place() {
     assert_eq!(edited(widget("ContentTable", None)), Some(false));
     assert_eq!(edited(widget("ContentTree", Some(true))), None);
     assert_eq!(edited(json!({ "_type_": "ContentTable" })), Some(true));
+}
+
+/// Scenario "Boutons à gauche": of a table and of a tree, alone or with a form; above by default.
+#[test]
+fn buttons_at_the_left() {
+    for viewer in ["ContentTable", "ContentTree"] {
+        let alone = json!({ "_type_": viewer, "buttons": "left" });
+        let with_form = json!({ "_type_": "ContentWithForm", "viewer": alone });
+        for widget in [&alone, &with_form] {
+            let content = check("notes", widget).expect("accepted");
+            assert_eq!(content.buttons, ButtonsPlace::Left, "{widget}");
+        }
+        let content = check("notes", &json!({ "_type_": viewer })).expect("accepted");
+        assert_eq!(content.buttons, ButtonsPlace::Above);
+    }
+}
+
+/// Scenario "Place inconnue"; the key is that of the list, not of the widget that holds it.
+#[test]
+fn unknown_place_of_the_buttons() {
+    let table = json!({ "_type_": "ContentTable", "buttons": "right" });
+    let error = parse("notes", &table).expect_err("refused");
+    assert!(error.contains("right"), "{error}");
+    let with_form = json!({ "_type_": "ContentWithForm", "buttons": "left",
+        "viewer": { "_type_": "ContentTable" } });
+    let error = parse("notes", &with_form).expect_err("refused");
+    assert!(error.contains("buttons"), "{error}");
 }
 
 /// The key is that of the table with a form: a table alone has nothing to say.

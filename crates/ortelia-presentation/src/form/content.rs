@@ -17,9 +17,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ortelia_config::{
-    CheckedApp, CheckedColumn, CheckedContentField, CheckedContentWidget, CheckedElement,
-    CheckedField, CheckedGrid, CheckedStyleSection, CheckedWidget, SetId, Shown, default_widget,
-    default_widget_of,
+    ButtonsPlace, CheckedApp, CheckedColumn, CheckedContentField, CheckedContentWidget,
+    CheckedElement, CheckedField, CheckedGrid, CheckedStyleSection, CheckedWidget, SetId, Shown,
+    default_widget, default_widget_of,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
@@ -728,6 +728,7 @@ impl Builder<'_, '_> {
                                         prefill,
                                     },
                                     form_side: None,
+                                    buttons: ButtonsPlace::Above,
                                 }))
                             }
                             _ => None,
@@ -858,6 +859,7 @@ impl Builder<'_, '_> {
                 reference: content.reference,
                 display,
                 form_side: content.form_side,
+                buttons: content.buttons,
             })
         };
         let target = self.model.reference(content.reference).target();

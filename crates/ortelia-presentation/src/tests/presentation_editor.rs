@@ -19,7 +19,7 @@ use crate::tests::config_paths::{
     At, add, applied, apply, choose_entry, choose_row, content, design, directory, directory_with,
     field, fill, follow, holder, no_problem, open, row, text, texts, type_at,
 };
-use crate::tests::content::run;
+use crate::tests::content::{content_cell_of, run};
 use crate::tests::creator::create_text;
 use crate::tests::design_config::{
     BEHAVIOR, FORM_TAB, LABEL_ICON_TREE, PERSON, TABLE, add_element, drop_element, element_buttons,
@@ -924,12 +924,11 @@ fn choose_viewer(state: &mut AppState, class: &str) {
     run(state, intent);
 }
 
-/// Scenarios "Fiche à droite" and "Case selon la liste".
-#[test]
-fn list_with_the_form_of_its_row() {
-    let (_dir, mut state) = directory_with(|dir| {
+/// The directory whose form shows an object of any class, in design mode: a field of its persons is
+/// added to the form of the directories, with the widget `widget`.
+fn persons_shown_by(widget: &str) -> (TempDir, AppState) {
+    let (dir, mut state) = directory_with(|dir| {
         edit_json(&dir.join("app.json"), |app| {
-            // The form shows an object of any class.
             let view = &mut app["window"]["content"]["children"][1]["children"][1]["widget"];
             view.as_object_mut().expect("a form").remove("class");
         });
@@ -939,7 +938,15 @@ fn list_with_the_form_of_its_row() {
     click_box(editor, FORM, "Formulaire");
     add_element(editor, "Champ");
     type_at(editor, At::Shown, "Chemin", "personnes");
-    fill(editor, "widget", 0, "ContentWithForm");
+    fill(editor, "widget", 0, widget);
+    (dir, state)
+}
+
+/// Scenarios "Fiche à droite" and "Case selon la liste".
+#[test]
+fn list_with_the_form_of_its_row() {
+    let (_dir, mut state) = persons_shown_by("ContentWithForm");
+    let editor = design(&mut state);
     let widget = At::Row("widget", "ContentWithForm", 0);
     // Whether the box is checked, if it is shown.
     let in_place = |state: &AppState| {
@@ -975,6 +982,25 @@ fn list_with_the_form_of_its_row() {
     assert!(list.is_text_table());
     assert_eq!(list.form_side(), Some(FormSide::Right));
     assert_eq!(shown.table_rows(list).len(), 10);
+}
+
+/// Scenario "Place choisie" of the buttons of a list, for a table and for a tree.
+#[test]
+fn buttons_of_a_list_at_its_left() {
+    for viewer in ["ContentTable", "ContentTree"] {
+        let (_dir, mut state) = persons_shown_by(viewer);
+        let editor = design(&mut state);
+        let widget = At::Row("widget", viewer, 0);
+        choose_entry(editor, widget, "Place des boutons", "À gauche");
+        applied(&mut state);
+
+        select(&mut state, "Annuaire");
+        let list = content_cell_of(&state, PERSON_FORM);
+        assert!(
+            form(&state, PERSON_FORM).has_button_column(&list),
+            "{viewer}"
+        );
+    }
 }
 
 /// The boxes checked among the options of the table section shown.

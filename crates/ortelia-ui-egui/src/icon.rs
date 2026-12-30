@@ -43,8 +43,16 @@ pub(crate) const CONFIGURE_URI: &str = "bytes://ortelia/builtin/configure.svg";
 /// The URIs of the funnel of a header: its column has no filter, or has one.
 pub(crate) const FILTER_URI: &str = "bytes://ortelia/builtin/filter.svg";
 pub(crate) const FILTER_ACTIVE_URI: &str = "bytes://ortelia/builtin/filter-active.svg";
-/// The icons of Ortelia itself: the marks, and the buttons of a tree, of a view and of a header.
-const BUILTIN: [(&str, &[u8]); 9] = [
+/// The URIs of the icons of the buttons of a list in a form.
+pub(crate) const ADD_URI: &str = "bytes://ortelia/builtin/add.svg";
+pub(crate) const REMOVE_URI: &str = "bytes://ortelia/builtin/remove.svg";
+pub(crate) const MOVE_UP_URI: &str = "bytes://ortelia/builtin/move-up.svg";
+pub(crate) const MOVE_DOWN_URI: &str = "bytes://ortelia/builtin/move-down.svg";
+pub(crate) const MOVE_IN_URI: &str = "bytes://ortelia/builtin/move-in.svg";
+pub(crate) const MOVE_OUT_URI: &str = "bytes://ortelia/builtin/move-out.svg";
+/// The icons of Ortelia itself: the marks, and the buttons of a tree, of a view, of a header and
+/// of a list.
+const BUILTIN: [(&str, &[u8]); 15] = [
     (ERROR_MARK_URI, include_bytes!("../icons/error.svg")),
     (WARNING_MARK_URI, include_bytes!("../icons/warning.svg")),
     (INFO_MARK_URI, include_bytes!("../icons/info.svg")),
@@ -60,11 +68,31 @@ const BUILTIN: [(&str, &[u8]); 9] = [
         FILTER_ACTIVE_URI,
         include_bytes!("../icons/filter-active.svg"),
     ),
+    (ADD_URI, include_bytes!("../icons/add.svg")),
+    (REMOVE_URI, include_bytes!("../icons/remove.svg")),
+    (MOVE_UP_URI, include_bytes!("../icons/move-up.svg")),
+    (MOVE_DOWN_URI, include_bytes!("../icons/move-down.svg")),
+    (MOVE_IN_URI, include_bytes!("../icons/move-in.svg")),
+    (MOVE_OUT_URI, include_bytes!("../icons/move-out.svg")),
 ];
 
 /// The image of an icon of Ortelia, one of the URIs above, at the size of the icons.
 pub(crate) fn builtin(uri: &'static str) -> egui::Image<'static> {
     egui::Image::new(uri).fit_to_exact_size(egui::vec2(ICON_SIZE, ICON_SIZE))
+}
+
+/// A button drawn by the icon of Ortelia `uri` only, without frame until hovered; its text is
+/// given by [`named`], once it is drawn.
+pub(crate) fn button(uri: &'static str) -> egui::Button<'static> {
+    egui::Button::new(builtin(uri)).frame_when_inactive(false)
+}
+
+/// Names `response`, a button drawn by its icon: for the accessibility tree, and by its tooltip,
+/// whether it is enabled or not.
+pub(crate) fn named(response: egui::Response, name: &str) -> egui::Response {
+    (response.accessible_name(name))
+        .on_hover_text(name)
+        .on_disabled_hover_text(name)
 }
 
 /// The URI of the mark of `severity`.

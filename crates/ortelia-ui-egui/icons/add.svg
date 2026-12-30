@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- The button "Add" of a list, drawn for Ortelia: a plus, in a green that stays readable on a
+       dark or a light theme. -->
+  <path d="M8 2.8 L8 13.2 M2.8 8 L13.2 8" stroke="#3f9c4b" stroke-width="2.2"
+        stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

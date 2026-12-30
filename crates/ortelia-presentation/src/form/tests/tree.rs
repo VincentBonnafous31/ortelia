@@ -83,7 +83,7 @@ fn pages_app(elements: &Json, page: &Json, read_only: bool) -> TempDir {
         { "_type_": "Field", "path": "title" },
         { "_type_": "Field", "path": "blocks" },
         { "_type_": "Field", "path": "columns", "widget": { "_type_": "ContentTable" } } ] });
-    let app = json!({ "formatVersion": "0.58", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.59", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }], "items": texts },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "pages", "format": "json", "file": "pages.json",
@@ -238,10 +238,10 @@ fn click(state: &mut AppState, button: Option<Intent>) {
     run(state, button.expect("an active button"));
 }
 
-/// The classes that the button of addition proposes.
+/// The classes that the button of addition proposes; none if it is disabled.
 fn proposed(state: &AppState) -> Vec<String> {
-    let texts = buttons(state).add.into_iter();
-    texts
+    let active = (buttons(state).add.into_iter()).filter(|add| add.intent.is_some());
+    active
         .map(|add| add.class.unwrap_or("(only)").replace('#', ""))
         .collect()
 }
@@ -297,6 +297,33 @@ fn apply(state: &mut AppState) {
 
 fn cancel(state: &mut AppState) {
     run(state, Intent::form(VIEW, FormIntent::Cancel));
+}
+
+/// Requirement "Boutons en colonne": a list without buttons has no column. In a source in read-only
+/// mode, a table has none, and those of a tree are disabled.
+#[test]
+fn column_of_buttons() {
+    let list = |path: &str, viewer: &str| {
+        json!({ "_type_": "Field", "path": path,
+                "widget": { "_type_": viewer, "buttons": "left" } })
+    };
+    let elements = json!([list("blocks", "ContentTree"), list("few", "ContentTable")]);
+    let columns = |state: &AppState| -> Vec<bool> {
+        let shown = form(state, VIEW);
+        let cells = shown.form().expect("a form").cells.iter();
+        let contents = cells.filter_map(|cell| match cell {
+            FormCell::Content(content) => Some(content),
+            _ => None,
+        });
+        contents.map(|cell| shown.has_button_column(cell)).collect()
+    };
+    for read_only in [false, true] {
+        let dir = pages_app(&elements, &json!({}), read_only);
+        let mut state = open_dir(&dir);
+        assert_eq!(columns(&state), [false, false], "no object");
+        show_page(&mut state, 0);
+        assert_eq!(columns(&state), [true, !read_only]);
+    }
 }
 
 /// Requirement "Contenu en arbre": the nodes unfolded, their labels, and none without object.
@@ -532,6 +559,7 @@ fn full_list() {
                                text_json("a") ] });
     let (_dir, mut state) = opened(&json!([tree_json("few")]), &few);
     assert_eq!(proposed(&state), Vec::<String>::new());
+    assert_eq!(buttons(&state).add.len(), 1, "a disabled button");
     assert_eq!(fill(&state), None);
     select(&mut state, "b");
     assert_eq!(proposed(&state).len(), 4);

@@ -68,7 +68,8 @@ fn actions(harness: &mut Harness<'_, Recorder>) -> Vec<TreeAction> {
     actions.collect()
 }
 
-fn shown<'a>(harness: &'a Harness<'_, Recorder>) -> (FormRef<'a>, &'a ContentCell) {
+/// The form, and its first content.
+pub(super) fn shown<'a>(harness: &'a Harness<'_, Recorder>) -> (FormRef<'a>, &'a ContentCell) {
     let Some(ViewRef::Form(form)) = harness.state().state.view("proprietes") else {
         panic!("no form")
     };

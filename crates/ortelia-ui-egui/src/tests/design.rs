@@ -791,6 +791,29 @@ fn act_on_columns(
     harness.run();
 }
 
+/// Scenario "Colonnes d'une présentation": the buttons of the list are under one another at its left,
+/// each with its name, and none is above it.
+#[test]
+fn buttons_of_the_columns_at_their_left() {
+    let _lock = lock_app_tests();
+    let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 1000.0]));
+    show_table_form(&mut harness);
+    let form = design_window(&harness).get_by_role(Role::Form);
+    let columns = form.get_by_role_and_label(Role::Table, "Colonnes").rect();
+    let mut last = columns.top() - 1.0;
+    for name in ["Ajouter", "Supprimer", "Monter", "Descendre"] {
+        let button = (form.query_all_by_role_and_label(Role::Button, name))
+            .map(|node| node.rect())
+            .find(|place| place.top() >= last)
+            .unwrap_or_else(|| panic!("no button {name}"));
+        assert!(
+            button.right() <= columns.left(),
+            "{name} {button:?} {columns:?}"
+        );
+        last = button.bottom();
+    }
+}
+
 /// The table of the actions (`form-contents`, `action-editor`): the kind of a row in the tooltip of
 /// its icon, the settings of the row selected under the table, and what is typed in them, which the
 /// cells show.

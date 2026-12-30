@@ -987,10 +987,10 @@ pub enum TreeArrow {
     Right,
 }
 
-/// The buttons above a tree of a content. An intent `None`: the button is disabled.
+/// The buttons of a tree of a content. An intent `None`: the button is disabled.
 #[derive(Debug)]
 pub struct TreeButtons<'a> {
-    /// One entry per class that has a place, with its label.
+    /// One entry per class that has a place, with its label; a disabled one if there is none.
     pub add: Vec<AddButton<'a>>,
     pub remove: Option<Intent>,
     /// Moves the node selected up, then down.
@@ -1215,7 +1215,7 @@ impl<'a> FormRef<'a> {
         }
     }
 
-    /// The buttons above the tree of `cell`: all disabled in a source in read-only mode; `None`
+    /// The buttons of the tree of `cell`: all disabled in a source in read-only mode; `None`
     /// without object.
     pub fn tree_buttons(&self, cell: &'a ContentCell) -> Option<TreeButtons<'a>> {
         self.object?;
@@ -1244,13 +1244,20 @@ impl<'a> FormRef<'a> {
                 && view.place_for(store, &path, fill.class).is_some();
             (fill.label.as_str(), intent(TreeAction::Fill, lacks))
         });
+        let mut add: Vec<AddButton<'a>> = (placed.iter())
+            .map(|(class, label)| AddButton {
+                class: (placed.len() > 1).then_some(label.as_str()),
+                intent: intent(TreeAction::Add(*class), true),
+            })
+            .collect();
+        if add.is_empty() {
+            add.push(AddButton {
+                class: None,
+                intent: None,
+            });
+        }
         Some(TreeButtons {
-            add: (placed.iter())
-                .map(|(class, label)| AddButton {
-                    class: (placed.len() > 1).then_some(label.as_str()),
-                    intent: intent(TreeAction::Add(*class), true),
-                })
-                .collect(),
+            add,
             remove: intent(
                 TreeAction::Remove,
                 view.selected_node(store, &path).is_some(),
