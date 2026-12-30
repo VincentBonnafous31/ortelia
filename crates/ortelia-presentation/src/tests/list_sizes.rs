@@ -32,7 +32,7 @@ fn list(path: &str, side: &str) -> Json {
 
 /// Two stations of two interventions; the form of `Station` has the elements `elements`.
 pub(crate) fn stations_with(elements: &Json) -> TempDir {
-    let app = json!({ "formatVersion": "0.61", "id": "t", "name": "T", "icons": {}, "styles": {},
+    let app = json!({ "formatVersion": "0.62", "id": "t", "name": "T", "icons": {}, "styles": {},
         "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Reseau" },

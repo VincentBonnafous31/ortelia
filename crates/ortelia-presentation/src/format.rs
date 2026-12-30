@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::Offset;
-use ortelia_config::{Align, DatePattern, Field, PatternItem, folded_value_text};
+use ortelia_config::{Align, Color, DatePattern, Field, PatternItem, folded_value_text};
 use ortelia_model::document::{OwnedValue, same_value};
 use ortelia_model::metamodel::AttrType;
 use ortelia_model::value::Value;
@@ -138,6 +138,11 @@ pub enum Cell {
     Text(String),
     /// A boolean: a check box, not editable.
     Check(bool),
+    /// A colour: a swatch, then its text.
+    Color {
+        color: Color,
+        text: String,
+    },
 }
 
 impl Cell {
@@ -145,7 +150,7 @@ impl Cell {
     pub(crate) fn described(self, boolean: impl FnOnce(bool) -> Option<String>) -> Option<String> {
         match self {
             Cell::Empty => None,
-            Cell::Text(text) => Some(text),
+            Cell::Text(text) | Cell::Color { text, .. } => Some(text),
             Cell::Check(checked) => boolean(checked),
         }
     }
@@ -153,7 +158,7 @@ impl Cell {
     /// The text of the cell, for the filter: none for an empty cell or a check box.
     pub fn text(&self) -> Option<&str> {
         match self {
-            Cell::Text(text) => Some(text),
+            Cell::Text(text) | Cell::Color { text, .. } => Some(text),
             Cell::Empty | Cell::Check(_) => None,
         }
     }
@@ -195,6 +200,8 @@ pub struct ValueFormat {
     /// language of the format: shown and read before any other formatting. A few entries: a
     /// linear search.
     pub texts: Vec<(OwnedValue, String)>,
+    /// `true` for a text that holds the code of a colour: its cells have a swatch.
+    pub is_color: bool,
 }
 
 impl ValueFormat {
@@ -203,6 +210,13 @@ impl ValueFormat {
         match value {
             Value::Unset => Cell::Empty,
             Value::Bool(b) => Cell::Check(b),
+            Value::Str(code) if self.is_color => {
+                let text = self.text(value, false);
+                match Color::from_css(code) {
+                    Some(color) => Cell::Color { color, text },
+                    None => Cell::Text(text),
+                }
+            }
             other => Cell::Text(self.text(other, false)),
         }
     }

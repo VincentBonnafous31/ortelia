@@ -27,6 +27,15 @@ fn code_of_a_style() {
     }
 }
 
+/// A colour between two others.
+#[test]
+fn mix_of_two_colors() {
+    let red = Color([200, 0, 0]);
+    assert_eq!(red.mixed(Color::WHITE, 0.0), red);
+    assert_eq!(red.mixed(Color::WHITE, 1.0), Color::WHITE);
+    assert_eq!(red.mixed(Color::BLACK, 0.4), Color([120, 0, 0]));
+}
+
 /// Scenarios "Fond clair" and "Fond foncé".
 #[test]
 fn text_readable_on_a_background() {

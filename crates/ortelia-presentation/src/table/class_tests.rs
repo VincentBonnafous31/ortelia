@@ -45,7 +45,7 @@ pub(super) fn open_with_styles(styles: Json, presentations: Json) -> (TempDir, A
             "widget": { "_type_": "Table", "data": format!("/{list}") } })
     };
     let icon = |id: &str| json!({ "id": id, "file": "i.svg" });
-    let app = json!({ "formatVersion": "0.61", "id": "r", "name": "R",
+    let app = json!({ "formatVersion": "0.62", "id": "r", "name": "R",
         "styles": { "items": styles }, "icons": { "items": [ icon("a"), icon("b") ] },
         "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
@@ -96,7 +96,7 @@ pub(super) fn texts(state: &AppState, name: &str) -> Vec<String> {
         .map(|row| match table.cell(row, column).value {
             Cell::Empty => String::new(),
             // Without the marks of a label missing, as the headers.
-            Cell::Text(text) => text.replace('#', ""),
+            Cell::Text(text) | Cell::Color { text, .. } => text.replace('#', ""),
             Cell::Check(_) => panic!("a box"),
         })
         .collect()

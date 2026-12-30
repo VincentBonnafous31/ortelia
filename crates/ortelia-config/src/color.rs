@@ -31,6 +31,13 @@ impl Color {
         Some(Color([red, green, blue]))
     }
 
+    /// This colour mixed with `other`, whose part is `share`, from 0 to 1.
+    pub fn mixed(self, other: Color, share: f64) -> Color {
+        let part = |a: u8, b: u8| byte(f64::from(a) * (1.0 - share) + f64::from(b) * share);
+        let ([r, g, b], [other_r, other_g, other_b]) = (self.0, other.0);
+        Color([part(r, other_r), part(g, other_g), part(b, other_b)])
+    }
+
     /// The contrast of two colours by the formula of WCAG 2: from 1, the same, to 21.
     pub fn contrast(self, other: Color) -> f64 {
         let (a, b) = (self.luminance(), other.luminance());
@@ -58,6 +65,12 @@ impl Color {
         });
         0.2126 * red + 0.7152 * green + 0.0722 * blue
     }
+}
+
+/// The byte nearest to `part`.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // Clamped first.
+fn byte(part: f64) -> u8 {
+    part.round().clamp(0.0, 255.0) as u8
 }
 
 /// The code of the colour, as in CSS: `#2f7fd6`.

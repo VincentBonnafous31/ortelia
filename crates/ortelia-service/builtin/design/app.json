@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.61",
+  "formatVersion": "0.62",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1103,6 +1103,9 @@
       { "_type_": "ElementLabel", "element": "DateTimeField.format", "texts": [
           { "lang": "fr", "text": "Format" },
           { "lang": "en", "text": "Format" } ] },
+      { "_type_": "ElementLabel", "element": "ColorField", "texts": [
+          { "lang": "fr", "text": "Couleur" },
+          { "lang": "en", "text": "Color" } ] },
       { "_type_": "ElementLabel", "element": "ContentTable", "texts": [
           { "lang": "fr", "text": "Table du contenu" },
           { "lang": "en", "text": "Table of the content" } ] },
@@ -2318,7 +2321,19 @@
       "class": "Style",
       "label": { "text": "libelle-config-style" },
       "table": { "filter": true, "counter": true },
-      "icon": { "default": "style" }
+      "icon": { "default": "style" },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "name" },
+          { "_type_": "Field", "path": "color", "widget": { "_type_": "ColorField" } },
+          { "_type_": "Field", "path": "backgroundColor", "widget": { "_type_": "ColorField" } },
+          { "_type_": "Field", "path": "bold" },
+          { "_type_": "Field", "path": "italic" },
+          { "_type_": "Field", "path": "underline" },
+          { "_type_": "Field", "path": "strikethrough" },
+          { "_type_": "Field", "path": "monospace" }
+        ]
+      }
     },
     {
       "class": "ModelSection",

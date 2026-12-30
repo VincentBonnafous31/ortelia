@@ -107,13 +107,17 @@ impl LinkCell {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldKind {
     TextField,
-    TextArea { rows: u32 },
+    TextArea {
+        rows: u32,
+    },
     NumberField,
     CheckBox,
     ComboBox,
     RadioGroup,
     DateField,
     DateTimeField,
+    /// A swatch, then the code of the colour, a text.
+    ColorField,
 }
 
 /// The widget of a field: the attribute it shows, and how.
@@ -430,6 +434,7 @@ impl Builder<'_, '_> {
             CheckedWidget::RadioGroup => (FieldKind::RadioGroup, None),
             CheckedWidget::Date(pattern) => (FieldKind::DateField, pattern.clone()),
             CheckedWidget::DateTime(pattern) => (FieldKind::DateTimeField, pattern.clone()),
+            CheckedWidget::Color => (FieldKind::ColorField, None),
         };
         let attr_type = self.model.attribute(attr).attr_type();
         // One pattern to show and to read a date: one types what one sees. A pattern that could
@@ -450,6 +455,7 @@ impl Builder<'_, '_> {
                 pattern,
                 literals: self.lookup.literals(attr_type),
                 texts: self.lookup.value_texts(feature),
+                is_color: kind == FieldKind::ColorField,
             },
             editable: feature.is_none_or(|f| f.editable),
             chooser: feature.and_then(|f| self.chooser(f.chooser)),

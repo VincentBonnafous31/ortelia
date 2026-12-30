@@ -45,7 +45,7 @@ pub(crate) fn install_font(ctx: &egui::Context) {
     ctx.data_mut(|data| data.insert_temp(note, ()));
 }
 
-fn color32(Color([red, green, blue]): Color) -> Color32 {
+pub(crate) fn color32(Color([red, green, blue]): Color) -> Color32 {
     Color32::from_rgb(red, green, blue)
 }
 

@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.61" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.62" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -494,6 +494,10 @@
               "attributes": [
                 { "name": "format", "type": "String" }
               ]
+            },
+            {
+              "name": "ColorField",
+              "superClass": "FieldWidget"
             },
             {
               "name": "ContentViewer",

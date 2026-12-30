@@ -9,12 +9,13 @@
 
 use crate::actions::ViewActions;
 use crate::cell_style;
+use crate::color_field;
 use crate::column_filter::{self, FUNNEL_ROOM};
 use crate::form;
 use crate::icon::{self, ICON_SIZE};
 use crate::rows::{self, Arrows, HEADER_HEIGHT, HEADER_MARGIN, RowsDrawn, WIDTH_TOLERANCE};
 use crate::scope;
-use egui::{ComboBox, Id, Layout, Response, Role, Sense, Vec2, WidgetInfo};
+use egui::{ComboBox, Id, Layout, Response, Role, Sense, UiBuilder, Vec2, WidgetInfo, vec2};
 use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
     Align, CELL_ICON_ROOM, Cell, CellLayout, CellStyle, CellView, FilterIntent, MAX_COLUMN_WIDTH,
@@ -391,7 +392,7 @@ pub(crate) fn draw_cell(
         true => {
             draw_cell_icon(ui, cell);
         }
-        false => draw_cell_value(ui, &cell.value, header, style),
+        false => draw_cell_value(ui, &cell.value, (header, layout.align), style),
     };
     let layout = match layout.align {
         // The layout of the cells of the table: no child `Ui` needed.
@@ -417,15 +418,35 @@ fn draw_cell_icon(ui: &mut egui::Ui, cell: &CellView) -> bool {
     true
 }
 
-/// The value of a cell of the column of header `header`.
-fn draw_cell_value(ui: &mut egui::Ui, value: &Cell, header: &str, style: &CellStyle) {
+/// The value of a cell of the column of header `header`, aligned as `align` by the layout of `ui`.
+fn draw_cell_value(
+    ui: &mut egui::Ui,
+    value: &Cell,
+    (header, align): (&str, Align),
+    style: &CellStyle,
+) {
+    let draw_text = |ui: &mut egui::Ui, text: &str| {
+        // Not selectable: a selectable label senses the clicks and drags, to select its
+        // text, and would take the click from the row.
+        let text = cell_style::text(style, text);
+        ui.add(egui::Label::new(text).truncate().selectable(false));
+    };
     match value {
         Cell::Empty => {}
-        Cell::Text(text) => {
-            // Not selectable: a selectable label senses the clicks and drags, to select its
-            // text, and would take the click from the row.
-            let text = cell_style::text(style, text);
-            ui.add(egui::Label::new(text).truncate().selectable(false));
+        Cell::Text(text) => draw_text(ui, text),
+        Cell::Color { color, text } => {
+            // The swatch, then the text, together where the column places one widget.
+            let mut rect = ui.available_rect_before_wrap();
+            if align != Align::Left {
+                let width = value_width(ui, value, style).min(rect.width());
+                let size = vec2(width, rect.height());
+                rect = form::align2(align).align_size_within_rect(size, rect);
+            }
+            let layout = Layout::left_to_right(egui::Align::Center);
+            ui.scope_builder(UiBuilder::new().max_rect(rect).layout(layout), |ui| {
+                color_field::draw_in_cell(ui, *color);
+                draw_text(ui, text);
+            });
         }
         &Cell::Check(mut checked) => {
             let response = ui.add_enabled(false, egui::Checkbox::without_text(&mut checked));
@@ -440,6 +461,11 @@ pub(crate) fn value_width(ui: &mut egui::Ui, value: &Cell, style: &CellStyle) ->
         Cell::Empty => 0.0,
         Cell::Text(text) => {
             cell_style::measured(ui, style, |ui| form::text_width(ui, text.as_str()))
+        }
+        Cell::Color { text, .. } => {
+            // Rounded up: a text cut by less than a point would end by `…`.
+            let text = cell_style::measured(ui, style, |ui| form::text_width(ui, text.as_str()));
+            color_field::CELL_ROOM + text.ceil()
         }
         Cell::Check(_) => ui.spacing().icon_width,
     }

@@ -8,6 +8,7 @@ fn format(conventions: Conventions, pattern: Option<&str>, with_time: bool) -> V
         pattern: pattern.map(|p| DatePattern::parse(p, with_time).expect("pattern")),
         literals: Vec::new(),
         texts: Vec::new(),
+        is_color: false,
     }
 }
 

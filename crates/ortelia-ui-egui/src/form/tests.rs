@@ -1004,6 +1004,7 @@ fn hidden_group_of_a_data_type_not_drawn() {
 }
 
 mod button_column;
+mod colors;
 mod contained;
 pub(crate) mod content;
 mod open_rows;

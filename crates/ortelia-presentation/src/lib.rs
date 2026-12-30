@@ -36,6 +36,7 @@ mod menu_entries;
 mod model_import;
 mod object_icon;
 mod object_label;
+mod palette;
 mod prefill;
 mod presentation_sync;
 mod preview;
@@ -98,6 +99,7 @@ pub use menu::{MenuNode, WindowShortcut};
 pub use model_import::{ImportField, ImportRow, ModelImportIntent, ModelImportRef};
 pub use object_icon::{IconImage, ObjectIcon};
 pub use object_label::ObjectLabel;
+pub use palette::{NamedColor, Palette};
 pub use sources::{FileFilter, FileMode, FileRequest};
 pub use sync::{SyncGroup, SyncGroupRef, SyncIntent, SyncRef, SyncSubject};
 pub use table::{

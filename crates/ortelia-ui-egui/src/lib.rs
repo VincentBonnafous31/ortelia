@@ -8,6 +8,7 @@ mod actions;
 mod calendar;
 mod cell_style;
 mod chooser;
+mod color_field;
 mod column_filter;
 mod creator;
 mod design;

@@ -360,3 +360,10 @@ Le schéma de `app.json` SHALL décrire l'action `SyncPresentations`, avec les m
 #### Scenario: Action et clé décrites
 - **WHEN** on lit `schemas/app.schema.json` et le modèle `ortelia:app`
 - **THEN** les deux ont l'action `SyncPresentations`, de clés `id`, `label` et `shortcut`, et la clé `removable` d'un descripteur
+
+### Requirement: Schéma d'un champ de couleur
+Le schéma de `app.json` SHALL décrire `ColorField` parmi les widgets d'un champ, sans autre clé que `_type_`.
+
+#### Scenario: Widget décrit
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** le widget d'un champ y accepte `{ "_type_": "ColorField" }`, et refuse `{ "_type_": "ColorField", "format": "x" }`

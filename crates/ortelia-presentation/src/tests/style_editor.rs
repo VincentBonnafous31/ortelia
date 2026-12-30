@@ -10,10 +10,12 @@ use crate::form::FormCell;
 use crate::test_support::{click_box, column_of, equal, form, presentation_of, table};
 use crate::tests::column_icon::select_column;
 use crate::tests::config_paths::{
-    At, add, applied, apply, choose_entry, choose_row, content, design, fill, link,
+    At, add, applied, apply, choose_entry, choose_row, content, design, fill, holder, link,
     new_application, no_problem, open,
 };
-use crate::tests::design_config::{LABEL_ICON_TREE, PERSON, TABLE, editor, show_presentation};
+use crate::tests::design_config::{
+    LABEL_ICON_TREE, PERSON, TABLE, editor, show_element, show_presentation,
+};
 use crate::tests::label_editor::{
     both_windows, cell, column_texts, headers, row_with, saved, type_label,
 };
@@ -134,6 +136,59 @@ fn color_changed() {
     });
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("rouge"), "{found:?}");
+}
+
+/// Scenario "Couleur prise dans la palette", for the configuration.
+#[test]
+fn background_of_the_palette() {
+    let (dir, mut state) = with_a_style();
+    let light_red = (state.texts().palette.rows()[0].iter())
+        .find(|named| named.name == "rouge clair")
+        .expect("in the palette")
+        .color;
+    let editor = design(&mut state);
+    select(editor, STYLES);
+    let line = row_with(editor, NAME, "discret");
+    let intent = cell(editor, &line, "Fond", |_, shown| {
+        let shown = shown.expect("a cell");
+        let FormCell::Widget(field) = shown.cell else {
+            panic!("a field")
+        };
+        shown.form.color_intent(field, Some(light_red))
+    });
+    crate::tests::content::run(editor, intent);
+    assert_eq!(column_texts(editor, "Fond"), [light_red.to_string()]);
+    applied(&mut state);
+    let of_the_rows = cells(&state, "Nom").into_iter();
+    let backgrounds = of_the_rows.filter(|cell| cell.background == Some(light_red));
+    assert_eq!(backgrounds.count(), 3);
+    state.dispatch(Intent::Design(Box::new(Intent::Save)));
+    assert_eq!(
+        saved(&dir)["styles"]["items"][0]["backgroundColor"],
+        light_red.to_string()
+    );
+}
+
+/// Scenario "Widget choisi" (`Champ de couleur proposé`).
+#[test]
+fn color_field_of_a_text() {
+    let (dir, mut state) = both_windows(|_| {});
+    let editor = design(&mut state);
+    show_element(editor, PERSON, "Champ : nom");
+    fill(editor, "widget", 0, "ColorField");
+    let proposed = |editor: &AppState, label: &str| {
+        let widget = content(editor, "widget").reference();
+        let classes = holder(editor, "widget").content_classes(widget).to_vec();
+        classes.iter().any(|(_, proposed)| proposed == label)
+    };
+    assert!(proposed(editor, "Couleur"));
+    editor.dispatch(Intent::SetLanguage("en".into()));
+    editor.prepare();
+    assert!(proposed(editor, "Color"));
+    applied(&mut state);
+    state.dispatch(Intent::Design(Box::new(Intent::Save)));
+    let app = saved(&dir).to_string();
+    assert!(app.contains(r#""widget":{"_type_":"ColorField"}"#), "{app}");
 }
 
 /// Removes the icon of the persons: the only rules of the form are then those of the style.

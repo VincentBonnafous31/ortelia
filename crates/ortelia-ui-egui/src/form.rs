@@ -23,7 +23,7 @@ use ortelia_presentation::{
 };
 
 use crate::tabs::{self, Title};
-use crate::{calendar, cell_style, icon, rows, scope};
+use crate::{calendar, cell_style, color_field, icon, rows, scope};
 
 mod buttons;
 mod content;
@@ -40,6 +40,8 @@ const TEXT_MIN: f32 = 80.0;
 const NUMBER_MIN: f32 = 60.0;
 const COMBO_MIN: f32 = 100.0;
 const DATE_MIN: f32 = 120.0;
+/// That of the code of a colour, without its swatch.
+const COLOR_MIN: f32 = 70.0;
 const DATE_TIME_MIN: f32 = 150.0;
 const TEXT_AREA_MIN: f32 = 120.0;
 
@@ -819,6 +821,21 @@ impl Drawer<'_> {
                 })
                 .inner
             }
+            (FieldKind::ColorField, FieldValue::Text(text)) => {
+                // The swatch, then the code of the colour.
+                let room = side_button_room(ui);
+                let layout = Layout::left_to_right(Align::Center);
+                let size = egui::vec2(width, ui.spacing().interact_size.y);
+                ui.allocate_ui_with_layout(size, layout, |ui| {
+                    let sense = self.side_button_sense(true);
+                    let (swatch, intents) = color_field::draw(ui, form, field, sense, self.texts);
+                    // The first field takes the focus by its text.
+                    self.follow_cell_focus(&swatch);
+                    self.intents.extend(intents);
+                    self.draw_text_field(ui, field, text, width - room)
+                })
+                .inner
+            }
             (_, FieldValue::Text(text)) => self.draw_text_field(ui, field, text, width),
             // The presentation gives each kind its value: no other pair.
             (_, _) => ui.label(""),
@@ -836,11 +853,7 @@ impl Drawer<'_> {
     ) -> egui::Response {
         let mut text = text;
         // The alignment of the presentation: numbers on the right, as in the table.
-        let align = match field.align() {
-            ortelia_presentation::Align::Left => Align2::LEFT_CENTER,
-            ortelia_presentation::Align::Center => Align2::CENTER_CENTER,
-            ortelia_presentation::Align::Right => Align2::RIGHT_CENTER,
-        };
+        let align = align2(field.align());
         let response = self.draw_text_edit(ui, &mut text, width, None, align);
         if response.changed() {
             self.intents.push(self.form.type_intent(field, text));
@@ -849,6 +862,15 @@ impl Drawer<'_> {
             self.intents.push(self.form.commit_intent(field));
         }
         response
+    }
+}
+
+/// Where the alignment `align` of a value places it, in the height of its line.
+pub(crate) fn align2(align: ortelia_presentation::Align) -> Align2 {
+    match align {
+        ortelia_presentation::Align::Left => Align2::LEFT_CENTER,
+        ortelia_presentation::Align::Center => Align2::CENTER_CENTER,
+        ortelia_presentation::Align::Right => Align2::RIGHT_CENTER,
     }
 }
 
@@ -967,6 +989,7 @@ pub(super) fn field_min_width(ui: &egui::Ui, field: &FieldCell) -> f32 {
         FieldKind::ComboBox => COMBO_MIN,
         FieldKind::DateField => DATE_MIN,
         FieldKind::DateTimeField => DATE_TIME_MIN,
+        FieldKind::ColorField => side_button_room(ui) + COLOR_MIN,
         // Each button: its circle, a space, its label; a space between two buttons.
         FieldKind::RadioGroup => {
             let spacing = ui.spacing();

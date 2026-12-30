@@ -16,19 +16,16 @@ fn named<'n>(names: &'n IconNames, id: &str) -> &'n IconName {
     icons.find(|icon| icon.icon.id == id).expect("an icon")
 }
 
-/// Scenario « Icône sans nom »: a name for each colour, theme and icon, and no other name.
+/// Scenario « Icône sans nom »: a name for each theme and icon, and no other name.
 #[test]
 fn every_name_is_used() {
     let library = library::icons();
-    let colors = library::COLORS
-        .iter()
-        .map(|(id, _)| format!("icon-color-{id}"));
     let themes = library.themes.iter();
     let icons = (themes.clone())
         .flat_map(|theme| &theme.icons)
         .map(|icon| format!("icon-{}", icon.id));
-    let expected: BTreeSet<String> = colors
-        .chain(themes.map(|theme| format!("icon-theme-{}", theme.id)))
+    let expected: BTreeSet<String> = themes
+        .map(|theme| format!("icon-theme-{}", theme.id))
         .chain(icons)
         .collect();
     for (_, file) in LANGUAGES {
@@ -44,7 +41,6 @@ fn every_name_is_used() {
 fn names_and_files_are_distinct() {
     for (language, file) in LANGUAGES {
         let names = IconNames::of(language);
-        assert_eq!(names.colors.len(), 11);
         assert_eq!((names.themes.len(), names.icons.len()), (15, 354));
         let mut seen = BTreeSet::new();
         for icon in &names.icons {
@@ -77,10 +73,6 @@ fn names_and_files() {
     }
     assert_eq!(french.themes[..2], ["Personnes", "Lieux et bâtiments"]);
     assert_eq!(english.themes[..2], ["People", "Places and buildings"]);
-    assert_eq!(
-        (&french.colors[0][..], &english.colors[0][..]),
-        ("bleu", "blue")
-    );
 }
 
 /// The words of a filter start words of the name or of the keywords, in any order.
