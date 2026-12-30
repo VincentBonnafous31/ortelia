@@ -54,6 +54,9 @@ impl fmt::Display for ConfigWarning {
             ConfigWarning::UnusedIcon { icon } => {
                 write!(f, "icon `{icon}` is cited by no presentation")
             }
+            ConfigWarning::UnusedStyle { style } => {
+                write!(f, "style `{style}` is cited by no presentation")
+            }
         }
     }
 }
@@ -511,6 +514,28 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: the section `icon` has no image, no default, no rule and \
                  no decoration"
+            ),
+            ConfigError::EmptyStyleName => write!(f, "styles: a style has an empty name"),
+            ConfigError::DuplicateStyle { style } => {
+                write!(f, "styles: `{style}` is declared twice")
+            }
+            ConfigError::InvalidColor { style, code } => write!(
+                f,
+                "style `{style}`: `{code}` is not a colour: `#` then six hexadecimal digits is \
+                 expected"
+            ),
+            ConfigError::UnknownStyle {
+                class,
+                location,
+                style,
+            } => write!(
+                f,
+                "presentation of `{class}`: `{location}`: style `{style}` is not declared in \
+                 `styles`"
+            ),
+            ConfigError::EmptyStyleSection { class, location } => write!(
+                f,
+                "presentation of `{class}`: `{location}` has no default and no rule"
             ),
             ConfigError::EmptyColumnIcon { class, path } => write!(
                 f,

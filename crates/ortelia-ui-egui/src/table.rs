@@ -7,6 +7,7 @@
 //! the view of the table.
 
 use crate::actions::ViewActions;
+use crate::cell_style;
 use crate::column_filter::{self, FUNNEL_ROOM};
 use crate::icon::{self, ICON_SIZE};
 use crate::rows::{self, Arrows, HEADER_HEIGHT, RowsDrawn, WIDTH_TOLERANCE};
@@ -14,8 +15,8 @@ use crate::scope;
 use egui::{ComboBox, Id, Layout, Response, Role, Sense, Vec2, WidgetInfo};
 use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
-    Align, CELL_ICON_ROOM, Cell, CellView, FilterIntent, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
-    TableIntent, TableRef, UiTexts,
+    Align, CELL_ICON_ROOM, Cell, CellStyle, CellView, FilterIntent, MAX_COLUMN_WIDTH,
+    MIN_COLUMN_WIDTH, TableIntent, TableRef, UiTexts,
 };
 
 /// The height of a row, in points.
@@ -202,7 +203,7 @@ fn draw_table(
         builder.reset();
     }
 
-    let draw_body = |body: TableBody<'_>| {
+    let draw_body = |mut body: TableBody<'_>| {
         // The widths after a resize by the user, compared to those of the presentation.
         let widths = &body.widths()[usize::from(icons)..];
         for (column, (&width, def)) in widths.iter().zip(&columns).enumerate() {
@@ -210,12 +211,15 @@ fn draw_table(
                 intents.push(TableIntent::ResizeColumn { column, width });
             }
         }
+        let painter = body.ui_mut().painter().clone();
         body.rows(ROW_HEIGHT, table.row_count(), |mut row| {
             let index = row.index();
             // Before the cells: the highlighting applies to the cells added after it.
             row.set_selected(table.is_selected(index));
+            let row_style = table.row_style(index);
             if icons {
                 row.col(|ui| {
+                    cell_style::paint_background(ui, &painter, &row_style.style());
                     if let Some(object_icon) = table.row_icon(index) {
                         rows::draw_row_icon(ui, &object_icon);
                     }
@@ -223,7 +227,11 @@ fn draw_table(
             }
             for (column, def) in columns.iter().enumerate() {
                 let cell = table.cell(index, column);
-                let (_, response) = row.col(|ui| draw_cell(ui, &cell, def));
+                let style = table.cell_style(index, column, row_style);
+                let (_, response) = row.col(|ui| {
+                    cell_style::begin(ui, &painter, &style);
+                    draw_cell(ui, &cell, def, &style);
+                });
                 if let Some(text) = cell.hidden {
                     response.on_hover_text(text);
                 }
@@ -356,7 +364,13 @@ fn draw_header(
 
 /// A cell: its icon, if its column declares one, then its value, a text aligned as its column
 /// says, or a check box that cannot be changed, named by its column for the accessibility tree.
-fn draw_cell(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presentation::Column) {
+/// `style`: the look of its text, whose colour and font `ui` already has.
+fn draw_cell(
+    ui: &mut egui::Ui,
+    cell: &CellView,
+    column: &ortelia_presentation::Column,
+    style: &CellStyle,
+) {
     if column.has_icon_room() {
         // The room of the icon is the same on every row: the values stay aligned.
         ui.spacing_mut().item_spacing.x = CELL_ICON_ROOM - ICON_SIZE;
@@ -367,7 +381,7 @@ fn draw_cell(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presentation::
     let layout = match column.align() {
         // The layout of the cells of the table: no child `Ui` needed.
         Align::Left => {
-            draw_cell_content(ui, cell, column);
+            draw_cell_content(ui, cell, column, style);
             return;
         }
         // The main alignment of a left-to-right layout is only applied when it is justified: the
@@ -375,7 +389,7 @@ fn draw_cell(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presentation::
         Align::Center => Layout::centered_and_justified(egui::Direction::LeftToRight),
         Align::Right => Layout::right_to_left(egui::Align::Center),
     };
-    ui.with_layout(layout, |ui| draw_cell_content(ui, cell, column));
+    ui.with_layout(layout, |ui| draw_cell_content(ui, cell, column, style));
 }
 
 /// The icon of a cell, named by the value that the cell hides, if it hides one. Gives `false`
@@ -392,7 +406,12 @@ fn draw_cell_icon(ui: &mut egui::Ui, cell: &CellView) -> bool {
 }
 
 /// The value of a cell, or its icon alone if the column hides every value.
-fn draw_cell_content(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presentation::Column) {
+fn draw_cell_content(
+    ui: &mut egui::Ui,
+    cell: &CellView,
+    column: &ortelia_presentation::Column,
+    style: &CellStyle,
+) {
     if column.hides_value() {
         draw_cell_icon(ui, cell);
         return;
@@ -402,6 +421,7 @@ fn draw_cell_content(ui: &mut egui::Ui, cell: &CellView, column: &ortelia_presen
         Cell::Text(text) => {
             // Not selectable: a selectable label senses the clicks and drags, to select its
             // text, and would take the click from the row.
+            let text = cell_style::text(style, text);
             ui.add(egui::Label::new(text).truncate().selectable(false));
         }
         &Cell::Check(mut checked) => {

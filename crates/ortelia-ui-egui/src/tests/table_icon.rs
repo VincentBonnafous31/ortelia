@@ -7,7 +7,9 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use ortelia_presentation::{AppState, TableIntent};
 use serde_json::{Value as Json, json};
 
-use crate::tests::{Recorder, WINDOW, folder_with, recorder_of, settle, table_intents, test_file};
+use crate::tests::{
+    Recorder, WINDOW, folder_with, presentation_of, recorder_of, settle, table_intents, test_file,
+};
 
 /// The icons of the application of these tests, beside those of the directory.
 const ICONS: [(&str, &str); 3] = [
@@ -36,11 +38,7 @@ pub(crate) fn equal(path: &str, value: &str) -> Json {
 /// `table`.
 pub(crate) fn app_with_table(table: Json) -> Json {
     let mut app: Json = serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
-    let presentations = app["presentations"]["items"].as_array_mut();
-    let person = (presentations.expect("presentations").iter_mut())
-        .find(|p| p["class"] == "Personne")
-        .expect("Personne");
-    person["table"] = table;
+    presentation_of(&mut app, "Personne")["table"] = table;
     app["channels"] = json!([]);
     app["window"]["content"] = json!({ "_type_": "View", "id": "personnes",
         "widget": { "_type_": "Table", "data": "/annuaire/personnes" } });

@@ -11,8 +11,8 @@ use crate::configuration::tests::reopened;
 use crate::form::{ContentLine, FormCell, FormRef};
 use crate::test_support::{cells_of, column_of, form, icon_name, presentation_of, table};
 use crate::tests::config_paths::{
-    At, add, apply, choose_entry, choose_row, content, design, directory_with, field, fill, follow,
-    holder, no_problem, open, text, texts,
+    At, add, applied, choose_entry, choose_row, content, design, directory_with, field, fill,
+    follow, holder, no_problem, open, text, texts,
 };
 use crate::tests::content::run;
 use crate::tests::design_config::{PERSON, TABLE, show_presentation};
@@ -43,7 +43,7 @@ fn place(state: &AppState, path: &str) -> usize {
 }
 
 /// Selects the column `path`: the window of design shows its form.
-fn select_column(state: &mut AppState, path: &str) {
+pub(crate) fn select_column(state: &mut AppState, path: &str) {
     let place = place(state, path);
     let cell = content(state, COLUMNS);
     let shown = holder(state, COLUMNS);
@@ -102,14 +102,6 @@ fn cells(state: &AppState, header: &str) -> Vec<(Option<String>, Option<String>)
             (icon.map(|image| icon_name(state, image)), cell.hidden)
         })
         .collect()
-}
-
-/// Applies in the window of design: no problem, and the main window follows.
-fn applied(state: &mut AppState) {
-    apply(design(state));
-    no_problem(design(state));
-    follow(state);
-    assert_eq!(state.preview_stale(), None);
 }
 
 /// Writes the files of the window of design, then opens the directory again.

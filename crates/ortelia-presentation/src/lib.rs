@@ -11,6 +11,7 @@
 
 mod actions;
 pub mod broker;
+mod cell_style;
 mod chooser;
 mod configuration;
 mod creator;
@@ -38,6 +39,7 @@ mod prefill;
 mod preview;
 mod problems;
 mod renames;
+mod sections;
 mod selection;
 pub mod session;
 mod shown;
@@ -55,8 +57,8 @@ mod view_moves;
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
 pub use ortelia_config::{
-    Align, Corner, Direction, FormSide, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, Shortcut,
-    ShortcutKey,
+    Align, Color, Corner, Direction, FormSide, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
+    Shortcut, ShortcutKey,
 };
 pub use ortelia_model::document::OwnedValue;
 pub use ortelia_model::metamodel::{AttrId, ClassId, RefId};
@@ -67,6 +69,7 @@ pub use ortelia_service::images::ImageError;
 
 pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
+pub use cell_style::{CellStyle, RowStyle};
 pub use chooser::{ChooserButton, ChooserIntent, ChooserRef};
 pub use creator::{CreatorIntent, CreatorRef};
 pub use design::DesignWindow;
@@ -75,9 +78,9 @@ pub use form::{
     ContentForm, ContentId, ContentLine, ContentPath, ContentTree, CreationField, CreatorButton,
     DropMark, DropPlace, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent,
     FormLayout, FormProblemSet, FormProblems, FormRef, FormTab, LinkCell, LinkEntry, LinkTarget,
-    MenuBarButton, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons, RowLine, Slot,
-    TableButtons, TableCell, TableColumn, TabsCell, TabsKey, TabsLayout, TreeAction, TreeArrow,
-    TreeButtons, TreeDetail, TreePointer,
+    MenuBarButton, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons, RowLine, RowStyles,
+    Slot, TableButtons, TableCell, TableColumn, TabsCell, TabsKey, TabsLayout, TreeAction,
+    TreeArrow, TreeButtons, TreeDetail, TreePointer,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};

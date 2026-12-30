@@ -41,8 +41,8 @@ fn network(data: &Json, widget: &Json) -> (TempDir, AppState) {
         json!({ "_type_": "TextLabel", "key": key, "texts": [
             { "lang": "fr", "text": key }, { "lang": "en", "text": key } ] })
     };
-    let app = json!({ "formatVersion": "0.56", "id": "r", "name": "R",
-        "icons": { "items": [ { "id": "station", "file": "station.svg" } ] },
+    let app = json!({ "formatVersion": "0.57", "id": "r", "name": "R",
+        "styles": {}, "icons": { "items": [ { "id": "station", "file": "station.svg" } ] },
         "actions": { "items": [
             { "_type_": "Create", "id": "station", "owner": "Reseau", "reference": "stations", "label": "ajouter-station" },
             { "_type_": "Create", "id": "zone", "owner": "Reseau", "reference": "zones", "label": "ajouter-zone" },

@@ -63,13 +63,13 @@ fn present(app: &mut Value, class: &str, form: Value) {
 }
 
 /// Gives the columns `names` to the table section of `class`.
-fn choose_columns(app: &mut Value, class: &str, names: &[&str]) {
+pub(super) fn choose_columns(app: &mut Value, class: &str, names: &[&str]) {
     let columns: Vec<Value> = names.iter().map(|name| json!({ "path": name })).collect();
     presentation(app, class)["table"] = json!({ "columns": columns });
 }
 
 /// The presentation of `class`, created if it is missing.
-fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
+pub(super) fn presentation<'a>(app: &'a mut Value, class: &str) -> &'a mut Value {
     let items = app["presentations"]["items"]
         .as_array_mut()
         .expect("a list");
@@ -86,7 +86,7 @@ fn widget(app: &mut Value) -> &mut Value {
 }
 
 /// The application and its data changed by `edit`, the root selected in its tree.
-fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppState) {
+pub(super) fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppState) {
     application_of(MODEL, edit)
 }
 
@@ -110,7 +110,7 @@ fn application_of(model: &str, edit: impl FnOnce(&mut Value, &mut Value)) -> (Te
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.56", "id": "t", "name": "T", "icons": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.57", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -156,7 +156,7 @@ fn click(state: &mut AppState, row: usize) {
 }
 
 /// The table, with the form that shows it.
-fn table(state: &AppState) -> (FormRef<'_>, &ContentCell) {
+pub(super) fn table(state: &AppState) -> (FormRef<'_>, &ContentCell) {
     (cells_of(form(state, VIEW)).into_iter())
         .find_map(|(form, cell)| match cell {
             FormCell::Content(content) if content.is_table() => Some((form, content)),
@@ -165,12 +165,12 @@ fn table(state: &AppState) -> (FormRef<'_>, &ContentCell) {
         .expect("the table")
 }
 
-fn row(state: &AppState, index: usize) -> RowLine {
+pub(super) fn row(state: &AppState, index: usize) -> RowLine {
     let (form, cell) = table(state);
     form.table_rows(cell)[index].clone()
 }
 
-fn select(state: &mut AppState, index: usize) {
+pub(super) fn select(state: &mut AppState, index: usize) {
     let (form, cell) = table(state);
     let intent = form.select_intent(cell, &row(state, index));
     run(state, intent);

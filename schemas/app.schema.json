@@ -31,6 +31,14 @@
         }
       ]
     },
+    "styles": {
+      "description": "The styles of the application.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/StylesDef"
+        }
+      ]
+    },
     "model": {
       "description": "The model; without it, the application has no data.",
       "anyOf": [
@@ -108,6 +116,7 @@
     "name",
     "labels",
     "icons",
+    "styles",
     "actions",
     "presentations",
     "window"
@@ -265,6 +274,74 @@
       "required": [
         "id",
         "file"
+      ]
+    },
+    "StylesDef": {
+      "description": "The styles of the application.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "description": "The styles: the presentations cite them by their name. Their order has no meaning.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/StyleDef"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "StyleDef": {
+      "description": "A style of the application: the look of the text of a cell, and its background. A key left out\nsays nothing.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Its name, cited by the presentations; distinct from those of the other styles.",
+          "type": "string"
+        },
+        "color": {
+          "description": "The colour of the text, as in CSS: `#` then six hexadecimal digits. By default, black or\nwhite on a `backgroundColor`, the easier to read, else the colour of the theme.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "default": null
+        },
+        "backgroundColor": {
+          "description": "The colour of the background, as in CSS. By default, that of the table.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "default": null
+        },
+        "bold": {
+          "type": "boolean",
+          "default": false
+        },
+        "italic": {
+          "type": "boolean",
+          "default": false
+        },
+        "underline": {
+          "type": "boolean",
+          "default": false
+        },
+        "strikethrough": {
+          "description": "`true`: a line through the text.",
+          "type": "boolean",
+          "default": false
+        },
+        "monospace": {
+          "description": "`true`: all the characters have the same width, and `bold` has no effect.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
       ]
     },
     "ModelSection": {
@@ -913,7 +990,7 @@
       "additionalProperties": false
     },
     "PresentationDef": {
-      "description": "The presentation of a class: how its objects are shown. Each section (`label`, `table`,\n`form`, `tree`) is taken from the nearest class that declares it: the class itself, then its\nsuper classes, the nearest first.",
+      "description": "The presentation of a class: how its objects are shown. Each section (`label`, `table`,\n`form`, `tree`, `icon`, `style`) is taken from the nearest class that declares it: the class itself, then its\nsuper classes, the nearest first.",
       "type": "object",
       "properties": {
         "class": {
@@ -969,6 +1046,17 @@
           "anyOf": [
             {
               "$ref": "#/definitions/IconSectionDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "style": {
+          "description": "The style of the row of an object of the class, in the tables of the views and of the\nforms. Declared by no class: no style.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/StyleSectionDef"
             },
             {
               "type": "null"
@@ -1509,6 +1597,17 @@
             }
           ]
         },
+        "style": {
+          "description": "The style of its cells, which completes that of their row: a colour of both is that of the\ncolumn. By default, none.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/StyleSectionDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hideValue": {
           "description": "`true`: its cells show their icon only, and their value in a tooltip. The sort and the\nfilter still use the value. The column must have an icon.",
           "type": "boolean",
@@ -1662,6 +1761,51 @@
         "topRight",
         "bottomLeft",
         "bottomRight"
+      ]
+    },
+    "StyleSectionDef": {
+      "description": "The style of the objects of a class: at least one of its keys.",
+      "type": "object",
+      "properties": {
+        "default": {
+          "description": "The name of the style when no rule holds. Absent: no style then.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "rules": {
+          "description": "Rules, in order: the style of the first one whose condition holds, alone.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/StyleRuleDef"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "StyleRuleDef": {
+      "description": "A rule of a style.",
+      "type": "object",
+      "properties": {
+        "when": {
+          "description": "The condition, on the objects of the class.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionDef"
+            }
+          ]
+        },
+        "style": {
+          "description": "The name of the style when it holds.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "when",
+        "style"
       ]
     },
     "SortDef": {

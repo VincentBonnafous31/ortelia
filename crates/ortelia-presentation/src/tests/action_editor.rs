@@ -11,7 +11,8 @@ use crate::chooser::tests::{rows, store};
 use crate::form::{FormCell, FormIntent, RowLine};
 use crate::test_support::{cell_labelled, form, icon_name, select_named_row};
 use crate::tests::config_paths::{
-    At, add, apply, button, content, design, directory_with, link, no_problem, open, text,
+    At, add, apply, button, content, design, directory_with, link, new_application, no_problem,
+    open, text,
 };
 use crate::tests::content::revision;
 use crate::tests::design_config::editor;
@@ -143,12 +144,8 @@ fn one_node_for_the_actions() {
 /// Scenario « Application neuve ».
 #[test]
 fn node_of_a_new_application() {
-    let dir = tempfile::tempdir().expect("temporary folder");
-    let mut state = AppState::new_application(dir.path(), &["fr-FR".into()]);
-    state.prepare();
-    state.dispatch(Intent::ToggleDesign);
+    let (_dir, mut state) = new_application();
     let editor = design(&mut state);
-    editor.prepare();
     select(editor, ACTIONS);
     assert_eq!(ids(editor), [""; 0]);
     no_problem(editor);

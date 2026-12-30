@@ -10,6 +10,7 @@ mod sources;
 mod window;
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
@@ -27,9 +28,10 @@ use crate::labels::{Labels, check_labels};
 use crate::location::{Errors, Located, Warnings};
 use crate::sets;
 use crate::sets::{CheckedSet, SetId, SetNames};
+use crate::style::{CheckedStyleSection, StyleTable};
 use actions::{ActionScope, check_actions, check_window_shortcuts};
 use presentations::{
-    FormToolbars, check_content_toolbars, check_content_trees, check_creator_forms,
+    FormToolbars, Looks, check_content_toolbars, check_content_trees, check_creator_forms,
     check_presentations, check_table_rows, check_window_trees, in_set, presentation_place,
 };
 use sources::{channel_warnings, check_channels, check_languages, check_sources};
@@ -91,7 +93,7 @@ pub struct CheckedApp {
     pub warnings: Vec<Located<ConfigWarning>>,
 }
 
-/// Each section of a presentation (the label, the table, the form, the tree, the icon) is
+/// Each section of a presentation (the label, the table, the form, the tree, the icon, the style) is
 /// inherited on its own: for a class, it is the section declared by the nearest class that
 /// declares it, the class itself then its ancestors, nearest first. A presentation that does not
 /// declare a section does not hide that of a class higher up. Each lookup is made in a set of
@@ -218,6 +220,16 @@ impl CheckedApp {
         class: ClassId,
     ) -> Option<&CheckedIconSection> {
         nearest_section(&self.sets, model, set, class, |p| p.icon.as_ref())
+    }
+
+    /// The style of the rows of the objects of `class`; `None`: they have no style.
+    pub fn style_of(
+        &self,
+        model: &Model,
+        set: SetId,
+        class: ClassId,
+    ) -> Option<&Arc<CheckedStyleSection>> {
+        nearest_section(&self.sets, model, set, class, |p| p.style.as_ref())
     }
 
     /// The description of the property `feature` for the objects of `class`: the entry of the
@@ -461,7 +473,10 @@ impl AppFile {
         });
 
         let (sources, model_imports) = check_sources(&self.sources, model, root, errors);
-        let mut icons = IconTable::new(&self.icons.items, errors);
+        let mut looks = Looks {
+            icons: IconTable::new(&self.icons.items, errors),
+            styles: StyleTable::new(&self.styles.items, errors),
+        };
         // The names and the parents first, then the presentations of each set.
         let set_names = SetNames::check(&self.presentation_sets, errors);
         // Before the presentations, whose descriptions cite them.
@@ -481,7 +496,7 @@ impl AppFile {
             .enumerate()
             .map(|(set, ((name, parent), defs))| {
                 let start = errors.len();
-                let presentations = check_presentations(set, defs, &scope, &mut icons, errors);
+                let presentations = check_presentations(set, defs, &scope, &mut looks, errors);
                 errors.wrap(start, |error| in_set(name.as_deref(), error));
                 CheckedSet {
                     presentations,
@@ -496,7 +511,8 @@ impl AppFile {
             check_table_rows(&set_defs, &sets, model, errors);
             check_creator_forms(&self.creators, &creators.checked, &sets, model, errors);
         }
-        icons.warnings(warnings);
+        looks.icons.warnings(warnings);
+        looks.styles.warnings(warnings);
         let mut channels = check_channels(&self.channels, errors);
         let (actions, by_id) = check_actions(&self.actions.items, &self.sources, model, errors);
         let scope = ActionScope {
@@ -533,7 +549,7 @@ impl AppFile {
             name: self.name.clone(),
             languages,
             labels,
-            icons: icons.icons,
+            icons: looks.icons.into_icons(),
             root,
             sources,
             model_imports,

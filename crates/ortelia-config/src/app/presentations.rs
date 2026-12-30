@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::form::FormDef;
 use crate::icon::{ColumnIconDef, IconSectionDef};
+use crate::style::StyleSectionDef;
 
 /// The range of the width of a column, in points.
 pub const MIN_COLUMN_WIDTH: u32 = 20;
@@ -41,7 +42,7 @@ pub struct PresentationSetDef {
 }
 
 /// The presentation of a class: how its objects are shown. Each section (`label`, `table`,
-/// `form`, `tree`) is taken from the nearest class that declares it: the class itself, then its
+/// `form`, `tree`, `icon`, `style`) is taken from the nearest class that declares it: the class itself, then its
 /// super classes, the nearest first.
 // `PartialEq` without `Eq`: the weights of the columns of a form are `f64`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -70,6 +71,10 @@ pub struct PresentationDef {
     /// no class: no icon.
     #[serde(default)]
     pub icon: Option<IconSectionDef>,
+    /// The style of the row of an object of the class, in the tables of the views and of the
+    /// forms. Declared by no class: no style.
+    #[serde(default)]
+    pub style: Option<StyleSectionDef>,
     /// The descriptions of attributes of the class, one entry per attribute. For each
     /// attribute, the class takes the entry of the nearest class that describes it, the class
     /// itself then its super classes, as a whole. An attribute described by no class can be
@@ -280,6 +285,10 @@ pub struct ColumnDef {
     /// The icon of its cells, at their left edge. By default, none.
     #[serde(default)]
     pub icon: Option<ColumnIconDef>,
+    /// The style of its cells, which completes that of their row: a colour of both is that of the
+    /// column. By default, none.
+    #[serde(default)]
+    pub style: Option<StyleSectionDef>,
     /// `true`: its cells show their icon only, and their value in a tooltip. The sort and the
     /// filter still use the value. The column must have an icon.
     #[serde(default)]

@@ -355,7 +355,7 @@ impl Prefill {
 }
 
 /// The sections of a presentation that `prefill` can fill.
-const PREFILLED: [&str; 5] = ["label", "icon", "tree", "form", "table"];
+const PREFILLED: [&str; 6] = ["label", "icon", "style", "tree", "form", "table"];
 
 /// The options of a content shown in a tree.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.56), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.57), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -10,6 +10,7 @@
 mod app;
 mod check;
 mod chooser;
+mod color;
 mod creator;
 mod declared;
 mod error;
@@ -26,6 +27,7 @@ mod pattern;
 mod sets;
 mod shortcut;
 mod shown;
+mod style;
 mod template;
 mod view_data;
 
@@ -48,6 +50,7 @@ pub use check::{
     SourceOp, TableDocument, TableOptions, TargetPath, default_weight,
 };
 pub use chooser::{CheckedChooser, ChooserId, ChooserSource, CitedChooser, Origin};
+pub use color::Color;
 pub use creator::{CheckedCreator, CreatorId};
 pub use error::{ConfigError, ConfigWarning, DeclarationKind};
 pub use features::{CheckedFeature, folded_value_text};
@@ -68,6 +71,7 @@ pub use icon::{
 pub use image_chooser::{CheckedImageChooser, ImageChooserId, ImageLibrary};
 pub use labels::Labels;
 pub use location::{Located, Location, Step};
+pub use style::{CheckedStyle, CheckedStyleSection, StyleDef, StyleRuleDef, StyleSectionDef};
 pub use template::rename_in_template;
 // The conditions are defined, checked and evaluated by the model; re-exported for `app.json`.
 pub use ortelia_model::condition::{

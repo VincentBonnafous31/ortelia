@@ -9,10 +9,12 @@ use ortelia_model::value::Value;
 
 use super::filters::ColumnFilter;
 use super::{CELL_ICON_ROOM, SortCriteria, first_sort};
+use crate::cell_style::ListStyles;
 use crate::fold::fold;
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
 use crate::labels::{LabelLookup, with_unit};
 use crate::object_icon::CellIcons;
+use crate::sections::ClassSections;
 use crate::shown::link_text;
 use crate::sort_key::SortKey;
 
@@ -39,6 +41,8 @@ pub struct Column {
     places: Vec<Option<usize>>,
     /// The icons of its cells, if a class declares one.
     pub(super) icons: Option<CellIcons>,
+    /// The styles of its cells.
+    pub(super) styles: ListStyles,
 }
 
 /// What the presentation gives to a column, before the user changes it.
@@ -273,6 +277,8 @@ fn column(
             .filter_map(|(class, spec)| Some((*class, spec.icon.as_ref()?)));
         CellIcons::new(app, model, set, declared)
     });
+    let styles = (specs.iter()).filter_map(|(class, spec)| Some((*class, spec.style.as_deref()?)));
+    let styles = ListStyles::new(ClassSections::new(model, styles));
     let mut places = vec![None; model.classes().len()];
     let mut sources = Vec::with_capacity(specs.len());
     for (class, spec) in specs {
@@ -331,5 +337,6 @@ fn column(
         sources,
         places,
         icons,
+        styles,
     }
 }

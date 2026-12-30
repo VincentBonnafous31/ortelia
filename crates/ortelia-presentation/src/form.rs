@@ -31,6 +31,7 @@ mod creation;
 mod editing;
 mod layout;
 mod links;
+mod looks;
 mod per_object;
 mod problems;
 mod refresh;
@@ -67,8 +68,9 @@ pub use content::{
 pub(crate) use creation::CreatorEntry;
 pub use creation::{CreationField, CreatorButton};
 pub use layout::{FormLayout, FormTab, TabsCell, TabsKey, TabsLayout};
+pub use looks::{RowIcons, RowStyles};
 use problems::FormValidation;
-pub use table::{AddButton, RevealedRow, RowIcons, TableButtons, TableCell, TableColumn};
+pub use table::{AddButton, RevealedRow, TableButtons, TableCell, TableColumn};
 pub(crate) use table::{designated, next_number};
 pub use tree::{
     ContentTree, DropMark, DropPlace, MenuBarButton, TreeAction, TreeArrow, TreeButtons,
@@ -192,6 +194,8 @@ pub struct FormView {
     focus: Option<(ObjectId, u64)>,
     /// The row to show, if there was one.
     revealed: Option<table::Reveal>,
+    /// The number of this view: another one once the design mode built it again.
+    build: u64,
     /// The number of the changes of the texts of the contents (see
     /// [`FormRef::content_version`]).
     content_version: u64,
@@ -436,6 +440,7 @@ impl FormView {
             tabs: Vec::new(),
             copy_changes: 0,
             layout_key: None,
+            build: table::next_number(),
             drafts: Vec::new(),
             drafts_revision: 0,
             content_reset: false,

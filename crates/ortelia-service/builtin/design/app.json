@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.56",
+  "formatVersion": "0.57",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -419,6 +419,9 @@
       { "_type_": "TextLabel", "key": "libelle-config-icon", "texts": [
           { "lang": "fr", "text": "Icône : {id}" },
           { "lang": "en", "text": "Icon: {id}" } ] },
+      { "_type_": "TextLabel", "key": "libelle-config-style", "texts": [
+          { "lang": "fr", "text": "Style : {name}" },
+          { "lang": "en", "text": "Style: {name}" } ] },
       { "_type_": "TextLabel", "key": "libelle-config-model-section", "texts": [
           { "lang": "fr", "text": "Modèle de données : {file}" },
           { "lang": "en", "text": "Data model: {file}" } ] },
@@ -464,6 +467,9 @@
       { "_type_": "TextLabel", "key": "libelle-config-icon-rule", "texts": [
           { "lang": "fr", "text": "Règle : {icon}" },
           { "lang": "en", "text": "Rule: {icon}" } ] },
+      { "_type_": "TextLabel", "key": "libelle-config-style-rule", "texts": [
+          { "lang": "fr", "text": "Règle : {style}" },
+          { "lang": "en", "text": "Rule: {style}" } ] },
       { "_type_": "TextLabel", "key": "libelle-config-decoration", "texts": [
           { "lang": "fr", "text": "Décoration : {icon}" },
           { "lang": "en", "text": "Decoration: {icon}" } ] },
@@ -518,6 +524,9 @@
       { "_type_": "ElementLabel", "element": "Application.icons", "texts": [
           { "lang": "fr", "text": "Icônes" },
           { "lang": "en", "text": "Icons" } ] },
+      { "_type_": "ElementLabel", "element": "Application.styles", "texts": [
+          { "lang": "fr", "text": "Styles" },
+          { "lang": "en", "text": "Styles" } ] },
       { "_type_": "ElementLabel", "element": "Application.model", "texts": [
           { "lang": "fr", "text": "Modèle de données" },
           { "lang": "en", "text": "Data model" } ] },
@@ -605,6 +614,39 @@
       { "_type_": "ElementLabel", "element": "Icon.file", "texts": [
           { "lang": "fr", "text": "Fichier" },
           { "lang": "en", "text": "File" } ] },
+      { "_type_": "ElementLabel", "element": "Styles", "texts": [
+          { "lang": "fr", "text": "Styles" },
+          { "lang": "en", "text": "Styles" } ] },
+      { "_type_": "ElementLabel", "element": "Styles.items", "texts": [
+          { "lang": "fr", "text": "Styles" },
+          { "lang": "en", "text": "Styles" } ] },
+      { "_type_": "ElementLabel", "element": "Style", "texts": [
+          { "lang": "fr", "text": "Style" },
+          { "lang": "en", "text": "Style" } ] },
+      { "_type_": "ElementLabel", "element": "Style.name", "texts": [
+          { "lang": "fr", "text": "Nom" },
+          { "lang": "en", "text": "Name" } ] },
+      { "_type_": "ElementLabel", "element": "Style.color", "texts": [
+          { "lang": "fr", "text": "Texte" },
+          { "lang": "en", "text": "Text" } ] },
+      { "_type_": "ElementLabel", "element": "Style.backgroundColor", "texts": [
+          { "lang": "fr", "text": "Fond" },
+          { "lang": "en", "text": "Background" } ] },
+      { "_type_": "ElementLabel", "element": "Style.bold", "texts": [
+          { "lang": "fr", "text": "Gras" },
+          { "lang": "en", "text": "Bold" } ] },
+      { "_type_": "ElementLabel", "element": "Style.italic", "texts": [
+          { "lang": "fr", "text": "Italique" },
+          { "lang": "en", "text": "Italic" } ] },
+      { "_type_": "ElementLabel", "element": "Style.underline", "texts": [
+          { "lang": "fr", "text": "Souligné" },
+          { "lang": "en", "text": "Underline" } ] },
+      { "_type_": "ElementLabel", "element": "Style.strikethrough", "texts": [
+          { "lang": "fr", "text": "Barré" },
+          { "lang": "en", "text": "Strikethrough" } ] },
+      { "_type_": "ElementLabel", "element": "Style.monospace", "texts": [
+          { "lang": "fr", "text": "Chasse fixe" },
+          { "lang": "en", "text": "Monospace" } ] },
       { "_type_": "ElementLabel", "element": "ModelSection", "texts": [
           { "lang": "fr", "text": "Modèle de données" },
           { "lang": "en", "text": "Data model" } ] },
@@ -791,6 +833,9 @@
       { "_type_": "ElementLabel", "element": "Presentation.icon", "texts": [
           { "lang": "fr", "text": "Icône" },
           { "lang": "en", "text": "Icon" } ] },
+      { "_type_": "ElementLabel", "element": "Presentation.style", "texts": [
+          { "lang": "fr", "text": "Style" },
+          { "lang": "en", "text": "Style" } ] },
       { "_type_": "ElementLabel", "element": "Presentation.features", "texts": [
           { "lang": "fr", "text": "Propriétés" },
           { "lang": "en", "text": "Properties" } ] },
@@ -896,6 +941,9 @@
       { "_type_": "ElementLabel", "element": "Column.icon", "texts": [
           { "lang": "fr", "text": "Icône" },
           { "lang": "en", "text": "Icon" } ] },
+      { "_type_": "ElementLabel", "element": "Column.style", "texts": [
+          { "lang": "fr", "text": "Style" },
+          { "lang": "en", "text": "Style" } ] },
       { "_type_": "ElementLabel", "element": "ColumnIcon", "texts": [
           { "lang": "fr", "text": "Icône de colonne" },
           { "lang": "en", "text": "Column icon" } ] },
@@ -1178,6 +1226,24 @@
       { "_type_": "ElementLabel", "element": "Decoration.icon", "texts": [
           { "lang": "fr", "text": "Icône" },
           { "lang": "en", "text": "Icon" } ] },
+      { "_type_": "ElementLabel", "element": "StyleSection", "texts": [
+          { "lang": "fr", "text": "Style d'objet" },
+          { "lang": "en", "text": "Object style" } ] },
+      { "_type_": "ElementLabel", "element": "StyleSection.default", "texts": [
+          { "lang": "fr", "text": "Style par défaut" },
+          { "lang": "en", "text": "Default style" } ] },
+      { "_type_": "ElementLabel", "element": "StyleSection.rules", "texts": [
+          { "lang": "fr", "text": "Règles" },
+          { "lang": "en", "text": "Rules" } ] },
+      { "_type_": "ElementLabel", "element": "StyleRule", "texts": [
+          { "lang": "fr", "text": "Règle de style" },
+          { "lang": "en", "text": "Style rule" } ] },
+      { "_type_": "ElementLabel", "element": "StyleRule.when", "texts": [
+          { "lang": "fr", "text": "Si" },
+          { "lang": "en", "text": "If" } ] },
+      { "_type_": "ElementLabel", "element": "StyleRule.style", "texts": [
+          { "lang": "fr", "text": "Style" },
+          { "lang": "en", "text": "Style" } ] },
       { "_type_": "ElementLabel", "element": "PropertyDescriptor", "texts": [
           { "lang": "fr", "text": "Propriété" },
           { "lang": "en", "text": "Property" } ] },
@@ -1553,9 +1619,12 @@
       { "_type_": "TextLabel", "key": "action-nouvelles-icones", "texts": [
           { "lang": "fr", "text": "Icônes de l'application" },
           { "lang": "en", "text": "Icons of the application" } ] },
-      { "_type_": "TextLabel", "key": "onglet-libelle-icone-arbre", "texts": [
-          { "lang": "fr", "text": "Libellé / Icône / Arbre" },
-          { "lang": "en", "text": "Label / Icon / Tree" } ] },
+      { "_type_": "TextLabel", "key": "action-nouveaux-styles", "texts": [
+          { "lang": "fr", "text": "Styles de l'application" },
+          { "lang": "en", "text": "Styles of the application" } ] },
+      { "_type_": "TextLabel", "key": "onglet-libelle-icone-style-arbre", "texts": [
+          { "lang": "fr", "text": "Libellé / Icône / Style / Arbre" },
+          { "lang": "en", "text": "Label / Icon / Style / Tree" } ] },
       { "_type_": "TextLabel", "key": "onglet-formulaire", "texts": [
           { "lang": "fr", "text": "Formulaire" },
           { "lang": "en", "text": "Form" } ] },
@@ -1622,6 +1691,7 @@
       { "id": "application", "file": "icons/application.svg" },
       { "id": "langue", "file": "icons/langue.svg" },
       { "id": "icone", "file": "icons/icone.svg" },
+      { "id": "style", "file": "icons/style.svg" },
       { "id": "source", "file": "icons/source.svg" },
       { "id": "canal", "file": "icons/canal.svg" },
       { "id": "action", "file": "icons/action.svg" },
@@ -1654,6 +1724,7 @@
       { "id": "menu", "file": "icons/menu.svg" }
     ]
   },
+  "styles": {},
 
   "model": {
     "file": "editor.model.json",
@@ -1770,6 +1841,8 @@
         "owner": "Application", "reference": "labels" },
       { "_type_": "Create", "id": "nouvelles-icones", "label": "action-nouvelles-icones",
         "owner": "Application", "reference": "icons" },
+      { "_type_": "Create", "id": "nouveaux-styles", "label": "action-nouveaux-styles",
+        "owner": "Application", "reference": "styles" },
       { "_type_": "Create", "id": "nouvelle-source-fichier", "label": "action-nouvelle-source-fichier",
         "owner": "Application", "reference": "sources", "class": "File" },
       { "_type_": "Create", "id": "nouvelle-source-imports", "label": "action-nouvelle-source-imports",
@@ -2110,7 +2183,7 @@
       "features": [ { "path": "formatVersion", "editable": false } ],
       "icon": { "default": "application" },
       "tree": { "children": [
-        { "path": "labels" }, { "path": "icons" }, { "path": "sources" },
+        { "path": "labels" }, { "path": "icons" }, { "path": "styles" }, { "path": "sources" },
         { "path": "channels" }, { "path": "actions" }, { "path": "presentations" },
         { "path": "presentationSets" }, { "path": "choosers" }, { "path": "creators" },
         { "path": "window" }
@@ -2195,6 +2268,23 @@
       "table": { "filter": true, "counter": true, "objectIcon": true },
       "features": [ { "path": "file", "chooser": "icone" } ],
       "icon": { "image": "file", "default": "icone" }
+    },
+    {
+      "class": "Styles",
+      "icon": { "default": "style" },
+      "tree": { "children": [] },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "items",
+            "widget": { "_type_": "ContentTable" } }
+        ]
+      }
+    },
+    {
+      "class": "Style",
+      "label": { "text": "libelle-config-style" },
+      "table": { "filter": true, "counter": true },
+      "icon": { "default": "style" }
     },
     {
       "class": "ModelSection",
@@ -2408,10 +2498,12 @@
         "elements": [
           { "_type_": "Field", "path": "class" },
           { "_type_": "Tabs", "tabs": [
-              { "label": "onglet-libelle-icone-arbre", "elements": [
+              { "label": "onglet-libelle-icone-style-arbre", "elements": [
                   { "_type_": "Field", "path": "label",
                     "widget": { "_type_": "ContentForm", "prefill": "ortelia:presentation" } },
                   { "_type_": "Field", "path": "icon",
+                    "widget": { "_type_": "ContentForm", "prefill": "ortelia:presentation" } },
+                  { "_type_": "Field", "path": "style",
                     "widget": { "_type_": "ContentForm", "prefill": "ortelia:presentation" } },
                   { "_type_": "Field", "path": "tree",
                     "widget": { "_type_": "ContentForm", "prefill": "ortelia:presentation" } }
@@ -2450,7 +2542,19 @@
     {
       "class": "Column",
       "label": { "text": "libelle-config-column" },
-      "features": [ { "path": "path", "chooser": "propriete-montree" } ]
+      "features": [ { "path": "path", "chooser": "propriete-montree" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "path" },
+          { "_type_": "Field", "path": "width" },
+          { "_type_": "Field", "path": "align" },
+          { "_type_": "Field", "path": "format" },
+          { "_type_": "Field", "path": "hideValue" },
+          { "_type_": "Field", "path": "hidden" },
+          { "_type_": "Field", "path": "icon" },
+          { "_type_": "Field", "path": "style", "widget": { "_type_": "ContentForm" } }
+        ]
+      }
     },
     {
       "class": "ConditionalIcon",
@@ -2792,6 +2896,21 @@
       }
     },
     {
+      "class": "StyleSection",
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "default" },
+          { "_type_": "Field", "path": "rules",
+            "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable" } } }
+        ]
+      }
+    },
+    {
+      "class": "StyleRule",
+      "label": { "text": "libelle-config-style-rule" },
+      "table": { "columns": [ { "path": "style" } ] }
+    },
+    {
       "class": "Separator",
       "icon": { "default": "separateur" }
     },
@@ -3092,6 +3211,7 @@
                   { "_type_": "Item", "action": "nouveau-litteral" },
                   { "_type_": "Item", "action": "nouveaux-libelles" },
                   { "_type_": "Item", "action": "nouvelles-icones" },
+                  { "_type_": "Item", "action": "nouveaux-styles" },
                   { "_type_": "Item", "action": "nouvelle-source-fichier" },
                   { "_type_": "Item", "action": "nouvelle-source-imports" },
                   { "_type_": "Item", "action": "nouveau-canal" },

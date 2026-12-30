@@ -22,11 +22,11 @@ En mode design, l'application de design SHALL éditer aussi la configuration de 
 - **THEN** elle s'ouvre sans problème de validation, et l'arbre n'a pas de nœud « Application »
 
 ### Requirement: Arbre de la configuration
-Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les libellés, un seul nœud (voir `label-editor`), les icônes, un seul nœud aussi (voir `icon-editor`), les sources, les canaux, les actions, un seul nœud (voir `action-editor`), les présentations, un seul nœud encore (voir `presentation-editor`), les jeux de présentations, les sélecteurs, les créateurs, puis la fenêtre. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
+Sous l'espace de travail, l'arbre SHALL montrer « Application » après le modèle. Sous « Application », il SHALL montrer dans l'ordre les libellés, un seul nœud (voir `label-editor`), les icônes, un seul nœud aussi (voir `icon-editor`), les styles, un seul nœud (voir « Table des styles »), les sources, les canaux, les actions, un seul nœud (voir `action-editor`), les présentations, un seul nœud encore (voir `presentation-editor`), les jeux de présentations, les sélecteurs, les créateurs, puis la fenêtre. Chaque nœud SHALL avoir un libellé qui dit son genre et ce qui le nomme, en français et en anglais, et une icône.
 
 #### Scenario: Enfants de l'application
 - **WHEN** l'annuaire est en mode design, et que l'on déplie `Application : Annuaire des personnes`
-- **THEN** ses premiers enfants sont `Libellés` et `Icônes`, `Présentations` vient avant la fenêtre, qui vient en dernier
+- **THEN** ses premiers enfants sont `Libellés`, `Icônes` et `Styles`, `Présentations` vient avant la fenêtre, qui vient en dernier
 
 #### Scenario: Arbre en anglais
 - **WHEN** la langue de l'annuaire passe à `en`
@@ -100,6 +100,10 @@ Le menu contextuel de l'arbre SHALL proposer directement, sans sous-menu, pour u
 #### Scenario: Icône créée
 - **WHEN** l'on ouvre le même menu
 - **THEN** le menu ne propose ni icône, ni l'objet qui les regroupe : elles se créent dans sa table (voir `icon-editor`)
+
+#### Scenario: Style créé
+- **WHEN** l'on ouvre le même menu
+- **THEN** le menu ne propose ni style, ni l'objet qui les regroupe : ils se créent dans sa table
 
 #### Scenario: Action créée
 - **WHEN** l'on ouvre le même menu
@@ -389,3 +393,22 @@ Dans la fenêtre de design, le champ `Message` d'une contrainte SHALL avoir un b
 #### Scenario: Texte existant choisi
 - **WHEN** l'on ouvre la boîte du champ `Message` d'une contrainte de l'annuaire, et que l'on y choisit un texte
 - **THEN** le champ contient la clé de ce texte, et la contrainte n'a pas d'avertissement après Appliquer
+
+### Requirement: Table des styles
+Sous « Application », l'arbre SHALL avoir un seul nœud pour les styles, « Styles », sans enfant, après « Icônes », même si l'application n'en déclare aucun. Son formulaire SHALL montrer les styles en table, une ligne par style : son nom, ses deux couleurs, puis une case par booléen, avec les boutons pour en ajouter et en retirer. Renommer un style SHALL garder tout ce qui le cite. Un style retiré que la configuration cite encore SHALL laisser une erreur à chaque endroit qui le cite.
+
+#### Scenario: Application neuve
+- **WHEN** une application neuve entre en mode design, et que l'on sélectionne le nœud `Styles`
+- **THEN** sa table est vide, avec les colonnes `Nom`, `Texte`, `Fond`, `Gras`, `Italique`, `Souligné`, `Barré` et `Chasse fixe`
+
+#### Scenario: Style renommé
+- **WHEN** le style `discret`, cité par la présentation de `Personne`, devient `efface`, que l'on applique puis enregistre
+- **THEN** la règle de cette présentation cite `efface` dans `app.json`
+
+#### Scenario: Couleur changée
+- **WHEN** l'on change la couleur du fond d'un style que montre une table de la fenêtre principale, puis que l'on applique
+- **THEN** cette table montre la nouvelle couleur
+
+#### Scenario: Couleur fausse
+- **WHEN** l'on tape `rouge` pour la couleur du texte d'un style, puis que l'on applique
+- **THEN** cette cellule est en erreur, avec un message qui cite `rouge`

@@ -16,14 +16,14 @@ use egui::{
     TextStyle, TextWrapMode, UiBuilder, WidgetText,
 };
 use ortelia_presentation::{
-    Banner, CellProblems, ChooserButton, CreatorButton, CreatorRef, FieldCell, FieldKind,
-    FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet, FormProblems, FormRef,
-    FormSide, Intent, LinkCell, LinkEntry, LinkTarget, Severity, TabsCell, TabsLayout, TreeDetail,
-    UiTexts,
+    Banner, CellProblems, CellStyle, ChooserButton, CreatorButton, CreatorRef, FieldCell,
+    FieldKind, FieldValue, FormCell, FormGrid, FormIntent, FormLayout, FormProblemSet,
+    FormProblems, FormRef, FormSide, Intent, LinkCell, LinkEntry, LinkTarget, Severity, TabsCell,
+    TabsLayout, TreeDetail, UiTexts,
 };
 
 use crate::tabs::{self, Title};
-use crate::{calendar, icon, rows, scope};
+use crate::{calendar, cell_style, icon, rows, scope};
 
 mod content;
 mod table;
@@ -70,6 +70,7 @@ pub(crate) fn draw_form_view(ui: &mut egui::Ui, form: FormRef<'_>, texts: &UiTex
         page: Page::default(),
         inner: false,
         cell: None,
+        style: CellStyle::default(),
         awaits_focus,
     };
     // The banner at the top, then the buttons at the bottom: both out of the scroll area,
@@ -175,6 +176,7 @@ pub(crate) fn draw_creation_fields(
             page: Page::default(),
             inner: false,
             cell: None,
+            style: CellStyle::default(),
             awaits_focus: focus,
         };
         // The widget keeps its identifier when a field comes or goes before it: that of a
@@ -265,6 +267,8 @@ struct Drawer<'a> {
     inner: bool,
     /// The focus of the widget drawn, in a cell of a table.
     cell: Option<CellFocus>,
+    /// The look of the texts of this cell, whose colour and font its `ui` already has.
+    style: CellStyle,
     /// `true` until a field takes the focus: in a dialog that opens, or for an object just created.
     awaits_focus: bool,
 }
@@ -388,6 +392,7 @@ impl Drawer<'_> {
             page: self.page,
             inner: true,
             cell: None,
+            style: CellStyle::default(),
             awaits_focus: false,
         }
     }
@@ -427,15 +432,33 @@ impl Drawer<'_> {
         cell.gained |= response.gained_focus();
     }
 
-    /// The text field `edit`, of identifier `id`: without its frame in a cell of a table, as
-    /// long as it has not the focus.
-    fn framed<'t>(&self, ui: &egui::Ui, id: Id, edit: egui::TextEdit<'t>) -> egui::TextEdit<'t> {
-        let edit = edit.id(id);
-        if self.cell.is_some() && !ui.memory(|memory| memory.has_focus(id)) {
-            edit.frame(egui::Frame::new().inner_margin(ui.spacing().button_padding))
-        } else {
-            edit
+    /// Draws a text field over `text`, `width` wide: on one line, or as an area of `rows` lines at
+    /// least; its text on the side `align`. In a cell of a table, it has the look of the cell, and no
+    /// frame as long as it has not the focus.
+    fn draw_text_edit(
+        &self,
+        ui: &mut egui::Ui,
+        text: &mut String,
+        width: f32,
+        rows: Option<usize>,
+        align: Align2,
+    ) -> egui::Response {
+        let id = ui.make_persistent_id("text");
+        let mut layouter = cell_style::layouter(self.style, align.x(), rows.is_some());
+        let mut edit = match rows {
+            Some(rows) => egui::TextEdit::multiline(text).desired_rows(rows),
+            None => egui::TextEdit::singleline(text),
         }
+        .id(id)
+        .align(align)
+        .desired_width(width);
+        if self.cell.is_some() && !ui.memory(|memory| memory.has_focus(id)) {
+            edit = edit.frame(egui::Frame::new().inner_margin(ui.spacing().button_padding));
+        }
+        if let Some(layouter) = &mut layouter {
+            edit = edit.layouter(layouter);
+        }
+        ui.add(edit)
     }
 
     /// The sense of the button beside a widget: in a cell of a table where one can type, Tab
@@ -626,10 +649,11 @@ impl Drawer<'_> {
                 let mut text = self.form.link_text(cell);
                 let buttons = (self.form.link_chooser(cell), self.form.link_creator(cell));
                 let response = self.with_buttons(ui, buttons, false, |drawer, ui| {
-                    let edit =
-                        egui::TextEdit::singleline(&mut text).desired_width(ui.available_width());
-                    let id = ui.make_persistent_id("link");
-                    ui.add_enabled(false, drawer.framed(ui, id, edit))
+                    ui.add_enabled_ui(false, |ui| {
+                        let width = ui.available_width();
+                        drawer.draw_text_edit(ui, &mut text, width, None, Align2::LEFT_CENTER)
+                    })
+                    .inner
                 });
                 let response = mark_problems(ui, response, self.problems.link(cell));
                 self.end_widget(response, labels[cell.label_cell()]);
@@ -725,7 +749,7 @@ impl Drawer<'_> {
                 ui.add(image);
             }
             ui.add(
-                egui::Label::new(entry.text.as_str())
+                egui::Label::new(cell_style::text(&self.style, entry.text))
                     .selectable(false)
                     .truncate(),
             )
@@ -739,13 +763,16 @@ impl Drawer<'_> {
     fn draw_link_list(&mut self, ui: &mut egui::Ui, cell: &LinkCell) -> egui::Response {
         let form = self.form;
         let width = ui.available_width();
+        cell_style::color_arrow(ui, &self.style);
         egui::ComboBox::from_id_salt("link")
-            .selected_text(entry_atoms(ui.ctx(), form.link_choice(cell)))
+            .selected_text(entry_atoms(ui.ctx(), form.link_choice(cell), &self.style))
             .width(width)
             .show_ui(ui, |ui| {
+                let plain = CellStyle::default();
                 for entry in form.link_candidates(cell) {
                     let (selected, target) = (entry.selected, entry.target);
-                    let mut response = ui.selectable_label(selected, entry_atoms(ui.ctx(), entry));
+                    let mut response =
+                        ui.selectable_label(selected, entry_atoms(ui.ctx(), entry, &plain));
                     // The empty entry has no text: named for the accessibility.
                     if target == LinkTarget::Empty {
                         response = response.accessible_name(&self.texts.no_value);
@@ -781,8 +808,9 @@ impl Drawer<'_> {
                 response
             }
             (FieldKind::ComboBox, FieldValue::Choice { selected, text }) => {
+                cell_style::color_arrow(ui, &self.style);
                 let inner = egui::ComboBox::from_id_salt("combo")
-                    .selected_text(text)
+                    .selected_text(cell_style::text(&self.style, text))
                     .width(width)
                     .show_ui(ui, |ui| {
                         // The empty entry, which removes the value, then the literals.
@@ -810,7 +838,8 @@ impl Drawer<'_> {
                 ui.scope_builder(builder, |ui| {
                     for (index, literal) in field.choices().iter().enumerate() {
                         let chosen = selected == Some(index);
-                        let radio = ui.radio(chosen, literal.as_str());
+                        let text = cell_style::text(&self.style, literal.as_str());
+                        let radio = ui.radio(chosen, text);
                         self.follow_focus(&radio);
                         if radio.clicked() && !chosen {
                             self.intents.push(form.choose_intent(field, Some(index)));
@@ -821,10 +850,8 @@ impl Drawer<'_> {
             }
             (FieldKind::TextArea { rows }, FieldValue::Text(text)) => {
                 let mut text = text;
-                let edit = egui::TextEdit::multiline(&mut text)
-                    .desired_rows(rows as usize)
-                    .desired_width(width);
-                let response = ui.add(self.framed(ui, ui.make_persistent_id("text"), edit));
+                let rows = Some(rows as usize);
+                let response = self.draw_text_edit(ui, &mut text, width, rows, Align2::LEFT_TOP);
                 if response.changed() {
                     self.intents.push(form.type_intent(field, text));
                 }
@@ -866,10 +893,7 @@ impl Drawer<'_> {
             ortelia_presentation::Align::Center => Align2::CENTER_CENTER,
             ortelia_presentation::Align::Right => Align2::RIGHT_CENTER,
         };
-        let edit = egui::TextEdit::singleline(&mut text)
-            .desired_width(width)
-            .align(align);
-        let response = ui.add(self.framed(ui, ui.make_persistent_id("text"), edit));
+        let response = self.draw_text_edit(ui, &mut text, width, None, align);
         if response.changed() {
             self.intents.push(self.form.type_intent(field, text));
         }
@@ -894,13 +918,14 @@ pub(crate) fn text_width(ui: &egui::Ui, text: impl Into<WidgetText>) -> f32 {
 }
 
 /// The content of an entry of the list of a reference: its icon, if any, then its text; a space
-/// for the empty entry, which has no text.
-fn entry_atoms(ctx: &egui::Context, entry: LinkEntry) -> egui::Atoms<'static> {
-    let text = if entry.text.is_empty() {
-        " ".to_owned()
-    } else {
-        entry.text
+/// for the empty entry, which has no text. `style`: that of the cell of a table, for the entry shown
+/// by its list closed.
+fn entry_atoms(ctx: &egui::Context, entry: LinkEntry, style: &CellStyle) -> egui::Atoms<'static> {
+    let text = match entry.text.is_empty() {
+        true => " ".to_owned(),
+        false => entry.text,
     };
+    let text = cell_style::text(style, text);
     match entry.icon.as_ref().and_then(|icon| icon::image(ctx, icon)) {
         Some(image) => (image, text).into_atoms(),
         None => text.into_atoms(),

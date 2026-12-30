@@ -141,6 +141,7 @@ fn keys_of_the_app_schema() {
             "name",
             "labels",
             "icons",
+            "styles",
             "model",
             "sources",
             "channels",
@@ -329,6 +330,7 @@ fn polymorphic_content_of_the_window() {
             "name",
             "labels",
             "icons",
+            "styles",
             "actions",
             "presentations",
             "window"
@@ -670,7 +672,7 @@ fn label_and_tree_of_a_presentation() {
     assert_eq!(
         keys(presentation),
         [
-            "class", "label", "table", "form", "tree", "icon", "features"
+            "class", "label", "table", "form", "tree", "icon", "style", "features"
         ]
     );
     let optional_ref = |value: &Value| value["anyOf"][0]["$ref"].clone();
@@ -909,6 +911,36 @@ fn table_of_a_presentation() {
     assert_eq!(filter["additionalProperties"], false);
     let hidden = &schema["definitions"]["ColumnDef"]["properties"]["hidden"];
     assert_eq!(hidden["type"], "boolean");
+}
+
+/// Scenario "Style dans le schéma".
+#[test]
+fn styles_in_the_schema() {
+    let app = schema("app.schema.json");
+    let definitions = &app["definitions"];
+    let style = &definitions["StyleDef"];
+    let look = ["bold", "italic", "underline", "strikethrough", "monospace"];
+    assert_eq!(
+        keys(style),
+        [&["name", "color", "backgroundColor"][..], &look].concat()
+    );
+    assert_eq!(style["required"], serde_json::json!(["name"]));
+    for key in ["color", "backgroundColor"] {
+        let color = &style["properties"][key];
+        assert_eq!(color["pattern"], "^#[0-9a-fA-F]{6}$", "{key}: {color}");
+    }
+    for key in look {
+        assert_eq!(style["properties"][key]["type"], "boolean", "{key}");
+    }
+    for owner in ["PresentationDef", "ColumnDef"] {
+        let section = &definitions[owner]["properties"]["style"];
+        assert_eq!(section["anyOf"][0]["$ref"], "#/definitions/StyleSectionDef");
+    }
+    let section = &definitions["StyleSectionDef"];
+    assert_eq!(keys(section), ["default", "rules"]);
+    assert_eq!(section.get("required"), None);
+    let rule = &definitions["StyleRuleDef"];
+    assert_eq!(rule["required"], serde_json::json!(["when", "style"]));
 }
 
 /// Scenario "Icône d'une présentation".

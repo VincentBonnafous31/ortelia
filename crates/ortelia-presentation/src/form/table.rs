@@ -13,14 +13,12 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{self, AtomicU64};
 
 use ortelia_config::SortOrder;
-use ortelia_model::condition::Evaluator;
-use ortelia_model::document::{Document, OwnedValue, Target, same_value};
+use ortelia_model::document::{Document, OwnedValue, same_value};
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Store};
 use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
 
-use super::choosing::Place;
 use super::content::{
     GridFor, RowField, RowForm, RowPart, TableHead, contents_of, head_above, row_form,
 };
@@ -32,62 +30,12 @@ use super::{
 };
 use crate::Intent;
 use crate::fold::{FilterWords, fold, push_cell};
-use crate::images::Images;
 use crate::labels::with_unit;
 use crate::menu::MenuNode;
-use crate::object_icon::{ObjectIcon, ObjectIcons};
 use crate::sort_key::{self, SortKey};
 use crate::table::{counter, first_sort, next_order, sort_indicator};
 use crate::texts::Message;
 use crate::validation::ValidationState;
-
-/// The icons of the rows of a table, each computed when it is asked: for the rows drawn only. One
-/// value serves a whole drawing: a condition that compares an object to its neighbours counts
-/// them once, not for each row.
-pub struct RowIcons<'a> {
-    form: FormRef<'a>,
-    field: RefId,
-    icons: &'a ObjectIcons,
-    /// The conditions read in the document.
-    document: Evaluator<'a>,
-    /// Those read in the copy of the content, once it is changed, and the images of its objects.
-    copy: Option<(Evaluator<'a>, Option<Images<'a>>)>,
-}
-
-impl RowIcons<'_> {
-    /// The icon of the object of `row`, from the values of the copy; `None` if its class gives it
-    /// none.
-    ///
-    /// A draft keeps the targets of its references by name: an icon that depends on one of them
-    /// stays that of the document until the copy is applied. While a text is typed, no file is
-    /// read: each beginning of a path would be looked for on the disk.
-    pub fn icon(&mut self, row: &RowLine) -> Option<ObjectIcon> {
-        self.icon_of(row.object, row.key)
-    }
-
-    /// The icon of `object`, of key `key` (see [`RowLine::key`]).
-    pub(super) fn icon_of(&mut self, object: ContentId, key: ContentId) -> Option<ObjectIcon> {
-        let owner = Owner::Row {
-            field: self.field,
-            object,
-        };
-        let place = self.form.owned(owner).place()?;
-        let (store, obj) = self.form.at(place);
-        let in_document = match (place, key) {
-            (Place::Document(obj), _) => Some(obj),
-            (Place::Draft(..), ContentId::Document(original)) => Some(original)
-                .filter(|&original| self.form.store.class_of(original) == store.class_of(obj))
-                .filter(|_| self.icons.follows_links(store, obj)),
-            (Place::Draft(..), ContentId::Draft(_)) => None,
-        };
-        if let Some(obj) = in_document {
-            let (store, images) = (self.form.store, self.form.images);
-            return (self.icons).icon_among(store, &mut self.document, obj, images);
-        }
-        let (evaluator, images) = self.copy.as_mut()?;
-        self.icons.icon_among(store, evaluator, obj, *images)
-    }
-}
 
 /// How a content is shown in columns: one per object that `by` can designate.
 #[derive(Debug)]
@@ -1199,38 +1147,6 @@ impl<'a> FormRef<'a> {
         }
     }
 
-    /// The icons of the rows of `cell`, for the time of its drawing; `None` unless they begin with
-    /// them ([`ContentCell::has_row_icons`]).
-    pub fn row_icons(&self, cell: &ContentCell) -> Option<RowIcons<'a>> {
-        (cell
-            .has_row_icons()
-            .then(|| self.icons_of(self.content_field(cell))))
-        .flatten()
-    }
-
-    /// The icons of the objects of the content `reference` of the object shown.
-    pub(super) fn icons_of(&self, reference: RefId) -> Option<RowIcons<'a>> {
-        let icons = &self.view.names.as_ref()?.icons;
-        let parent = self.object?;
-        let copy = self.view.draft(reference).map(|draft| {
-            // No source holds an object of a draft: its paths start where those of the list do.
-            let target = Target::Reference { parent, reference };
-            let images = self.images.and_then(|images| images.from(target));
-            let images = match self.view.text_typed {
-                true => images.map(Images::already_read),
-                false => images,
-            };
-            (Evaluator::new(draft.store()), images)
-        });
-        Some(RowIcons {
-            form: *self,
-            field: reference,
-            icons,
-            document: Evaluator::new(self.store),
-            copy,
-        })
-    }
-
     /// The cell of `row` in `column`, one of the columns of `cell`; `None` if the class of the
     /// row has not this field, or if a condition hides it: the cell stays empty.
     pub fn table_cell(
@@ -1534,6 +1450,12 @@ impl<'a> FormRef<'a> {
             .collect()
     }
 
+    /// A number that changes when the form is built again, by the design mode: the interface
+    /// measures the columns again.
+    pub fn build(&self) -> u64 {
+        self.view.build
+    }
+
     /// A number that changes when the texts of the contents may have changed: the interface
     /// computes the height of the rows again.
     pub fn content_version(&self) -> u64 {
@@ -1553,6 +1475,12 @@ impl TableColumn {
     /// `true` for a column of boxes, each of which creates and removes the content of its row.
     pub fn is_check(&self) -> bool {
         self.check
+    }
+
+    /// The index of its field in the row form of `class`; `None` for a column of a content.
+    pub(super) fn field_of(&self, class: ClassId) -> Option<usize> {
+        let is_field = !self.check && self.key.is_none();
+        index_of(&self.members, class).filter(|_| is_field)
     }
 
     fn key_name(&self) -> Option<&str> {

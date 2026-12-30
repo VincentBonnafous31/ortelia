@@ -7,13 +7,13 @@ Lire la définition d'une application, `app.json`, et la vérifier contre son mo
 ## Requirements
 
 ### Requirement: Contenu de `app.json`
-Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `labels` (les langues et les libellés, voir `labels`), `icons` (les icônes, voir `icons`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (les actions, une liste facultative `items`), `presentations` (les présentations, une liste facultative `items`), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
+Le système SHALL lire un fichier `app.json` au format courant (voir « Version du format »), qui contient : `formatVersion`, `id` (identifiant de l'application), `name` (son nom), `labels` (les langues et les libellés, voir `labels`), `icons` (les icônes, voir `icons`), `styles` (les styles, voir `styles`), `model` (optionnel : fichier du modèle racine, `file`, et classe de la racine, `root`, optionnelle), `sources` (optionnel), `channels` (optionnel), `actions` (les actions, une liste facultative `items`), `presentations` (les présentations, une liste facultative `items`), `window`. Une source est polymorphe par `_type_` (voir « Genre d'une source ») ; une source `File` a un identifiant (`id`), un format (`json`), un fichier facultatif (`file`), une cible (`target`), une clé de libellé facultative (`label`) et, en option, la lecture seule (`readOnly`, voir « Source en lecture seule déclarée »). Les chemins de fichiers sont relatifs au dossier de `app.json` ; les autres fichiers de modèle sont atteints par les imports du modèle racine (voir `model-imports`).
 
 #### Scenario: Application de l'annuaire
 - **WHEN** le système lit `test-data/annuaire/app.json`
 - **THEN** il obtient :
   - l'identifiant `annuaire`, les langues `fr` et `en` ;
-  - les icônes `annuaire` et `personne` ;
+  - les icônes `annuaire` et `personne`, et aucun style ;
   - le fichier du modèle racine `annuaire.model.json` et la racine `Racine` ;
   - une source `personnes` de genre `File`, au format `json`, de fichier `personnes.json` et de cible `/annuaire/personnes`, qui n'est pas en lecture seule ;
   - le canal `personne` ;
@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.56`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.57`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.55"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.55` et `0.56`
+- **WHEN** `app.json` déclare `"formatVersion": "0.56"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.56` et `0.57`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -229,7 +229,7 @@ Chaque présentation SHALL désigner par `class` une classe du modèle, et une c
 - **THEN** la vérification réussit
 
 ### Requirement: Colonnes vérifiées contre le modèle
-Une colonne SHALL désigner par `path` un attribut monovalué de la classe de la présentation, hérité compris, et peut donner une largeur en points (`width`, entre 20 et 2 000), un alignement (`align` : `left`, `center` ou `right`), un format (`format`), une icône (`icon`), le masquage de sa valeur (`hideValue`, voir « Icône d'une colonne vérifiée ») et son masquage au départ (`hidden`, faux par défaut). Une liste de colonnes MUST NOT être toute masquée. Une liste de colonnes MUST NOT désigner deux fois le même attribut. Absente ou vide, les colonnes sont celles d'une classe sans section `table` (voir `table-view` et `form-contents`). Une erreur cite la classe et la colonne.
+Une colonne SHALL désigner par `path` un attribut monovalué de la classe de la présentation, hérité compris, et peut donner une largeur en points (`width`, entre 20 et 2 000), un alignement (`align` : `left`, `center` ou `right`), un format (`format`), une icône (`icon`), le masquage de sa valeur (`hideValue`, voir « Icône d'une colonne vérifiée »), un style (`style`, voir `styles`) et son masquage au départ (`hidden`, faux par défaut). Une liste de colonnes MUST NOT être toute masquée. Une liste de colonnes MUST NOT désigner deux fois le même attribut. Absente ou vide, les colonnes sont celles d'une classe sans section `table` (voir `table-view` et `form-contents`). Une erreur cite la classe et la colonne.
 
 #### Scenario: Attribut inconnu
 - **WHEN** une colonne de la présentation de `Personne` a pour chemin `prenon`
@@ -1740,10 +1740,10 @@ La clé facultative `rowPer` d'un widget `ContentTable` MUST nommer une référe
 - **THEN** la vérification échoue avec une erreur qui cite le champ
 
 ### Requirement: Contenu prérempli vérifié
-La clé facultative `prefill` d'un widget `ContentForm` MUST valoir `ortelia:presentation`, et le champ MUST alors désigner le libellé, l'icône, l'arbre, le formulaire ou la table d'une présentation du modèle `ortelia:app`. Celle d'un widget `ContentTree` MUST valoir `ortelia:menu-bar`, et le champ MUST alors désigner la barre de menus de la fenêtre de ce modèle. Sinon, la vérification échoue avec une erreur située dans le formulaire.
+La clé facultative `prefill` d'un widget `ContentForm` MUST valoir `ortelia:presentation`, et le champ MUST alors désigner le libellé, l'icône, le style, l'arbre, le formulaire ou la table d'une présentation du modèle `ortelia:app`. Celle d'un widget `ContentTree` MUST valoir `ortelia:menu-bar`, et le champ MUST alors désigner la barre de menus de la fenêtre de ce modèle. Sinon, la vérification échoue avec une erreur située dans le formulaire.
 
 #### Scenario: Section d'une présentation
-- **WHEN** l'application de design déclare `prefill` sur les cinq sections d'une présentation
+- **WHEN** l'application de design déclare `prefill` sur les six sections d'une présentation
 - **THEN** la vérification réussit
 
 #### Scenario: Barre de menus

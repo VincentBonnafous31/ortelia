@@ -5,7 +5,8 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use ortelia_service::library::{self, Background, COLORS, Color};
+use ortelia_config::Color;
+use ortelia_service::library::{self, Background, COLORS};
 
 use super::Grid;
 use crate::UiTexts;

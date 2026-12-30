@@ -38,10 +38,11 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Globe | les stations et les zones d'alerte |
 
 4. **Table** : les vues Mesures et Interventions, et tout ce qu'une table doit savoir faire ([détail](#table)).
-5. **Unités** : conversion, et choix de l'unité affichée ou saisie.
-6. **Courbe** : axe du temps, seuils, sélection partagée.
-7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
-8. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
+5. **Ergonomie**, d'abord celle du mode design ([détail](#ergonomie)).
+6. **Unités** : conversion, et choix de l'unité affichée ou saisie.
+7. **Courbe** : axe du temps, seuils, sélection partagée.
+8. **Plusieurs fenêtres** pour une application, la sélection restant commune.
+9. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
 
 ## Ensuite : application de logs
 
@@ -101,19 +102,28 @@ Afficher de gros volumes de logs, en lecture seule : une table des lignes (heure
 
 ## Ergonomie
 
-- **Conditions** : un composant plus simple à lire et à construire.
-- **Formulaires**, bonnes pratiques à appliquer :
-  - libellé et champ sur la même ligne, libellés alignés à droite ;
-  - peu de niveaux imbriqués ;
-  - un champ sans objet rendu non modifiable plutôt que masqué (aujourd'hui, une condition ne sait que masquer) ;
-  - une taille minimale qui montre tout le texte.
+Étape 5 de l'application en cours. Les formulaires du mode design sont les plus chargés : c'est là que les défauts se voient. Une correction reste une option ou une règle valable pour toute application.
+
+1. **Une place fixe pour une liste et sa fiche** (`ContentWithForm`). Aujourd'hui, la hauteur de la table ou de l'arbre dépend de la fiche montrée dessous : elle change à chaque sélection. À la place :
+   - une séparation que l'on déplace, que la fiche soit dessous ou à droite ;
+   - sa position gardée dans l'état de session, y compris celui de la fenêtre de design ;
+   - la liste et la fiche défilent chacune de leur côté, et occupent à elles deux toute la place disponible.
+
+   À décider : ce qui partage une même position (chaque champ de chaque classe, ou tout le formulaire), et le cas d'une fiche qui contient elle-même une liste avec sa fiche.
+2. **Un clic sélectionne une ligne sans rien ouvrir**. Aujourd'hui, un clic sur une liste de choix l'ouvre aussitôt. Quand la table n'a que cette colonne, comme les règles d'un style, il ne reste presque aucun endroit où cliquer pour seulement voir la fiche d'une ligne. À décider : le premier clic sélectionne et le second modifie, ou une table avec fiche montre des textes et la fiche seule modifie.
+3. **Conditions** : un composant plus simple à lire et à construire.
+4. **Formulaires**, bonnes pratiques à appliquer :
+   - libellé et champ sur la même ligne, libellés alignés à droite ;
+   - peu de niveaux imbriqués ;
+   - un champ sans objet rendu non modifiable plutôt que masqué (aujourd'hui, une condition ne sait que masquer) ;
+   - une taille minimale qui montre tout le texte.
 
 ## Table
 
 Étape 4 de l'application en cours, un changement par ligne, dans cet ordre :
 
-1. **Styles** d'une ligne ou d'une cellule suivant une condition : couleur du texte et du fond, gras, italique, souligné, police. Un style a un nom et se déclare dans `app.json`, avec le vocabulaire de CSS ; les règles qui le choisissent sont celles des icônes. Ortelia ne lit pas de fichier CSS. L'aspect des lignes d'une table (hauteur, fond alterné) en fait partie.
-2. **Gros volumes** : mesurer l'ouverture, le tri, le filtre et le défilement avec 100 000 lignes, filtres et styles compris ; ne pas calculer les lignes d'une table cachée par un onglet.
+1. **Styles**, la suite : un champ de couleur avec une palette, au lieu d'un code à taper, utilisable par toute application ; l'aspect des lignes d'une table (hauteur, fond alterné).
+2. **Gros volumes** : mesurer l'ouverture, le tri, le filtre et le défilement avec 100 000 lignes, filtres et styles compris ; ne pas calculer les lignes d'une table cachée par un onglet ; dans la table d'un formulaire, garder d'un dessin à l'autre les voisins comptés par une icône ou un style (`Unique`).
 3. **Export** en CSV, XML et JSON, par une action.
 4. **Listes rassemblées** : les interventions de toutes les stations dans une table, avec une colonne lue sur le parent, le nom de la station.
 5. **Regroupement des lignes**.

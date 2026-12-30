@@ -42,6 +42,9 @@ config-key-without-receive = view `{ $view }`: `{ $key }` needs a channel receiv
 config-unknown-widget-class = view `{ $view }`: no class `{ $class }` in the model
 config-duplicate-channel = channels: `{ $channel }` is declared twice
 config-duplicate-icon = icons: `{ $icon }` is declared twice
+config-empty-style-name = styles: a style has an empty name
+config-duplicate-style = styles: `{ $style }` is declared twice
+config-invalid-color = style `{ $style }`: `{ $code }` is not a colour: `#` then six hexadecimal digits is expected
 config-unknown-channel = view `{ $view }`: no channel `{ $channel }` in `channels`
 config-duplicate-receive = view `{ $view }`: `receive` names the channel `{ $channel }` twice
 config-split-children = split `{ $split }`: `children` needs at least two contents (it has { $count })
@@ -107,6 +110,8 @@ config-duplicate-value-text = presentation of `{ $class }`: feature `{ $path }`:
 config-condition = presentation of `{ $class }`: condition `{ $location }`: { $detail }
 config-unknown-icon = presentation of `{ $class }`: `{ $location }`: icon `{ $icon }` is not declared in `icons`
 config-empty-icon-section = presentation of `{ $class }`: the section `icon` has no image, no default, no rule and no decoration
+config-unknown-style = presentation of `{ $class }`: `{ $location }`: style `{ $style }` is not declared in `styles`
+config-empty-style-section = presentation of `{ $class }`: `{ $location }` has no default and no rule
 config-icon-image = presentation of `{ $class }`: `{ $location }`: `{ $path }` does not lead to an attribute of type text
 config-empty-column-icon = presentation of `{ $class }`: column `{ $path }`: `icon` has no image, no default, no rule and no decoration
 config-hidden-column = presentation of `{ $class }`: column `{ $path }`: `hideValue` needs an icon
@@ -204,6 +209,7 @@ config-constraint-message = no text has the key `{ $key }`: the message of the c
 config-channel-without-sender = channel `{ $channel }` is received, but no widget sends on it
 config-unused-channel = channel `{ $channel }` is neither sent nor received
 config-unused-icon = icon `{ $icon }` is cited by no presentation
+config-unused-style = style `{ $style }` is cited by no presentation
 config-icon-unreadable = icon `{ $icon }`: { $detail }
 
 ## Errors of a date format

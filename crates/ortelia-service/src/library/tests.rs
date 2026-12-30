@@ -164,26 +164,11 @@ fn colors_offered() {
     let ids: HashSet<&str> = COLORS.iter().map(|(id, _)| *id).collect();
     assert_eq!(ids.len(), COLORS.len());
     for (id, color) in COLORS {
-        for other in [DARK, LIGHT, WHITE] {
+        for other in [DARK, LIGHT, Color::WHITE] {
             let contrast = color.contrast(other);
             assert!(contrast >= MIN_CONTRAST, "{id} on {other}: {contrast}");
         }
     }
-    let extremes = WHITE.contrast(Color([0, 0, 0]));
+    let extremes = Color::WHITE.contrast(Color::BLACK);
     assert!((extremes - 21.0).abs() < 1e-9, "{extremes}");
-}
-
-/// The codes accepted, and how a colour is written.
-#[test]
-fn code_of_a_color() {
-    let color = Color([0x1a, 0x2b, 0x3c]);
-    for code in ["#1a2b3c", "1A2B3C", " #1a2B3c "] {
-        assert_eq!(Color::parse(code), Some(color), "{code}");
-    }
-    for code in [
-        "", "#", "#12", "#1a2b3", "#1a2b3c4", "+a2b3c", "é1a2b", "##1a2b3c", "1a 2b3",
-    ] {
-        assert_eq!(Color::parse(code), None, "{code}");
-    }
-    assert_eq!(color.to_string(), "#1a2b3c");
 }

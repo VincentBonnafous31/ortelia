@@ -430,7 +430,7 @@ fn file_of_a_list() {
 fn configuration_without_model() {
     let (_dir, folder) = stock();
     fs::write(folder.join("a.json"), r#"{ "nom": "a" }"#).expect("written");
-    let app = r#"{ "formatVersion": "0.56", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "actions": {},
+    let app = r#"{ "formatVersion": "0.57", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     fs::write(folder.join("app.json"), app).expect("written");
     let mut state = AppState::open(&folder.join("app.json"));

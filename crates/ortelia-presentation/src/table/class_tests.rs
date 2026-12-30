@@ -35,13 +35,19 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "r", "
 /// The sensor, opened, with a table per list, of identifier the name of the list, and the
 /// presentations `presentations`.
 pub(super) fn open(presentations: Json) -> (TempDir, AppState) {
+    open_with_styles(json!([]), presentations)
+}
+
+/// [`open`], with the styles `styles`.
+pub(super) fn open_with_styles(styles: Json, presentations: Json) -> (TempDir, AppState) {
     let table = |list: &str| {
         json!({ "_type_": "View", "id": list,
             "widget": { "_type_": "Table", "data": format!("/{list}") } })
     };
     let icon = |id: &str| json!({ "id": id, "file": "i.svg" });
-    let app = json!({ "formatVersion": "0.56", "id": "r", "name": "R",
-        "icons": { "items": [ icon("a"), icon("b") ] }, "channels": [], "actions": { "items": [] },
+    let app = json!({ "formatVersion": "0.57", "id": "r", "name": "R",
+        "styles": { "items": styles }, "icons": { "items": [ icon("a"), icon("b") ] },
+        "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "m.model.json", "root": "Capteur" },
         "sources": [ { "_type_": "File", "id": "r", "format": "json", "file": "r.json", "target": "/" } ],
@@ -404,7 +410,7 @@ fn icon_of_the_object() {
     // They follow their object.
     sort(&mut state, "valeur");
     assert_eq!(drawn(&state), [false, false, false, true, true]);
-    assert_eq!(table_view(&state, "mesures").table.icon_computations, 1);
+    assert_eq!(table_view(&state, "mesures").table.list_evaluations, 1);
 }
 
 /// Scenarios "Filtre retiré" and "En-tête retiré" (`session-state`).

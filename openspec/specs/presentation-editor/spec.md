@@ -7,11 +7,11 @@ Régler dans un seul formulaire de la fenêtre de design comment une application
 ## Requirements
 
 ### Requirement: Formulaire d'une présentation
-Dans la fenêtre de design, le formulaire de la ligne sélectionnée dans la table des classes, de l'application ou d'un jeu, SHALL montrer quatre onglets : « Libellé / Icône / Arbre », « Formulaire », « Table » et « Comportement des champs ». Le premier SHALL montrer les sections libellé, icône et arbre l'une sous l'autre, le deuxième la section formulaire, le troisième la section table, chacune par le formulaire complet de sa classe (voir `form-contents`).
+Dans la fenêtre de design, le formulaire de la ligne sélectionnée dans la table des classes, de l'application ou d'un jeu, SHALL montrer quatre onglets : « Libellé / Icône / Style / Arbre », « Formulaire », « Table » et « Comportement des champs ». Le premier SHALL montrer les sections libellé, icône, style et arbre l'une sous l'autre, le deuxième la section formulaire, le troisième la section table, chacune par le formulaire complet de sa classe (voir `form-contents`).
 
 #### Scenario: Présentation de l'annuaire
 - **WHEN** l'annuaire est en mode design, et que l'on sélectionne la ligne `Personne` du nœud `Présentations`
-- **THEN** sous la table viennent quatre onglets, dont le premier est courant, avec les cases `Libellé` et `Icône` cochées et la case `Arbre` décochée
+- **THEN** sous la table viennent quatre onglets, dont le premier est courant, avec les cases `Libellé` et `Icône` cochées et les cases `Style` et `Arbre` décochées
 
 #### Scenario: Onglet de la table
 - **WHEN** l'on choisit ensuite l'onglet « Table »
@@ -23,7 +23,7 @@ Dans la fenêtre de design, le formulaire de la ligne sélectionnée dans la tab
 
 #### Scenario: Onglets en anglais
 - **WHEN** la langue courante est `en`
-- **THEN** les onglets sont `Label / Icon / Tree`, `Form`, `Table` et `Field behavior`
+- **THEN** les onglets sont `Label / Icon / Style / Tree`, `Form`, `Table` et `Field behavior`
 
 ### Requirement: Section déclarée par sa case
 Cocher la case d'une section SHALL la créer dans la copie de travail ; la décocher SHALL la retirer avec son contenu. L'application n'est changée que par Appliquer. Une section qui n'est pas cochée est absente de `app.json` : la classe prend celle d'une classe mère, ou ce qui se déduit du modèle (voir `class-presentations`).
@@ -106,11 +106,11 @@ Sous « Application », l'arbre SHALL avoir un seul nœud pour les présentation
 - **THEN** l'arbre a un nœud `Présentations`, sans triangle, et aucun nœud pour la présentation de `Personne`
 
 ### Requirement: Table des classes
-Le formulaire de ce nœud, comme celui d'un jeu, SHALL montrer une table à une ligne par classe que la configuration peut citer, dans l'ordre des modèles, avec l'icône et le nom de la classe, puis une case par section : libellé, icône, arbre, formulaire et table. Une case SHALL être cochée si la présentation de la classe déclare la section. La table SHALL avoir un filtre et se trier par ses en-têtes.
+Le formulaire de ce nœud, comme celui d'un jeu, SHALL montrer une table à une ligne par classe que la configuration peut citer, dans l'ordre des modèles, avec l'icône et le nom de la classe, puis une case par section : libellé, icône, style, arbre, formulaire et table. Une case SHALL être cochée si la présentation de la classe déclare la section. La table SHALL avoir un filtre et se trier par ses en-têtes.
 
 #### Scenario: Classes de l'annuaire
 - **WHEN** l'on sélectionne le nœud `Présentations` de l'annuaire
-- **THEN** la table a les lignes `Racine`, `Annuaire` et `Personne` ; `Personne` a les cases `Libellé`, `Icône`, `Formulaire` et `Table` cochées, et la case `Arbre` décochée
+- **THEN** la table a les lignes `Racine`, `Annuaire` et `Personne` ; `Personne` a les cases `Libellé`, `Icône`, `Formulaire` et `Table` cochées, et les cases `Style` et `Arbre` décochées
 
 #### Scenario: Classe ajoutée au modèle
 - **WHEN** l'on ajoute une classe `Service` au modèle, puis que l'on sélectionne `Présentations`
@@ -121,7 +121,7 @@ Le formulaire de ce nœud, comme celui d'un jeu, SHALL montrer une table à une 
 - **THEN** la configuration n'a plus de présentation de `Annuaire`, et sa ligne est toujours là
 
 ### Requirement: Section préremplie
-Cocher la case d'une section, dans la table ou dans le formulaire, SHALL l'écrire telle qu'elle s'applique à la classe : une copie de la section qu'elle tient d'une classe mère ou d'un jeu parent ; sinon, une colonne par attribut pour la table, avec un filtre et le nombre d'éléments, un champ par attribut et par référence non contenante pour le formulaire, un enfant par référence de contenance pour l'arbre, l'identifiant ou le premier attribut texte pour le libellé, tous hérités compris. Le champ d'une date SHALL avoir le widget `DateField`, celui d'une date avec heure le widget `DateTimeField` : il n'y a plus que le format à choisir. Une icône que rien ne donne SHALL rester à choisir.
+Cocher la case d'une section, dans la table ou dans le formulaire, SHALL l'écrire telle qu'elle s'applique à la classe : une copie de la section qu'elle tient d'une classe mère ou d'un jeu parent ; sinon, une colonne par attribut pour la table, avec un filtre et le nombre d'éléments, un champ par attribut et par référence non contenante pour le formulaire, un enfant par référence de contenance pour l'arbre, l'identifiant ou le premier attribut texte pour le libellé, tous hérités compris. Le champ d'une date SHALL avoir le widget `DateField`, celui d'une date avec heure le widget `DateTimeField` : il n'y a plus que le format à choisir. Une icône ou un style que rien ne donne SHALL rester à choisir.
 
 #### Scenario: Table déduite
 - **WHEN** dans une copie de l'annuaire en mode design, on décoche la case `Table` de `Personne`, la recoche, puis applique
@@ -154,7 +154,7 @@ Les présentations de l'annuaire SHALL pouvoir se refaire dans la fenêtre de de
 Cocher une case de la table des classes SHALL montrer l'onglet de la section créée, sous la table. Décocher une case SHALL laisser l'onglet montré.
 
 #### Scenario: Formulaire coché
-- **WHEN** l'onglet « Libellé / Icône / Arbre » de `Personne` est montré, et que l'on coche la case `Formulaire` de sa ligne
+- **WHEN** l'onglet « Libellé / Icône / Style / Arbre » de `Personne` est montré, et que l'on coche la case `Formulaire` de sa ligne
 - **THEN** l'onglet « Formulaire » est montré
 
 #### Scenario: Case décochée
@@ -201,3 +201,14 @@ Le formulaire de la section table SHALL montrer ses dix cases, trois par ligne :
 #### Scenario: Attribut renommé
 - **WHEN** un filtre préparé compare `situation`, et que l'on renomme cet attribut en `statut` dans le modèle, en mode design
 - **THEN** la condition du filtre compare `statut`
+
+### Requirement: Styles d'une présentation choisis
+Le formulaire de la section `Style` d'une présentation, et celui du style d'une colonne, SHALL montrer le style par défaut, puis les règles en table avec leur fiche. Un style SHALL s'y choisir dans la liste de ceux de l'application, et la condition d'une règle s'éditer comme celle d'une icône.
+
+#### Scenario: Style des lignes sans JSON
+- **WHEN** dans une copie de l'annuaire en mode design, on ajoute un style `discret`, applique, coche la case `Style` de `Personne`, ajoute une règle qui compare `contact_autorise` à `false` et choisit `discret`, puis applique et enregistre
+- **THEN** `app.json` déclare le style et la règle, sans erreur, et dans la fenêtre principale, les lignes des personnes sans contact autorisé ont ce style
+
+#### Scenario: Style d'une colonne sans JSON
+- **WHEN** l'on coche ensuite la case `Style` de la colonne `nom`, y choisit `discret` par défaut, puis applique
+- **THEN** toutes les cellules de cette colonne ont ce style
