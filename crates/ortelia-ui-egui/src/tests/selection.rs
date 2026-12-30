@@ -9,8 +9,8 @@ use egui_kittest::{Harness, HarnessBuilder, Node};
 use ortelia_presentation::{AppState, Intent, TableIntent, ViewRef};
 
 use crate::tests::{
-    cell, directory, directory_with, filter_field, lock_app_tests, recorder_of, table_intents,
-    test_file,
+    cell, directory, directory_with, filter_field, lock_app_tests, presentation_of, recorder_of,
+    table_intents, test_file,
 };
 use crate::*;
 
@@ -190,8 +190,18 @@ fn arrow_down_below_the_last_visible_row() {
 /// Two tables of 50 persons side by side, `a` sending on `c` and `b` receiving it, with the keys
 /// `keys` too, in a window of size `size`, after `a` sent the fiftieth person.
 fn fiftieth_person_sent(keys: serde_json::Value, size: egui::Vec2) -> Harness<'static, OrteliaApp> {
+    fiftieth_person_of(keys, size, "normal")
+}
+
+/// The same, whose rows have the height `height`.
+fn fiftieth_person_of(
+    keys: serde_json::Value,
+    size: egui::Vec2,
+    height: &str,
+) -> Harness<'static, OrteliaApp> {
     let mut app: serde_json::Value =
         serde_json::from_str(&test_file("annuaire/app.json")).expect("app.json");
+    presentation_of(&mut app, "Personne")["table"]["rowHeight"] = height.into();
     app["channels"] = serde_json::json!([{ "id": "c" }]);
     let table = |id: &str, channels: serde_json::Value| {
         let mut widget = serde_json::json!({ "_type_": "Table", "data": "/annuaire/personnes" });
@@ -249,19 +259,25 @@ fn scroll_of_a_table_that_follows() {
     assert_eq!(last_rows(&harness), 0);
 }
 
-/// Scenario "Table basse" (`table-view`): the rows scroll in the height of the view, however low.
+/// Scenarios "Table basse" and "Dernière ligne d'une table aux grandes lignes" (`table-view`): the
+/// rows scroll in the height of the view, however low.
 #[test]
 fn scroll_of_a_low_table() {
     let _lock = lock_app_tests();
     let keys = serde_json::json!({ "receive": ["c"], "followSelection": true });
-    let harness = fiftieth_person_sent(keys, egui::vec2(800.0, 170.0));
-    let bottom = visible_bottom(&harness);
-    let last = (name_cells(&harness).into_iter())
-        .filter(|cell| cell.accesskit_node().value().as_deref() == Some("Nom 49"))
-        .map(|cell| cell.rect())
-        .find(|rect| rect.left() > 400.0)
-        .expect("the row received");
-    assert!(last.bottom() <= bottom, "{last:?}, bottom {bottom}");
+    for height in ["normal", "large"] {
+        let harness = fiftieth_person_of(keys.clone(), egui::vec2(800.0, 170.0), height);
+        let bottom = visible_bottom(&harness);
+        let last = (name_cells(&harness).into_iter())
+            .filter(|cell| cell.accesskit_node().value().as_deref() == Some("Nom 49"))
+            .map(|cell| cell.rect())
+            .find(|rect| rect.left() > 400.0)
+            .expect("the row received");
+        assert!(
+            last.bottom() <= bottom,
+            "{height}: {last:?}, bottom {bottom}"
+        );
+    }
 }
 
 /// Scenario "Pas de défilement" (`table-view`).

@@ -25,8 +25,8 @@
 use std::collections::HashSet;
 
 use ortelia_config::{
-    Align, CheckedApp, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, SetId, Shown,
-    SortOrder, TableDocument, TableOptions,
+    Align, CheckedApp, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowHeight, SetId,
+    Shown, SortOrder, TableDocument, TableOptions,
 };
 use ortelia_model::condition::reach;
 use ortelia_model::document::Document;
@@ -1102,6 +1102,16 @@ impl<'a> TableRef<'a> {
     /// `true` if it shows the headers of its columns.
     pub fn has_header(&self) -> bool {
         self.table.options.header
+    }
+
+    /// `true` if one row out of two is tinted.
+    pub fn is_striped(&self) -> bool {
+        self.table.options.striped
+    }
+
+    /// The height of its rows, the same for all.
+    pub fn row_height(&self) -> RowHeight {
+        self.table.options.row_height
     }
 
     /// `true` if its rows begin with the icon of their object, before the first column (see

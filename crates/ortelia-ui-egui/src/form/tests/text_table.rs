@@ -11,8 +11,9 @@ use super::content::{column, fields, focused_field, is_enabled, type_at};
 use super::form;
 use super::row_form::opened_on;
 use super::split::table;
+use crate::cell_style::tests::painted;
 use crate::tests::selection::press;
-use crate::tests::{Recorder, type_text};
+use crate::tests::{Recorder, assert_near, type_text};
 
 const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p",
     "enums": [ { "name": "State", "literals": [ { "name": "NEW" }, { "name": "OLD" } ] } ],
@@ -43,10 +44,10 @@ fn opened(
     let data = json!({ "items": (0..count).map(item).collect::<Json>() });
     let columns: Json = columns.iter().map(|path| json!({ "path": path })).collect();
     opened_on(MODEL, &data, |app| {
-        edit(app);
         let item = json!({ "class": "Item", "table": { "columns": columns } });
         let presentations = app["presentations"]["items"].as_array_mut();
         presentations.expect("a list").push(item);
+        edit(app);
     })
 }
 
@@ -126,6 +127,61 @@ fn edited_in_place() {
     let (focused, place) = focused_field(&harness).expect("the focus");
     assert_eq!((focused.len(), place.top()), (5, names[1].1.top()));
     assert!(is_enabled(&harness, "Supprimer"));
+}
+
+/// Scenarios "Table en textes aux grandes lignes" and "Table modifiable": the height declared is the
+/// least one of a row of fields.
+#[test]
+fn height_of_the_rows() {
+    let height = |height: &str, in_place: bool| {
+        let harness = opened(3, &["name"], |app| {
+            let items = &mut app["presentations"]["items"];
+            items[0]["form"]["elements"][0]["widget"]["editInTable"] = json!(in_place);
+            items[1]["table"]["rowHeight"] = json!(height);
+        });
+        let tops = match in_place {
+            true => fields(&harness, "name").iter().map(|f| f.1.top()).collect(),
+            false => ["I000", "I001"]
+                .map(|name| cells(&harness, name)[0].top())
+                .to_vec(),
+        };
+        let gap = harness.ctx.global_style().spacing.item_spacing.y;
+        let pitch: f32 = tops[1] - tops[0];
+        pitch - gap
+    };
+    assert_near(height("normal", false), 20.0);
+    assert_near(height("large", false), 36.0);
+    // A field of 18 points and its margins.
+    assert_near(height("normal", true), 22.0);
+    assert_near(height("large", true), 36.0);
+}
+
+/// Scenario "Champs d'une grande ligne": the fields and the boxes are in the middle of their row, as
+/// the icon of its object.
+#[test]
+fn fields_in_the_middle_of_a_large_row() {
+    for height in ["normal", "large"] {
+        let harness = opened(3, &["name", "urgent"], |app| {
+            let items = &mut app["presentations"]["items"];
+            items[0]["form"]["elements"][0]["widget"]["editInTable"] = json!(true);
+            items[1]["table"]["rowHeight"] = json!(height);
+        });
+        // The third row, a tinted one: the space above the first one is cut.
+        let field = fields(&harness, "name")[2].1;
+        let stripe = harness.ctx.global_style().visuals.faint_bg_color;
+        let band = painted(&harness, stripe, field.center().y)[0];
+        assert!(
+            (band.center().y - field.center().y).abs() < 1.0,
+            "{height}: {band:?} {field:?}"
+        );
+        let boxes = form(&harness).get_by_role(Role::Table);
+        let checked = boxes.query_all_by_role(Role::CheckBox).last();
+        let checked = checked.expect("a box").rect();
+        assert!(
+            (band.center().y - checked.center().y).abs() < 1.0,
+            "{height}: {checked:?}"
+        );
+    }
 }
 
 /// Scenario "Source en lecture seule": the texts are not greyed, a row is selected, and its form

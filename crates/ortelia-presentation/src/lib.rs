@@ -62,7 +62,7 @@ mod view_moves;
 // `ortelia-model`.
 pub use ortelia_config::{
     Align, Color, Corner, Direction, FormSide, IconId, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
-    Shortcut, ShortcutKey,
+    RowHeight, Shortcut, ShortcutKey,
 };
 pub use ortelia_model::document::OwnedValue;
 pub use ortelia_model::metamodel::{AttrId, ClassId, RefId};

@@ -90,7 +90,7 @@ fn texts_measured_in_their_font() {
     ];
     let mut measured = Vec::new();
     let mut harness = Harness::new_ui(|ui| {
-        cell_style::install_font(ui.ctx());
+        crate::look::install(ui);
         measured = (states.iter())
             .map(|(state, family)| {
                 with_table(ui, state, |ui, table| {
@@ -125,7 +125,7 @@ fn columns_measured_again_after_a_change_of_style() {
     let states = [persons_in(None), persons_in(Some("chasse"))];
     let mut measured = Vec::new();
     let mut harness = Harness::new_ui(|ui| {
-        cell_style::install_font(ui.ctx());
+        crate::look::install(ui);
         let again = |ui: &mut egui::Ui, state| {
             with_table(ui, state, |ui, table| {
                 let styles = &mut table.form.row_styles(table.cell);

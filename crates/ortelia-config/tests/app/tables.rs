@@ -300,6 +300,35 @@ fn gestures_of_a_table() {
     assert_eq!(options(fixed), [false, false, false, true, true, false]);
 }
 
+/// Scenarios "Aspect des lignes déclaré", "Aspect des lignes par défaut" and "Hauteur inconnue".
+#[test]
+fn rows_of_a_table() {
+    let options = |table: &str| {
+        let options = checked_table(table).options;
+        (options.row_height, options.striped)
+    };
+    assert_eq!(options("{}"), (RowHeight::Normal, true));
+    assert_eq!(
+        options(r#"{ "rowHeight": "large", "striped": false }"#),
+        (RowHeight::Large, false)
+    );
+    assert_eq!(
+        options(r#"{ "rowHeight": "medium" }"#),
+        (RowHeight::Medium, true)
+    );
+    assert_eq!(
+        options(r#"{ "rowHeight": "compact" }"#),
+        (RowHeight::Compact, true)
+    );
+    let unknown = VALID.replace(
+        r#""presentations": {}, "labels""#,
+        r#""presentations": { "items": [ { "class": "Personne", "table": { "rowHeight": "huge" } }
+            ] }, "labels""#,
+    );
+    let error = AppFile::parse(&unknown).expect_err("huge");
+    assert!(error.to_string().contains("huge"), "{error}");
+}
+
 /// A section `table` with the given prepared filters.
 fn with_filters(filters: &str) -> String {
     format!(r#"[ {{ "class": "Personne", "table": {{ "preparedFilters": {filters} }} }} ]"#)

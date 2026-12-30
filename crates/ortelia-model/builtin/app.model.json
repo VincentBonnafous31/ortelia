@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.62" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.63" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -314,7 +314,9 @@
                 { "name": "resizable", "type": "Boolean", "defaultValue": "true" },
                 { "name": "movable", "type": "Boolean", "defaultValue": "true" },
                 { "name": "columnChoice", "type": "Boolean", "defaultValue": "false" },
-                { "name": "keepSettings", "type": "Boolean", "defaultValue": "true" }
+                { "name": "keepSettings", "type": "Boolean", "defaultValue": "true" },
+                { "name": "striped", "type": "Boolean", "defaultValue": "true" },
+                { "name": "rowHeight", "type": "RowHeight", "defaultValue": "normal" }
               ],
               "references": [
                 { "name": "preparedFilters", "type": "PreparedFilter", "upperBound": -1 },
@@ -864,6 +866,10 @@
             {
               "name": "FormSide",
               "literals": [{ "name": "below" }, { "name": "right" }]
+            },
+            {
+              "name": "RowHeight",
+              "literals": [{ "name": "compact" }, { "name": "normal" }, { "name": "medium" }, { "name": "large" }]
             },
             {
               "name": "ButtonsPlace",

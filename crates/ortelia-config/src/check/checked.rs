@@ -7,7 +7,7 @@ use ortelia_model::condition::CheckedCondition;
 use ortelia_model::fragment::Shape;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 
-use crate::app::{Align, Content, Direction, SortOrder, SourceFormat};
+use crate::app::{Align, Content, Direction, RowHeight, SortOrder, SourceFormat};
 use crate::features::CheckedFeature;
 use crate::form::CheckedGrid;
 use crate::icon::{CheckedColumnIcon, CheckedIconSection, IconId};
@@ -319,6 +319,9 @@ pub struct TableOptions {
     pub column_choice: bool,
     /// The session state keeps what the user changed; in a view only.
     pub keep_settings: bool,
+    /// One row out of two is tinted.
+    pub striped: bool,
+    pub row_height: RowHeight,
 }
 
 /// Those of a table that declares none.
@@ -335,6 +338,8 @@ impl Default for TableOptions {
             movable: true,
             column_choice: false,
             keep_settings: true,
+            striped: true,
+            row_height: RowHeight::Normal,
         }
     }
 }

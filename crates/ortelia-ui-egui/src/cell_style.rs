@@ -27,13 +27,8 @@ pub(crate) fn bold_family() -> FontFamily {
     FontFamily::Name(BOLD.into())
 }
 
-/// Adds the bold font to those of egui, once per context. To be called before the first text of a
-/// frame, which then has it at once.
-pub(crate) fn install_font(ctx: &egui::Context) {
-    let note = egui::Id::unique("ortelia bold font installed");
-    if ctx.data(|data| data.get_temp::<()>(note)).is_some() {
-        return;
-    }
+/// Adds the bold font to those of egui, once per context (see [`crate::look`]).
+pub(crate) fn add_font(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     let data = FontData::from_static(BOLD_FONT);
     fonts.font_data.insert(BOLD.to_owned(), Arc::new(data));
@@ -42,7 +37,6 @@ pub(crate) fn install_font(ctx: &egui::Context) {
     names.extend(fonts.families[&FontFamily::Proportional].iter().cloned());
     fonts.families.insert(bold_family(), names);
     ctx.set_fonts(fonts);
-    ctx.data_mut(|data| data.insert_temp(note, ()));
 }
 
 pub(crate) fn color32(Color([red, green, blue]): Color) -> Color32 {

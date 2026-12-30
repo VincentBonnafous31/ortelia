@@ -238,6 +238,13 @@ pub struct TableDef {
     /// filters). `true` by default.
     #[serde(default)]
     pub keep_settings: Option<bool>,
+    /// `false`: every row has the background of the window. `true` by default: one row out of two
+    /// is tinted.
+    #[serde(default)]
+    pub striped: Option<bool>,
+    /// The height of the rows, the same for all.
+    #[serde(default)]
+    pub row_height: RowHeight,
     /// Filters ready to be chosen, one at a time, in a list above a view: in this order, after "All
     /// rows".
     #[serde(default)]
@@ -250,6 +257,22 @@ pub struct TableDef {
     /// first one first.
     #[serde(default)]
     pub sort: Vec<SortDef>,
+}
+
+/// The height of the rows of a table.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum RowHeight {
+    /// One line of text, with nothing around it: the most rows in sight.
+    Compact,
+    /// One line of text.
+    #[default]
+    Normal,
+    /// One line of text, with room around it.
+    Medium,
+    /// Two lines of text: a long one goes on the second.
+    Large,
 }
 
 /// A filter ready to be chosen: the rows whose object meets a condition.

@@ -32,7 +32,6 @@ use crate::rows::{
     self, Arrows, HEADER_HEIGHT, HEADER_MARGIN, ICON_COLUMN, WIDTH_TOLERANCE, counter_changed,
 };
 use crate::scope;
-use crate::table::ROW_HEIGHT;
 
 mod texts;
 
@@ -63,7 +62,7 @@ struct ColumnWidths {
 /// The height of the rows, computed again when the texts, the rows shown or the widths of the
 /// columns change: only for a text area.
 #[derive(Debug, Clone)]
-struct RowHeight {
+struct MeasuredHeight {
     version: u64,
     widths: Vec<f32>,
     height: f32,
@@ -85,6 +84,9 @@ struct RowsState {
     selected: Option<usize>,
     /// The height of a row and of the space under it.
     pitch: f32,
+    /// `true` if no field of several lines makes the rows higher than declared: the others are then
+    /// in the middle of their row, as its icon, and not beside the first line of this one.
+    centred: bool,
     /// The row just added, whose first widget takes the focus once drawn.
     awaited: Option<ContentId>,
     /// The cell that the keyboard reached in this frame.
@@ -174,6 +176,7 @@ impl Drawer<'_> {
         let mut state = RowsState {
             selected: form.selected_row(cell),
             pitch,
+            centred: row_height <= rows::row_height(cell.row_height()),
             awaited,
             focused: None,
         };
@@ -184,7 +187,7 @@ impl Drawer<'_> {
             .auto_shrink(false)
             .show(&mut child, |ui| {
                 let mut builder = TableBuilder::new(ui)
-                    .striped(true)
+                    .striped(cell.is_striped())
                     .resizable(cell.is_resizable())
                     // The clicks, without the focus of the keyboard: Tab goes from widget to
                     // widget, not to the cells.
@@ -375,12 +378,17 @@ impl Drawer<'_> {
             ui.allocate_space(egui::vec2(width, 0.0));
             return false;
         }
+        let mut inner = rect.shrink(CELL_MARGIN);
+        if state.centred && !is_text_area(shown.cell) {
+            let size = egui::vec2(inner.width(), ui.spacing().interact_size.y);
+            inner = Rect::from_center_size(inner.center(), size);
+        }
         // Its identifiers follow its object ([`RowLine::key`]) and its column, not its place:
         // egui keeps the cursor and what Ctrl+Z gives back under them, and a filter or a sort
         // puts another object at the same place.
         let builder = UiBuilder::new()
             .scope_id(table.id.with((row.key, place, column.key())))
-            .max_rect(rect.shrink(CELL_MARGIN))
+            .max_rect(inner)
             .layout(Layout::top_down(Align::Min));
         let mut child = ui.new_child(builder);
         // A list or a button has no background at rest.
@@ -452,6 +460,11 @@ pub(super) fn rows_area(
 /// Draws the text that invites to select a row, where its detail goes.
 pub(super) fn draw_invitation(ui: &mut egui::Ui, text: &str) {
     ui.add(egui::Label::new(egui::RichText::new(text).weak()).wrap());
+}
+
+/// `true` for a field of several lines.
+fn is_text_area(cell: &FormCell) -> bool {
+    matches!(cell, FormCell::Widget(field) if matches!(field.kind(), FieldKind::TextArea { .. }))
 }
 
 /// `true` if the user presses the button of the mouse in the cell of `ui`: the row is chosen.
@@ -608,8 +621,9 @@ impl Table<'_> {
             .unzip()
     }
 
-    /// The height of the rows, the same for all: that of a line, or of the longest text of a column
-    /// of text areas edited in place, wrapped in its width, in the font of its style.
+    /// The height of the rows, the same for all: that of the options of the table; if its cells are
+    /// edited in place, at least that of a field, or of the longest text of a column of text areas,
+    /// wrapped in its width, in the font of its style.
     fn row_height(self, ui: &mut egui::Ui, widths: &[f32], styles: &mut RowStyles<'_>) -> f32 {
         let Table {
             id,
@@ -618,16 +632,14 @@ impl Table<'_> {
             columns,
             rows,
         } = self;
+        let declared = rows::row_height(cell.row_height());
         if cell.is_text_table() {
-            return ROW_HEIGHT;
+            return declared;
         }
-        let line = ui.spacing().interact_size.y + 2.0 * CELL_MARGIN;
+        let line = (ui.spacing().interact_size.y + 2.0 * CELL_MARGIN).max(declared);
         let areas: Vec<(&TableColumn, f32)> = (columns.iter().zip(widths.iter().copied()))
             .filter(|(column, _)| {
-                (form.column_widgets(column).iter()).any(|widget| match widget {
-                    FormCell::Widget(field) => matches!(field.kind(), FieldKind::TextArea { .. }),
-                    _ => false,
-                })
+                (form.column_widgets(column).iter()).any(|widget| is_text_area(widget))
             })
             .collect();
         if areas.is_empty() {
@@ -635,7 +647,7 @@ impl Table<'_> {
         }
         let key = id.with("row_height");
         let version = form.content_version();
-        if let Some(kept) = ui.data(|d| d.get_temp::<RowHeight>(key))
+        if let Some(kept) = ui.data(|d| d.get_temp::<MeasuredHeight>(key))
             && kept.version == version
             && kept.widths == widths
         {
@@ -668,7 +680,7 @@ impl Table<'_> {
                 height = height.max(text.y.max(least as f32 * text_line) + margins.y);
             }
         }
-        let kept = RowHeight {
+        let kept = MeasuredHeight {
             version,
             widths: widths.to_vec(),
             height,

@@ -219,7 +219,7 @@ Un contenu en table SHALL se modifier comme un contenu en lignes : saisie dans u
 - **THEN** la cellule de cette valeur a un problème de valeur obligatoire, et le bandeau le compte
 
 ### Requirement: Affichage d'un contenu en table
-L'interface SHALL dessiner un contenu en table comme la table de la fenêtre : des en-têtes fixes, des colonnes séparées, que l'on élargit à la souris si les options de la table ne déclarent pas `resizable` à `false`, une ligne sur deux teintée. Il SHALL occuper toute la largeur du formulaire, son libellé au-dessus de lui sur la ligne de ses boutons. Ses colonnes SHALL se partager cette largeur : elles se rapprochent de leur largeur minimale avant que la table ne défile sur le côté. Une table plus haute que ce qui reste du formulaire visible sous son bord haut SHALL se limiter à cette place, et ses lignes défiler seules sous leurs en-têtes ; seules les lignes visibles SHALL être dessinées. Une cellule qui se modifie (voir « Table en textes ») SHALL montrer sa valeur sans cadre tant qu'elle n'a pas le focus ; un clic SHALL y ouvrir la saisie, et Tab passer à la cellule suivante que l'on peut saisir, à la ligne suivante au bout de la ligne. L'interface SHALL NOT calculer les colonnes, les cellules masquées, l'ordre des lignes ni l'état des boutons.
+L'interface SHALL dessiner un contenu en table comme la table de la fenêtre : des en-têtes fixes, des colonnes séparées, que l'on élargit à la souris si les options de la table ne déclarent pas `resizable` à `false`, une ligne sur deux teintée si ces options déclarent `striped`. Il SHALL occuper toute la largeur du formulaire, son libellé au-dessus de lui sur la ligne de ses boutons. Ses colonnes SHALL se partager cette largeur : elles se rapprochent de leur largeur minimale avant que la table ne défile sur le côté. Une table plus haute que ce qui reste du formulaire visible sous son bord haut SHALL se limiter à cette place, et ses lignes défiler seules sous leurs en-têtes ; seules les lignes visibles SHALL être dessinées. Une cellule qui se modifie (voir « Table en textes ») SHALL montrer sa valeur sans cadre tant qu'elle n'a pas le focus ; un clic SHALL y ouvrir la saisie, et Tab passer à la cellule suivante que l'on peut saisir, à la ligne suivante au bout de la ligne. L'interface SHALL NOT calculer les colonnes, les cellules masquées, l'ordre des lignes ni l'état des boutons.
 
 #### Scenario: Cellules alignées
 - **WHEN** dans un test sans écran, un contenu en table a deux lignes aux valeurs de longueurs différentes
@@ -927,3 +927,18 @@ Un contenu dont le descripteur déclare `removable: false` (voir `app-config`) S
 #### Scenario: Ligne sans objet
 - **WHEN** l'on coche une case d'une ligne, et qu'une autre ligne n'a pas d'objet, puis que l'on applique
 - **THEN** la liste a un objet de plus, et non deux
+
+### Requirement: Hauteur des lignes d'un contenu en table
+Les lignes d'un contenu en table SHALL avoir la hauteur que donnent ses options, comme celles d'une vue table (voir « Hauteur des lignes » de `table-view`). Dans une table dont les cellules se modifient, cette hauteur SHALL être un minimum : une ligne reste assez haute pour ses champs et pour ses zones de texte. Dans une ligne plus haute que ses champs, ils SHALL être centrés en hauteur, comme l'icône de l'objet ; si c'est une zone de texte qui l'agrandit, ils SHALL être à la hauteur de sa première ligne.
+
+#### Scenario: Table en textes aux grandes lignes
+- **WHEN** dans un test sans écran, la section table des lignes déclare `"rowHeight": "large"`, et que leur table est en textes
+- **THEN** ses lignes ont 36 points de haut
+
+#### Scenario: Table modifiable
+- **WHEN** dans un test sans écran, les cellules de cette table se modifient, et que sa section déclare `normal` puis `large`
+- **THEN** ses lignes ont la hauteur de leurs champs, puis 36 points
+
+#### Scenario: Champs d'une grande ligne
+- **WHEN** dans un test sans écran, les cellules de cette table se modifient, et que sa section déclare `large`
+- **THEN** le champ et la case à cocher d'une ligne sont au milieu de sa hauteur

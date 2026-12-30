@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.62",
+  "formatVersion": "0.63",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -899,6 +899,24 @@
       { "_type_": "ElementLabel", "element": "TableSection.keepSettings", "texts": [
           { "lang": "fr", "text": "Garder les réglages" },
           { "lang": "en", "text": "Keep settings" } ] },
+      { "_type_": "ElementLabel", "element": "TableSection.striped", "texts": [
+          { "lang": "fr", "text": "Fond alterné" },
+          { "lang": "en", "text": "Alternate rows" } ] },
+      { "_type_": "ElementLabel", "element": "TableSection.rowHeight", "texts": [
+          { "lang": "fr", "text": "Hauteur des lignes" },
+          { "lang": "en", "text": "Row height" } ] },
+      { "_type_": "ElementLabel", "element": "RowHeight.compact", "texts": [
+          { "lang": "fr", "text": "Serrée" },
+          { "lang": "en", "text": "Compact" } ] },
+      { "_type_": "ElementLabel", "element": "RowHeight.normal", "texts": [
+          { "lang": "fr", "text": "Normale" },
+          { "lang": "en", "text": "Normal" } ] },
+      { "_type_": "ElementLabel", "element": "RowHeight.medium", "texts": [
+          { "lang": "fr", "text": "Moyenne" },
+          { "lang": "en", "text": "Medium" } ] },
+      { "_type_": "ElementLabel", "element": "RowHeight.large", "texts": [
+          { "lang": "fr", "text": "Grande" },
+          { "lang": "en", "text": "Large" } ] },
       { "_type_": "ElementLabel", "element": "TableSection.preparedFilters", "texts": [
           { "lang": "fr", "text": "Filtres préparés" },
           { "lang": "en", "text": "Prepared filters" } ] },
@@ -2989,6 +3007,8 @@
           { "_type_": "Field", "path": "movable" },
           { "_type_": "Field", "path": "columnChoice" },
           { "_type_": "Field", "path": "keepSettings" },
+          { "_type_": "Field", "path": "striped" },
+          { "_type_": "Field", "path": "rowHeight" },
           { "_type_": "Tabs", "tabs": [
               { "label": "onglet-colonnes", "elements": [
                   { "_type_": "Field", "path": "columns",

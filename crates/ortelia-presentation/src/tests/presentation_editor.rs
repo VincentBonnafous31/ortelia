@@ -33,7 +33,9 @@ use crate::tests::model_editor::{
 use crate::tests::saving::answer;
 use crate::tree::selection_tests::highlighted;
 use crate::tree::tests::{labels, row as tree_row, select_row, tree};
-use crate::{AppState, ContentCell, FormRef, FormSide, Intent, TableIntent, TreeButtons};
+use crate::{
+    AppState, ContentCell, FormRef, FormSide, Intent, RowHeight, TableIntent, TreeButtons,
+};
 
 const ROOT: &str = "Présentation : Racine";
 const DIRECTORY: &str = "Présentation : Annuaire";
@@ -122,6 +124,8 @@ fn presentation_of_a_class() {
             "Déplacer",
             "Choisir les colonnes",
             "Garder les réglages",
+            "Fond alterné",
+            "Hauteur des lignes",
             "|Colonnes*|Filtres préparés|Tri|",
             "<Colonnes>",
         ]
@@ -1232,6 +1236,7 @@ fn options_checked(state: &AppState) -> Vec<&'static str> {
         "Déplacer",
         "Choisir les colonnes",
         "Garder les réglages",
+        "Fond alterné",
     ];
     (options.into_iter())
         .filter(|label| {
@@ -1257,6 +1262,46 @@ fn options_of_a_table() {
     applied(&mut state);
     assert_eq!(table(&state).filter(), None);
     assert_eq!(table(&state).counter().as_deref(), Some("10"));
+}
+
+/// What the height of the rows shows, in the table section shown.
+fn height_chosen(state: &AppState) -> String {
+    field(
+        state,
+        At::Shown,
+        "Hauteur des lignes",
+        |form, cell| match cell {
+            FormCell::Widget(widget) => match form.value(widget) {
+                FieldValue::Choice { text, .. } => text,
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        },
+    )
+}
+
+/// Scenario "Grandes lignes sans fond alterné".
+#[test]
+fn look_of_the_rows() {
+    let (_dir, mut state) = directory();
+    let look = |state: &AppState| (table(state).row_height(), table(state).is_striped());
+    assert_eq!(look(&state), (RowHeight::Normal, true));
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    choose_entry(editor, At::Shown, "Hauteur des lignes", "Grande");
+    // Without value in the file, the box is not checked: checked, then unchecked.
+    for _ in 0..2 {
+        change(editor, At::Shown, "Fond alterné", |form, field| {
+            form.toggle_intent(field)
+        });
+    }
+    applied(&mut state);
+    assert_eq!(look(&state), (RowHeight::Large, false));
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    choose_entry(editor, At::Shown, "Hauteur des lignes", "Serrée");
+    applied(&mut state);
+    assert_eq!(look(&state), (RowHeight::Compact, false));
 }
 
 /// Scenario "Colonnes mises au choix".
@@ -1381,9 +1426,11 @@ fn table_deduced() {
             "Trier",
             "Élargir",
             "Déplacer",
-            "Garder les réglages"
+            "Garder les réglages",
+            "Fond alterné"
         ]
     );
+    assert_eq!(height_chosen(editor), "Normale");
     applied(&mut state);
     assert_eq!(headers(&state).len(), fields.len());
 }

@@ -1,7 +1,7 @@
 //! The cell of a content field: how the objects of its reference are shown, and what a table or a
 //! tree has around them.
 
-use ortelia_config::{ButtonsPlace, CheckedMenuEntry, FormSide, TableOptions};
+use ortelia_config::{ButtonsPlace, CheckedMenuEntry, FormSide, RowHeight, TableOptions};
 use ortelia_model::metamodel::RefId;
 
 use crate::form::tree::TreeHead;
@@ -183,6 +183,18 @@ impl ContentCell {
     /// `true` for a table that shows the headers of its columns.
     pub fn has_header(&self) -> bool {
         self.head().is_some_and(|table| table.options.header)
+    }
+
+    /// `true` for a table one row out of two of which is tinted.
+    pub fn is_striped(&self) -> bool {
+        self.head().is_some_and(|table| table.options.striped)
+    }
+
+    /// The height of the rows of this table, the same for all; the least one if its cells are
+    /// edited in place, whose fields may need more.
+    pub fn row_height(&self) -> RowHeight {
+        self.head()
+            .map_or_else(RowHeight::default, |table| table.options.row_height)
     }
 
     /// `true` if the user changes the width of the columns of this table.
