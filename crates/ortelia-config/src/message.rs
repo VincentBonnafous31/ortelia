@@ -482,6 +482,9 @@ impl ToUserMessage for ConfigError {
             ConfigError::FeatureReference { class, path } => m("config-feature-reference")
                 .text("class", class)
                 .text("path", path),
+            ConfigError::FeatureRemovable { class, path } => m("config-feature-removable")
+                .text("class", class)
+                .text("path", path),
             ConfigError::DuplicateTreeChild { class, path } => m("config-duplicate-tree-child")
                 .text("class", class)
                 .text("path", path),
@@ -1339,6 +1342,10 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::FeatureReference {
             class: s("Class"),
             path: s("superClass"),
+        },
+        ConfigError::FeatureRemovable {
+            class: s("Personne"),
+            path: s("nom"),
         },
         ConfigError::UnknownSortColumn {
             class: class.clone(),

@@ -55,6 +55,7 @@ use ortelia_model::validation::{Edits, Problem, Severity};
 
 use crate::broker::Event;
 use crate::images::Images;
+use crate::kept_lists::KeptLists;
 use crate::labels::LabelLookup;
 use crate::menu::NodeBuilder;
 use crate::object_icon::ObjectIcon;
@@ -143,6 +144,8 @@ pub struct FormView {
     drafts_revision: u64,
     /// `true` once a draft was given up, until the application reads it to open its dialog.
     content_reset: bool,
+    /// The lists whose objects are not deleted one by one, built with the forms.
+    kept_lists: KeptLists,
     /// The form of each class whose objects a content shows in their form, built with the forms:
     /// one per class, even for a class that contains itself, and another one for its nodes in a
     /// tree.
@@ -477,6 +480,7 @@ impl FormView {
             drafts: Vec::new(),
             drafts_revision: 0,
             content_reset: false,
+            kept_lists: KeptLists::default(),
             object_grids: Vec::new(),
             prepared: Vec::new(),
             per_object: Vec::new(),
@@ -669,6 +673,7 @@ impl FormView {
             .map(|class| app.tree_children(model, self.set, class.id()))
             .collect();
         let children = &self.tree_children;
+        self.kept_lists = KeptLists::new(app, model, self.set);
         self.object_grids =
             content::object_grids(app, model, self.set, &self.forms.grids(), children, lookup);
         let grids = self.grids();

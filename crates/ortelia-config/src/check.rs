@@ -247,6 +247,19 @@ impl CheckedApp {
             p.features.iter().find(|f| f.feature == feature)
         })
     }
+
+    /// `false` if the objects that `reference` of an object of `class` contains are not deleted one
+    /// by one: its description says so.
+    pub fn is_removable(
+        &self,
+        model: &Model,
+        set: SetId,
+        class: ClassId,
+        reference: RefId,
+    ) -> bool {
+        self.feature_of(model, set, class, Feature::Reference(reference))
+            .is_none_or(|feature| feature.removable)
+    }
 }
 
 /// The section of the nearest class that declares it, `class` itself then its ancestors,

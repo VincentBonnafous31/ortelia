@@ -21,10 +21,14 @@ pub(crate) const LABEL_ICON_TREE: &str = "Libellé / Icône / Style / Arbre";
 pub(crate) const TABLE: &str = "Table";
 pub(crate) const BEHAVIOR: &str = "Comportement des champs";
 
-/// The window of design of the application `app`.
-fn design_of(app: &std::path::Path) -> AppState {
+/// The window of design of the application `app`, repaired if it does not open.
+pub(crate) fn design_of(app: &std::path::Path) -> AppState {
     let mut state = AppState::open(app);
-    state.dispatch(Intent::ToggleDesign);
+    let enter = match state.can_repair() {
+        true => Intent::Repair,
+        false => Intent::ToggleDesign,
+    };
+    state.dispatch(enter);
     let mut design = state.design.take().expect("design mode").state;
     assert!(
         design.open_errors().is_empty(),

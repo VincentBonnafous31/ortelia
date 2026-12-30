@@ -10,9 +10,9 @@ use crate::chooser::{ChooserIntent, ChooserRef};
 use crate::creator::{CreatorIntent, CreatorRef};
 use crate::form::{FormIntent, FormRef, Owner};
 use crate::image_chooser::{ImageChooserIntent, ImageChooserRef, OpenRequest};
-use crate::label_sync::Followed;
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
+use crate::sync::Followed;
 use crate::{chooser, creator, form, image_chooser};
 
 impl AppState {

@@ -116,7 +116,11 @@ Un titre ou un menu cite un texte par sa clé. Le bouton `+` après le champ cr�
 
 ### Présenter les classes
 
-Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ ; on peut en cocher pour plusieurs classes avant d'appliquer. Chaque classe qui a une présentation a alors son nœud sous celui-ci, dont le formulaire montre les sections en onglets. Un double-clic sur la ligne d'une classe ouvre ce nœud, et propose d'abord d'appliquer s'il reste des modifications.
+Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ ; on peut en cocher pour plusieurs classes avant d'appliquer. Chaque classe a son nœud sous celui-ci, dont le formulaire montre les sections en onglets. Un double-clic sur la ligne d'une classe ouvre ce nœud, et propose d'abord d'appliquer s'il reste des modifications.
+
+Ces présentations suivent le modèle : celle d'une classe naît avec elle, sans section, et disparaît avec elle ; elle ne se supprime pas seule. Pour une application plus ancienne, **Synchroniser les présentations…** crée celles qui manquent, et supprime celles dont la classe n'existe plus.
+
+Un **jeu de présentations**, lui, ne contient que les classes qu'il présente autrement : cocher une case y ajoute une classe, et **Supprimer** l'en retire.
 
 Ailleurs, une table a souvent une fiche : un clic ne fait que sélectionner la ligne, les flèches passent à la voisine, et tout se modifie dans la fiche. Tirer la séparation donne plus de place à l'une ou à l'autre.
 
@@ -254,7 +258,7 @@ Nœud **Libellés** : remplacer les noms par les textes voulus dans les colonnes
 
 Nœud **Présentations** : la table a une ligne par classe.
 
-1. Cocher **Arbre** pour `Racine` ; **Icône** et **Arbre** pour `Annuaire` ; **Libellé**, **Icône**, **Formulaire** et **Table** pour `Personne`. Appliquer : chaque classe a son nœud sous **Présentations**, et ses sections sont déjà remplies, sauf l'icône.
+1. Cocher **Arbre** pour `Racine` ; **Icône** et **Arbre** pour `Annuaire` ; **Libellé**, **Icône**, **Formulaire** et **Table** pour `Personne`. Appliquer : les sections sont déjà remplies, sauf l'icône. Chaque classe a son nœud sous **Présentations**.
 2. Double-clic sur `Annuaire`, onglet **Libellé / Icône / Style / Arbre** : bouton `…` de **Icône par défaut**, onglet **Bibliothèque**, choisir `carnet`. Appliquer.
 3. Nœud **Présentation : Personne**, même onglet : choisir `personne` de la même façon ; le chemin proposé pour le libellé est `nom`. Appliquer.
 4. Nœud **Icônes** : renommer l'identifiant `carnet` en `annuaire`. Appliquer. La présentation suit.
@@ -362,7 +366,7 @@ Nœud **Styles**, en ajouter cinq, puis appliquer :
 | `alerte-orange` | | `#e8842c` | |
 | `alerte-rouge` | | `#b3261e` | **Gras** |
 
-Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet **Bibliothèque**, avec leur couleur. Cocher une première section d'une classe, puis double-cliquer sur sa ligne et répondre **Appliquer** : son nœud s'ouvre, et le reste se règle dans ses onglets. Appliquer après chaque classe.
+Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet **Bibliothèque**, avec leur couleur. Double-cliquer sur la ligne d'une classe : son nœud s'ouvre, et tout se règle dans ses onglets. Appliquer après chaque classe.
 
 **`Reseau`**, onglet **Libellé / Icône / Style / Arbre** : cocher **Icône** (`carte`, bleu), **Libellé** et **Arbre**, déjà remplis. Pour chacun des deux enfants de l'arbre, cocher **Nœud intermédiaire** et choisir son icône : `relais radio`, vert, pour `stations` ; `avertissement`, vert, pour `zones`. L'arbre aura ainsi un nœud par liste. (**Remplacer par ses enfants** saute un niveau : cochée pour `stations`, cette case montre directement les équipements, sans ligne pour les stations.)
 

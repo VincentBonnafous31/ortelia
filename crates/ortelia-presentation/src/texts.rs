@@ -343,14 +343,27 @@ pub enum Message<'a> {
     SyncLabelsAction,
     SyncLabels,
     SyncApply,
-    SyncUpToDate,
-    SyncMissing {
+    SyncLabelsUpToDate,
+    SyncLabelsMissing {
         count: usize,
     },
-    SyncStray {
+    SyncLabelsStray {
         count: usize,
     },
-    SyncUnused {
+    SyncLabelsUnused {
+        count: usize,
+    },
+    /// The action `SyncPresentations`, and what its dialog has of its own.
+    SyncPresentationsAction,
+    SyncPresentations,
+    SyncPresentationsUpToDate,
+    SyncPresentationsMissing {
+        count: usize,
+    },
+    SyncPresentationsStray {
+        count: usize,
+    },
+    SyncPresentationsAmbiguous {
         count: usize,
     },
     /// The action `ImportModel`; for its dialog, see [`ImportText`].
@@ -432,6 +445,10 @@ pub enum Message<'a> {
     DeleteReferrers,
     /// The labels of elements deleted with them.
     DeleteLabels {
+        count: usize,
+    },
+    /// The default presentations of classes deleted with them.
+    DeletePresentations {
         count: usize,
     },
     DeleteReferrer {
@@ -594,10 +611,16 @@ impl Message<'_> {
             Message::SyncLabelsAction => "action-sync-labels",
             Message::SyncLabels => "dialog-sync-labels",
             Message::SyncApply => "sync-labels-apply",
-            Message::SyncUpToDate => "sync-labels-up-to-date",
-            Message::SyncMissing { .. } => "sync-labels-missing",
-            Message::SyncStray { .. } => "sync-labels-stray",
-            Message::SyncUnused { .. } => "sync-labels-unused",
+            Message::SyncLabelsUpToDate => "sync-labels-up-to-date",
+            Message::SyncLabelsMissing { .. } => "sync-labels-missing",
+            Message::SyncLabelsStray { .. } => "sync-labels-stray",
+            Message::SyncLabelsUnused { .. } => "sync-labels-unused",
+            Message::SyncPresentationsAction => "action-sync-presentations",
+            Message::SyncPresentations => "dialog-sync-presentations",
+            Message::SyncPresentationsUpToDate => "sync-presentations-up-to-date",
+            Message::SyncPresentationsMissing { .. } => "sync-presentations-missing",
+            Message::SyncPresentationsStray { .. } => "sync-presentations-stray",
+            Message::SyncPresentationsAmbiguous { .. } => "sync-presentations-ambiguous",
             Message::ImportModelAction => "action-import-model",
             Message::Calendar => "calendar-open",
             Message::PreviousMonth => "calendar-previous-month",
@@ -633,6 +656,7 @@ impl Message<'_> {
             Message::DeleteManyWithContent { .. } => "delete-many-with-content",
             Message::DeleteReferrers => "delete-referrers",
             Message::DeleteLabels { .. } => "delete-labels",
+            Message::DeletePresentations { .. } => "delete-presentations",
             Message::DeleteReferrer { .. } => "delete-referrer",
             Message::DeleteReferrerReadOnly { .. } => "delete-referrer-read-only",
             Message::DeleteClearButton => "button-delete-clear",
@@ -660,10 +684,14 @@ impl Message<'_> {
             | Message::ValidationErrors { count }
             | Message::ValidationWarnings { count }
             | Message::ValidationInfos { count }
-            | Message::SyncMissing { count }
-            | Message::SyncStray { count }
-            | Message::SyncUnused { count }
+            | Message::SyncLabelsMissing { count }
+            | Message::SyncLabelsStray { count }
+            | Message::SyncLabelsUnused { count }
+            | Message::SyncPresentationsMissing { count }
+            | Message::SyncPresentationsStray { count }
+            | Message::SyncPresentationsAmbiguous { count }
             | Message::DeleteLabels { count }
+            | Message::DeletePresentations { count }
             | Message::DeleteMany { count }
             | Message::DeleteManyWithContent { count } => {
                 args.set("count", count);
@@ -849,7 +877,10 @@ impl Message<'_> {
             | Message::SyncLabelsAction
             | Message::SyncLabels
             | Message::SyncApply
-            | Message::SyncUpToDate
+            | Message::SyncLabelsUpToDate
+            | Message::SyncPresentationsAction
+            | Message::SyncPresentations
+            | Message::SyncPresentationsUpToDate
             | Message::ImportModelAction
             | Message::Calendar
             | Message::PreviousMonth

@@ -35,6 +35,7 @@ use ortelia_model::validation::Severity;
 
 use crate::broker::Event;
 use crate::images::Images;
+use crate::kept_lists::KeptLists;
 use crate::labels::LabelLookup;
 use crate::object_at_path;
 use crate::object_icon::{IconImage, ObjectIcon, ObjectIcons};
@@ -148,6 +149,8 @@ impl VisibleRows for Vec<TreeRow> {
 #[derive(Debug)]
 pub struct TreeView {
     id: String,
+    /// The lists whose objects are not deleted one by one, for the action `Delete`.
+    kept_lists: KeptLists,
     /// The single containment references from the root to the start object.
     data: Vec<RefId>,
     /// The child references of each class of the model, by the index of the class; none for a
@@ -202,6 +205,10 @@ pub struct TreeView {
 }
 
 impl TreeView {
+    pub(crate) fn kept_lists(&self) -> &KeptLists {
+        &self.kept_lists
+    }
+
     /// The tree of the tree view `view` of `app`. The labels of the classes whose objects it
     /// can show are looked up in the language of `lookup`, as by [`TreeView::relabel`].
     pub fn new(
@@ -234,6 +241,7 @@ impl TreeView {
         label_groups(&mut children, model, lookup);
         TreeView {
             id: view.id.clone(),
+            kept_lists: KeptLists::new(app, model, view.set),
             data: view.data.clone(),
             icons: ObjectIcons::new(app, model, view.set, &classes),
             labels: ObjectLabels::new(app, model, view.set, classes, lookup),

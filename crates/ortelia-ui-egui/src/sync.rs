@@ -1,11 +1,11 @@
-//! The drawing of the dialog of the synchronization of the labels: a modal dialog with a checkbox
-//! per group of gaps, the lines of the group below it, then the buttons.
+//! The drawing of the dialog of a synchronization, of the labels or of the presentations: a modal
+//! dialog with a checkbox per group of gaps, the lines of the group below it, then the buttons.
 //!
 //! Drawing only: the groups, their texts and the state of « Synchroniser » come from the
-//! presentation (`LabelSyncRef`), and every click becomes an intent.
+//! presentation (`SyncRef`), and every click becomes an intent.
 
 use egui::{Key, Layout, Modifiers};
-use ortelia_presentation::{Intent, LabelSyncIntent, LabelSyncRef};
+use ortelia_presentation::{Intent, SyncIntent, SyncRef};
 
 use crate::scope;
 
@@ -16,9 +16,9 @@ const GROUPS_HEIGHT: f32 = 300.0;
 
 /// Draws the dialog; gives the intents of the user. Escape closes it, but not a click outside,
 /// which would lose the checkboxes, as in the creation dialog.
-pub(crate) fn draw_label_sync(ctx: &egui::Context, sync: LabelSyncRef<'_>) -> Vec<Intent> {
+pub(crate) fn draw_sync(ctx: &egui::Context, sync: SyncRef<'_>) -> Vec<Intent> {
     let mut intents = Vec::new();
-    let response = egui::Modal::new(scope::id(ctx, "label_sync")).show(ctx, |ui| {
+    let response = egui::Modal::new(scope::id(ctx, "sync")).show(ctx, |ui| {
         ui.set_width(WIDTH);
         ui.heading(sync.title());
         ui.separator();
@@ -52,7 +52,7 @@ pub(crate) fn draw_label_sync(ctx: &egui::Context, sync: LabelSyncRef<'_>) -> Ve
                             // dropped.
                             let mut checked = group.checked;
                             if ui.checkbox(&mut checked, &group.text).clicked() {
-                                intents.push(sync.intent(LabelSyncIntent::Toggle(group.group)));
+                                intents.push(sync.intent(SyncIntent::Toggle(group.group)));
                             }
                             return;
                         };
@@ -66,18 +66,18 @@ pub(crate) fn draw_label_sync(ctx: &egui::Context, sync: LabelSyncRef<'_>) -> Ve
         // before it.
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button(sync.cancel_text()).clicked() {
-                intents.push(sync.intent(LabelSyncIntent::Cancel));
+                intents.push(sync.intent(SyncIntent::Cancel));
             }
             if sync.up_to_date().is_none() {
                 let apply = egui::Button::new(sync.apply_text());
                 if ui.add_enabled(sync.can_apply(), apply).clicked() {
-                    intents.push(sync.intent(LabelSyncIntent::Apply));
+                    intents.push(sync.intent(SyncIntent::Apply));
                 }
             }
         });
     });
     if response.is_top_modal && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-        intents.push(sync.intent(LabelSyncIntent::Cancel));
+        intents.push(sync.intent(SyncIntent::Cancel));
     }
     intents
 }

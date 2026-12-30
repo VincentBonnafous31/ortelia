@@ -296,7 +296,9 @@ fn buttons(state: &AppState, name: &str) -> Vec<(String, bool)> {
     let mut shown: Vec<(String, bool)> = (buttons.add.iter())
         .map(|add| (add.class.unwrap_or("+").to_owned(), add.intent.is_some()))
         .collect();
-    shown.push(("remove".to_owned(), buttons.remove.is_some()));
+    if let Some(remove) = &buttons.remove {
+        shown.push(("remove".to_owned(), remove.is_some()));
+    }
     if let Some([up, down]) = &buttons.moves {
         shown.push(("up".to_owned(), up.is_some()));
         shown.push(("down".to_owned(), down.is_some()));
@@ -311,7 +313,10 @@ fn enabled(texts: &[(&str, bool)]) -> Vec<(String, bool)> {
 /// A click on the button that removes the row selected of the labels.
 fn remove_selected(state: &mut AppState) {
     let buttons = form(state, FORM).table_buttons(&content(state, "items"));
-    run(state, buttons.expect("buttons").remove.expect("enabled"));
+    run(
+        state,
+        buttons.expect("buttons").remove.flatten().expect("enabled"),
+    );
 }
 
 /// The name of the label whose row is to show.

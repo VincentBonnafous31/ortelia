@@ -8,6 +8,7 @@
 
 use ortelia_config::{CheckedApp, ChooserId, ChooserSource};
 use ortelia_model::metamodel::{AttrId, ClassId};
+use ortelia_model::naming::join;
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 
@@ -20,6 +21,19 @@ use ortelia_service::app::AppContext;
 pub(crate) struct Renaming {
     pub(crate) object: ObjectId,
     pub(crate) name: String,
+}
+
+impl Renaming {
+    /// The full name that the object will have.
+    pub(crate) fn full_name(&self, store: &Store) -> String {
+        match store
+            .container(self.object)
+            .and_then(|c| store.full_name(c.0))
+        {
+            Some(parent) => join(&[parent.as_str(), self.name.as_str()]),
+            None => self.name.clone(),
+        }
+    }
 }
 
 /// The new text of a path that goes through an object renamed.

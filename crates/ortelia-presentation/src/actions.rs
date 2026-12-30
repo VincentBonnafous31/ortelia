@@ -22,7 +22,7 @@ use ortelia_model::metamodel::{ClassId, RefId};
 use ortelia_model::store::{ObjectId, Position, Store};
 use ortelia_service::app::AppContext;
 
-use crate::label_sync::element_label_class;
+use crate::kept_lists::KeptLists;
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
 use crate::menu::{self, MenuNode};
@@ -31,6 +31,7 @@ use crate::object_label::ObjectLabels;
 use crate::selection::Selected;
 use crate::sources::SourceFlags;
 use crate::state::{DialogKind, OpenedApp};
+use crate::sync::Companions;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::{AppState, Intent, LinkFate, broker, sources};
 
@@ -122,6 +123,7 @@ pub(crate) fn default_text(kind: CheckedActionKind) -> Option<Message<'static>> 
         CheckedActionKind::Quit => Message::Quit,
         CheckedActionKind::ToggleDesign => Message::ToggleDesignAction,
         CheckedActionKind::SyncLabels => Message::SyncLabelsAction,
+        CheckedActionKind::SyncPresentations => Message::SyncPresentationsAction,
         CheckedActionKind::ImportModel => Message::ImportModelAction,
         CheckedActionKind::Source { op, .. } => match op {
             SourceOp::New => Message::NewSourceAction,
@@ -185,15 +187,19 @@ pub(crate) enum ActionTarget {
     ImportModel { model: ObjectId },
 }
 
-/// The widget that proposes an action, as the action sees it.
+/// The widget that proposes an action, as the action sees it, with the lists whose objects it
+/// does not delete.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum ActionScope {
+pub(crate) enum ActionScope<'a> {
     /// A table: the creations go in its list, this reference of this object; `None` if the object
     /// that would hold it is missing.
-    Table { list: Option<(ObjectId, RefId)> },
+    Table {
+        list: Option<(ObjectId, RefId)>,
+        kept_lists: &'a KeptLists,
+    },
     /// A tree: the creations go under the object selected, or in the list of the intermediate
     /// node selected.
-    Tree,
+    Tree { kept_lists: &'a KeptLists },
 }
 
 /// What `action` does in the widget `scope` whose selection is `selected`; `None` if it does not
@@ -202,7 +208,7 @@ pub(crate) enum ActionScope {
 /// toolbar computes it at each frame. `flags`: what the document does not say of the sources.
 pub(crate) fn target(
     action: CheckedActionKind,
-    scope: ActionScope,
+    scope: ActionScope<'_>,
     selected: Selected<'_>,
     context: &AppContext,
     flags: SourceFlags<'_>,
@@ -218,11 +224,11 @@ pub(crate) fn target(
         } => {
             let parent = match scope {
                 // The object that holds the list, whatever the selection.
-                ActionScope::Table { list } => {
+                ActionScope::Table { list, .. } => {
                     let (parent, list) = list?;
                     (list == reference).then_some(parent)?
                 }
-                ActionScope::Tree => match selected {
+                ActionScope::Tree { .. } => match selected {
                     // An intermediate node: only the creations in its list.
                     Selected::List {
                         parent,
@@ -243,7 +249,7 @@ pub(crate) fn target(
             })
         }
         CheckedActionKind::Delete { class } => {
-            deletion_applies(class, selected, context).then(|| ActionTarget::Delete {
+            deletion_applies(class, scope, selected, context).then(|| ActionTarget::Delete {
                 objects: selected
                     .objects()
                     .into_iter()
@@ -260,7 +266,8 @@ pub(crate) fn target(
         CheckedActionKind::SaveAll
         | CheckedActionKind::Quit
         | CheckedActionKind::ToggleDesign
-        | CheckedActionKind::SyncLabels => None,
+        | CheckedActionKind::SyncLabels
+        | CheckedActionKind::SyncPresentations => None,
         // The source named, or that of the selection.
         CheckedActionKind::Source { op, source } => {
             let source = source.or_else(|| sources::source_of(selected, context))?;
@@ -274,13 +281,13 @@ pub(crate) fn target(
 /// asks it at each frame, maybe for 100 000 objects selected.
 pub(crate) fn applies(
     action: CheckedActionKind,
-    scope: ActionScope,
+    scope: ActionScope<'_>,
     selected: Selected<'_>,
     context: &AppContext,
     flags: SourceFlags<'_>,
 ) -> bool {
     match action {
-        CheckedActionKind::Delete { class } => deletion_applies(class, selected, context),
+        CheckedActionKind::Delete { class } => deletion_applies(class, scope, selected, context),
         CheckedActionKind::Create { .. }
         | CheckedActionKind::ImportModel
         | CheckedActionKind::Source { .. } => {
@@ -290,25 +297,34 @@ pub(crate) fn applies(
         CheckedActionKind::SaveAll
         | CheckedActionKind::Quit
         | CheckedActionKind::ToggleDesign
-        | CheckedActionKind::SyncLabels => false,
+        | CheckedActionKind::SyncLabels
+        | CheckedActionKind::SyncPresentations => false,
     }
 }
 
 /// A deletion applies to a selection with at least one object alive, and whose objects alive are
 /// all of `class`, if given, and not the root, nor in the branch of a source in read-only mode,
-/// nor holding such a branch, nor the object of a source whose branch is a single reference.
+/// nor holding such a branch, nor the object of a source whose branch is a single reference, nor of
+/// a list whose objects are not deleted one by one.
 /// The objects dead were deleted by a transaction not prepared yet.
-fn deletion_applies(class: Option<ClassId>, selected: Selected<'_>, context: &AppContext) -> bool {
+fn deletion_applies(
+    class: Option<ClassId>,
+    scope: ActionScope<'_>,
+    selected: Selected<'_>,
+    context: &AppContext,
+) -> bool {
     let document = context.document();
     let store = document.store();
     let model = document.model();
     let root = store.root();
+    let (ActionScope::Table { kept_lists, .. } | ActionScope::Tree { kept_lists }) = scope;
     selected.any(|obj| store.is_alive(obj))
         && selected.all(|obj| {
             !store.is_alive(obj)
                 || (Some(obj) != root
                     && class.is_none_or(|class| model.is_subclass_of(store.class_of(obj), class))
-                    && context.can_delete(obj))
+                    && context.can_delete(obj)
+                    && !kept_lists.holds(store, obj))
         })
 }
 
@@ -332,8 +348,8 @@ fn has_content(store: &Store, objects: &[ObjectId]) -> bool {
 pub(crate) struct PendingDeletion {
     view: String,
     objects: Vec<ObjectId>,
-    /// Their labels, deleted with them and not listed.
-    labels: Vec<ObjectId>,
+    /// Their labels and their default presentations, deleted with them and not listed.
+    companions: Companions,
     referrers: Vec<Referrer>,
     targets: HashSet<ObjectId>,
 }
@@ -345,31 +361,26 @@ impl PendingDeletion {
     /// nothing is walked.
     fn new(context: &AppContext, view: &str, objects: Vec<ObjectId>) -> PendingDeletion {
         let store = context.document().store();
-        let found = store.referrers(&objects);
-        let label_class = element_label_class(store.model());
-        let mut labels = Vec::new();
-        let referrers = found
-            .found
-            .into_iter()
+        let mut found = store.referrers(&objects);
+        let companions = Companions::of(context, &found.found);
+        if !companions.is_empty() {
+            // What they hold leaves with them, and they may be designated too.
+            let leaving: Vec<ObjectId> = (objects.iter().copied())
+                .chain(companions.objects())
+                .collect();
+            found = store.referrers(&leaving);
+        }
+        let referrers = (found.found.into_iter())
             .map(|(obj, reference)| Referrer {
                 obj,
                 reference,
                 read_only: context.is_read_only(obj),
             })
-            .filter(|referrer| {
-                let label =
-                    !referrer.read_only && label_class == Some(store.class_of(referrer.obj));
-                // By its element and by its class: found twice, one after the other.
-                if label && labels.last() != Some(&referrer.obj) {
-                    labels.push(referrer.obj);
-                }
-                !label
-            })
             .collect();
         PendingDeletion {
             view: view.to_owned(),
             objects,
-            labels,
+            companions,
             referrers,
             targets: found.targets,
         }
@@ -396,7 +407,7 @@ struct Referrer {
 /// The actions of a view of `app`, and the selection that they see: for a right click on `row`
 /// if `context` is `Some(row)`.
 struct ViewActions<'a> {
-    scope: ActionScope,
+    scope: ActionScope<'a>,
     selected: Selected<'a>,
     toolbar: &'a [CheckedMenuEntry],
     context_menu: &'a [CheckedMenuEntry],
@@ -410,6 +421,7 @@ fn view_actions<'a>(
         ViewContent::Table(table) => Some(ViewActions {
             scope: ActionScope::Table {
                 list: table.holder(),
+                kept_lists: table.kept_lists(),
             },
             selected: match context {
                 Some(row) => table.selected_after_context_click(row),
@@ -419,7 +431,9 @@ fn view_actions<'a>(
             context_menu: table.context_menu(),
         }),
         ViewContent::Tree(tree) => Some(ViewActions {
-            scope: ActionScope::Tree,
+            scope: ActionScope::Tree {
+                kept_lists: tree.kept_lists(),
+            },
             selected: match context {
                 Some(row) => tree.selected_after_context_click(row),
                 None => tree.selected(),
@@ -669,7 +683,7 @@ impl AppState {
         let Some(PendingDeletion {
             view,
             objects,
-            labels,
+            companions,
             referrers,
             targets,
         }) = self.pending_deletion.take()
@@ -698,7 +712,7 @@ impl AppState {
         };
         let alive: Vec<ObjectId> = objects
             .into_iter()
-            .chain(labels)
+            .chain(companions.objects())
             .filter(|&obj| store.is_alive(obj))
             .collect();
         // The references of a read-only source are never emptied: the deletion leaves them
@@ -775,9 +789,13 @@ impl AppState {
             }),
         };
         let mut lines = vec![question];
-        let count = pending.labels.len();
+        let count = pending.companions.labels.len();
         if count > 0 {
             lines.push(text(&Message::DeleteLabels { count }));
+        }
+        let count = pending.companions.presentations.len();
+        if count > 0 {
+            lines.push(text(&Message::DeletePresentations { count }));
         }
         if pending.referrers.is_empty() {
             return lines;

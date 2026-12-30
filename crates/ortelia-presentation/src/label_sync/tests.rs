@@ -6,10 +6,10 @@ use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
 use super::*;
-use crate::LinkFate;
 use crate::chooser::tests::store;
 use crate::form::FormIntent;
 use crate::menu::MenuNode;
+use crate::sync::{SyncGroup, SyncIntent, SyncSubject, applies};
 use crate::test_support::{form, presentation_of};
 use crate::tests::config_paths::{
     At, apply, content, design, directory_with, follow, model_edited, no_problem,
@@ -25,6 +25,7 @@ use crate::tests::model_editor::{
     FORM, ask_deletion, attr, choose, create_in, field_problem_lines, form_intent, problems,
     rename, select, type_and_leave, unfold,
 };
+use crate::{AppState, Intent, LinkFate};
 
 const LABELS: &str = "Libellés";
 
@@ -386,7 +387,7 @@ fn message_of_a_constraint() {
 // --- The dialog ---
 
 fn applicable(state: &AppState) -> bool {
-    applies(state.app.as_ref().expect("app"))
+    applies(SyncSubject::Labels, state.app.as_ref().expect("app"))
 }
 
 /// `true` if the button of the toolbar of the labels, selected, is active.
@@ -404,14 +405,17 @@ fn button_active(state: &AppState) -> bool {
     else {
         panic!("{nodes:?}")
     };
-    assert_eq!((*label, intent), ("Synchroniser…", &Intent::SyncLabels));
+    assert_eq!(
+        (*label, intent),
+        ("Synchroniser…", &Intent::OpenSync(SyncSubject::Labels))
+    );
     assert_eq!(*enabled, applicable(state));
     *enabled
 }
 
 /// The groups of the dialog open: their texts, whether they are checked, their lines.
 fn groups(state: &AppState) -> Vec<(String, bool, Vec<String>)> {
-    let sync = state.label_sync().expect("the dialog");
+    let sync = state.sync().expect("the dialog");
     (sync.groups().into_iter())
         .map(|g| {
             let lines = g.lines.into_iter().map(str::to_owned).collect();
@@ -420,8 +424,8 @@ fn groups(state: &AppState) -> Vec<(String, bool, Vec<String>)> {
         .collect()
 }
 
-fn send(state: &mut AppState, intent: LabelSyncIntent) {
-    state.dispatch(Intent::LabelSync(intent));
+fn send(state: &mut AppState, intent: SyncIntent) {
+    state.dispatch(Intent::Sync(intent));
     state.prepare();
 }
 
@@ -431,7 +435,7 @@ fn send(state: &mut AppState, intent: LabelSyncIntent) {
 fn directory_synchronized() {
     let (_dir, mut state) = editor();
     let before = revision(&state);
-    state.dispatch(Intent::SyncLabels);
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
     let missing = ["Racine.annuaire", "Annuaire.personnes"].map(str::to_owned);
     let expected = (
         "Créer 2 libellés manquants".to_owned(),
@@ -439,7 +443,7 @@ fn directory_synchronized() {
         missing.to_vec(),
     );
     assert_eq!(groups(&state), [expected]);
-    let sync = state.label_sync().expect("the dialog");
+    let sync = state.sync().expect("the dialog");
     assert_eq!(
         (sync.title(), sync.up_to_date()),
         ("Synchroniser les libellés", None)
@@ -450,23 +454,23 @@ fn directory_synchronized() {
     );
     assert_eq!(revision(&state), before);
 
-    send(&mut state, LabelSyncIntent::Apply);
-    assert!(state.label_sync().is_none());
+    send(&mut state, SyncIntent::Apply);
+    assert!(state.sync().is_none());
     assert_eq!(revision(&state), before + 1);
     let expected = pairs(&[("fr", "personnes"), ("en", "personnes")]);
     assert_eq!(texts(&state, "Annuaire.personnes"), Some(expected));
     let tree = LabelTree::of(store(&state)).expect("labels");
     assert_eq!(tree.items(store(&state)).len(), 23);
 
-    state.dispatch(Intent::SyncLabels);
-    let sync = state.label_sync().expect("the dialog");
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
+    let sync = state.sync().expect("the dialog");
     assert_eq!(sync.up_to_date(), Some("Les libellés sont à jour."));
     assert_eq!(sync.cancel_text(), "Fermer");
     assert!(sync.groups().is_empty() && !sync.can_apply());
-    send(&mut state, LabelSyncIntent::Apply);
-    assert!(state.label_sync().is_some());
-    send(&mut state, LabelSyncIntent::Cancel);
-    assert!(state.label_sync().is_none());
+    send(&mut state, SyncIntent::Apply);
+    assert!(state.sync().is_some());
+    send(&mut state, SyncIntent::Cancel);
+    assert!(state.sync().is_none());
     assert_eq!(revision(&state), before + 1);
 }
 
@@ -481,7 +485,7 @@ fn one_label_in_english() {
     });
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
-    state.dispatch(Intent::SyncLabels);
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
     assert_eq!(groups(&state)[0].0, "Create 1 missing label");
 }
 
@@ -496,7 +500,7 @@ fn stray_labels_and_unused_texts() {
         }
         items(app).push(json!({ "_type_": "TextLabel", "key": "essai", "texts": texts }));
     });
-    state.dispatch(Intent::SyncLabels);
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
     let found = groups(&state);
     let lines = |lines: &[&str]| lines.iter().map(|l| (*l).to_owned()).collect::<Vec<_>>();
     let stray = lines(&["Personne.age", "Personne.nom"]);
@@ -511,26 +515,26 @@ fn stray_labels_and_unused_texts() {
     );
 
     // No box checked: nothing to apply.
-    send(&mut state, LabelSyncIntent::Toggle(LabelGroup::Missing));
-    assert!(state.label_sync().expect("the dialog").can_apply());
-    send(&mut state, LabelSyncIntent::Toggle(LabelGroup::Stray));
-    assert!(!state.label_sync().expect("the dialog").can_apply());
-    send(&mut state, LabelSyncIntent::Toggle(LabelGroup::Stray));
-    send(&mut state, LabelSyncIntent::Apply);
+    send(&mut state, SyncIntent::Toggle(SyncGroup::Missing));
+    assert!(state.sync().expect("the dialog").can_apply());
+    send(&mut state, SyncIntent::Toggle(SyncGroup::Stray));
+    assert!(!state.sync().expect("the dialog").can_apply());
+    send(&mut state, SyncIntent::Toggle(SyncGroup::Stray));
+    send(&mut state, SyncIntent::Apply);
     // The first label of `Personne.nom` stays, with its texts; `essai` too.
     let name = pairs(&[("fr", "Nom"), ("en", "Last name")]);
     assert_eq!(texts(&state, "Personne.nom"), Some(name));
     assert_eq!(texts(&state, "Annuaire.personnes"), None);
-    state.dispatch(Intent::SyncLabels);
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
     let left: Vec<String> = groups(&state).into_iter().map(|(text, ..)| text).collect();
     assert_eq!(
         left,
         ["Créer 2 libellés manquants", "Supprimer 1 texte inutilisé"]
     );
-    send(&mut state, LabelSyncIntent::Toggle(LabelGroup::Unused));
-    send(&mut state, LabelSyncIntent::Apply);
-    state.dispatch(Intent::SyncLabels);
-    let up_to_date = state.label_sync().expect("the dialog").up_to_date();
+    send(&mut state, SyncIntent::Toggle(SyncGroup::Doubtful));
+    send(&mut state, SyncIntent::Apply);
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
+    let up_to_date = state.sync().expect("the dialog").up_to_date();
     assert!(up_to_date.is_some());
 }
 
@@ -566,10 +570,10 @@ fn ambiguous_label_kept() {
             }
         },
     );
-    state.dispatch(Intent::SyncLabels);
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
     let found = groups(&state);
     assert_eq!(found.len(), 1, "{found:?}");
-    send(&mut state, LabelSyncIntent::Apply);
+    send(&mut state, SyncIntent::Apply);
     let expected = pairs(&[("fr", "Ville")]);
     assert_eq!(texts(&state, "Site.ville"), Some(expected));
 }
@@ -581,7 +585,7 @@ fn unused_text_with_a_configuration_in_error() {
         items(app).push(json!({ "_type_": "TextLabel", "key": "essai", "texts": [] }));
     });
     remove_icon(&mut state, "personne");
-    state.dispatch(Intent::SyncLabels);
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
     let found = groups(&state);
     assert_eq!(found.last().expect("a group").2, ["essai"]);
 }
@@ -599,7 +603,7 @@ fn inherited_attribute() {
         },
         |model| classes(model).push(json!({ "name": "Employe", "superClass": "Personne" })),
     );
-    state.dispatch(Intent::SyncLabels);
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
     let found = groups(&state);
     assert_eq!(
         found[0].2,
@@ -616,9 +620,9 @@ fn labels_of_the_directory_made_again() {
         items(app).retain(|label| label["_type_"] == "TextLabel");
     });
     assert_eq!(labels(&state), []);
-    state.dispatch(Intent::SyncLabels);
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
     assert_eq!(groups(&state)[0].0, "Créer 19 libellés manquants");
-    send(&mut state, LabelSyncIntent::Apply);
+    send(&mut state, SyncIntent::Apply);
     assert_eq!(to_translate(&state), ["en"; 19]);
     state.dispatch(Intent::Save);
     assert!(state.dialog().is_none(), "{:?}", state.dialog());
@@ -637,8 +641,8 @@ fn not_with_a_model_in_error() {
     create_named(&mut state, "Classe : Personne", "nouvel-attribut", "nom");
     select(&mut state, LABELS);
     assert!(!button_active(&state));
-    state.dispatch(Intent::SyncLabels);
-    assert!(state.label_sync().is_none());
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
+    assert!(state.sync().is_none());
 }
 
 /// Scenario "Libellés en cours de saisie".
@@ -672,20 +676,20 @@ fn greyed_out_in_an_application() {
         panic!("{entries:?}")
     };
     assert_eq!((*label, *enabled), ("Synchroniser les libellés…", false));
-    state.dispatch(Intent::SyncLabels);
-    assert!(state.label_sync().is_none());
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
+    assert!(state.sync().is_none());
 }
 
 /// Nothing else opens nor changes while the dialog is open.
 #[test]
 fn alone_while_it_is_open() {
     let (_dir, mut state) = editor();
-    state.dispatch(Intent::SyncLabels);
+    state.dispatch(Intent::OpenSync(SyncSubject::Labels));
     assert!(state.window_shortcuts(false).is_empty());
     let before = revision(&state);
     let shown = form(&state, FORM).object();
     state.dispatch(Intent::tree("arbre", crate::tree::TreeIntent::SelectNext));
     assert_eq!(form(&state, FORM).object(), shown);
     assert_eq!(revision(&state), before);
-    assert!(state.label_sync().is_some());
+    assert!(state.sync().is_some());
 }

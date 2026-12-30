@@ -24,6 +24,7 @@ mod icon_names;
 mod image_chooser;
 mod images;
 mod intent;
+mod kept_lists;
 mod label_sync;
 pub mod labels;
 mod language;
@@ -36,6 +37,7 @@ mod model_import;
 mod object_icon;
 mod object_label;
 mod prefill;
+mod presentation_sync;
 mod preview;
 mod problems;
 mod renames;
@@ -46,6 +48,7 @@ mod shown;
 mod sort_key;
 mod sources;
 mod state;
+mod sync;
 pub mod table;
 mod texts;
 pub mod tree;
@@ -89,7 +92,6 @@ pub use image_chooser::{
     LibraryIntent, OpenRequest,
 };
 pub use images::FileImage;
-pub use label_sync::{LabelGroup, LabelGroupRef, LabelSyncIntent, LabelSyncRef};
 pub use layout::{LayoutNode, SplitNode, TabStackNode, ViewNode};
 pub use layout_editor::{ArrangeIntent, ArrangeTexts, ChildrenLayout, FirstViewButton, Side};
 pub use menu::{MenuNode, WindowShortcut};
@@ -97,6 +99,7 @@ pub use model_import::{ImportField, ImportRow, ModelImportIntent, ModelImportRef
 pub use object_icon::{IconImage, ObjectIcon};
 pub use object_label::ObjectLabel;
 pub use sources::{FileFilter, FileMode, FileRequest};
+pub use sync::{SyncGroup, SyncGroupRef, SyncIntent, SyncRef, SyncSubject};
 pub use table::{
     Bound, BoundView, CELL_ICON_ROOM, CellLayout, CellView, Column, FilterContent, FilterIntent,
     FilterValues, OpenFilterRef, PreparedFilter, TableIntent, TableRef, TableView, ValueChoice,

@@ -359,9 +359,15 @@ fn path_typed() {
 /// Scenario "Présentation sans classe".
 #[test]
 fn presentation_without_class() {
-    let (_dir, mut state) = directory();
+    let (_dir, mut state) = directory_with(|dir| {
+        crate::tests::label_editor::edit_json(&dir.join("app.json"), |app| {
+            app["presentationSets"] = serde_json::json!([ { "name": "compact", "presentations": [
+                { "class": "Personne", "table": { "columns": [ { "path": "nom" } ] },
+                  "form": { "elements": [ { "_type_": "Field", "path": "nom" } ] } } ] } ]);
+        });
+    });
     let editor = design(&mut state);
-    // Only a class deleted leaves its presentation without any.
+    // Only a class deleted leaves a presentation without any, that of a set.
     crate::tests::model_editor::ask_deletion(editor, "Classe : Personne");
     crate::tests::links::confirm(editor, crate::LinkFate::Clear);
     select(editor, "Présentation");
@@ -770,7 +776,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.60", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.61", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

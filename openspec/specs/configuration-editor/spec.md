@@ -79,7 +79,7 @@ Un objet de la configuration SHALL se montrer dans le formulaire de son conteneu
 - **THEN** le nœud `Présentation : Personne` n'a pas de triangle : son formulaire et ses éléments se montrent dans l'onglet « Formulaire »
 
 ### Requirement: Créer et supprimer dans la configuration
-Le menu contextuel de l'arbre SHALL proposer directement, sans sous-menu, pour un objet de la configuration seul sélectionné, une création par référence de contenance montrée dans l'arbre et par classe qu'elle accepte, sauf les présentations, que crée la table des classes. Il SHALL proposer « Supprimer », sauf pour l'application.
+Le menu contextuel de l'arbre SHALL proposer directement, sans sous-menu, pour un objet de la configuration seul sélectionné, une création par référence de contenance montrée dans l'arbre et par classe qu'elle accepte, sauf les présentations, qui suivent les classes du modèle ou que crée la table d'un jeu. Il SHALL proposer « Supprimer », sauf pour l'application et pour une présentation par défaut.
 
 #### Scenario: Création dans l'application
 - **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`
@@ -87,15 +87,15 @@ Le menu contextuel de l'arbre SHALL proposer directement, sans sous-menu, pour u
 
 #### Scenario: Section créée
 - **WHEN** l'on ouvre le menu contextuel de `Présentations`
-- **THEN** aucune création n'y est : les cases de sa table créent les présentations et leurs sections (voir `presentation-editor`)
+- **THEN** aucune création n'y est : les présentations suivent les classes, et les cases de la table créent leurs sections (voir `presentation-editor`)
 
 #### Scenario: Section déjà déclarée
 - **WHEN** l'on ouvre le menu contextuel d'un jeu de présentations
 - **THEN** aucune création n'y est non plus : la table de son formulaire crée ses présentations
 
 #### Scenario: Présentation supprimée depuis l'arbre
-- **WHEN** l'on ouvre le menu contextuel de `Présentation : Annuaire`, puis choisit « Supprimer » et confirme
-- **THEN** la configuration n'a plus cette présentation, et la ligne `Annuaire` de la table des classes n'a plus de case cochée
+- **WHEN** l'on ouvre le menu contextuel de la présentation de `Annuaire` d'un jeu, puis choisit « Supprimer » et confirme
+- **THEN** le jeu n'a plus cette présentation, et la ligne `Annuaire` de sa table n'a plus de case cochée
 
 #### Scenario: Libellé créé
 - **WHEN** l'on ouvre le menu contextuel de `Application : Annuaire des personnes`, qui a ses libellés
@@ -114,7 +114,7 @@ Le menu contextuel de l'arbre SHALL proposer directement, sans sous-menu, pour u
 - **THEN** le menu ne propose ni action, ni l'objet qui les regroupe : elles se créent dans sa table (voir `action-editor`)
 
 ### Requirement: Suppression d'une classe citée par la configuration
-Supprimer un élément du modèle que la configuration désigne SHALL ouvrir la boîte à trois choix (voir `actions`), qui nomme aussi les références de la configuration, sauf celles des libellés, supprimés avec l'élément (voir `label-sync`). Les garder laisse des références non résolues ; les vider laisse des valeurs absentes. Dans les deux cas, la validation SHALL signaler les objets concernés, et Ortelia SHALL NOT les supprimer.
+Supprimer un élément du modèle que la configuration désigne SHALL ouvrir la boîte à trois choix (voir `actions`), qui nomme aussi les références de la configuration, sauf celles des libellés et des présentations par défaut, supprimés avec l'élément (voir `label-sync` et `presentation-sync`). Les garder laisse des références non résolues ; les vider laisse des valeurs absentes. Dans les deux cas, la validation SHALL signaler les objets concernés, et Ortelia SHALL NOT les supprimer.
 
 #### Scenario: Attribut qui a un libellé
 - **WHEN** dans l'annuaire en mode design, on supprime l'attribut `notes` de `Personne`
@@ -122,11 +122,11 @@ Supprimer un élément du modèle que la configuration désigne SHALL ouvrir la 
 
 #### Scenario: Classe qui a une présentation
 - **WHEN** dans l'annuaire en mode design, on supprime la classe `Personne`
-- **THEN** la boîte nomme la présentation qui la désigne, et ne nomme aucun libellé
+- **THEN** la boîte ne nomme ni la présentation qui la désigne, ni aucun libellé : elle annonce leur suppression
 
 #### Scenario: Références vidées
-- **WHEN** l'on supprime la classe `Personne`, en répondant « Supprimer et vider les références »
-- **THEN** la présentation reste, et son champ `Classe` a un problème de valeur obligatoire
+- **WHEN** un jeu a une présentation de `Personne`, et que l'on supprime cette classe, en répondant « Supprimer et vider les références »
+- **THEN** la présentation du jeu reste, et son champ `Classe` a un problème de valeur obligatoire
 
 ### Requirement: Renommage suivi par la configuration
 Renommer une classe, une propriété ou un littéral du modèle édité SHALL changer ce que la configuration écrit pour le désigner, chemins compris (voir `object-chooser`), et rendre la source `application` modifiée si ce nom y est écrit. Les noms cités entre accolades dans les gabarits suivent leur propre règle (voir « Nom suivi dans un gabarit »).

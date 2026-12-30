@@ -12,9 +12,9 @@ use super::table::TablePlaces;
 use super::tree::{TreeAction, TreePlaces};
 use super::{FormIntent, FormView, Pending, Resolution, typing};
 use crate::format::Read;
-use crate::label_sync::Followed;
 use crate::menu_entries::LostEntries;
 use crate::renames::{Follower, Renaming};
+use crate::sync::Followed;
 
 /// The state of a table or of a tree, by places, while Apply replaces its objects.
 enum Places {
@@ -584,7 +584,7 @@ impl FormView {
                 tracing::warn!(view = %self.id, %error, "a value of the form was not applied");
             }
         }
-        followed.create_label(&mut edit);
+        followed.create(&mut edit);
         drop(edit);
         // The contents of the form of a row or of a node are found by it: the outermost ones come
         // first.

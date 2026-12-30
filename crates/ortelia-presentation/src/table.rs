@@ -38,6 +38,7 @@ use crate::broker::Event;
 use crate::cell_style::{CellStyle, ListStyles, RowStyle};
 use crate::format::Cell;
 use crate::images::Images;
+use crate::kept_lists::KeptLists;
 use crate::labels::LabelLookup;
 use crate::object_icon::{CellIcons, ObjectIcon};
 use crate::selection::{RowSelection, Selected, VisibleRows};
@@ -182,6 +183,8 @@ pub struct TableView {
     /// The set of presentations of its columns and of the texts of its values; `None` for the
     /// document of the problems, which has no presentation.
     set: Option<SetId>,
+    /// The lists whose objects are not deleted one by one, for the action `Delete`.
+    kept_lists: KeptLists,
     /// The class of the object received from which `data` starts; `None` for the root.
     from: Option<ClassId>,
     /// The object from which `data` starts, given by the last event received; always `None`
@@ -282,6 +285,9 @@ impl TableView {
             id: view.id.clone(),
             document: view.document,
             set,
+            kept_lists: set
+                .map(|set| KeptLists::new(app, model, set))
+                .unwrap_or_default(),
             from: view.from,
             start: None,
             data: view.data.clone(),
@@ -843,6 +849,10 @@ impl TableView {
     }
 
     // --- Actions (module `actions`) ---
+
+    pub(crate) fn kept_lists(&self) -> &KeptLists {
+        &self.kept_lists
+    }
 
     /// The object that holds the list, and the reference of the list.
     pub(crate) fn holder(&self) -> Option<(ObjectId, RefId)> {

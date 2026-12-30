@@ -299,6 +299,30 @@ fn root_never_deleted() {
     assert!(applies(&state, TREE, "d"));
 }
 
+/// Scenario "Liste dont les objets ne se suppriment pas": alone, or with another object.
+#[test]
+fn objects_of_a_list_kept() {
+    let dir = directory_edited(|app| {
+        let actions = app["actions"]["items"].as_array_mut().expect("actions");
+        actions.push(json!({ "_type_": "Delete", "id": "d", "label": "d" }));
+        let content = &mut app["window"]["content"]["children"];
+        content[0]["widget"]["contextMenu"] = json!([{ "_type_": "Item", "action": "d" }]);
+        let presentations = app["presentations"]["items"].as_array_mut().expect("list");
+        let directory = presentations.iter_mut().find(|p| p["class"] == "Annuaire");
+        directory.expect("Annuaire")["features"] =
+            json!([ { "path": "personnes", "removable": false } ]);
+    });
+    let mut state = open_dir(&dir);
+    click_tree(&mut state, "Dupont", false);
+    assert!(!applies(&state, TREE, "d"));
+    click_tree(&mut state, "Annuaire", true);
+    assert!(!applies(&state, TREE, "d"));
+    click_tree(&mut state, "Annuaire", false);
+    assert!(applies(&state, TREE, "d"));
+    click(&mut state, TABLE, "Dupont");
+    assert!(!applies(&state, TABLE, DELETE));
+}
+
 // --- Toolbar ---
 
 /// Scenarios "Bandeau de l'annuaire" and "Bouton actif après une sélection"; a view without

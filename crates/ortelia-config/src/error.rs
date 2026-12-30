@@ -419,9 +419,12 @@ pub enum ConfigError {
     /// A branch of the tree of objects (a target, the data of a view, the reference of a
     /// creation) goes through a reference of `class` that does not contain its objects.
     NotContainment { class: String, reference: String },
-    /// A description of property (`features`) names a reference without `chooser` nor `creator`, or with
-    /// `editable` or `values`.
+    /// A description of property (`features`) names a reference without `chooser`, `creator` nor
+    /// `removable`, or with `editable` or `values`.
     FeatureReference { class: String, path: String },
+    /// A description of property has the key `removable`, and is not that of a containment
+    /// reference with several objects.
+    FeatureRemovable { class: String, path: String },
     /// A path appears twice among the children of the tree of a presentation.
     DuplicateTreeChild { class: String, path: String },
     /// The class `only` of a child of a tree is not `target`, the class of the objects of its

@@ -95,6 +95,25 @@ sync-labels-unused =
         [one] Delete { $count } unused text
        *[other] Delete { $count } unused texts
     }
+action-sync-presentations = Synchronize presentations…
+# The same dialog for the default presentations: its title, its text without gap, its three groups.
+dialog-sync-presentations = Synchronize presentations
+sync-presentations-up-to-date = The presentations are up to date.
+sync-presentations-missing =
+    { $count ->
+        [one] Create { $count } missing presentation
+       *[other] Create { $count } missing presentations
+    }
+sync-presentations-stray =
+    { $count ->
+        [one] Delete { $count } presentation in excess
+       *[other] Delete { $count } presentations in excess
+    }
+sync-presentations-ambiguous =
+    { $count ->
+        [one] Delete { $count } presentation with an ambiguous name
+       *[other] Delete { $count } presentations with an ambiguous name
+    }
 dialog-unapplied-changes = Unapplied changes
 dialog-unapplied-changes-text = The changes in the form have not been applied.
 dialog-content-changed = Content changed elsewhere
@@ -273,6 +292,12 @@ delete-labels =
     { $count ->
         [one] { $count } label will be deleted too.
        *[other] { $count } labels will be deleted too.
+    }
+# The default presentations of the classes deleted, deleted with them.
+delete-presentations =
+    { $count ->
+        [one] { $count } presentation will be deleted too.
+       *[other] { $count } presentations will be deleted too.
     }
 # When references designate the deleted objects: the announce, one line per reference (the
 # label of the object that holds it, the label of the reference), and the two answers that delete.

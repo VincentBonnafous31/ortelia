@@ -27,15 +27,36 @@ pub(super) struct PerObject {
     pub(super) by: RefId,
     /// The objects of the document that `by` can designate, in its order.
     targets: Vec<ObjectId>,
+    /// `true`: an object of the document stays, even with nothing but its target.
+    keeps: bool,
 }
 
 impl PerObject {
     fn path(&self) -> ContentPath {
         ContentPath::under(None, self.list)
     }
+
+    /// The rows that Apply does not write, among the heads of `draft`: they hold nothing but their
+    /// target, and are not objects of the document to keep.
+    fn dropped(&self, draft: &Draft) -> Vec<ObjectId> {
+        // Read once: `original_of` walks every object copied.
+        let originals = match self.keeps {
+            true => draft.originals(),
+            false => HashMap::new(),
+        };
+        (draft.heads().iter().copied())
+            .filter(|obj| draft.is_blank(*obj, self.by) && !originals.contains_key(obj))
+            .collect()
+    }
 }
 
 impl FormView {
+    /// `true` if the objects of the content of `path` are not deleted one by one.
+    pub(super) fn keeps_objects(&self, store: &Store, path: &ContentPath) -> bool {
+        (self.content_holder(store, path))
+            .is_some_and(|(held, holder, _)| self.kept_lists.has(held, holder, path.reference()))
+    }
+
     /// `true` if the draft of `field` was prepared for its rows, and holds no change.
     pub(super) fn is_prepared(&self, field: RefId) -> bool {
         self.prepared.contains(&field)
@@ -141,6 +162,7 @@ impl FormView {
             let table = PerObject {
                 list,
                 by,
+                keeps: self.kept_lists.has(store, shown, list),
                 targets: targets.into_iter().map(|(obj, _)| obj).collect(),
             };
             let path = table.path();
@@ -208,8 +230,7 @@ impl FormView {
         Some((held, obj, object))
     }
 
-    /// Removes from the drafts the objects that hold nothing but their target: the rows without
-    /// object, and those emptied. They are not written.
+    /// Removes from the drafts the rows that Apply does not write (see [`PerObject::dropped`]).
     pub(super) fn strip_blank_rows(&mut self) {
         for table in &self.per_object {
             let draft = self
@@ -217,10 +238,8 @@ impl FormView {
                 .iter_mut()
                 .find(|(field, _)| *field == table.list);
             let Some((_, draft)) = draft else { continue };
-            for obj in draft.heads().to_vec() {
-                if draft.is_blank(obj, table.by) {
-                    draft.remove(obj);
-                }
+            for obj in table.dropped(draft) {
+                draft.remove(obj);
             }
         }
     }
@@ -233,9 +252,8 @@ impl FormView {
             let prepared = self.prepared.contains(&table.list);
             let draft = (self.drafts.iter_mut()).find(|(field, _)| *field == table.list);
             let Some((_, draft)) = draft else { continue };
-            for obj in draft.heads().to_vec() {
-                if draft.is_blank(obj, table.by)
-                    && designated(store, draft.store(), obj, table.by).is_none()
+            for obj in table.dropped(draft) {
+                if designated(store, draft.store(), obj, table.by).is_none()
                     && !(prepared && draft.original_of(obj).is_some())
                 {
                     draft.remove(obj);
@@ -251,9 +269,7 @@ impl FormView {
         let Some(table) = table else {
             return HashSet::new();
         };
-        (draft.heads().iter().copied())
-            .filter(|&obj| draft.is_blank(obj, table.by))
-            .collect()
+        table.dropped(draft).into_iter().collect()
     }
 
     /// Puts the rows of `lines`, those of the table `table`, in the order of their targets, those

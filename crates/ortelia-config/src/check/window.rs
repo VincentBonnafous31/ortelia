@@ -576,6 +576,7 @@ fn table_accepts(
         | CheckedActionKind::Quit
         | CheckedActionKind::ToggleDesign
         | CheckedActionKind::SyncLabels
+        | CheckedActionKind::SyncPresentations
         | CheckedActionKind::ImportModel => true,
         CheckedActionKind::Delete { class: Some(class) } => {
             let shown = model.reference(list).target();

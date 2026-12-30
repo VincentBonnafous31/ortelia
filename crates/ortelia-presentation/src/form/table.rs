@@ -234,8 +234,8 @@ pub struct RevealedRow {
 pub struct TableButtons<'a> {
     /// One button per class that the content accepts.
     pub add: Vec<AddButton<'a>>,
-    /// Removes the row selected.
-    pub remove: Option<Intent>,
+    /// Removes the row selected; `None` for a content whose objects are not deleted one by one.
+    pub remove: Option<Option<Intent>>,
     /// Moves the row selected up, then down; `None` for a content without order.
     pub moves: Option<[Option<Intent>; 2]>,
 }
@@ -1471,7 +1471,10 @@ impl<'a> FormRef<'a> {
                     intent: (!add.full).then(|| self.add_intent(cell, add, *class)),
                 })
                 .collect(),
-            remove: (selected.filter(|row| row.removable)).map(|row| self.remove_intent(cell, row)),
+            remove: (!self.view.keeps_objects(self.store, &path)).then(|| {
+                let row = selected.filter(|row| row.removable)?;
+                Some(self.remove_intent(cell, row))
+            }),
             moves: ordered.then(|| [moves(true), moves(false)]),
         })
     }
