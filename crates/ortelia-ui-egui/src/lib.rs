@@ -20,6 +20,7 @@ mod form;
 mod icon;
 mod image_chooser;
 mod layout;
+mod look;
 mod menu;
 mod model_import;
 mod rows;
@@ -313,8 +314,8 @@ fn draw_main_window(
     state: &AppState,
     layout: Option<&mut LayoutTiles>,
 ) -> Vec<Intent> {
-    // The bold font and the icons, registered at the first frame of the application.
-    cell_style::install_font(ui.ctx());
+    // The look and the icons, registered at the first frame of the application.
+    look::install(ui);
     icon::register(ui.ctx(), state.icons(), state.icons_generation());
     let mut intents = Vec::new();
     // Back in the window: another program may have changed the images meanwhile.

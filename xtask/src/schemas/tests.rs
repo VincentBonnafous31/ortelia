@@ -919,6 +919,8 @@ fn table_of_a_presentation() {
             "movable",
             "columnChoice",
             "keepSettings",
+            "striped",
+            "rowHeight",
             "preparedFilters",
             "columns",
             "sort"
@@ -931,8 +933,16 @@ fn table_of_a_presentation() {
         kind == "boolean" || kind[0] == "boolean"
     };
     let options = keys(table).into_iter();
-    let mut options = options.filter(|key| !["preparedFilters", "columns", "sort"].contains(key));
+    let others = ["rowHeight", "preparedFilters", "columns", "sort"];
+    let mut options = options.filter(|key| !others.contains(key));
     assert!(options.all(boolean));
+    // Scenario "Aspect des lignes".
+    let heights: Vec<&serde_json::Value> = (schema["definitions"]["RowHeight"]["oneOf"].as_array())
+        .expect("the heights")
+        .iter()
+        .map(|height| &height["const"])
+        .collect();
+    assert_eq!(heights, ["compact", "normal", "medium", "large"]);
     // Scenario "Filtre préparé".
     let filter = &schema["definitions"]["PreparedFilterDef"];
     assert_eq!(keys(filter), ["name", "label", "active", "when"]);

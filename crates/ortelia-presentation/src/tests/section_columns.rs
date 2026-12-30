@@ -14,7 +14,7 @@ use crate::tests::config_paths::{At, apply, text};
 use crate::tests::content::{revision, run};
 use crate::tests::label_editor::{remove_row, type_label};
 use crate::tree::tests::tree_intent;
-use crate::{AppState, TreeDetail, TreeIntent};
+use crate::{AppState, RowHeight, TreeDetail, TreeIntent};
 
 const VIEW: &str = "proprietes";
 
@@ -110,7 +110,7 @@ fn application_of(model: &str, edit: impl FnOnce(&mut Value, &mut Value)) -> (Te
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.62", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.63", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -500,6 +500,7 @@ fn options_of_one_section() {
             cell.has_header(),
         )
     };
+    let look = |state: &AppState| (table(state).1.row_height(), table(state).1.is_striped());
     let (_dir, state) = application_with(|app, _| {
         presentation(app, "Titre")["table"]["counter"] = json!(true);
         presentation(app, "Titre")["table"]["columnFilter"] = json!(true);
@@ -510,14 +511,15 @@ fn options_of_one_section() {
         presentation(app, "Note")["table"]["filter"] = json!(true);
     });
     assert_eq!(options(&state), (false, Some("3".into()), false, true));
+    assert_eq!(look(&state), (RowHeight::Normal, true));
 
     let (_dir, state) = application_with(|app, _| {
         for class in ["Titre", "Note", "Encart"] {
             let presentation = presentation(app, class).as_object_mut();
             presentation.expect("an object").remove("table");
         }
-        presentation(app, "Bloc")["table"] =
-            json!({ "filter": true, "counter": true, "objectIcon": true, "header": false });
+        presentation(app, "Bloc")["table"] = json!({ "filter": true, "counter": true, "objectIcon": true, "header": false,
+                "rowHeight": "medium", "striped": false });
         present(
             app,
             "Encart",
@@ -525,6 +527,7 @@ fn options_of_one_section() {
         );
     });
     assert_eq!(options(&state), (true, Some("3 / 3".into()), true, false));
+    assert_eq!(look(&state), (RowHeight::Medium, false));
     // The fields of the forms.
     assert_eq!(labels(&state), ["Nom", "Rang", "Texte", "Rang"]);
 }

@@ -1203,6 +1203,22 @@
           ],
           "default": null
         },
+        "striped": {
+          "description": "`false`: every row has the background of the window. `true` by default: one row out of two\nis tinted.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "rowHeight": {
+          "description": "The height of the rows, the same for all.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/RowHeight"
+            }
+          ]
+        },
         "preparedFilters": {
           "description": "Filters ready to be chosen, one at a time, in a list above a view: in this order, after \"All\nrows\".",
           "type": "array",
@@ -1226,6 +1242,31 @@
         }
       },
       "additionalProperties": false
+    },
+    "RowHeight": {
+      "description": "The height of the rows of a table.",
+      "oneOf": [
+        {
+          "description": "One line of text, with nothing around it: the most rows in sight.",
+          "type": "string",
+          "const": "compact"
+        },
+        {
+          "description": "One line of text.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "One line of text, with room around it.",
+          "type": "string",
+          "const": "medium"
+        },
+        {
+          "description": "Two lines of text: a long one goes on the second.",
+          "type": "string",
+          "const": "large"
+        }
+      ]
     },
     "PreparedFilterDef": {
       "description": "A filter ready to be chosen: the rows whose object meets a condition.",

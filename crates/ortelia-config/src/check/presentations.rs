@@ -755,6 +755,8 @@ fn check_table(
             movable: header && def.movable.unwrap_or(true),
             column_choice: header && def.column_choice,
             keep_settings: def.keep_settings.unwrap_or(true),
+            striped: def.striped.unwrap_or(true),
+            row_height: def.row_height,
         },
         prepared_filters,
         columns: checked,

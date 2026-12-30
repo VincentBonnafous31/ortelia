@@ -11,14 +11,14 @@ use egui::scroll_area::ScrollAreaOutput;
 use egui::text::LayoutJob;
 use egui::{FontSelection, Id, Layout, RichText, Role, Sense, UiBuilder, WidgetText};
 use egui_extras::{Column, TableBuilder};
-use ortelia_presentation::{NodeView, ObjectLabel, TreeIntent, TreeRef, UiTexts};
+use ortelia_presentation::{NodeView, ObjectLabel, RowHeight, TreeIntent, TreeRef, UiTexts};
 
 use crate::actions::ViewActions;
 use crate::icon;
 use crate::rows::{self, Arrows, RowsDrawn};
 
 /// The height of a row, in points: that of a row of a table.
-pub(crate) const ROW_HEIGHT: f32 = 20.0;
+pub(crate) const ROW_HEIGHT: f32 = rows::row_height(RowHeight::Normal);
 /// The indent of one level of depth, in points.
 pub(crate) const INDENT: f32 = 16.0;
 /// The width of the triangle, kept empty for a leaf, so that the labels of one depth line up.

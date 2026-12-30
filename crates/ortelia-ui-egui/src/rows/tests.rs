@@ -6,6 +6,8 @@ use egui_kittest::kittest::Queryable;
 
 use super::*;
 
+mod look;
+
 const LABEL: &str = "Date d'inscription";
 
 /// `true` if a header of `LABEL`, `extra` points wider than its text, with the indicator of a sort,

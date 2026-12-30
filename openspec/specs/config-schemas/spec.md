@@ -319,7 +319,7 @@ Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont 
 - **THEN** les deux décrivent `editInTable` pour `ContentWithForm`, un booléen facultatif, et non pour `ContentTable`
 
 ### Requirement: Options d'une table dans le schéma
-Le schéma de `app.json` SHALL décrire la section `table` d'une présentation avec les clés facultatives `filter`, `columnFilter`, `counter`, `objectIcon`, `header`, `sortable`, `resizable`, `movable`, `columnChoice` et `keepSettings`, des booléens, `preparedFilters`, `columns` et `sort`, des listes, et refuser une autre clé. Une colonne SHALL y accepter `hidden`, un booléen. Un filtre préparé SHALL y demander `name`, `label` et `when`, et accepter `active`. Les classes `TableSection`, `PreparedFilter` et `Column` du modèle `ortelia:app` SHALL avoir les mêmes propriétés, avec leur valeur par défaut.
+Le schéma de `app.json` SHALL décrire la section `table` d'une présentation avec les clés facultatives `filter`, `columnFilter`, `counter`, `objectIcon`, `header`, `sortable`, `resizable`, `movable`, `columnChoice`, `keepSettings` et `striped`, des booléens, `rowHeight`, qui vaut `compact`, `normal`, `medium` ou `large`, `preparedFilters`, `columns` et `sort`, des listes, et refuser une autre clé. Une colonne SHALL y accepter `hidden`, un booléen. Un filtre préparé SHALL y demander `name`, `label` et `when`, et accepter `active`. Les classes `TableSection`, `PreparedFilter` et `Column` du modèle `ortelia:app` SHALL avoir les mêmes propriétés, avec leur valeur par défaut.
 
 #### Scenario: Section table
 - **WHEN** on lit `schemas/app.schema.json`
@@ -332,6 +332,10 @@ Le schéma de `app.json` SHALL décrire la section `table` d'une présentation a
 #### Scenario: Filtre préparé
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** la section `table` accepte `{ "preparedFilters": [ { "name": "a", "label": "b", "active": true, "when": { "_type_": "IsSet", "path": "nom" } } ] }`, et refuse le même filtre sans `when`
+
+#### Scenario: Aspect des lignes
+- **WHEN** on lit `schemas/app.schema.json`
+- **THEN** la section `table` accepte `{ "rowHeight": "large", "striped": false }`, et refuse `{ "rowHeight": 36 }`
 
 ### Requirement: Styles dans le schéma
 Le schéma de `app.json` SHALL décrire la clé obligatoire `styles`, un objet dont la liste `items` est facultative. Un style y a pour seule clé obligatoire `name` ; ses couleurs y ont le motif de six chiffres hexadécimaux après `#`. Le schéma SHALL décrire la clé facultative `style` d'une présentation et d'une colonne : un objet aux clés facultatives `default` et `rules`, chaque règle ayant pour clés obligatoires `when` et `style`. Le modèle `ortelia:app` SHALL avoir les classes `Styles`, `Style`, `StyleSection` et `StyleRule` ; un style cité y est une référence non contenante vers `Style`.

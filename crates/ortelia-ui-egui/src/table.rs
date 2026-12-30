@@ -15,15 +15,18 @@ use crate::form;
 use crate::icon::{self, ICON_SIZE};
 use crate::rows::{self, Arrows, HEADER_HEIGHT, HEADER_MARGIN, RowsDrawn, WIDTH_TOLERANCE};
 use crate::scope;
-use egui::{ComboBox, Id, Layout, Response, Role, Sense, UiBuilder, Vec2, WidgetInfo, vec2};
+use std::sync::Arc;
+
+use egui::text::TextWrapping;
+use egui::{
+    ComboBox, FontSelection, Galley, Id, Label, Layout, Response, Role, Sense, UiBuilder, Vec2,
+    WidgetInfo, WidgetText, vec2,
+};
 use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
     Align, CELL_ICON_ROOM, Cell, CellLayout, CellStyle, CellView, FilterIntent, MAX_COLUMN_WIDTH,
     MIN_COLUMN_WIDTH, TableIntent, TableRef, UiTexts,
 };
-
-/// The height of a row of texts, in points.
-pub(crate) const ROW_HEIGHT: f32 = 20.0;
 
 /// The width of the list of the prepared filters.
 const PREPARED_WIDTH: f32 = 160.0;
@@ -52,7 +55,7 @@ pub(crate) fn draw_table_view(
 ) -> RowsDrawn<TableIntent> {
     let mut intents = draw_band(ui, table, texts, actions);
     let rows_top = ui.cursor().top() + rows::header_room(ui, table.has_header());
-    let least_bottom = rows::least_bottom(ui, rows_top, ROW_HEIGHT);
+    let least_bottom = rows::least_bottom(ui, rows_top, rows::row_height(table.row_height()));
     // Columns wider than the window scroll sideways; the table scrolls its rows itself.
     // The whole view, not shrunk to the rows: the scroll bar stays at the bottom of the view.
     egui::ScrollArea::horizontal()
@@ -179,7 +182,7 @@ fn draw_table(
 
     let mut builder = TableBuilder::new(ui)
         .id_salt(id)
-        .striped(true)
+        .striped(table.is_striped())
         .resizable(table.is_resizable())
         // The cells sense the clicks: the response of a row is the union of its cells.
         .sense(Sense::click())
@@ -215,7 +218,8 @@ fn draw_table(
             }
         }
         let painter = body.ui_mut().painter().clone();
-        body.rows(ROW_HEIGHT, table.row_count(), |mut row| {
+        let row_height = rows::row_height(table.row_height());
+        body.rows(row_height, table.row_count(), |mut row| {
             let index = row.index();
             // Before the cells: the highlighting applies to the cells added after it.
             row.set_selected(table.is_selected(index));
@@ -425,15 +429,19 @@ fn draw_cell_value(
     (header, align): (&str, Align),
     style: &CellStyle,
 ) {
-    let draw_text = |ui: &mut egui::Ui, text: &str| {
+    let draw_text = |ui: &mut egui::Ui, text: &str, align: Align| {
         // Not selectable: a selectable label senses the clicks and drags, to select its
         // text, and would take the click from the row.
         let text = cell_style::text(style, text);
-        ui.add(egui::Label::new(text).truncate().selectable(false));
+        let label = match lines_of(ui) {
+            1 => Label::new(text).truncate(),
+            lines => Label::new(wrapped(ui, text, align, lines)),
+        };
+        ui.add(label.selectable(false));
     };
     match value {
         Cell::Empty => {}
-        Cell::Text(text) => draw_text(ui, text),
+        Cell::Text(text) => draw_text(ui, text, align),
         Cell::Color { color, text } => {
             // The swatch, then the text, together where the column places one widget.
             let mut rect = ui.available_rect_before_wrap();
@@ -445,14 +453,44 @@ fn draw_cell_value(
             let layout = Layout::left_to_right(egui::Align::Center);
             ui.scope_builder(UiBuilder::new().max_rect(rect).layout(layout), |ui| {
                 color_field::draw_in_cell(ui, *color);
-                draw_text(ui, text);
+                draw_text(ui, text, Align::Left);
             });
         }
         &Cell::Check(mut checked) => {
+            // A box reserves the height of a button: in a lower row, it would not be in the middle.
+            let height = ui.available_height();
+            let least = &mut ui.spacing_mut().interact_size.y;
+            *least = least.min(height);
             let response = ui.add_enabled(false, egui::Checkbox::without_text(&mut checked));
             response.widget_info(|| WidgetInfo::selected(Role::CheckBox, false, checked, header));
         }
     }
+}
+
+/// The number of whole lines of text that the height of the cell `ui` holds, in its font; at least
+/// one.
+fn lines_of(ui: &egui::Ui) -> usize {
+    let font = FontSelection::Default.resolve(ui.style());
+    let line = ui.fonts_mut(|fonts| fonts.row_height(&font));
+    // Positive and small: neither truncation nor loss of sign.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let lines = (ui.available_height() / line).floor() as usize;
+    lines.max(1)
+}
+
+/// `text` laid out in the width of the cell `ui`, on `lines` lines at most: a longer one ends by
+/// `…`. Its lines are aligned as `align`. Laid out here, not by `Label`: in a centred column, whose
+/// layout is justified, it would stretch the first lines.
+fn wrapped(ui: &egui::Ui, text: WidgetText, align: Align, lines: usize) -> Arc<Galley> {
+    let job = text.into_layout_job(ui.style(), FontSelection::Default, ui.text_valign());
+    let mut job = Arc::unwrap_or_clone(job);
+    job.wrap = TextWrapping {
+        max_width: ui.available_width(),
+        max_rows: lines,
+        ..TextWrapping::default()
+    };
+    job.halign = form::align2(align).x();
+    ui.fonts_mut(|fonts| fonts.layout_job(job))
 }
 
 /// The width that the value `value` needs in a cell, once drawn in the style `style`.

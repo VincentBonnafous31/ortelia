@@ -8,7 +8,7 @@
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Align, Align2, EventFilter, Id, Key, Layout, Role, Sense, WidgetInfo};
 use egui_extras::Column;
-use ortelia_presentation::{ObjectIcon, UiTexts};
+use ortelia_presentation::{ObjectIcon, RowHeight, UiTexts};
 
 use crate::icon::{self, ICON_SIZE};
 
@@ -45,6 +45,16 @@ pub(crate) struct RowsDrawn<I> {
     pub(crate) intents: Vec<I>,
     /// The bottom of the last row to keep in sight: see [`least_bottom`].
     pub(crate) least_bottom: f32,
+}
+
+/// The height of a row of texts, in points. A cell shows as many lines of its text as it holds.
+pub(crate) const fn row_height(height: RowHeight) -> f32 {
+    match height {
+        RowHeight::Compact => ICON_SIZE,
+        RowHeight::Normal => 20.0,
+        RowHeight::Medium => 28.0,
+        RowHeight::Large => 36.0,
+    }
 }
 
 /// The column of the icons of the objects, before the others.

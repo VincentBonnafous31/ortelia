@@ -1047,6 +1047,23 @@ fn table_colors() {
     harness.snapshot("table_colors");
 }
 
+/// Large rows of the persons, long texts on two lines aligned in the three ways, beside icons and
+/// check boxes, a style and the selection.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn table_large_rows() {
+    let _lock = lock_app_tests();
+    let state = crate::cell_style::tests::table_of_long_texts();
+    let builder = snapshot_harness().with_theme(egui::Theme::Light);
+    let mut harness =
+        (builder.with_size([900.0, 460.0])).build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("table_large_rows");
+}
+
 /// Scenario "Trait dans un groupe": the element held is dimmed, and the line of its place starts at
 /// the indent of the fields of the group.
 #[test]

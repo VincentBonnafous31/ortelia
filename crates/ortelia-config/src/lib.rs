@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.62), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.63), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -38,7 +38,7 @@ pub use app::{
     ItemDef, LabelDef, LabelItem, LabelText, LanguageDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS,
     MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuDef, MenuEntryDef,
     ModelImportsSourceDef, ModelSection, NoKeys, OriginDef, PreparedFilterDef, PresentationDef,
-    PresentationSetDef, SelectableDef, SortDef, SortOrder, SourceActionDef, SourceDef,
+    PresentationSetDef, RowHeight, SelectableDef, SortDef, SortOrder, SourceActionDef, SourceDef,
     SourceFormat, SplitDef, TabStackDef, TableDef, TableWidget, TreeChildDef, TreeChooserDef,
     TreeDef, TreeWidget, ValueTextDef, ViewDef, Widget, WindowActionDef, WindowDef,
 };

@@ -22,7 +22,7 @@ pub use choosers::{
 };
 pub use presentations::{
     Align, ColumnDef, FeatureDef, LabelDef, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, PreparedFilterDef,
-    PresentationDef, PresentationSetDef, PresentationsDef, SortDef, SortOrder, TableDef,
+    PresentationDef, PresentationSetDef, PresentationsDef, RowHeight, SortDef, SortOrder, TableDef,
     TreeChildDef, TreeDef, ValueTextDef,
 };
 pub use window::{
@@ -32,7 +32,7 @@ pub use window::{
 };
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.62";
+pub const APP_FORMAT_VERSION: &str = "0.63";
 
 /// A whole `app.json`: the definition of an application.
 //

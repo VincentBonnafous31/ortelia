@@ -125,14 +125,39 @@ pub(crate) fn table_of_colors() -> AppState {
     opened(&app, &persons.to_string())
 }
 
-fn drawn(state: AppState) -> Harness<'static, Recorder> {
+/// The persons in the table of the window, on large rows, Durand selected, with a comment in three
+/// columns aligned in the three ways: a short one, one of two lines, and a longer one.
+pub(crate) fn table_of_long_texts() -> AppState {
+    let mut app = styled_app();
+    let table = &mut presentation_of(&mut app, "Personne")["table"];
+    table["rowHeight"] = json!("large");
+    table["columns"] = json!([ { "path": "nom" },
+        { "path": "notes", "width": 200 },
+        { "path": "prenom", "align": "center", "width": 150 },
+        { "path": "taille", "style": { "default": "chasse" } },
+        { "path": "contact_autorise" } ]);
+    let mut persons: Json = serde_json::from_str(&persons()).expect("JSON");
+    let comments = [
+        "Joignable",
+        "Joignable le matin, avant dix heures",
+        "Joignable le matin, avant dix heures, sauf le mercredi et pendant les vacances scolaires",
+    ];
+    let list = persons.as_array_mut().expect("the persons");
+    for (person, comment) in list.iter_mut().zip(comments.iter().cycle()) {
+        person["notes"] = json!(comment);
+        person["prenom"] = json!(comment);
+    }
+    show(opened(&app, &persons.to_string()), "Durand")
+}
+
+pub(crate) fn drawn(state: AppState) -> Harness<'static, Recorder> {
     let mut harness = dispatcher_of(HarnessBuilder::default().with_size(WINDOW), state);
     harness.run();
     harness
 }
 
 /// The shapes painted, each with the part of the window where it is seen.
-fn shapes(harness: &Harness<'_, Recorder>) -> Vec<(Rect, Shape)> {
+pub(crate) fn shapes(harness: &Harness<'_, Recorder>) -> Vec<(Rect, Shape)> {
     let mut found = Vec::new();
     let mut waiting: Vec<(Rect, Shape)> = (harness.output().shapes.iter())
         .map(|clipped| (clipped.clip_rect, clipped.shape.clone()))
@@ -147,7 +172,7 @@ fn shapes(harness: &Harness<'_, Recorder>) -> Vec<(Rect, Shape)> {
 }
 
 /// The rectangles painted in `color` at the height `y`, from left to right.
-fn painted(harness: &Harness<'_, Recorder>, color: Color32, y: f32) -> Vec<Rect> {
+pub(crate) fn painted(harness: &Harness<'_, Recorder>, color: Color32, y: f32) -> Vec<Rect> {
     let mut found: Vec<Rect> = (shapes(harness).into_iter())
         .filter_map(|(clip, shape)| match shape {
             Shape::Rect(rect) if rect.fill == color => Some(rect.rect.intersect(clip)),
@@ -185,7 +210,7 @@ fn format(harness: &Harness<'_, Recorder>, text: &str) -> TextFormat {
 }
 
 /// The centre of the row of the person `name`.
-fn middle(harness: &Harness<'_, Recorder>, name: &str) -> f32 {
+pub(crate) fn middle(harness: &Harness<'_, Recorder>, name: &str) -> f32 {
     let mut fields = harness.query_all_by_role(Role::TextInput);
     let field = fields.find(|node| node.value().as_deref() == Some(name));
     let rect = field.map_or_else(|| cell(harness, name).rect(), |field| field.rect());

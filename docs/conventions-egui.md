@@ -17,6 +17,8 @@ L'API d'egui change à chaque version mineure : vérifier dans Context7, ou dans
 - `egui::Id::new` est obsolète. Un identifiant global s'écrit `scope::id(ctx, ..)`, jamais `Id::unique` seul : la fenêtre principale et la fenêtre de design partagent la mémoire d'egui.
 - `TextEdit::horizontal_align` est obsolète : `align(Align2::..)`.
 - Polices : les emoji et symboles ne sont plus inclus par défaut, d'où la feature `monochrome_emoji_fonts`. Certains manquent encore (`▲`, `▼`), et egui_kittest panique sur un glyphe absent : vérifier la police (`fc-query` sur celles d'`epaint_default_fonts`). Symboles employés : `⏶`, `⏷`, `⏵`, `⏴`, `✖`, `📆`.
+- Aspect commun à toute l'application : le régler une fois par contexte, au premier dessin, pour chaque thème (`Context::style_mut_of`), puis le donner au `Ui` déjà créé (module `look`).
+- `Label` ne sait que couper un texte à sa première ligne ou le montrer en entier. Pour un nombre de lignes donné, le mettre en page soi-même (`TextWrapping::max_rows`), avec l'alignement de la colonne dans `LayoutJob::halign` : la mise en page centrée d'une cellule ne centre pas les lignes entre elles.
 - Titre de la fenêtre : `ViewportBuilder::with_title` au départ, puis `ViewportCommand::Title`, une fois par changement (`TitleTracker`).
 
 ## Accessibilité et noms
