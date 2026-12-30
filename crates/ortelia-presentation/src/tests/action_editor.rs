@@ -30,7 +30,7 @@ const ADD: &str = "ajouter-personne";
 const DELETE: &str = "supprimer-personne";
 
 /// The kinds of action, in the order of the button that adds.
-const KINDS: [&str; 12] = [
+const KINDS: [&str; 13] = [
     "Create",
     "Delete",
     "NewSource",
@@ -42,6 +42,7 @@ const KINDS: [&str; 12] = [
     "Quit",
     "ToggleDesign",
     "SyncLabels",
+    "SyncPresentations",
     "ImportModel",
 ];
 

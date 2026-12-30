@@ -34,7 +34,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 fn application(elements: Json) -> (TempDir, AppState) {
     let mut fields = vec![json!({ "_type_": "Field", "path": "name" })];
     fields.extend(elements.as_array().expect("elements").iter().cloned());
-    let app = json!({ "formatVersion": "0.60", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.61", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -195,7 +195,7 @@ fn remove_first(state: &mut AppState, table: &ContentCell) {
     let select = form(state, VIEW).select_intent(table, &first);
     run(state, select);
     let buttons = form(state, VIEW).table_buttons(table);
-    let remove = buttons.and_then(|buttons| buttons.remove);
+    let remove = buttons.and_then(|buttons| buttons.remove).flatten();
     run(state, remove.expect("a row selected"));
 }
 

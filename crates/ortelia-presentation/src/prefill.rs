@@ -149,7 +149,7 @@ impl Copy<'_> {
 }
 
 /// The object that holds the presentations of the default set, and its list.
-fn default_set(store: &Store) -> Option<(ObjectId, RefId)> {
+pub(crate) fn default_set(store: &Store) -> Option<(ObjectId, RefId)> {
     let application = configuration::application(store)?;
     let model = store.model();
     let held = (model.class(store.class_of(application))).reference("presentations")?;

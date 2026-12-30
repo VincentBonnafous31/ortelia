@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.60",
+  "formatVersion": "0.61",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -533,6 +533,27 @@
             { "_type_": "Field", "path": "coins", "widget": { "_type_": "ContentTable" } }
           ]
         }
+      },
+      {
+        "class": "Emprise"
+      },
+      {
+        "class": "Cercle"
+      },
+      {
+        "class": "Point"
+      },
+      {
+        "class": "Capteur"
+      },
+      {
+        "class": "Releve"
+      },
+      {
+        "class": "Lacune"
+      },
+      {
+        "class": "Annotation"
       }
     ]
   },

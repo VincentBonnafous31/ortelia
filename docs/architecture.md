@@ -223,11 +223,12 @@ Deux genres : `ElementLabel` nomme un élément du modèle (classe, propriété,
 
 ### Présentation d'une classe
 
-Une présentation a six sections : libellé, icône, style, enfants d'arbre, table, formulaire, plus les descripteurs de ses propriétés (`features` : modifiable ou non, valeurs montrées par un texte, boîte de choix, créateur).
+Une présentation a six sections : libellé, icône, style, enfants d'arbre, table, formulaire, plus les descripteurs de ses propriétés (`features` : modifiable ou non, valeurs montrées par un texte, boîte de choix, créateur ; pour une liste, `removable` : ses objets se suppriment ou non un à un).
 
 - Chaque section est prise à la classe la plus proche qui la déclare, la classe elle-même d'abord. Une section vide est une déclaration, qui arrête la recherche. Les descripteurs sont hérités attribut par attribut.
 - Un jeu nommé (`presentationSets`) remplace le jeu par défaut pour une vue ou une boîte ; une section se cherche dans le jeu, puis dans ses parents.
 - Sans section, la présentation déduit la table et le formulaire du modèle.
+- Une présentation peut n'avoir aucune section : elle ne change rien. En mode design, le jeu par défaut en a une par classe ; un jeu nommé n'a que celles qu'il change.
 
 ### Fenêtre
 
@@ -380,11 +381,13 @@ En mode design, la fenêtre principale se modifie là où on la voit. Chaque ges
 - **Glisser** (`view_moves`) : la présentation donne l'aire à teinter et l'intention d'après la place du pointeur.
 - **Retourner une vue** (`view_config`) : son bandeau montre à sa place ses réglages essentiels, appliqués ensemble : genre, données, fichier, sélection partagée, actions.
 
-### Suivre un renommage
+### Suivre le modèle
 
 - Les noms cités sont des références : ils suivent d'eux-mêmes.
 - Les chemins sont des textes. À Appliquer, un renommage est écrit dans les chemins qui passaient par l'objet, dans la même transaction (`renames`).
 - Les libellés naissent avec le premier nom d'un élément, suivent ses renommages tant qu'ils sont encore ce nom, et disparaissent avec lui (`label_sync`). Le nom cité dans un gabarit suit aussi.
+- Les présentations du jeu par défaut naissent avec le premier nom d'une classe, et disparaissent avec elle (`presentation_sync`).
+- Pour ce qui existe déjà, les actions `SyncLabels` et `SyncPresentations` montrent les écarts avec le modèle dans une même boîte (`sync`), et les corrigent en une transaction. Ouvrir une application ne corrige rien.
 - Une action supprimée emporte ses entrées de menu (`menu_entries`).
 
 ### Modèle créé depuis un fichier
@@ -394,7 +397,7 @@ L'action `ImportModel`, proposée sur le modèle dans l'arbre de design, part d'
 - **Fichier de données** : il est lu en flux ; ce que contient chaque clé est noté par classe, puis donne les classes, l'héritage, les types et les énumérés. Le modèle déduit relit toujours son fichier.
 - **JSON Schema** (module `schema`) : le schéma tient en mémoire, dans un arbre qui garde l'ordre des clés. `resolve` suit les références internes et réunit les `allOf` ; `classes` donne les classes, les types et les alternatives ; `settle` met les sous-classes d'accord avec leur super-classe ; `package` nomme et écrit. Le modèle n'est jamais plus strict que le schéma : une règle est reprise exactement, ou citée. Un test tire au hasard des schémas et des fichiers conformes, et vérifie que chaque modèle lit les siens.
 
-Ce qu'un modèle ne peut pas exprimer est écarté et cité. La présentation (`model_import`) montre ce résultat dans une boîte, puis ajoute en une transaction le package, les libellés et, pour une application sans données, la classe racine, et la source si le fichier contient des données.
+Ce qu'un modèle ne peut pas exprimer est écarté et cité. La présentation (`model_import`) montre ce résultat dans une boîte, puis ajoute en une transaction le package, les libellés, les présentations et, pour une application sans données, la classe racine, et la source si le fichier contient des données.
 
 ### Application nouvelle ou en panne
 

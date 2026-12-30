@@ -25,6 +25,7 @@ use ortelia_service::model_import::{
 use crate::form::next_number;
 use crate::label_sync::LabelTree;
 use crate::layout::ViewContent;
+use crate::presentation_sync::PresentationTree;
 use crate::sources::{OpenFailure, written_path};
 use crate::state::OpenedApp;
 use crate::texts::{Catalog, ImportText, Message, TextLanguage};
@@ -221,7 +222,7 @@ fn name_problem(name: &str) -> Option<ImportText<'static>> {
     }
 }
 
-/// Adds the package to the model, its labels, and what links the application to it if there is
+/// Adds the package to the model, its labels, the presentations of its classes, and what links the application to it if there is
 /// something to declare, in one transaction. Gives the new package.
 fn create(context: &mut AppContext, state: &ModelImportState) -> Option<ObjectId> {
     let packages = packages_of_model(context.document().store())?;
@@ -249,6 +250,7 @@ fn create(context: &mut AppContext, state: &ModelImportState) -> Option<ObjectId
         (application, source)
     });
     let labels = LabelTree::creatable(context);
+    let presentations = PresentationTree::creatable(context);
     let titles = (state.imported).titles(&state.package, &state.root_class);
     let title = |full_name: &str| titles.get(full_name).cloned();
     let mut edit = context.document_mut().edit();
@@ -256,6 +258,10 @@ fn create(context: &mut AppContext, state: &ModelImportState) -> Option<ObjectId
     let result = labels
         .map_or(Ok(()), |labels| {
             labels.create_under(&mut edit, package, title)
+        })
+        .and_then(|()| match presentations {
+            Some(presentations) => presentations.create_under(&mut edit, package),
+            None => Ok(()),
         })
         .and_then(|()| section.map_or(Ok(()), |section| link(&mut edit, package, section)))
         .and_then(|()| match &source {

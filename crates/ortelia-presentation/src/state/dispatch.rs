@@ -7,11 +7,11 @@ use super::dialogs::DialogKind;
 use super::opening::{check_constraint_messages, check_source_labels};
 use super::{AppState, OpenedApp, shows_read_only, window_title};
 use crate::broker::Event;
-use crate::label_sync::Followed;
 use crate::labels::LabelLookup;
 use crate::language::Initial;
 use crate::layout::ViewContent;
 use crate::sources::same_name;
+use crate::sync::Followed;
 use crate::texts::TextLanguage;
 use crate::{Intent, actions, broker, chooser, configuration, creator, menu, problems, renames};
 
@@ -103,9 +103,9 @@ impl AppState {
                 feature,
             } => self.open_creator(view, owner, feature),
             Intent::Creator(intent) => self.apply_creator(intent),
-            Intent::SyncLabels => self.open_label_sync(),
+            Intent::OpenSync(subject) => self.open_sync(subject),
             Intent::WriteMenuBar => self.write_menu_bar(),
-            Intent::LabelSync(intent) => self.apply_label_sync(intent),
+            Intent::Sync(intent) => self.apply_sync(intent),
             Intent::ModelImport(intent) => self.apply_model_import(intent),
             Intent::Form { view, intent } => {
                 let Some(OpenedApp {

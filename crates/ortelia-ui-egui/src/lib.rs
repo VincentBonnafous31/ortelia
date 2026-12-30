@@ -18,12 +18,12 @@ mod file_opener;
 mod form;
 mod icon;
 mod image_chooser;
-mod label_sync;
 mod layout;
 mod menu;
 mod model_import;
 mod rows;
 mod scope;
+mod sync;
 mod table;
 mod tabs;
 mod tree;
@@ -370,8 +370,8 @@ fn draw_main_window(
     if let Some(creator) = state.creator() {
         intents.extend(creator::draw_creator(ui.ctx(), creator, state.texts()));
     }
-    if let Some(sync) = state.label_sync() {
-        intents.extend(label_sync::draw_label_sync(ui.ctx(), sync));
+    if let Some(sync) = state.sync() {
+        intents.extend(sync::draw_sync(ui.ctx(), sync));
     }
     if let Some(import) = state.model_import() {
         intents.extend(model_import::draw_model_import(ui.ctx(), import));

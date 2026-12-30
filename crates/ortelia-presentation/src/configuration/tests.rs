@@ -17,7 +17,9 @@ use crate::tests::design_config::{
     APPLICATION, BEHAVIOR, PERSON, TABLE, editor, element_problems, show_element, show_presentation,
 };
 use crate::tests::icon_editor::remove_icon;
-use crate::tests::label_editor::{add_label, label_columns, label_rows, type_label};
+use crate::tests::label_editor::{
+    add_label, editor_with as label_editor_with, label_columns, label_rows, type_label,
+};
 use crate::tests::links::confirm;
 use crate::tests::model_editor::{
     FORM, ask_deletion, attr, create_in, form_intent, problems, rename, select, type_and_leave,
@@ -212,14 +214,19 @@ fn element_deleted_with_its_label() {
     assert_eq!(summary(&state), [error("Field", "path")]);
 }
 
-/// Scenarios "Classe qui a une présentation" and "Références vidées".
+/// Scenarios "Classe qui a une présentation" and "Références vidées": that of a set stays.
 #[test]
-fn class_deleted_and_its_presentation_emptied() {
-    let (_dir, mut state) = editor();
+fn class_deleted_and_the_presentation_of_a_set_emptied() {
+    let (_dir, mut state) = label_editor_with(|app| {
+        app["presentationSets"] = serde_json::json!([ { "name": "compact", "presentations": [
+            { "class": "Personne" } ] } ]);
+    });
     ask_deletion(&mut state, "Classe : Personne");
     let lines = state.dialog().expect("dialog").lines.to_vec();
     let names = |text: &str| lines.iter().any(|line| line.contains(text));
-    assert!(names("Présentation : Personne"), "{lines:?}");
+    let listed = lines.iter().filter(|line| line.contains("Présentation :"));
+    assert_eq!(listed.count(), 1, "{lines:?}");
+    assert!(names("1 présentation sera aussi supprimée"), "{lines:?}");
     assert!(!names("Libellé :"), "{lines:?}");
     assert!(names("libellés seront aussi supprimés"), "{lines:?}");
     confirm(&mut state, LinkFate::Clear);

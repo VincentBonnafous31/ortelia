@@ -31,8 +31,8 @@ use crate::texts::{Catalog, TextLanguage};
 use crate::tree::TreeRef;
 use crate::validation::ValidationState;
 use crate::{
-    UiTexts, actions, broker, chooser, creator, design, form, image_chooser, label_sync, menu,
-    model_import, preview, problems, sources,
+    UiTexts, actions, broker, chooser, creator, design, form, image_chooser, menu, model_import,
+    preview, problems, sources, sync,
 };
 use opening::{check_constraint_messages, check_source_labels};
 
@@ -260,8 +260,8 @@ pub(crate) struct OpenedApp {
     creators: Vec<form::CreatorEntry>,
     /// The creation dialog open, if any: never with a choice dialog.
     creator: Option<creator::CreatorState>,
-    /// The dialog of the synchronization of the labels, if it is open: alone too.
-    pub(crate) label_sync: Option<label_sync::LabelSyncState>,
+    /// The dialog of a synchronization, if it is open: alone too.
+    pub(crate) sync: Option<sync::SyncState>,
     /// The dialog that creates a model from a file, if it is open: alone too.
     pub(crate) model_import: Option<model_import::ModelImportState>,
     /// Whether the action `ToggleDesign` applies: the root model has a file to edit, or this is
@@ -339,7 +339,7 @@ impl OpenedApp {
             image_chooser: None,
             creators,
             creator: None,
-            label_sync: None,
+            sync: None,
             model_import: None,
             can_toggle_design,
         }

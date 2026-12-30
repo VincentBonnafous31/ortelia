@@ -45,8 +45,8 @@ struct Command<'a> {
 
 impl<'a> ListButtons<'a> {
     pub(super) fn of_table(buttons: TableButtons<'a>, texts: &'a UiTexts) -> ListButtons<'a> {
-        let remove = Command::new(&texts.button_delete, icon::REMOVE_URI, buttons.remove);
-        let mut commands = vec![remove];
+        let remove = |intent| Command::new(&texts.button_delete, icon::REMOVE_URI, intent);
+        let mut commands: Vec<Command<'_>> = buttons.remove.map(remove).into_iter().collect();
         if let Some([up, down]) = buttons.moves {
             commands.push(Command::new(&texts.content_move_up, icon::MOVE_UP_URI, up));
             commands.push(Command::new(

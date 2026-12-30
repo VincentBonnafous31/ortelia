@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.60", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.61", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -501,6 +501,8 @@ fn cases() -> Vec<Case> {
          &["presentations.items[1].features[1].path config-duplicate-feature"]),
         (vec![("/presentations/items/1/features/-", json!({ "path": "parent" }))],
          &["presentations.items[1].features[1].path config-feature-reference"]),
+        (vec![("/presentations/items/1/features/-", json!({ "path": "nom", "removable": false }))],
+         &["presentations.items[1].features[1].removable config-feature-removable"]),
         (vec![("/presentations/items/1/features/-", json!({ "path": "nom", "chooser": "x" }))],
          &["presentations.items[1].features[1].chooser config-unknown-feature-chooser"]),
         (vec![("/presentations/items/1/features/-", json!({ "path": "nom", "chooser": "ch" }))],

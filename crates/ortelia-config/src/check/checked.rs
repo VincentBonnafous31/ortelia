@@ -109,6 +109,8 @@ pub enum CheckedActionKind {
     ToggleDesign,
     /// Asks to bring the labels in line with the model edited.
     SyncLabels,
+    /// Asks to bring the default presentations in line with the classes of the model edited.
+    SyncPresentations,
     /// Adds to the model selected a package that describes the file chosen.
     ImportModel,
 }
@@ -142,7 +144,8 @@ impl CheckedActionKind {
             CheckedActionKind::SaveAll
             | CheckedActionKind::Quit
             | CheckedActionKind::ToggleDesign
-            | CheckedActionKind::SyncLabels => false,
+            | CheckedActionKind::SyncLabels
+            | CheckedActionKind::SyncPresentations => false,
         }
     }
 }

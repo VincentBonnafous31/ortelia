@@ -28,6 +28,9 @@ pub struct CheckedFeature {
     /// `false`: the field of the attribute is disabled in every form of the class. Always
     /// `true` for a reference.
     pub editable: bool,
+    /// `false`: the objects of the list are not deleted one by one. Always `true` but for a
+    /// containment reference with several objects.
+    pub removable: bool,
     /// The values shown by a text: the value, and the key of its text. Each value once; none
     /// for a reference.
     pub values: Vec<(OwnedValue, String)>,
@@ -45,7 +48,7 @@ pub fn folded_value_text(text: &str) -> String {
 }
 
 /// Checks the descriptions of the properties of `class`: each an attribute of the class, or a
-/// reference described only by its chooser and its creator, described once; values only for an integer, a
+/// reference described only by its chooser, its creator and `removable`, described once; values only for an integer, a
 /// decimal, a date or a date-time, each readable and cited once, with distinct texts in each
 /// language; a chooser and a creator declared, whose answer fits the property. Every error is reported; an
 /// entry with an error is left out.
@@ -132,12 +135,29 @@ pub(crate) fn check_features(
                 },
             )
             .map(CreatorId);
+        let is_list = match feature {
+            Feature::Attribute(_) => false,
+            Feature::Reference(reference) => {
+                let reference = model.reference(reference);
+                reference.is_containment() && reference.is_many()
+            }
+        };
+        if def.removable.is_some() && !is_list {
+            errors.push(
+                "removable",
+                ConfigError::FeatureRemovable {
+                    class: class_name(),
+                    path: path(),
+                },
+            );
+        }
         let attr = match feature {
             Feature::Attribute(attr) => attr,
-            // A reference has only its chooser and its creator.
+            // A reference has only its chooser, its creator and `removable`.
             Feature::Reference(_) => {
-                let cites_none = def.chooser.is_none() && def.creator.is_none();
-                if cites_none || def.editable.is_some() || !def.values.is_empty() {
+                let describes_nothing =
+                    def.chooser.is_none() && def.creator.is_none() && def.removable.is_none();
+                if describes_nothing || def.editable.is_some() || !def.values.is_empty() {
                     errors.push(
                         "path",
                         ConfigError::FeatureReference {
@@ -150,6 +170,7 @@ pub(crate) fn check_features(
                     features.push(CheckedFeature {
                         feature,
                         editable: true,
+                        removable: def.removable.unwrap_or(true),
                         values: Vec::new(),
                         chooser,
                         creator,
@@ -234,6 +255,7 @@ pub(crate) fn check_features(
             features.push(CheckedFeature {
                 feature,
                 editable: def.editable.unwrap_or(true),
+                removable: true,
                 values,
                 chooser,
                 creator,

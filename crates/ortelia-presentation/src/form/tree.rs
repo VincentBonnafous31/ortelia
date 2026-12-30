@@ -538,6 +538,13 @@ impl FormView {
         }
     }
 
+    /// `true` if the node selected of the tree of `path` can be removed: there is one, and the
+    /// objects of its list are deleted one by one.
+    fn can_remove(&self, store: &Store, path: &ContentPath) -> bool {
+        (self.selected_node(store, path))
+            .is_some_and(|node| !self.kept_lists.holds(node.store, node.obj))
+    }
+
     /// `true` if the node selected of the tree of `path` can move one place up (`up`) or down.
     fn can_move(&self, store: &Store, path: &ContentPath, up: bool) -> bool {
         let Some(node) = self.selected_node(store, path) else {
@@ -992,6 +999,7 @@ pub enum TreeArrow {
 pub struct TreeButtons<'a> {
     /// One entry per class that has a place, with its label; a disabled one if there is none.
     pub add: Vec<AddButton<'a>>,
+    /// Disabled too for a node of a list whose objects are not deleted one by one.
     pub remove: Option<Intent>,
     /// Moves the node selected up, then down.
     pub moves: [Option<Intent>; 2],
@@ -1258,10 +1266,7 @@ impl<'a> FormRef<'a> {
         }
         Some(TreeButtons {
             add,
-            remove: intent(
-                TreeAction::Remove,
-                view.selected_node(store, &path).is_some(),
-            ),
+            remove: intent(TreeAction::Remove, view.can_remove(store, &path)),
             moves: [true, false]
                 .map(|up| intent(TreeAction::Move { up }, view.can_move(store, &path, up))),
             nest: [

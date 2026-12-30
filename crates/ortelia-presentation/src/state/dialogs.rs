@@ -92,7 +92,7 @@ impl AppState {
     }
 
     /// `true` while a dialog with its own state is open, that of a choice, of images, of a
-    /// creation, of the synchronization of the labels or of a model to create, or while a field
+    /// creation, of a synchronization or of a model to create, or while a field
     /// waits for its file: the rest of the window receives nothing.
     pub(super) fn own_dialog_open(&self) -> bool {
         let field_waits = matches!(self.waiting, Some((_, Pending::FieldFile { .. })));
@@ -101,7 +101,7 @@ impl AppState {
                 app.chooser.is_some()
                     || app.image_chooser.is_some()
                     || app.creator.is_some()
-                    || app.label_sync.is_some()
+                    || app.sync.is_some()
                     || app.model_import.is_some()
             })
     }

@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.60`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.61`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.59"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.59` et `0.60`
+- **WHEN** `app.json` déclare `"formatVersion": "0.60"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.60` et `0.61`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -579,7 +579,7 @@ Le nombre de niveaux dépliés à l'ouverture (`expandLevels`) du widget `Tree` 
 - **THEN** la lecture réussit, et l'arbre a un niveau déplié à l'ouverture
 
 ### Requirement: Actions déclarées
-`app.json` SHALL avoir une clé obligatoire `actions`, un objet dont la liste facultative `items` déclare les actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll`, `Quit`, `ToggleDesign`, `SyncLabels` ou `ImportModel`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
+`app.json` SHALL avoir une clé obligatoire `actions`, un objet dont la liste facultative `items` déclare les actions, chacune polymorphe par `_type_` (`Create`, `Delete`, `NewSource`, `OpenSource`, `ReloadSource`, `SaveSource`, `SaveSourceAs`, `SaveAll`, `Quit`, `ToggleDesign`, `SyncLabels`, `SyncPresentations` ou `ImportModel`), avec un identifiant (`id`), une clé de libellé (`label`) et un raccourci facultatif (`shortcut`). Deux actions MUST NOT avoir le même identifiant : sinon, la vérification échoue avec une erreur qui cite l'identifiant.
 
 #### Scenario: Actions de l'annuaire
 - **WHEN** le système lit `test-data/annuaire/app.json`
@@ -773,7 +773,7 @@ Dans chaque langue où la clé d'un gabarit a un texte, chaque attribut cité en
 - **THEN** la vérification réussit
 
 ### Requirement: Descripteurs de propriété vérifiés
-Chaque entrée de `features` SHALL avoir une propriété (`path`) et, optionnels, une modifiabilité (`editable`, vrai par défaut), des valeurs (`values`), chacune une valeur (`value`) et une clé de texte (`label`), un sélecteur (`chooser`) et un créateur (`creator`). Le `path` MUST désigner un attribut de la classe, hérité compris, ou une référence citée avec `chooser` ou `creator`, une seule fois. Des `values` MUST être celles d'un entier, d'un décimal, d'une date ou d'une date-heure. Une erreur cite la classe et le chemin.
+Chaque entrée de `features` SHALL avoir une propriété (`path`) et, optionnels, une modifiabilité (`editable`, vrai par défaut), une suppression permise (`removable`, voir « Liste dont les objets ne se suppriment pas »), des valeurs (`values`), chacune une valeur (`value`) et une clé de texte (`label`), un sélecteur (`chooser`) et un créateur (`creator`). Le `path` MUST désigner un attribut de la classe, hérité compris, ou une référence citée avec `chooser`, `creator` ou `removable`, une seule fois. Des `values` MUST être celles d'un entier, d'un décimal, d'une date ou d'une date-heure. Une erreur cite la classe et le chemin.
 
 #### Scenario: Descripteurs valides
 - **WHEN** la présentation de `Personne` déclare `"features": [ { "path": "nombre_enfants", "values": [ { "value": "0", "label": "enfants.aucun" } ] } ]`
@@ -867,7 +867,7 @@ Le système SHALL accepter dans une source la clé facultative `readOnly`, un bo
 - **THEN** la lecture de `app.json` échoue avec une erreur qui indique qu'un booléen était attendu, avec la ligne et la colonne
 
 ### Requirement: Référence non contenante montrée par une présentation
-Là où la configuration désigne un attribut à montrer, elle SHALL accepter aussi une référence non contenante de la classe, héritée comprise, simple ou multiple : le `path` d'un libellé, un attribut cité par un gabarit de libellé, le `path` d'une colonne et celui d'un champ, et le `path` d'une condition `IsSet`. Le champ d'une référence non contenante simple MUST avoir le widget `ComboBox` (une liste des cibles, par défaut) ou `TextField` (un texte non modifiable) ; celui d'une référence multiple MUST avoir le widget `TextField`, déclaré ou par défaut. Un autre widget fait échouer la vérification, avec une erreur qui cite le chemin et le widget. Un descripteur de propriété (`features`) MUST NOT désigner une référence.
+Là où la configuration désigne un attribut à montrer, elle SHALL accepter aussi une référence non contenante de la classe, héritée comprise, simple ou multiple : le `path` d'un libellé, un attribut cité par un gabarit de libellé, le `path` d'une colonne et celui d'un champ, et le `path` d'une condition `IsSet`. Le champ d'une référence non contenante simple MUST avoir le widget `ComboBox` (une liste des cibles, par défaut) ou `TextField` (un texte non modifiable) ; celui d'une référence multiple MUST avoir le widget `TextField`, déclaré ou par défaut. Un autre widget fait échouer la vérification, avec une erreur qui cite le chemin et le widget. Un descripteur de propriété (`features`) MUST NOT déclarer `editable` ni `values` pour une référence.
 
 #### Scenario: Gabarit de l'éditeur
 - **WHEN** `ortelia:design/app.json` est vérifié, dont le gabarit `libelle-attribut` cite `{type}`, une référence non contenante de `Attribute`
@@ -1998,3 +1998,29 @@ Le widget `ContentTable`, seul ou dans la clé `viewer` d'un `ContentWithForm`, 
 #### Scenario: Arbre dont les lignes s'ouvrent
 - **WHEN** un champ de contenu a pour widget `{ "_type_": "ContentTree", "openRows": true }`
 - **THEN** la lecture échoue avec une erreur qui cite `openRows`
+
+### Requirement: Action de synchronisation des présentations
+Une action `SyncPresentations` SHALL avoir pour seules clés facultatives `label` et `shortcut`, comme `SyncLabels` ; toute autre clé MUST être refusée par la lecture, avec une erreur qui la cite. Elle est une action de la fenêtre : elle ne dépend d'aucune sélection.
+
+#### Scenario: Action de synchronisation déclarée
+- **WHEN** `app.json` déclare `{ "_type_": "SyncPresentations", "id": "synchroniser-presentations" }`
+- **THEN** la vérification réussit, et l'action est de genre `SyncPresentations`
+
+#### Scenario: Clé en trop de la synchronisation
+- **WHEN** cette action déclare `"class": "Personne"`
+- **THEN** la lecture échoue avec une erreur qui cite `class`
+
+### Requirement: Liste dont les objets ne se suppriment pas
+Un descripteur de propriété SHALL accepter une clé facultative `removable`, un booléen, vrai par défaut. `false` interdit de supprimer un à un les objets d'une liste (voir `actions` et `form-contents`). La clé MUST n'être déclarée que pour une référence contenante multiple ; sinon, la vérification échoue avec une erreur qui cite la classe et le chemin.
+
+#### Scenario: Liste contenante
+- **WHEN** la présentation de `Annuaire` déclare `"features": [ { "path": "personnes", "removable": false } ]`
+- **THEN** la vérification réussit
+
+#### Scenario: Attribut
+- **WHEN** la présentation de `Personne` déclare `{ "path": "nom", "removable": false }`
+- **THEN** la vérification échoue avec une erreur qui cite `Personne` et `nom`
+
+#### Scenario: Référence contenante simple
+- **WHEN** la présentation de `Racine` déclare `{ "path": "annuaire", "removable": false }`
+- **THEN** la vérification échoue avec une erreur qui cite `Racine` et `annuaire`

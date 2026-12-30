@@ -355,7 +355,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.60", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.61", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -388,7 +388,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.60", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.61", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -892,6 +892,24 @@ fn sync_labels_with_a_class() {
     assert!(message.contains("class"), "{message}");
 }
 
+/// Scenarios "Action de synchronisation déclarée" and "Clé en trop de la synchronisation"
+/// (`app-config`).
+#[test]
+fn sync_presentations() {
+    let mut app = directory();
+    let actions = app["actions"]["items"].as_array_mut().expect("actions");
+    actions.push(json!({ "_type_": "SyncPresentations", "id": "synchroniser-presentations" }));
+    let checked = check(&app).expect("check");
+    let sync = (checked.actions.iter()).find(|a| a.id == "synchroniser-presentations");
+    let kind = sync.expect("the action").kind;
+    assert_eq!(kind, CheckedActionKind::SyncPresentations);
+    assert!(!kind.needs_widget());
+
+    action(&mut app, "synchroniser-presentations")["class"] = json!("Personne");
+    let message = parse_error(&app);
+    assert!(message.contains("class"), "{message}");
+}
+
 /// Scenario "Action qui dépend d'une sélection" (`app-config`).
 #[test]
 fn toolbar_of_a_content_with_an_action_of_a_widget() {
@@ -1192,7 +1210,7 @@ fn actions_of_the_window_of_the_editor() {
         shortcut: None,
         source: Some(source.into()),
     };
-    let last: Vec<&ActionDef> = app.actions.items.iter().rev().take(7).rev().collect();
+    let last: Vec<&ActionDef> = app.actions.items.iter().rev().take(8).rev().collect();
     assert_eq!(
         last,
         [
@@ -1226,6 +1244,11 @@ fn actions_of_the_window_of_the_editor() {
                 label: Some("action-synchroniser".into()),
                 shortcut: None,
             }),
+            &ActionDef::SyncPresentations(WindowActionDef {
+                id: "synchroniser-presentations".into(),
+                label: Some("action-synchroniser-presentations".into()),
+                shortcut: None,
+            }),
             &ActionDef::ImportModel(WindowActionDef {
                 id: "importer-modele".into(),
                 label: Some("action-importer-modele".into()),
@@ -1234,7 +1257,7 @@ fn actions_of_the_window_of_the_editor() {
         ]
     );
     // The `Create` and `Delete` come before them.
-    let before = &app.actions.items[..app.actions.items.len() - 7];
+    let before = &app.actions.items[..app.actions.items.len() - 8];
     assert!(
         before
             .iter()

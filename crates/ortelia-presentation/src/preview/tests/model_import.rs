@@ -383,7 +383,8 @@ fn network_created() {
     assert_eq!(document.store().descendants(document.root()).len(), 43);
 }
 
-/// Scenario "Libellés créés", with two languages, and "Modèle existant gardé".
+/// Scenarios "Libellés créés", with two languages, "Présentations créées" and "Modèle existant
+/// gardé".
 #[test]
 fn package_added_to_a_model() {
     let (_dir, mut state) = directory();
@@ -399,6 +400,14 @@ fn package_added_to_a_model() {
     assert_eq!(after["packages"][1]["name"], "meteo");
     assert_eq!(app_after["sources"], app["sources"]);
     assert_eq!(app_after["model"], app["model"]);
+    let presentations = |app: &Json| app["presentations"]["items"].as_array().cloned();
+    let before = presentations(&app).expect("presentations");
+    let shown = presentations(&app_after).expect("presentations");
+    assert_eq!(shown[..before.len()], before);
+    let created = &shown[before.len()..];
+    assert_eq!(created.len(), 21);
+    let empty = |p: &Json| p["class"].is_string() && p.as_object().is_some_and(|p| p.len() == 1);
+    assert!(created.iter().all(empty), "{created:?}");
     let labels = app_after["labels"]["items"].as_array().expect("labels");
     let altitude = labels
         .iter()
@@ -431,7 +440,7 @@ fn file_of_a_list() {
 fn configuration_without_model() {
     let (_dir, folder) = stock();
     fs::write(folder.join("a.json"), r#"{ "nom": "a" }"#).expect("written");
-    let app = r#"{ "formatVersion": "0.60", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
+    let app = r#"{ "formatVersion": "0.61", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     fs::write(folder.join("app.json"), app).expect("written");
     let mut state = AppState::open(&folder.join("app.json"));

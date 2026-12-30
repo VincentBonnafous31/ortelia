@@ -43,6 +43,7 @@ use super::{CalendarState, FormCell, FormGrid, FormIntent, FormRef, FormView, fo
 use crate::Intent;
 use crate::format::Conventions;
 use crate::grid::CellSpec;
+use crate::kept_lists::KeptLists;
 use crate::labels::LabelLookup;
 use crate::prefill::{self, Prefilled};
 use crate::validation::ValidationState;
@@ -366,7 +367,8 @@ pub struct RowLine {
     pub single: bool,
     /// The buttons that move it up and down, active or not; `None` out of an ordered list.
     pub moves: Option<(bool, bool)>,
-    /// `true` for the object of a list: its button removes it.
+    /// `true` for the object of a list, unless its objects are not deleted one by one: its button
+    /// removes it.
     pub removable: bool,
     /// For a value among of an enum (a condition `In` of the metamodel), one box per literal,
     /// in their order: its name, and `true` if one of the values is this literal. The rows of
@@ -928,6 +930,8 @@ struct Walker<'a> {
     originals: Option<HashMap<ObjectId, ObjectId>>,
     /// `true` for a table with a row per object: its columns are the fields of the form.
     per_object: bool,
+    /// The lists whose objects are not deleted one by one.
+    kept: &'a KeptLists,
     evaluator: Evaluator<'a>,
 }
 
@@ -965,6 +969,7 @@ impl Walker<'_> {
         let (store, forms) = (self.store, self.forms);
         let model = store.model();
         let shape = model.reference(reference);
+        let removable = shape.is_many() && !self.kept.has(store, parent, reference);
         let children = store.children(parent, reference);
         let mut lines = Vec::new();
         if !shape.is_many() && children.is_empty() {
@@ -1014,7 +1019,7 @@ impl Walker<'_> {
                 contents: cells,
                 single: !shape.is_many(),
                 moves: (shape.is_many() && shape.is_ordered()).then_some((index > 0, index < last)),
-                removable: shape.is_many(),
+                removable,
                 literals: None,
             }));
             lines.append(&mut under);
@@ -1514,6 +1519,7 @@ impl FormView {
                 top: draft.map_or(object, Draft::holder),
                 originals: draft.map(Draft::originals),
                 per_object: self.per_object(&path).is_some(),
+                kept: &self.kept_lists,
                 evaluator: match draft {
                     Some(_) => Evaluator::in_draft(held, store),
                     None => Evaluator::new(held),
@@ -1722,6 +1728,7 @@ impl FormView {
                 top: holder,
                 originals: None,
                 per_object: false,
+                kept: &self.kept_lists,
                 evaluator: Evaluator::new(store),
             };
             let lines = walker.walk(parent, cell.reference, None, 0, cell.is_table());

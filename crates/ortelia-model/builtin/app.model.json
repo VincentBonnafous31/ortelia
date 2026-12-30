@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.60" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.61" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -245,6 +245,13 @@
             },
             {
               "name": "SyncLabels",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
+              "name": "SyncPresentations",
               "superClass": "Action",
               "references": [
                 { "name": "label", "type": "TextLabel", "containment": false }
@@ -619,7 +626,8 @@
               "name": "PropertyDescriptor",
               "attributes": [
                 { "name": "path", "type": "String", "lowerBound": 1 },
-                { "name": "editable", "type": "Boolean" }
+                { "name": "editable", "type": "Boolean" },
+                { "name": "removable", "type": "Boolean" }
               ],
               "references": [
                 { "name": "values", "type": "ValueText", "upperBound": -1 },

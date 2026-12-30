@@ -225,6 +225,7 @@ fn polymorphic_actions() {
         quit,
         toggle_design,
         sync_labels,
+        sync_presentations,
         import_model,
     ] = &variants[..]
     else {
@@ -296,6 +297,7 @@ fn polymorphic_actions() {
         (quit, "Quit"),
         (toggle_design, "ToggleDesign"),
         (sync_labels, "SyncLabels"),
+        (sync_presentations, "SyncPresentations"),
         (import_model, "ImportModel"),
     ] {
         assert_eq!(action["properties"]["_type_"]["const"], name);
@@ -858,7 +860,14 @@ fn features_of_a_presentation() {
     let feature = &definitions["FeatureDef"];
     assert_eq!(
         keys(feature),
-        ["path", "editable", "values", "chooser", "creator"]
+        [
+            "path",
+            "editable",
+            "removable",
+            "values",
+            "chooser",
+            "creator"
+        ]
     );
     assert_eq!(feature["required"], serde_json::json!(["path"]));
     let properties = &feature["properties"];

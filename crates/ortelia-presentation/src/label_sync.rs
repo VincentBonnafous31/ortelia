@@ -4,8 +4,8 @@
 //! While the model is edited, the labels change in the transaction of the gesture: a label is
 //! created with the first name of its element, its text follows a renaming as long as it is the
 //! old name, and it is deleted with its element. For what exists already, the action `SyncLabels`
-//! opens a dialog that shows the gaps between the model and the labels ([`Gaps`]), and closes
-//! them in one transaction.
+//! opens a dialog (see `sync`) that shows the gaps between the model and the labels ([`gaps`]),
+//! and closes them in one transaction.
 //!
 //! The labels are objects of the document, of the classes of the model `ortelia:app`; their
 //! elements are objects too, those of the model edited: nothing here compares names, except the
@@ -18,30 +18,22 @@ use ortelia_model::analysis::{EditedModel, models_of};
 use ortelia_model::document::Edit;
 use ortelia_model::elements::named_elements;
 use ortelia_model::message::UserMessage;
-use ortelia_model::metamodel::{AttrId, BuiltinModel, ClassId, Model, RefId};
-use ortelia_model::naming::{fits, join};
+use ortelia_model::metamodel::{AttrId, BuiltinModel, ClassId, RefId};
+use ortelia_model::naming::fits;
 use ortelia_model::store::{LinkRef, ObjectId, Position, Store, StoreError};
 use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity};
 use ortelia_model::value::Value;
 use ortelia_service::app::AppContext;
 
-use crate::form::next_number;
+use crate::configuration;
 use crate::renames::{FollowedPath, Renaming};
-use crate::state::OpenedApp;
-use crate::texts::{Catalog, Message, TextLanguage};
-use crate::tree::ancestors;
+use crate::shown::link_text;
+use crate::sync::{
+    self, ChosenGaps, Gap, Gaps, designates_or_awaits, is_ambiguous, missing, target,
+};
 use crate::view_config::free_name;
-use crate::{AppState, Intent, UiTexts, configuration};
 
 // --- The labels in the document ---
-
-/// The object that the single reference `reference` of `obj` designates.
-fn target(store: &Store, obj: ObjectId, reference: RefId) -> Option<ObjectId> {
-    match store.link(obj, reference) {
-        Some(LinkRef::Object(target)) => Some(target),
-        Some(LinkRef::Unresolved(_)) | None => None,
-    }
-}
 
 /// The object `labels` of the configuration edited, and the features of the classes of labels.
 #[derive(Debug, Clone, Copy)]
@@ -252,125 +244,105 @@ pub(crate) fn create_text(
 
 // --- With the edition of the model ---
 
-/// What follows the name given to an object, in the same transaction.
-#[derive(Debug, Default)]
-pub(crate) struct Followed {
-    /// The texts to write: paths, texts of labels, templates.
-    pub(crate) paths: Vec<FollowedPath>,
-    /// The label to create, for the first name of an element.
-    label: Option<NewLabel>,
-}
-
+/// The label to create, for the first name of an element.
 #[derive(Debug)]
-struct NewLabel {
+pub(crate) struct NewLabel {
     tree: LabelTree,
     element: ObjectId,
     name: String,
 }
 
-impl Followed {
-    /// What follows `renaming`, read in the document before it is applied: the paths `paths`,
-    /// and what the labels of the configuration make of it.
-    pub(crate) fn new(
-        context: &AppContext,
-        renaming: &Renaming,
-        paths: Vec<FollowedPath>,
-    ) -> Followed {
-        let mut followed = Followed { paths, label: None };
-        followed.add_labels(context, renaming);
-        followed
+impl NewLabel {
+    /// Creates it, in the transaction of the name.
+    pub(crate) fn create(&self, edit: &mut Edit<'_>) -> Result<(), StoreError> {
+        self.tree.create_label(edit, self.element, &self.name)
     }
+}
 
-    fn add_labels(&mut self, context: &AppContext, renaming: &Renaming) {
-        let store = context.document().store();
-        let Some(tree) = LabelTree::of(store) else {
-            return;
-        };
-        let element = renaming.object;
-        if renaming.name.is_empty()
-            || !tree.can_name(store, element)
-            || context.is_read_only(tree.labels)
-        {
-            return;
+/// What the labels make of `renaming`, read in the document before it is applied: the texts that
+/// follow it are added to `paths`, and the label to create is given, for a first name.
+pub(crate) fn follow(
+    context: &AppContext,
+    renaming: &Renaming,
+    paths: &mut Vec<FollowedPath>,
+) -> Option<NewLabel> {
+    let store = context.document().store();
+    let tree = LabelTree::of(store)?;
+    let element = renaming.object;
+    if renaming.name.is_empty()
+        || !tree.can_name(store, element)
+        || context.is_read_only(tree.labels)
+    {
+        return None;
+    }
+    let Some(old) = store.identifier_of(element).filter(|old| !old.is_empty()) else {
+        // The first name.
+        // A label may wait for this element: its reference is resolved with the transaction.
+        let full_name = renaming.full_name(store);
+        let mut labels = (tree.element_labels(store))
+            .filter(|&label| designates_or_awaits(store, label, tree.element, element, &full_name));
+        if labels.any(|label| tree.is_plain(store, label, element)) {
+            return None;
         }
-        let Some(old) = store.identifier_of(element).filter(|old| !old.is_empty()) else {
-            // The first name.
-            // A label may wait for this element: its reference is resolved with the transaction.
-            let full_name = match store.container(element).and_then(|c| store.full_name(c.0)) {
-                Some(parent) => join(&[parent.as_str(), renaming.name.as_str()]),
-                None => renaming.name.clone(),
-            };
-            let names = |label| match store.link(label, tree.element) {
-                Some(LinkRef::Object(named)) => named == element,
-                Some(LinkRef::Unresolved(name)) => fits(&full_name, name),
-                None => false,
-            };
-            let mut labels = tree.element_labels(store).filter(|&label| names(label));
-            if !labels.any(|label| tree.is_plain(store, label, element)) {
-                self.label = LabelTree::creatable(context).map(|tree| NewLabel {
-                    tree,
-                    element,
-                    name: renaming.name.clone(),
-                });
-            }
-            return;
-        };
-        // A text follows as long as it is the old name.
-        let labels = tree
-            .element_labels(store)
-            .filter(|&label| target(store, label, tree.element) == Some(element));
-        for &text in labels.flat_map(|label| store.children(label, tree.texts)) {
-            if store.get(text, tree.text) == Value::Str(old) {
-                self.paths.push(FollowedPath {
+        return LabelTree::creatable(context).map(|tree| NewLabel {
+            tree,
+            element,
+            name: renaming.name.clone(),
+        });
+    };
+    // A text follows as long as it is the old name.
+    let labels = tree
+        .element_labels(store)
+        .filter(|&label| target(store, label, tree.element) == Some(element));
+    for &text in labels.flat_map(|label| store.children(label, tree.texts)) {
+        if store.get(text, tree.text) == Value::Str(old) {
+            paths.push(FollowedPath {
+                object: text,
+                attr: tree.text,
+                text: renaming.name.clone(),
+            });
+        }
+    }
+    add_templates(store, tree, old, renaming, paths);
+    None
+}
+
+/// Adds the templates that cite between braces the property renamed: those of the label of a
+/// class that has it. A template that serves also a class where the old name is that of
+/// another property is left as it is: changing it would repair a class and break the other.
+fn add_templates(
+    store: &Store,
+    tree: LabelTree,
+    old: &str,
+    renaming: &Renaming,
+    paths: &mut Vec<FollowedPath>,
+) {
+    if renaming.name.contains(['{', '}']) {
+        return;
+    }
+    // For each template: whether each class it serves lets it follow.
+    let mut templates: HashMap<ObjectId, bool> = HashMap::new();
+    for (class, template) in templates_of(store) {
+        let named = features_named(store, class, old);
+        if named.is_empty() {
+            continue;
+        }
+        let follows =
+            named == [renaming.object] && features_named(store, class, &renaming.name).is_empty();
+        let all = templates.entry(template).or_insert(true);
+        *all &= follows;
+    }
+    for (template, _) in templates.into_iter().filter(|&(_, follows)| follows) {
+        for &text in store.children(template, tree.texts) {
+            if let Value::Str(written) = store.get(text, tree.text)
+                && let Some(renamed) = rename_in_template(written, old, &renaming.name)
+            {
+                paths.push(FollowedPath {
                     object: text,
                     attr: tree.text,
-                    text: renaming.name.clone(),
+                    text: renamed,
                 });
             }
-        }
-        self.add_templates(store, tree, old, renaming);
-    }
-
-    /// Adds the templates that cite between braces the property renamed: those of the label of a
-    /// class that has it. A template that serves also a class where the old name is that of
-    /// another property is left as it is: changing it would repair a class and break the other.
-    fn add_templates(&mut self, store: &Store, tree: LabelTree, old: &str, renaming: &Renaming) {
-        if renaming.name.contains(['{', '}']) {
-            return;
-        }
-        // For each template: whether each class it serves lets it follow.
-        let mut templates: HashMap<ObjectId, bool> = HashMap::new();
-        for (class, template) in templates_of(store) {
-            let named = features_named(store, class, old);
-            if named.is_empty() {
-                continue;
-            }
-            let follows = named == [renaming.object]
-                && features_named(store, class, &renaming.name).is_empty();
-            let all = templates.entry(template).or_insert(true);
-            *all &= follows;
-        }
-        for (template, _) in templates.into_iter().filter(|&(_, follows)| follows) {
-            for &text in store.children(template, tree.texts) {
-                if let Value::Str(written) = store.get(text, tree.text)
-                    && let Some(renamed) = rename_in_template(written, old, &renaming.name)
-                {
-                    self.paths.push(FollowedPath {
-                        object: text,
-                        attr: tree.text,
-                        text: renamed,
-                    });
-                }
-            }
-        }
-    }
-
-    /// Creates the label found, in the transaction of the name.
-    pub(crate) fn create_label(&self, edit: &mut Edit<'_>) {
-        if let Some(label) = &self.label
-            && let Err(error) = label.tree.create_label(edit, label.element, &label.name)
-        {
-            tracing::warn!(%error, "the label of a new element was not created");
         }
     }
 }
@@ -431,10 +403,21 @@ fn features_named(store: &Store, class: ObjectId, name: &str) -> Vec<ObjectId> {
     features
 }
 
-/// The class of the labels of elements, deleted with their element; `None` in an application that
-/// does not edit a configuration.
-pub(crate) fn element_label_class(model: &Model) -> Option<ClassId> {
-    model.builtin_class(BuiltinModel::App, "ElementLabel")
+/// Those of `referrers`, objects and their references to objects about to be deleted, that are
+/// labels of these objects: deleted with them. None in an application that does not edit a
+/// configuration.
+pub(crate) fn deleted_with(context: &AppContext, referrers: &[(ObjectId, RefId)]) -> Vec<ObjectId> {
+    let store = context.document().store();
+    let Some(class) = (store.model()).builtin_class(BuiltinModel::App, "ElementLabel") else {
+        return Vec::new();
+    };
+    let mut labels: Vec<ObjectId> = (referrers.iter())
+        .map(|&(obj, _)| obj)
+        .filter(|&obj| store.class_of(obj) == class && !context.is_read_only(obj))
+        .collect();
+    // By its element and by its class: found twice, one after the other.
+    labels.dedup();
+    labels
 }
 
 // --- Problems of the window of design ---
@@ -560,101 +543,44 @@ pub(crate) fn message_samples() -> Vec<UserMessage> {
     ]
 }
 
-// --- The dialog ---
+// --- The synchronization ---
 
-/// A group of gaps, with its checkbox.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LabelGroup {
-    /// The elements without label: to create.
-    Missing,
-    /// The labels that designate nothing, or that repeat another one: to delete.
-    Stray,
-    /// The texts that nothing cites: to delete.
-    Unused,
-}
-
-impl LabelGroup {
-    const ALL: [LabelGroup; 3] = [LabelGroup::Missing, LabelGroup::Stray, LabelGroup::Unused];
-}
-
-/// An interaction with the dialog of the synchronization of the labels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LabelSyncIntent {
-    /// A click on the checkbox of a group.
-    Toggle(LabelGroup),
-    /// « Synchroniser ».
-    Apply,
-    /// « Annuler », « Fermer », or Escape.
-    Cancel,
-}
-
-/// A line of a group: the object to name or to delete, and its name.
-#[derive(Debug)]
-struct Gap {
-    object: ObjectId,
-    line: String,
-}
-
-/// The gaps between the model edited and the labels, each group in the order of the document.
-#[derive(Debug, Default)]
-struct Gaps {
-    groups: [Vec<Gap>; 3],
-}
-
-impl Gaps {
-    fn of(&self, group: LabelGroup) -> &[Gap] {
-        &self.groups[group as usize]
-    }
-
-    /// The gaps of the document of `context`; `model`: its models.
-    fn find(context: &AppContext, model: &EditedModel) -> Gaps {
-        let store = context.document().store();
-        let Some(tree) = LabelTree::of(store) else {
-            return Gaps::default();
-        };
-        let element_class = store.model().reference(tree.element).target();
-        let names = store.designations();
-        // An ambiguous name is to be corrected: its label names something, and has its texts.
-        let ambiguous = |label, reference| match store.link(label, reference) {
-            Some(LinkRef::Unresolved(name)) => {
-                let class = store.model().reference(reference).target();
-                !names.candidates(class, name).is_empty()
-            }
-            _ => false,
-        };
-        let mut stray = Vec::new();
-        // The labels that count: the element, and the subclass that the label is for.
-        let mut named: HashSet<(ObjectId, Option<ObjectId>)> = HashSet::new();
-        for label in tree.element_labels(store) {
-            let kept = named_by(store, tree, label).is_some_and(|key| named.insert(key));
-            if !kept && !ambiguous(label, tree.element) && !ambiguous(label, tree.class) {
-                let line = label_name(store, tree, label);
-                stray.push(Gap {
-                    object: label,
-                    line,
-                });
-            }
-        }
-
-        let missing = (named_elements(&model.model).into_iter())
-            .filter_map(|element| model.elements.get(element))
-            .filter(|&object| !named.contains(&(object, None)) && !is_builtin(context, object))
-            .filter_map(|object| {
-                let line = names.written(element_class, object)?.into_owned();
-                Some(Gap { object, line })
-            })
-            .collect();
-
-        let unused = (unused_texts(store, tree).into_iter())
-            .map(|object| Gap {
-                object,
-                line: store.identifier_of(object).unwrap_or_default().to_owned(),
-            })
-            .collect();
-        Gaps {
-            groups: [missing, stray, unused],
+/// The gaps between the labels of the document of `context` and its models, `model`.
+pub(crate) fn gaps(context: &AppContext, model: &EditedModel) -> Gaps {
+    let store = context.document().store();
+    let Some(tree) = LabelTree::of(store) else {
+        return Gaps::default();
+    };
+    let element_class = store.model().reference(tree.element).target();
+    let names = store.designations();
+    // An ambiguous name is to be corrected: its label names something, and has its texts.
+    let ambiguous = |label, reference| is_ambiguous(store, names, label, reference);
+    let mut stray = Vec::new();
+    // The labels that count: the element, and the subclass that the label is for.
+    let mut named: HashSet<(ObjectId, Option<ObjectId>)> = HashSet::new();
+    for label in tree.element_labels(store) {
+        let kept = named_by(store, tree, label).is_some_and(|key| named.insert(key));
+        if !kept && !ambiguous(label, tree.element) && !ambiguous(label, tree.class) {
+            let line = label_name(store, tree, label);
+            stray.push(Gap {
+                object: label,
+                line,
+            });
         }
     }
+
+    let lacking = (named_elements(&model.model).into_iter())
+        .filter_map(|element| model.elements.get(element))
+        .filter(|&object| !named.contains(&(object, None)));
+    let missing = missing(context, element_class, lacking);
+
+    let unused = (unused_texts(store, tree).into_iter())
+        .map(|object| Gap {
+            object,
+            line: store.identifier_of(object).unwrap_or_default().to_owned(),
+        })
+        .collect();
+    Gaps::new(missing, stray, unused)
 }
 
 /// The texts that no object designates and that no constraint has for message: those of the
@@ -702,10 +628,7 @@ fn named_by(
 /// How the dialog names a label: by its element, as the configuration writes it, and its class;
 /// by its first text without element.
 fn label_name(store: &Store, tree: LabelTree, label: ObjectId) -> String {
-    let written = |reference| {
-        let mut names = store.link_names(label, reference).into_iter();
-        names.next().map(|name| name.into_owned())
-    };
+    let written = |reference| link_text(store, label, reference);
     match (written(tree.element), written(tree.class)) {
         (Some(element), Some(class)) => format!("{element} ({class})"),
         (Some(element), None) => element,
@@ -718,225 +641,16 @@ fn label_name(store: &Store, tree: LabelTree, label: ObjectId) -> String {
     }
 }
 
-/// `true` if `obj` is in a model read from a reserved name: a built-in model, whose elements
-/// need no label.
-fn is_builtin(context: &AppContext, obj: ObjectId) -> bool {
-    let store = context.document().store();
-    context
-        .import_links()
-        .is_some_and(|links| ancestors(store, obj).any(|obj| links.builtin.contains_key(&obj)))
-}
-
-/// The dialog open: its gaps, and the groups checked.
-#[derive(Debug)]
-pub(crate) struct LabelSyncState {
-    /// The number of this opening, never given before.
-    opening: u64,
-    gaps: Gaps,
-    checked: [bool; 3],
-}
-
-impl LabelSyncState {
-    fn new(gaps: Gaps) -> LabelSyncState {
-        // A text that nothing cites may be waiting for its use: not deleted by default.
-        let checked =
-            LabelGroup::ALL.map(|group| group != LabelGroup::Unused && !gaps.of(group).is_empty());
-        LabelSyncState {
-            opening: next_number(),
-            gaps,
-            checked,
-        }
-    }
-
-    fn can_apply(&self) -> bool {
-        self.checked.contains(&true)
-    }
-
-    /// The gaps of `group`, if it is checked.
-    fn chosen(&self, group: LabelGroup) -> &[Gap] {
-        if self.checked[group as usize] {
-            self.gaps.of(group)
-        } else {
-            &[]
-        }
-    }
-}
-
-/// `true` if the action `SyncLabels` applies: in the window of design, with a language, models
-/// that compile, and no form whose changes wait (its draft of the labels would be given up).
-pub(crate) fn applies(app: &OpenedApp) -> bool {
-    LabelTree::creatable(&app.context).is_some()
-        && app.validation.edited_model().is_ok()
-        && !app.form_modified()
-}
-
 /// Creates the labels missing and deletes those in excess, of the groups checked, in one
 /// transaction.
-fn synchronize(context: &mut AppContext, state: &LabelSyncState) {
-    let store = context.document().store();
-    // Nothing changes the document under the dialog; an object gone would be left aside.
-    let alive = |gap: &&Gap| store.is_alive(gap.object);
-    let created: Vec<(ObjectId, String)> = (state.chosen(LabelGroup::Missing).iter())
-        .filter(alive)
-        .filter_map(|gap| Some((gap.object, store.identifier_of(gap.object)?.to_owned())))
-        .collect();
-    let deleted: Vec<ObjectId> = (state.chosen(LabelGroup::Stray).iter())
-        .chain(state.chosen(LabelGroup::Unused))
-        .filter(alive)
-        .map(|gap| gap.object)
-        .collect();
+pub(crate) fn synchronize(context: &mut AppContext, gaps: &ChosenGaps) {
     let Some(tree) = LabelTree::creatable(context) else {
         return;
     };
-    let mut edit = context.document_mut().edit();
-    let result = (created.iter())
-        .try_for_each(|(element, name)| tree.create_label(&mut edit, *element, name))
-        .and_then(|()| edit.delete_many(&deleted));
-    drop(edit);
-    match result {
-        Ok(()) => tracing::info!(
-            created = created.len(),
-            deleted = deleted.len(),
-            "labels synchronized"
-        ),
-        Err(error) => tracing::error!(%error, "labels not synchronized"),
-    }
-}
-
-impl AppState {
-    /// Opens the dialog of the synchronization ([`Intent::SyncLabels`]): nothing over another
-    /// dialog, or if the action does not apply.
-    pub(crate) fn open_label_sync(&mut self) {
-        if self.dialog_shown() {
-            return;
-        }
-        let Some(app) = self.app.as_mut().filter(|app| applies(app)) else {
-            return;
-        };
-        if let Ok(model) = app.validation.edited_model() {
-            let gaps = Gaps::find(&app.context, model);
-            app.label_sync = Some(LabelSyncState::new(gaps));
-        }
-    }
-
-    pub(crate) fn apply_label_sync(&mut self, intent: LabelSyncIntent) {
-        let Some(app) = &mut self.app else {
-            return;
-        };
-        let Some(state) = &mut app.label_sync else {
-            return;
-        };
-        match intent {
-            LabelSyncIntent::Toggle(group) => {
-                if !state.gaps.of(group).is_empty() {
-                    let checked = &mut state.checked[group as usize];
-                    *checked = !*checked;
-                }
-            }
-            LabelSyncIntent::Apply => {
-                if state.can_apply()
-                    && let Some(state) = app.label_sync.take()
-                {
-                    synchronize(&mut app.context, &state);
-                }
-            }
-            LabelSyncIntent::Cancel => app.label_sync = None,
-        }
-    }
-
-    /// The dialog of the synchronization open, as the interface reads it; `None` without one, or
-    /// under a dialog of the application (see [`AppState::chooser`]).
-    pub fn label_sync(&self) -> Option<LabelSyncRef<'_>> {
-        if self.dialog.is_some() {
-            return None;
-        }
-        Some(LabelSyncRef {
-            state: self.app.as_ref()?.label_sync.as_ref()?,
-            texts: &self.texts,
-            catalog: &self.catalog,
-            language: self.text_language,
-        })
-    }
-}
-
-/// The dialog of the synchronization, as the interface reads it.
-#[derive(Clone, Copy)]
-pub struct LabelSyncRef<'a> {
-    state: &'a LabelSyncState,
-    texts: &'a UiTexts,
-    catalog: &'a Catalog,
-    language: TextLanguage,
-}
-
-/// A group that has gaps, as the interface draws it.
-#[derive(Debug)]
-pub struct LabelGroupRef<'a> {
-    pub group: LabelGroup,
-    /// The text of its checkbox, with the number of its lines.
-    pub text: String,
-    pub checked: bool,
-    pub lines: Vec<&'a str>,
-}
-
-impl<'a> LabelSyncRef<'a> {
-    pub fn title(&self) -> &'a str {
-        &self.texts.title_sync_labels
-    }
-
-    /// The number of this opening: the lines start again from the top when it changes.
-    pub fn opening(&self) -> u64 {
-        self.state.opening
-    }
-
-    /// The groups that have gaps, in their order.
-    pub fn groups(&self) -> Vec<LabelGroupRef<'a>> {
-        (LabelGroup::ALL.into_iter())
-            .filter(|&group| !self.state.gaps.of(group).is_empty())
-            .map(|group| {
-                let gaps = self.state.gaps.of(group);
-                let count = gaps.len();
-                let message = match group {
-                    LabelGroup::Missing => Message::SyncMissing { count },
-                    LabelGroup::Stray => Message::SyncStray { count },
-                    LabelGroup::Unused => Message::SyncUnused { count },
-                };
-                LabelGroupRef {
-                    group,
-                    text: self.catalog.text(self.language, &message),
-                    checked: self.state.checked[group as usize],
-                    lines: gaps.iter().map(|gap| gap.line.as_str()).collect(),
-                }
-            })
-            .collect()
-    }
-
-    /// The text of a dialog without gap: the labels are up to date, and it only closes.
-    pub fn up_to_date(&self) -> Option<&'a str> {
-        (self.state.gaps.groups.iter().all(Vec::is_empty)).then_some(&*self.texts.sync_up_to_date)
-    }
-
-    /// `true` if « Synchroniser » is active: a group is checked.
-    pub fn can_apply(&self) -> bool {
-        self.state.can_apply()
-    }
-
-    pub fn apply_text(&self) -> &'a str {
-        &self.texts.sync_apply
-    }
-
-    /// The text of the button that changes nothing: « Annuler », or « Fermer » without gap.
-    pub fn cancel_text(&self) -> &'a str {
-        if self.up_to_date().is_some() {
-            &self.texts.button_close
-        } else {
-            &self.texts.button_cancel
-        }
-    }
-
-    /// The intent of `intent` of the dialog.
-    pub fn intent(&self, intent: LabelSyncIntent) -> Intent {
-        Intent::LabelSync(intent)
-    }
+    sync::close(context, gaps, |edit, element| {
+        let name = edit.store().identifier_of(element).map(str::to_owned);
+        name.map_or(Ok(()), |name| tree.create_label(edit, element, &name))
+    });
 }
 
 #[cfg(test)]

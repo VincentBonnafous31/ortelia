@@ -9,9 +9,9 @@ use crate::chooser::ChooserIntent;
 use crate::creator::CreatorIntent;
 use crate::form::{FormIntent, Owner};
 use crate::image_chooser::ImageChooserIntent;
-use crate::label_sync::LabelSyncIntent;
 use crate::layout_editor::ArrangeIntent;
 use crate::model_import::ModelImportIntent;
+use crate::sync::{SyncIntent, SyncSubject};
 use crate::table::TableIntent;
 use crate::tree::TreeIntent;
 use crate::view_config::ViewConfigIntent;
@@ -113,12 +113,12 @@ pub enum Intent {
     },
     /// An intent of the creation dialog open, but for its fields, which emit intents of a form.
     Creator(CreatorIntent),
-    /// The action `SyncLabels`: opens the dialog of the synchronization of the labels.
-    SyncLabels,
+    /// The action `SyncLabels` or `SyncPresentations`: opens the dialog of this synchronization.
+    OpenSync(SyncSubject),
     /// Writes the default menu bar in the configuration edited.
     WriteMenuBar,
-    /// An intent of this dialog.
-    LabelSync(LabelSyncIntent),
+    /// An intent of the dialog of a synchronization.
+    Sync(SyncIntent),
     /// An intent of the dialog « Créer le modèle », which the action `ImportModel` opens.
     ModelImport(ModelImportIntent),
     /// The action `ToggleDesign`: enters the design mode, or leaves it.

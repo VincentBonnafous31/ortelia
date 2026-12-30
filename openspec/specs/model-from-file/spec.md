@@ -70,7 +70,7 @@ Le package SHALL être proposé d'après le nom du fichier, sans son extension `
 - **THEN** « Créer » est grisé jusqu'à ce que l'on change ce nom
 
 ### Requirement: Modèle créé
-« Créer » SHALL ajouter au modèle, en une transaction, un package qui contient les classes, les énumérés et les types de donnée, sans changer ce qui existe. Chaque classe, attribut, contenance et littéral SHALL recevoir son libellé, comme un élément créé à la main (voir `label-sync`) ; si le schéma lui donne un titre, ce titre SHALL en être le texte, dans chaque langue. Le package SHALL être sélectionné dans l'arbre. Rien n'est écrit avant Enregistrer. « Annuler » et Échap SHALL ne rien changer.
+« Créer » SHALL ajouter au modèle, en une transaction, un package qui contient les classes, les énumérés et les types de donnée, sans changer ce qui existe. Chaque classe, attribut, contenance et littéral SHALL recevoir son libellé, comme un élément créé à la main (voir `label-sync`) ; si le schéma lui donne un titre, ce titre SHALL en être le texte, dans chaque langue. Chaque classe SHALL aussi recevoir sa présentation par défaut, sans section (voir `presentation-sync`). Le package SHALL être sélectionné dans l'arbre. Rien n'est écrit avant Enregistrer. « Annuler » et Échap SHALL ne rien changer.
 
 #### Scenario: Réseau créé
 - **WHEN** on tape `meteo` et `Reseau`, puis « Créer »
@@ -79,6 +79,10 @@ Le package SHALL être proposé d'après le nom du fichier, sans son extension `
 #### Scenario: Libellés créés
 - **WHEN** la configuration a les langues `fr` et `en`, et que l'on crée ce modèle
 - **THEN** l'attribut `altitude` de `Station` a un libellé, de texte `altitude` dans les deux langues
+
+#### Scenario: Présentations créées
+- **WHEN** l'on crée ce modèle
+- **THEN** la configuration a 21 présentations, une par classe, sans section, et la révision a augmenté de un
 
 #### Scenario: Modèle existant gardé
 - **WHEN** l'annuaire est en mode design, et que l'on crée le package `meteo` depuis `reseau-exemple.json`

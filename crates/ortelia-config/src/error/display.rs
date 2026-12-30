@@ -599,7 +599,12 @@ impl fmt::Display for ConfigError {
             ConfigError::FeatureReference { class, path } => write!(
                 f,
                 "presentation of `{class}`: `features` describes the reference `{path}`, which \
-                 only a `chooser` and a `creator` can describe"
+                 only a `chooser`, a `creator` and `removable` can describe"
+            ),
+            ConfigError::FeatureRemovable { class, path } => write!(
+                f,
+                "presentation of `{class}`: `features` gives `removable` to `{path}`, which is not a \
+                 containment reference with several objects"
             ),
             ConfigError::DuplicateTreeChild { class, path } => write!(
                 f,

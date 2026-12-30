@@ -94,6 +94,37 @@ fn presentation_with_features_only() {
     );
 }
 
+/// Scenario "Liste contenante".
+#[test]
+fn list_whose_objects_are_not_removed() {
+    let model = directory_model();
+    let mut app = directory();
+    presentation(&mut app, "Annuaire")["features"] =
+        json!([ { "path": "personnes", "removable": false } ]);
+    let checked = check_with(&app, &model).expect("check");
+    let annuaire = model.class_id("Annuaire").expect("Annuaire");
+    let feature = &checked.presentations()[&annuaire].features[0];
+    assert!(feature.editable && !feature.removable);
+}
+
+/// Scenarios "Attribut" and "Référence contenante simple" of the lists whose objects are not
+/// deleted.
+#[test]
+fn removable_only_for_a_list() {
+    for (class, path) in [("Personne", "nom"), ("Racine", "annuaire")] {
+        let mut app = directory();
+        presentation(&mut app, class)["features"] = json!([ { "path": path, "removable": false } ]);
+        assert_single(
+            &errors(&app),
+            ConfigError::FeatureRemovable {
+                class: class.into(),
+                path: path.into(),
+            },
+            &[class, path],
+        );
+    }
+}
+
 /// Scenario "Descripteurs valides", and scenario "Clé d'un gabarit et clé du texte d'une valeur"
 /// of `labels`: neither the key of a template nor that of the text of a value is reported.
 #[test]

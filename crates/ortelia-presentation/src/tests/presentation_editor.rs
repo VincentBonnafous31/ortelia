@@ -316,7 +316,13 @@ fn field_made_read_only() {
     show_presentation(editor, PERSON, BEHAVIOR);
     assert_eq!(
         columns_of(editor, "features"),
-        ["Chemin", "Modifiable", "Sélecteur", "Créateur"]
+        [
+            "Chemin",
+            "Modifiable",
+            "Suppression permise",
+            "Sélecteur",
+            "Créateur"
+        ]
     );
     add(editor, "features", 0, "PropertyDescriptor");
     let at = At::Row("features", "PropertyDescriptor", 0);
@@ -622,22 +628,70 @@ fn nothing_to_create_under_the_presentations() {
     }
 }
 
-/// Scenario "Présentation supprimée depuis l'arbre" (`configuration-editor`).
+/// A set `compact` with a presentation of the directory and one of the persons.
+fn directory_with_a_set() -> (TempDir, AppState) {
+    directory_with(|dir| {
+        edit_json(&dir.join("app.json"), |app| {
+            app["presentationSets"] = json!([ { "name": "compact", "presentations": [
+                { "class": "Annuaire", "icon": { "default": "annuaire" } },
+                { "class": "Personne", "label": { "path": "nom" } } ] } ]);
+        });
+    })
+}
+
+const SET: &str = "Jeu de présentations : compact";
+
+fn has_deletion(state: &AppState, node: &str) -> bool {
+    let entries = menu(state, node);
+    entries.iter().any(|entry| entry.trim() == "Supprimer")
+}
+
+/// Scenarios "Présentation supprimée depuis l'arbre" (`configuration-editor`) and "Présentation
+/// d'un jeu".
 #[test]
-fn presentation_deleted_in_the_tree() {
-    let (_dir, mut state) = directory();
+fn presentation_of_a_set_deleted_in_the_tree() {
+    let (_dir, mut state) = directory_with_a_set();
     let editor = design(&mut state);
-    unfold(editor, NODE);
-    let entries: Vec<String> = menu(editor, DIRECTORY);
-    assert!(
-        entries.iter().any(|entry| entry.trim() == "Supprimer"),
-        "{entries:?}"
-    );
+    unfold(editor, SET);
+    assert!(has_deletion(editor, DIRECTORY));
     crate::tests::model_editor::ask_deletion(editor, DIRECTORY);
     crate::tests::links::confirm(editor, crate::LinkFate::Clear);
     assert!(!labels(editor).iter().any(|label| label == DIRECTORY));
-    select(editor, NODE);
+    select(editor, SET);
     assert_eq!(classes(editor)[1], "Annuaire");
+    assert_eq!(classes(editor)[2], "Personne Libellé");
+}
+
+/// Scenario "Présentation par défaut": neither the menu nor the key deletes it.
+#[test]
+fn default_presentation_not_deleted() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    unfold(editor, NODE);
+    assert!(!has_deletion(editor, PERSON));
+    // What the key does too.
+    crate::tests::model_editor::ask_deletion(editor, PERSON);
+    assert!(editor.dialog().is_none());
+    assert!(labels(editor).iter().any(|label| label == PERSON));
+}
+
+/// Scenarios "Boutons de la table des classes" and "Boutons de la table d'un jeu".
+#[test]
+fn buttons_of_the_classes() {
+    let (_dir, mut state) = directory_with_a_set();
+    let editor = design(&mut state);
+    let buttons = |editor: &mut AppState, node: &str| {
+        select(editor, node);
+        select_named_row(editor, "Personne");
+        let (form, cell) = classes_cell(editor);
+        let remove = form.table_buttons(cell).expect("buttons").remove;
+        (
+            remove.map(|intent| intent.is_some()),
+            form.table_toolbar(cell).len(),
+        )
+    };
+    assert_eq!(buttons(editor, NODE), (None, 1));
+    assert_eq!(buttons(editor, SET), (Some(true), 0));
 }
 
 /// Takes every row of the table `name` out.
@@ -649,7 +703,7 @@ fn remove_rows(state: &mut AppState, name: &str) {
         let select = shown.select_intent(&cell, row);
         run(state, select);
         let buttons = holder(state, name).table_buttons(&content(state, name));
-        let remove = buttons.expect("buttons").remove;
+        let remove = buttons.expect("buttons").remove.flatten();
         run(state, remove.expect("a row selected"));
     }
 }
@@ -785,56 +839,79 @@ fn class_added_to_the_model() {
     let node = "Présentation : Service".to_owned();
     select_named_row(editor, "Service");
     check(editor, "Service", "Table");
-    // The tree shows the document, and the table its copy.
-    assert!(!labels(editor).contains(&node));
+    // Created with the class, without any section.
+    assert!(labels(editor).contains(&node));
     apply(editor);
     assert!(labels(editor).contains(&node));
     assert_eq!(selected_class(editor).as_deref(), Some("Service"));
     assert_eq!(classes(editor)[3], "Service Table");
 }
 
-/// Scenarios "Présentation retirée", and "Ligne vidée" and "Ligne vide remplie" (`form-contents`).
+/// Unchecks every section of the row `row` of the table of the classes.
+fn uncheck_all(state: &mut AppState, row: usize) {
+    let line = classes(state)[row].clone();
+    let mut words = line.split(' ');
+    let class = words.next().expect("a class").to_owned();
+    for section in words {
+        check(state, &class, section);
+    }
+    assert_eq!(classes(state)[row], class);
+}
+
+/// Scenarios "Présentation vidée", and "Objet vidé" and "Ligne sans objet" (`form-contents`).
 #[test]
-fn presentation_removed_and_made() {
-    let (dir, mut state) = directory();
+fn presentation_emptied() {
+    let (dir, mut state) = directory_with(|dir| {
+        edit_json(&dir.join("app.json"), |app| {
+            let presentations = app["presentations"]["items"].as_array_mut().expect("list");
+            presentations.retain(|p| p["class"] != "Racine");
+        });
+    });
     let editor = design(&mut state);
     select(editor, NODE);
     select_named_row(editor, "Annuaire");
-    check(editor, "Annuaire", "Icône");
-    check(editor, "Annuaire", "Arbre");
-    assert_eq!(selected_class(editor).as_deref(), Some("Annuaire"));
+    uncheck_all(editor, 1);
     apply(editor);
     assert_eq!(selected_class(editor).as_deref(), Some("Annuaire"));
     assert_eq!(classes(editor)[1], "Annuaire");
     unfold(editor, NODE);
-    assert!(!labels(editor).iter().any(|label| label == DIRECTORY));
-    let written = |editor: &mut AppState| -> Vec<String> {
-        editor.dispatch(Intent::Save);
-        editor.prepare();
-        let app = fs::read_to_string(dir.path().join("annuaire/app.json")).expect("read");
-        let app: serde_json::Value = serde_json::from_str(&app).expect("JSON");
-        let items = app["presentations"]["items"]
-            .as_array()
-            .expect("a list")
-            .iter();
-        items
-            .map(|p| p["class"].as_str().expect("a class").to_owned())
-            .collect()
-    };
-    assert_eq!(written(editor), ["Racine", "Personne"]);
+    assert!(labels(editor).iter().any(|label| label == DIRECTORY));
+    // The row of `Racine`, without object, made none.
+    assert!(!labels(editor).iter().any(|label| label == ROOT));
+    editor.dispatch(Intent::Save);
+    let app = fs::read_to_string(dir.path().join("annuaire/app.json")).expect("read");
+    let app: serde_json::Value = serde_json::from_str(&app).expect("JSON");
+    let items = app["presentations"]["items"].as_array().expect("a list");
+    assert_eq!(items[0], json!({ "class": "Annuaire" }));
+    assert_eq!(items.len(), 2);
+}
+
+/// Scenarios "Présentation retirée", and "Ligne vidée" and "Ligne vide remplie" (`form-contents`),
+/// in a set.
+#[test]
+fn presentation_removed_and_made() {
+    let (_dir, mut state) = directory_with_a_set();
+    let editor = design(&mut state);
+    unfold(editor, SET);
+    select(editor, SET);
+    select_named_row(editor, "Personne");
+    check(editor, "Personne", "Libellé");
+    apply(editor);
+    assert_eq!(selected_class(editor).as_deref(), Some("Personne"));
+    assert_eq!(classes(editor), ["Racine", "Annuaire Icône", "Personne"]);
+    assert!(!labels(editor).iter().any(|label| label == PERSON));
 
     // The button empties the row, which stays.
-    let (shown, cell) = {
-        select_named_row(editor, "Racine");
-        classes_cell(editor)
-    };
-    let remove = shown.table_buttons(cell).expect("buttons").remove;
+    select_named_row(editor, "Annuaire");
+    let (shown, cell) = classes_cell(editor);
+    let remove = shown.table_buttons(cell).expect("buttons").remove.flatten();
     run(editor, remove.expect("a presentation"));
-    assert_eq!(classes(editor)[0], "Racine");
-    assert_eq!(selected_class(editor).as_deref(), Some("Racine"));
-    check(editor, "Annuaire", "Arbre");
+    assert_eq!(selected_class(editor).as_deref(), Some("Annuaire"));
+    check(editor, "Racine", "Arbre");
     apply(editor);
-    assert_eq!(written(editor), ["Personne", "Annuaire"]);
+    assert_eq!(classes(editor), ["Racine Arbre", "Annuaire", "Personne"]);
+    assert!(labels(editor).iter().any(|label| label == ROOT));
+    assert!(!labels(editor).iter().any(|label| label == DIRECTORY));
 }
 
 /// Scenario "Présentation ouverte": from its node folded too.
@@ -932,29 +1009,31 @@ fn several_classes_checked() {
     assert!(!labels(editor).iter().any(|label| label == ROOT));
 }
 
-/// A class deleted while its presentation is kept: its row comes after the others, and the
-/// button takes it out.
+/// A class deleted while its presentation in a set is kept: its row comes after the others, and
+/// the button takes it out.
 #[test]
 fn class_deleted() {
-    let (_dir, mut state) = directory();
+    let (_dir, mut state) = directory_with_a_set();
     let editor = design(&mut state);
     crate::tests::model_editor::ask_deletion(editor, "Classe : Annuaire");
     crate::tests::links::confirm(editor, crate::LinkFate::Keep);
     select(editor, NODE);
-    let rows = classes(editor);
-    assert_eq!(rows.len(), 3);
-    assert_eq!(rows[..2], [DIRECTORY_CLASSES[0], DIRECTORY_CLASSES[2]]);
-    assert!(rows[2].ends_with("Icône Arbre"), "{}", rows[2]);
-    let (shown, cell) = classes_cell(editor);
-    let select = shown.select_intent(cell, shown.table_rows(cell)[2]);
-    run(editor, select);
-    let (shown, cell) = classes_cell(editor);
-    let remove = shown.table_buttons(cell).expect("buttons").remove;
-    run(editor, remove.expect("a presentation"));
     assert_eq!(
         classes(editor),
         [DIRECTORY_CLASSES[0], DIRECTORY_CLASSES[2]]
     );
+    select(editor, SET);
+    let rows = classes(editor);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[..2], ["Racine", "Personne Libellé"]);
+    assert!(rows[2].ends_with("Icône"), "{}", rows[2]);
+    let (shown, cell) = classes_cell(editor);
+    let select = shown.select_intent(cell, shown.table_rows(cell)[2]);
+    run(editor, select);
+    let (shown, cell) = classes_cell(editor);
+    let remove = shown.table_buttons(cell).expect("buttons").remove.flatten();
+    run(editor, remove.expect("a presentation"));
+    assert_eq!(classes(editor), ["Racine", "Personne Libellé"]);
 }
 
 /// The columns of boxes sort like booleans, and the headers follow the language.
@@ -1436,11 +1515,8 @@ fn directory_made_again() {
     let count = person_fields(&state).len();
     let editor = design(&mut state);
     select(editor, NODE);
-    for class in ["Racine", "Annuaire", "Personne"] {
-        select_named_row(editor, class);
-        let (shown, cell) = classes_cell(editor);
-        let remove = shown.table_buttons(cell).expect("buttons").remove;
-        run(editor, remove.expect("a presentation"));
+    for row in 0..3 {
+        uncheck_all(editor, row);
     }
     apply(editor);
     assert_eq!(classes(editor), ["Racine", "Annuaire", "Personne"]);

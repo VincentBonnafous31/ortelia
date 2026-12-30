@@ -84,19 +84,24 @@ pub struct PresentationDef {
 }
 
 /// The description of a property of a class: whether the field of an attribute can be edited,
-/// the stored values shown by a text, and the chooser of its field.
+/// whether the objects of a list can be deleted, the stored values shown by a text, and the
+/// chooser of its field.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct FeatureDef {
     /// The name of a property of the class, inherited ones included, described once by the
-    /// presentation: an attribute, or a reference described only by its `chooser` and its
-    /// `creator`.
+    /// presentation: an attribute, or a reference described only by its `chooser`, its `creator`
+    /// and `removable`.
     pub path: String,
     /// `false`: the field of the attribute is disabled in every form of the class; with a
     /// `chooser`, its value is then only chosen in the dialog. `true` by default.
     #[serde(default)]
     pub editable: Option<bool>,
+    /// `false`, for a containment reference with several objects: they are not deleted one by one,
+    /// neither by an action nor in a form; they may still move. `true` by default.
+    #[serde(default)]
+    pub removable: Option<bool>,
     /// Stored values shown by a text, in the cells of a table, the fields of a form and the
     /// labels of objects; typing this text in a field gives the value. Only for an integer, a
     /// decimal, a date or a date-time.

@@ -55,7 +55,7 @@ fn application_of(
     notes: Json,
     edit: impl FnOnce(&mut Json),
 ) -> (TempDir, AppState) {
-    let mut app = json!({ "formatVersion": "0.60", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.61", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -144,7 +144,11 @@ fn problems(state: &AppState) -> usize {
 
 fn removable(state: &AppState) -> bool {
     let (form, cell) = table(state);
-    form.table_buttons(cell).expect("buttons").remove.is_some()
+    form.table_buttons(cell)
+        .expect("buttons")
+        .remove
+        .flatten()
+        .is_some()
 }
 
 /// Scenario "Cible sans objet". A row without object lacks nothing, even once another one changed;
@@ -183,7 +187,7 @@ fn empty_object_of_the_document() {
     assert_eq!(shown.table_rows(cell).len(), 4);
     select(&mut state, 3);
     let (shown, cell) = table(&state);
-    let remove = shown.table_buttons(cell).expect("buttons").remove;
+    let remove = shown.table_buttons(cell).expect("buttons").remove.flatten();
     run(&mut state, remove.expect("the note"));
     run(&mut state, Intent::form(VIEW, FormIntent::Apply));
     let (shown, cell) = table(&state);
