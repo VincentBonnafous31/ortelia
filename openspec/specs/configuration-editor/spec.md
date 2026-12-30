@@ -37,7 +37,7 @@ Sous l'espace de travail, l'arbre SHALL montrer « Application » après le mod�
 - **THEN** son nœud est `Créateur : nouvelle-personne`, entre les sélecteurs et la fenêtre
 
 ### Requirement: Formulaire d'une table
-L'onglet « Table » du formulaire d'une présentation SHALL montrer ses colonnes en table (voir `form-contents`), une ligne par colonne, avec les en-têtes « Chemin », « Largeur », « Alignement », « Format », « Valeur masquée » et « Masquée », et ses critères de tri en table, avec les en-têtes « Chemin » et « Ordre ». Une ligne SHALL pouvoir être modifiée, ajoutée, retirée et déplacée. Sous la table des colonnes, la fiche de la colonne sélectionnée SHALL montrer son icône : son genre, « Icône de l'objet » ou « Selon des conditions », et pour ce dernier les mêmes champs qu'une section icône, avec les mêmes boîtes de choix et les mêmes conditions.
+L'onglet « Table » du formulaire d'une présentation SHALL montrer ses colonnes en table (voir `form-contents`), une ligne par colonne, avec les en-têtes « Chemin », « Largeur », « Alignement », « Format », « Valeur masquée » et « Masquée », et ses critères de tri en table, avec les en-têtes « Chemin » et « Ordre ». Une ligne SHALL pouvoir être modifiée, ajoutée, retirée et déplacée. Sous la table des colonnes, la fiche de la colonne sélectionnée SHALL montrer tous ses réglages, dont son icône : son genre, « Icône de l'objet » ou « Selon des conditions », et pour ce dernier les mêmes champs qu'une section icône, avec les mêmes boîtes de choix et les mêmes conditions.
 
 #### Scenario: Colonnes de l'annuaire
 - **WHEN** l'on sélectionne `Présentation : Personne` et montre son onglet « Table »

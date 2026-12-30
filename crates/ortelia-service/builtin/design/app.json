@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.57",
+  "formatVersion": "0.58",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -954,8 +954,8 @@
           { "lang": "fr", "text": "Selon des conditions" },
           { "lang": "en", "text": "By conditions" } ] },
       { "_type_": "ElementLabel", "element": "ConditionalIcon.image", "texts": [
-          { "lang": "fr", "text": "Attribut de l'image" },
-          { "lang": "en", "text": "Image attribute" } ] },
+          { "lang": "fr", "text": "Image lue dans l'attribut" },
+          { "lang": "en", "text": "Image read from the attribute" } ] },
       { "_type_": "ElementLabel", "element": "ConditionalIcon.default", "texts": [
           { "lang": "fr", "text": "Icône par défaut" },
           { "lang": "en", "text": "Default icon" } ] },
@@ -1139,6 +1139,9 @@
       { "_type_": "ElementLabel", "element": "ContentWithForm.side", "texts": [
           { "lang": "fr", "text": "Place de la fiche" },
           { "lang": "en", "text": "Place of the form" } ] },
+      { "_type_": "ElementLabel", "element": "ContentWithForm.editInTable", "texts": [
+          { "lang": "fr", "text": "Table modifiable sur place" },
+          { "lang": "en", "text": "Table editable in place" } ] },
       { "_type_": "ElementLabel", "element": "ContentViewer", "texts": [
           { "lang": "fr", "text": "Liste" },
           { "lang": "en", "text": "List" } ] },
@@ -1194,8 +1197,8 @@
           { "lang": "fr", "text": "Icône d'objet" },
           { "lang": "en", "text": "Object icon" } ] },
       { "_type_": "ElementLabel", "element": "IconSection.image", "texts": [
-          { "lang": "fr", "text": "Attribut de l'image" },
-          { "lang": "en", "text": "Image attribute" } ] },
+          { "lang": "fr", "text": "Image lue dans l'attribut" },
+          { "lang": "en", "text": "Image read from the attribute" } ] },
       { "_type_": "ElementLabel", "element": "IconSection.default", "texts": [
           { "lang": "fr", "text": "Icône par défaut" },
           { "lang": "en", "text": "Default icon" } ] },
@@ -2205,7 +2208,7 @@
         "elements": [
           { "_type_": "Field", "path": "languages", "widget": { "_type_": "ContentTable" } },
           { "_type_": "Field", "path": "items",
-            "widget": { "_type_": "ContentWithForm", "viewer": {
+            "widget": { "_type_": "ContentWithForm", "editInTable": true, "viewer": {
               "_type_": "ContentTable",
               "toolbar": [ { "_type_": "Item", "action": "synchroniser" } ] } } }
         ]
@@ -2349,67 +2352,150 @@
       "class": "Delete",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-supprimer" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" },
+          { "_type_": "Field", "path": "class" }
+        ]
+      }
     },
     {
       "class": "NewSource",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-nouvelle-source" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" },
+          { "_type_": "Field", "path": "source" }
+        ]
+      }
     },
     {
       "class": "OpenSource",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-ouvrir-source" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" },
+          { "_type_": "Field", "path": "source" }
+        ]
+      }
     },
     {
       "class": "ReloadSource",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-recharger-source" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" },
+          { "_type_": "Field", "path": "source" }
+        ]
+      }
     },
     {
       "class": "SaveSource",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-enregistrer-source" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" },
+          { "_type_": "Field", "path": "source" }
+        ]
+      }
     },
     {
       "class": "SaveSourceAs",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-enregistrer-source-sous" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" },
+          { "_type_": "Field", "path": "source" }
+        ]
+      }
     },
     {
       "class": "SaveAll",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-tout-enregistrer" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" }
+        ]
+      }
     },
     {
       "class": "Quit",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-quitter" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" }
+        ]
+      }
     },
     {
       "class": "ToggleDesign",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-mode-design" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" }
+        ]
+      }
     },
     {
       "class": "SyncLabels",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-synchroniser" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" }
+        ]
+      }
     },
     {
       "class": "ImportModel",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-importer-modele" },
-      "features": [ { "path": "label", "creator": "nouveau-texte" } ]
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" }
+        ]
+      }
     },
     {
       "class": "Form",
@@ -2482,7 +2568,7 @@
       "form": {
         "elements": [
           { "_type_": "Field", "path": "items",
-            "widget": { "_type_": "ContentWithForm", "viewer": {
+            "widget": { "_type_": "ContentWithForm", "editInTable": true, "viewer": {
               "_type_": "ContentTable", "rowPer": "class" } } }
         ]
       }
@@ -2534,7 +2620,7 @@
           { "_type_": "Field", "path": "name" },
           { "_type_": "Field", "path": "extends" },
           { "_type_": "Field", "path": "presentations",
-            "widget": { "_type_": "ContentWithForm", "viewer": {
+            "widget": { "_type_": "ContentWithForm", "editInTable": true, "viewer": {
               "_type_": "ContentTable", "rowPer": "class" } } }
         ]
       }
@@ -2869,6 +2955,17 @@
       }
     },
     {
+      "class": "ContentWithForm",
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "side" },
+          { "_type_": "Field", "path": "editInTable",
+            "visible": { "_type_": "InstanceOf", "path": "viewer", "class": "ContentTable" } },
+          { "_type_": "Field", "path": "viewer" }
+        ]
+      }
+    },
+    {
       "class": "ContentFill",
       "features": [ { "path": "label", "creator": "nouveau-texte" } ]
     },
@@ -2888,10 +2985,10 @@
       ],
       "form": {
         "elements": [
-          { "_type_": "Field", "path": "image" },
           { "_type_": "Field", "path": "default" },
           { "_type_": "Field", "path": "rules" },
-          { "_type_": "Field", "path": "decorations" }
+          { "_type_": "Field", "path": "decorations" },
+          { "_type_": "Field", "path": "image" }
         ]
       }
     },
@@ -2901,7 +2998,8 @@
         "elements": [
           { "_type_": "Field", "path": "default" },
           { "_type_": "Field", "path": "rules",
-            "widget": { "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTable" } } }
+            "widget": { "_type_": "ContentWithForm", "side": "right",
+              "viewer": { "_type_": "ContentTable" } } }
         ]
       }
     },

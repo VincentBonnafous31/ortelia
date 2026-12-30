@@ -1,7 +1,8 @@
 //! Tests of the drawing of the form of the row selected of a content in a table (specification
-//! `form-contents`, requirement « Place de la fiche »): under the table, or on its right.
+//! `form-contents`, requirement « Place de la fiche »): under the table, or on its right. The cells
+//! of the table are texts, unless the application changed by [`in_place`].
 
-use egui::Role;
+use egui::{Rect, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use ortelia_presentation::AppState;
@@ -35,6 +36,45 @@ fn items(count: usize) -> Harness<'static, Recorder> {
 
 /// The same, the application changed by `edit` before; the file `x.svg` is an image.
 pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<'static, Recorder> {
+    let item = |i: usize| json!({ "name": format!("I{i:03}"), "parts": [ { "code": format!("P{i:03}") } ] });
+    let data = json!({ "items": (0..count).map(item).collect::<Json>() });
+    opened_on(MODEL, &data, edit)
+}
+
+/// The items of the table of `app` are edited in its cells.
+pub(super) fn in_place(app: &mut Json) {
+    app["presentations"]["items"][0]["form"]["elements"][0]["widget"]["editInTable"] = json!(true);
+}
+
+/// The names of the items drawn in the first table of the form, from top to bottom, with their
+/// places.
+pub(super) fn names(harness: &Harness<'_, Recorder>) -> Vec<(String, Rect)> {
+    let form = form(harness);
+    let first = (form.query_all_by_role(Role::Table)).min_by(|a, b| {
+        let top = |node: &egui_kittest::Node<'_>| node.rect().top();
+        top(a).total_cmp(&top(b))
+    });
+    let mut names: Vec<(String, Rect)> = (first.expect("a table").query_all_by_role(Role::Label))
+        .filter_map(|node| Some((node.value()?, node.rect())))
+        .filter(|(text, _)| text.starts_with('I'))
+        .collect();
+    names.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
+    names
+}
+
+/// Clicks in the row of rank `row` among those drawn.
+pub(super) fn select(harness: &mut Harness<'_, Recorder>, row: usize) {
+    let place = names(harness)[row].1;
+    type_at(harness, place, "");
+}
+
+/// An application of the model `model` and of the data `data`, changed by `edit` before; its root,
+/// of the class `Root`, is shown in a form.
+pub(super) fn opened_on(
+    model: &str,
+    data: &Json,
+    edit: impl FnOnce(&mut Json),
+) -> Harness<'static, Recorder> {
     let elements = [
         "Root",
         "Root.items",
@@ -52,7 +92,7 @@ pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<
         json!({ "_type_": "ElementLabel", "element": element,
             "texts": [ { "lang": "fr", "text": text } ] })
     });
-    let mut app = json!({ "formatVersion": "0.57", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.58", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -69,12 +109,10 @@ pub(super) fn items_with(count: usize, edit: impl FnOnce(&mut Json)) -> Harness<
                 { "_type_": "View", "id": "proprietes",
                   "widget": { "_type_": "Form", "receive": ["sel"] } } ] } } });
     edit(&mut app);
-    let item = |i: usize| json!({ "name": format!("I{i:03}"), "parts": [ { "code": format!("P{i:03}") } ] });
-    let data = json!({ "items": (0..count).map(item).collect::<Json>() });
     let dir = tempfile::tempdir().expect("temporary folder");
     for (name, content) in [
         ("app.json", app.to_string()),
-        ("t.model.json", MODEL.to_owned()),
+        ("t.model.json", model.to_owned()),
         ("s.json", data.to_string()),
         ("x.svg", ortelia_service::test_apps::svg("red")),
     ] {
@@ -100,8 +138,7 @@ fn form_under_a_long_table_in_sight() {
     assert!(form(&harness).get_by_label(INVITE).rect().top() >= table.bottom());
     assert!(fields(&harness, "code").is_empty());
 
-    let first = fields(&harness, "name")[0].1;
-    type_at(&mut harness, first, "");
+    select(&mut harness, 0);
     let parts = fields(&harness, "code");
     let texts: Vec<&str> = parts.iter().map(|(text, _)| text.as_str()).collect();
     assert_eq!(texts, ["P000"]);
@@ -109,20 +146,19 @@ fn form_under_a_long_table_in_sight() {
     assert!(parts[0].1.top() >= table.bottom() && view.contains_rect(parts[0].1));
     assert!(form(&harness).query_by_label(INVITE).is_none());
 
-    let second = fields(&harness, "name")[1].1;
-    type_at(&mut harness, second, "");
+    select(&mut harness, 1);
     assert_eq!(fields(&harness, "code")[0].0, "P001");
 }
 
-/// Scenario "Place laissée libre": a click in the last row wholly in sight starts the typing there,
-/// and the row keeps its place.
+/// Scenario "Place laissée libre": a click in the last row wholly in sight selects it, and the row
+/// keeps its place.
 #[test]
 fn last_row_in_sight_selected() {
     let mut harness = items(100);
     let table =
         |harness: &Harness<'static, Recorder>| form(harness).get_by_role(Role::Table).rect();
     let full = table(&harness);
-    let shown = fields(&harness, "name");
+    let shown = names(&harness);
     let whole = shown.iter().rfind(|(_, rect)| full.contains_rect(*rect));
     let (name, rect) = whole.expect("a row").clone();
     let left = egui::pos2(rect.left() + 10.0, rect.center().y);
@@ -134,14 +170,9 @@ fn last_row_in_sight_selected() {
     assert_eq!(table(&harness), full, "held while the button is down");
     harness.drop_at(left);
     harness.run_steps(12);
-    harness.event(egui::Event::Text("x".to_owned()));
-    harness.run_steps(12);
     assert_eq!(table(&harness), full);
-    let shown = fields(&harness, "name");
-    let typed = shown.iter().find(|(text, _)| text.len() == 5);
-    let (text, typed) = typed.unwrap_or_else(|| panic!("{name} not typed in: {shown:?}"));
-    assert_eq!(text.replace('x', ""), name);
-    assert_eq!(*typed, rect);
+    assert_eq!(names(&harness), shown);
+    assert_eq!(fields(&harness, "name")[0].0, name);
 }
 
 /// The two lists of a part have each their name on their button that adds, which is also its
@@ -149,8 +180,7 @@ fn last_row_in_sight_selected() {
 #[test]
 fn buttons_named_by_their_list() {
     let mut harness = items(1);
-    let place = fields(&harness, "name")[0].1;
-    type_at(&mut harness, place, "");
+    select(&mut harness, 0);
     let button = |label| {
         form(&harness)
             .get_by_role_and_label(Role::Button, label)
@@ -191,8 +221,7 @@ fn form_on_the_right() {
     let invite = form(&harness).get_by_label(INVITE).rect();
     assert!(invite.left() >= table.right() && invite.top() < table.center().y);
 
-    let first = fields(&harness, "name")[0].1;
-    type_at(&mut harness, first, "");
+    select(&mut harness, 0);
     assert_eq!(form(&harness).get_by_role(Role::Table).rect(), table);
     let part = fields(&harness, "code")[0].1;
     assert!(

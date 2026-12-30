@@ -459,6 +459,16 @@ pub(crate) fn problems_shown(form: FormRef<'_>) -> FormProblemSet<'_> {
     }
 }
 
+/// The first table that the form of the view `id` shows, with the form that shows it.
+pub(crate) fn content_table<'a>(state: &'a AppState, id: &str) -> (FormRef<'a>, &'a ContentCell) {
+    (cells_of(form(state, id)).into_iter())
+        .find_map(|(form, cell)| match cell {
+            FormCell::Content(content) if content.is_table() => Some((form, content)),
+            _ => None,
+        })
+        .expect("the table")
+}
+
 /// Selects the row named `name` in the table that the window of design shows: a class in that of the
 /// presentations, an action in its own.
 pub(crate) fn select_named_row(state: &mut AppState, name: &str) {

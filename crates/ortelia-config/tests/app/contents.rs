@@ -64,7 +64,7 @@ fn table_field(path: &str) -> String {
 fn content_in_a_table() {
     let grid = directory_form(&table_field("personnes")).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(
-        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { toolbar: Vec::new(), row_per: None })),
+        matches!(grid.elements.as_slice(), [CheckedElement::Content(content)] if content.widget == (CheckedContentWidget::Table { toolbar: Vec::new(), row_per: None, texts: false })),
         "{:?}",
         grid.elements
     );

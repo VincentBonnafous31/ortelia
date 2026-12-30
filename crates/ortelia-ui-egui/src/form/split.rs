@@ -246,6 +246,11 @@ impl Drawer<'_> {
         };
         let problems = self.problems.content_object(cell, Slot::Object(object));
         let mut drawer = self.of_object(form, &problems);
+        // Its first field takes the focus for a row just added.
+        let id = ("row_form_focus", form.id(), self.form.content_path(cell));
+        let id = scope::id(ui.ctx(), id);
+        drawer.awaits_focus = (form.focus_request())
+            .is_some_and(|request| rows::counter_changed(ui, id, request, true));
         // What is in this form is measured by the room that it really has.
         let top = ui.cursor().top();
         if let Some(height) = height {

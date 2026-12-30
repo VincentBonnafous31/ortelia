@@ -33,4 +33,5 @@ mod session;
 mod shown_texts;
 mod style_editor;
 mod table_columns;
+mod text_tables;
 mod validation;

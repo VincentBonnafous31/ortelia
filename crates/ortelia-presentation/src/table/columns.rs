@@ -8,7 +8,7 @@ use ortelia_model::validation::Feature;
 use ortelia_model::value::Value;
 
 use super::filters::ColumnFilter;
-use super::{CELL_ICON_ROOM, SortCriteria, first_sort};
+use super::{CELL_ICON_ROOM, CellLayout, SortCriteria, first_sort};
 use crate::cell_style::ListStyles;
 use crate::fold::fold;
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
@@ -27,7 +27,7 @@ pub struct Column {
     /// The class that gives its label: that of the list, or its first class if the class of the
     /// list lacks the property.
     label_class: ClassId,
-    align: Align,
+    cell_layout: CellLayout,
     pub(super) width: f32,
     /// `false`: neither its header nor its cells are shown. It keeps its place among the others.
     pub(super) visible: bool,
@@ -72,7 +72,7 @@ impl Column {
     }
 
     pub fn align(&self) -> Align {
-        self.align
+        self.cell_layout.align
     }
 
     /// In points.
@@ -83,12 +83,17 @@ impl Column {
     /// `true` if its cells keep room for an icon at their left edge, [`CELL_ICON_ROOM`], whether
     /// their row has one or not: their values stay aligned.
     pub fn has_icon_room(&self) -> bool {
-        self.icons.is_some() && !self.hides_value()
+        self.cell_layout.icon_room
     }
 
     /// `true` if its cells show their icon only, placed by [`Column::align`].
     pub fn hides_value(&self) -> bool {
-        hides_value(&self.sources)
+        self.cell_layout.hides_value
+    }
+
+    /// How its cells are placed.
+    pub fn cell_layout(&self) -> CellLayout {
+        self.cell_layout
     }
 
     /// What it shows for the rows of `class`; `None` if the class does not have it.
@@ -171,10 +176,6 @@ impl Source {
             }
         }
     }
-}
-
-fn hides_value(sources: &[Source]) -> bool {
-    sources.iter().all(|source| source.hide_value)
 }
 
 /// The columns of a list of objects of `list_class`, without their texts, which [`Column::relabel`]
@@ -309,13 +310,9 @@ fn column(
     };
     // A reference has the alignment and the width of a text.
     let like = sources[0].attr_type.unwrap_or(AttrType::String);
-    let hides_value = hides_value(&sources);
-    let default_align = match hides_value {
-        // An icon alone.
-        true => Align::Center,
-        false => default_align(like),
-    };
-    let icon_room = match icons.is_some() && !hides_value {
+    let hides_value = sources.iter().all(|source| source.hide_value);
+    let cell_layout = CellLayout::new(align, default_align(like), icons.is_some(), hides_value);
+    let icon_room = match cell_layout.icon_room {
         true => CELL_ICON_ROOM,
         false => 0.0,
     };
@@ -325,7 +322,7 @@ fn column(
         shown,
         header: String::new(),
         label_class,
-        align: align.unwrap_or(default_align),
+        cell_layout,
         width,
         visible,
         declared: Declared {

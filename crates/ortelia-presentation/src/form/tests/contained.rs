@@ -78,7 +78,7 @@ fn tabs_json(tabs: &[(&str, Json)]) -> Json {
 fn boards_app(elements: &Json, read_only: bool) -> TempDir {
     let table = json!({ "_type_": "ContentWithForm",
         "viewer": { "_type_": "ContentTable" } });
-    let app = json!({ "formatVersion": "0.57", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.58", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "boards", "format": "json", "file": "boards.json",
@@ -467,7 +467,11 @@ fn column_added_to_a_panel() {
     let shown = at(&state, &["main"]);
     let table = content(shown, "columns");
     assert_eq!(shown.selected_row(table), Some(2));
-    assert!(shown.revealed_row(table).is_some_and(|row| row.added));
+    assert_eq!(shown.revealed_row(table).and_then(|row| row.row), Some(2));
+    let Some(TreeDetail::Object { form, .. }) = shown.row_detail(table) else {
+        panic!("a row is selected")
+    };
+    assert!(form.focus_request().is_some(), "the user types in it next");
     apply(&mut state);
     let main = object(&state, &["boards", "main"]);
     let columns = store(&state).model().class(store(&state).class_of(main));
@@ -661,7 +665,16 @@ fn tab_of_an_object_received() {
     receive(&mut state, column);
     assert_eq!(form(&state, VIEW).object(), shown_board);
     let deux = "|un|deux*|";
-    let in_b = [deux, "|a|b*|", "[x] panel", "title", "<columns>", "rules"];
+    let in_b = [
+        deux,
+        "|a|b*|",
+        "[x] panel",
+        "title",
+        "<columns>",
+        "name",
+        "width",
+        "rules",
+    ];
     assert_eq!(labels(&state), in_b);
     let panel = at(&state, &["panel"]);
     let table = content(panel, "columns");

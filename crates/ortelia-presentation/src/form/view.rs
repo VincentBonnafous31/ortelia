@@ -136,10 +136,11 @@ impl<'a> FormRef<'a> {
             Owner::Shown => self.form.and_then(|grid| find_field(grid, attr)),
             Owner::Row { .. } | Owner::Cell { .. } => {
                 let row = self.row?;
-                // In a table, the field of the column: its format may not be that of the form.
+                // Where the value is edited, whose format counts: in the cell of its column, or in
+                // the form of the row.
                 let in_table = match self.owner {
                     Owner::Row { field, object } if row.section.is_some() => {
-                        self.view.reads_section(self.store, field, object)
+                        self.view.edits_section(self.store, field, object)
                     }
                     _ => false,
                 };
@@ -227,22 +228,28 @@ impl<'a> FormRef<'a> {
         }
     }
 
+    /// The text being typed in `field`, which is not read yet.
+    pub(super) fn text_typed(&self, field: &FieldCell) -> Option<&'a str> {
+        let (owner, attr, text) = self.view.typing.as_ref()?;
+        let typed = *owner == self.owner && *attr == field.attr && field.reads_on_commit();
+        typed.then_some(text.as_str())
+    }
+
+    /// The label of the operator of `field` that its list does not propose for the property of its
+    /// condition.
+    pub(super) fn hidden_operator<'f>(&self, field: &'f FieldCell) -> Option<&'f str> {
+        let typed = field.typed.as_ref()?;
+        typed.hidden_operator(self.copy_value(field.attr))
+    }
+
     /// The value shown by the widget of a field: the text being typed, else the value of the
     /// copy; the empty value of the widget without object.
     pub fn value(&self, field: &FieldCell) -> FieldValue {
         let field = self.shown_field(field);
-        if let Some((owner, attr, text)) = &self.view.typing
-            && *owner == self.owner
-            && *attr == field.attr
-            && field.reads_on_commit()
-        {
-            return FieldValue::Text(text.clone());
+        if let Some(text) = self.text_typed(field) {
+            return FieldValue::Text(text.to_owned());
         }
-        if let Some(label) = field
-            .typed
-            .as_ref()
-            .and_then(|typed| typed.hidden_operator(self.copy_value(field.attr)))
-        {
+        if let Some(label) = self.hidden_operator(field) {
             return FieldValue::Choice {
                 selected: None,
                 text: label.to_owned(),
@@ -416,8 +423,15 @@ impl<'a> FormRef<'a> {
     }
 
     /// The number of the request to give the focus to the first field, if the object shown was
-    /// just created: it takes it once per number.
+    /// just created, or the row just added to a table of texts: it takes it once per number.
     pub fn focus_request(&self) -> Option<u64> {
+        if let Owner::Row { field, object } = self.owner {
+            let reveal = self.view.revealed.as_ref()?;
+            let is_row = reveal.path.root() == field
+                && reveal.row == self.view.node_key(field, object)
+                && self.view.is_text_table(&reveal.path);
+            return (reveal.added && is_row).then_some(reveal.count);
+        }
         let (object, number) = self.view.focus?;
         (self.view.object == Some(object)).then_some(number)
     }

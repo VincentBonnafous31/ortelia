@@ -34,7 +34,7 @@ Le formulaire du nœud « Libellés » SHALL montrer les langues en table, une l
 - **THEN** le formulaire sous la table a le champ « Classe » pour la première, et dit que la seconde n'a pas d'autre réglage
 
 ### Requirement: Texte saisi dans la table
-Un texte SHALL se saisir directement dans la cellule de sa langue, sans changer de formulaire. Appliquer SHALL le montrer dans la fenêtre principale.
+Un texte SHALL se saisir directement dans la cellule de sa langue, sans changer de formulaire : la table des libellés est modifiable sur place, bien qu'elle ait une fiche (voir `form-contents`). Appliquer SHALL le montrer dans la fenêtre principale.
 
 #### Scenario: Libellé traduit
 - **WHEN** l'on remplace `Nom` par `Nom de famille` sous « fr » dans la ligne de `Personne.nom`, puis applique

@@ -1,14 +1,14 @@
-//! Tests of a content in a table whose columns are those of the table section of its classes, with the
-//! form of its row selected (widget `ContentWithForm`), on a small application: blocks of several
-//! classes (specification `form-contents`). The actions of an application, which are shown so,
-//! have their own tests (`tests::action_editor`).
+//! Tests of a content in a table whose columns are those of the table section of its classes, with
+//! the form of its row selected (widget `ContentWithForm`) and cells edited in place, on a small
+//! application: blocks of several classes (specification `form-contents`). The actions of an
+//! application, which are shown so, have their own tests (`tests::action_editor`).
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use crate::form::{ContentCell, FormCell, FormRef, RowLine};
 use crate::test_support::{
-    add_label, cell_labelled, cells_of, folder, form, open_dir, shown_labels,
+    add_label, cell_labelled, cells_of, content_table, folder, form, open_dir, shown_labels,
 };
 use crate::tests::config_paths::{At, apply, text};
 use crate::tests::content::{revision, run};
@@ -92,7 +92,7 @@ pub(super) fn application_with(edit: impl FnOnce(&mut Value, &mut Value)) -> (Te
 
 fn application_of(model: &str, edit: impl FnOnce(&mut Value, &mut Value)) -> (TempDir, AppState) {
     let table = json!({ "elements": [ { "_type_": "Field", "path": "items",
-        "widget": { "_type_": "ContentWithForm",
+        "widget": { "_type_": "ContentWithForm", "editInTable": true,
             "viewer": { "_type_": "ContentTable" } } } ] });
     let labels: Vec<Value> = [
         ("Bloc.nom", "Nom"),
@@ -110,7 +110,7 @@ fn application_of(model: &str, edit: impl FnOnce(&mut Value, &mut Value)) -> (Te
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.57", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.58", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -157,12 +157,7 @@ fn click(state: &mut AppState, row: usize) {
 
 /// The table, with the form that shows it.
 pub(super) fn table(state: &AppState) -> (FormRef<'_>, &ContentCell) {
-    (cells_of(form(state, VIEW)).into_iter())
-        .find_map(|(form, cell)| match cell {
-            FormCell::Content(content) if content.is_table() => Some((form, content)),
-            _ => None,
-        })
-        .expect("the table")
+    content_table(state, VIEW)
 }
 
 pub(super) fn row(state: &AppState, index: usize) -> RowLine {

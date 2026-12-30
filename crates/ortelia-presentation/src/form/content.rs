@@ -11,13 +11,15 @@
 //! draft, which has a store of its own. An identifier of the document received while the draft
 //! exists is translated by the draft ([`FormView::translate`]).
 
+mod cell;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use ortelia_config::{
     CheckedApp, CheckedColumn, CheckedContentField, CheckedContentWidget, CheckedElement,
-    CheckedField, CheckedGrid, CheckedMenuEntry, CheckedStyleSection, CheckedWidget, FormSide,
-    SetId, Shown, TableOptions, default_widget, default_widget_of,
+    CheckedField, CheckedGrid, CheckedStyleSection, CheckedWidget, SetId, Shown, default_widget,
+    default_widget_of,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
@@ -26,10 +28,15 @@ use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Edits, Feature, Severity, validate_in_draft};
 
+pub use cell::ContentCell;
+use cell::Display;
+pub(super) use cell::{GridFor, LeftOut, TableHead};
+
 use super::cells::{Builder, checked_form, spec};
 use super::choosing::Place;
 use super::creation::Created;
 use super::layout::{Around, Placer};
+use super::row_texts::ColumnLook;
 use super::table::{ColumnsContent, designated};
 use super::tree::{TreeFill, TreeHead};
 use super::{CalendarState, FormCell, FormGrid, FormIntent, FormRef, FormView, form_of};
@@ -38,7 +45,6 @@ use crate::format::Conventions;
 use crate::grid::CellSpec;
 use crate::labels::LabelLookup;
 use crate::prefill::{self, Prefilled};
-use crate::table::SortCriteria;
 use crate::validation::ValidationState;
 
 /// An object of a content: in the document while its content has not changed, in the draft of
@@ -166,156 +172,6 @@ pub struct ContentForm<'a> {
     pub object: Option<FormRef<'a>>,
 }
 
-/// The widget of a content field: the containment reference whose objects it shows, and how.
-#[derive(Debug, Clone)]
-pub struct ContentCell {
-    reference: RefId,
-    display: Display,
-    /// For a table or a tree, where the form of its object selected is; `None`: no such form.
-    form_side: Option<FormSide>,
-}
-
-/// How a content field shows its objects.
-#[derive(Debug, Clone)]
-enum Display {
-    Rows,
-    /// In a table, with what it has around its rows (widget `ContentTable`).
-    Table(TableHead),
-    /// Its only object in the form of its class (widget `ContentForm`), under this label;
-    /// `prefill`: Ortelia fills the object that its box creates.
-    Form {
-        label: String,
-        prefill: bool,
-    },
-    /// In a tree (widget `ContentTree`).
-    Tree(TreeHead),
-}
-
-/// What a table has around its rows.
-#[derive(Debug, Clone, Default)]
-pub(super) struct TableHead {
-    /// Its label: it has no cell of its own, the table being as wide as the form.
-    label: String,
-    /// Those of the section `table` that speaks for its list.
-    pub(super) options: TableOptions,
-    /// The sorts that the sections `table` give to its list: the first one that has a column is its
-    /// first sort, as in a view.
-    pub(super) first_sorts: Vec<SortCriteria>,
-    /// The entries after its buttons, as declared.
-    pub(super) toolbar: Vec<CheckedMenuEntry>,
-    /// For a table with a row per object, the reference of its rows that designates them.
-    pub(super) row_per: Option<RefId>,
-}
-
-impl ContentCell {
-    /// The table of `reference` alone, for the form of a creation dialog.
-    pub(super) fn table(reference: RefId) -> ContentCell {
-        ContentCell {
-            reference,
-            display: Display::Table(TableHead::default()),
-            form_side: None,
-        }
-    }
-
-    /// The containment reference shown.
-    pub fn reference(&self) -> RefId {
-        self.reference
-    }
-
-    /// The label of a table or of a form, to draw above it; `None` for a content shown in rows,
-    /// whose label is the cell before it.
-    pub fn label(&self) -> Option<&str> {
-        match &self.display {
-            Display::Rows => None,
-            Display::Table(head) => Some(&head.label),
-            Display::Form { label, .. } => Some(label),
-            Display::Tree(head) => Some(&head.label),
-        }
-    }
-
-    /// What the table has around its rows; `None` for a content that is not in a table.
-    pub(super) fn head(&self) -> Option<&TableHead> {
-        match &self.display {
-            Display::Table(head) => Some(head),
-            _ => None,
-        }
-    }
-
-    /// `true` for a content shown in a table.
-    pub fn is_table(&self) -> bool {
-        self.head().is_some()
-    }
-
-    /// `true` for a content whose object is shown in its form (see [`FormRef::content_form`]).
-    pub fn is_form(&self) -> bool {
-        matches!(self.display, Display::Form { .. })
-    }
-
-    /// `true` if Ortelia fills the object that its box creates (see `prefill`).
-    pub(super) fn is_prefilled(&self) -> bool {
-        matches!(self.display, Display::Form { prefill: true, .. })
-    }
-
-    /// For a table with a row per object, the reference of its rows that designates them.
-    pub(crate) fn row_per(&self) -> Option<RefId> {
-        self.head()?.row_per
-    }
-
-    /// For a table or a tree, where the form of its object selected is; `None`: no such form.
-    pub fn form_side(&self) -> Option<FormSide> {
-        self.form_side
-    }
-
-    /// `true` for a table with the form of its row selected (see [`FormRef::row_detail`]).
-    pub fn has_row_form(&self) -> bool {
-        self.is_table() && self.form_side.is_some()
-    }
-
-    /// `true` for a tree with the form of its node selected (see [`FormRef::tree_detail`]).
-    pub fn has_node_form(&self) -> bool {
-        self.is_tree() && self.form_side.is_some()
-    }
-
-    /// Which form of their class its objects are shown in, if they are.
-    pub(super) fn grid_for(&self) -> Option<GridFor> {
-        match &self.display {
-            Display::Form { .. } => Some(GridFor::Content),
-            Display::Tree(_) => self.form_side.map(|_| GridFor::Node),
-            Display::Table(head) => self.form_side.map(|_| GridFor::Row(head.row_per)),
-            Display::Rows => None,
-        }
-    }
-
-    /// `true` for a content shown in a tree (see [`FormRef::content_tree`]).
-    pub fn is_tree(&self) -> bool {
-        self.tree_head().is_some()
-    }
-
-    /// What the tree has above its nodes; `None` for a content that is not in a tree.
-    pub(super) fn tree_head(&self) -> Option<&TreeHead> {
-        match &self.display {
-            Display::Tree(head) => Some(head),
-            _ => None,
-        }
-    }
-
-    /// `true` for a table whose rows begin with the icon of their object: it has a column for
-    /// them, before the others (see [`FormRef::row_icons`]).
-    pub fn has_row_icons(&self) -> bool {
-        self.head().is_some_and(|table| table.options.object_icon)
-    }
-
-    /// `true` for a table that shows the headers of its columns.
-    pub fn has_header(&self) -> bool {
-        self.head().is_some_and(|table| table.options.header)
-    }
-
-    /// `true` if the user changes the width of the columns of this table.
-    pub fn is_resizable(&self) -> bool {
-        self.head().is_some_and(|table| table.options.resizable)
-    }
-}
-
 /// The form of a row, for one class: the fields of the form of the class one after the other,
 /// groups flattened, without separator nor fixed text, then its content fields apart. Built at
 /// the opening, and again at each change of language.
@@ -404,6 +260,15 @@ impl RowForm {
         self.contents.iter().map(|content| content.reference)
     }
 
+    /// The field of the member `index` of a column of a table: one of its fields, or, for a content
+    /// in columns (`by`), that of its values.
+    pub(super) fn column_field(&self, index: usize, by: bool) -> Option<&RowField> {
+        match by {
+            false => self.fields.get(index),
+            true => (self.contents.get(index)?.columns.as_ref()?.form.fields).first(),
+        }
+    }
+
     /// The indices of the fields that a row shows: in a table (`table`), those of the columns of
     /// the section, if there is one, else those of the form.
     pub(super) fn fields_in(&self, table: bool) -> std::ops::Range<usize> {
@@ -429,8 +294,9 @@ pub struct RowField {
     pub cell: FormCell,
     /// The conditions under which it is shown: that of the field and those of its groups.
     visible: Vec<Arc<CheckedCondition>>,
-    /// The style of its cells, that of the column of the section `table` for which it was made.
-    pub(super) style: Option<Arc<CheckedStyleSection>>,
+    /// What the column of the section `table` for which it was made gives to its cells; `None`
+    /// for a field of the form.
+    pub(super) column: Option<ColumnLook>,
 }
 
 impl RowField {
@@ -587,18 +453,6 @@ pub(super) fn content_references(grid: &FormGrid, refs: &mut Vec<RefId>) {
     }
 }
 
-/// Where the form of an object is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum GridFor {
-    /// Under the box of its content.
-    Content,
-    /// Beside the tree whose node it is: without the contents that the tree shows.
-    Node,
-    /// Beside the table whose row it is: without the properties that the table shows, or without
-    /// this reference only for a table with a row per object that it designates.
-    Row(Option<RefId>),
-}
-
 /// The class of an object shown in its form, and where.
 pub(super) type GridKey = (ClassId, GridFor);
 
@@ -661,9 +515,9 @@ pub(super) fn object_grids(
             GridFor::Node => (children[class.index()].iter())
                 .map(|&reference| Feature::Reference(reference))
                 .collect(),
-            GridFor::Row(Some(by)) => vec![Feature::Reference(by)],
-            GridFor::Row(None) => table_features(app, model, set, class),
-            GridFor::Content => Vec::new(),
+            GridFor::Row(LeftOut::Reference(by)) => vec![Feature::Reference(by)],
+            GridFor::Row(LeftOut::Columns) => table_features(app, model, set, class),
+            GridFor::Row(LeftOut::Nothing) | GridFor::Content => Vec::new(),
         };
         let grid = form_of(app, model, set, class, true, &left_out, lookup);
         reached(&grid, &mut classes);
@@ -903,7 +757,7 @@ impl Builder<'_, '_> {
             key: field.label.clone(),
             cell,
             visible,
-            style: None,
+            column: None,
         }
     }
 
@@ -931,7 +785,9 @@ impl Builder<'_, '_> {
             }
             let visible = visible.into_iter().cloned().map(Arc::new).collect();
             let mut field = self.row_field(&field, visible);
-            field.style.clone_from(&column.style);
+            field.column = Some(ColumnLook::new(
+                self.app, self.model, self.set, self.class, column,
+            ));
             form.fields.push(field);
         }
         form.section = Some(RowSection {
@@ -1006,7 +862,11 @@ impl Builder<'_, '_> {
         };
         let target = self.model.reference(content.reference).target();
         let display = match &content.widget {
-            CheckedContentWidget::Table { toolbar, row_per } => Display::Table(TableHead {
+            CheckedContentWidget::Table {
+                toolbar,
+                row_per,
+                texts,
+            } => Display::Table(TableHead {
                 label,
                 options: (self.app.list_table(self.model, self.set, target))
                     .map(|table| table.options)
@@ -1016,6 +876,7 @@ impl Builder<'_, '_> {
                     .collect(),
                 toolbar: toolbar.clone(),
                 row_per: *row_per,
+                texts: *texts,
             }),
             CheckedContentWidget::Form { prefill } => Display::Form {
                 label,
@@ -1587,7 +1448,12 @@ impl FormView {
         });
         if let Some(created) = created {
             // A section checked in a table with the form of its row: its tab is shown there.
-            if !many && self.row_tables.iter().any(|table| table.root() == field) {
+            if !many
+                && self
+                    .row_tables
+                    .iter()
+                    .any(|table| table.path.root() == field)
+            {
                 self.section_created = self
                     .draft(field)
                     .and_then(|draft| ContentPath::of(draft.store(), draft.holder(), created));

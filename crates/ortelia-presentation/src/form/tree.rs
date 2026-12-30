@@ -327,6 +327,7 @@ impl FormView {
     ) -> Option<(ObjectId, usize)> {
         // The rows of a table that shows their form are nodes of a single level.
         let rows = (self.row_tables.iter())
+            .map(|table| &table.path)
             .filter(|table| path.is_under(table))
             .filter_map(|table| {
                 let (_, obj, _) = self.selected_row_object(store, table)?;

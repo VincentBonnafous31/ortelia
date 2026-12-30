@@ -591,7 +591,7 @@ fn polymorphic_elements_of_a_form() {
         panic!("five widgets of a content")
     };
     // Scenario "Widget `ContentWithForm`": a table or a tree, and a place.
-    assert_eq!(keys(both), ["_type_", "viewer", "side"]);
+    assert_eq!(keys(both), ["_type_", "viewer", "side", "editInTable"]);
     assert_eq!(both["required"], serde_json::json!(["_type_", "viewer"]));
     assert_eq!(both["additionalProperties"], false);
     assert_eq!(consts("ContentViewer"), ["ContentTable", "ContentTree"]);

@@ -1,6 +1,7 @@
 //! The drawing of a table view: its band (buttons, prepared filters, filter, counter), the headers
 //! (sort, drag and drop, filter of the column), the cells. A table that declares nothing for its
-//! band has none.
+//! band has none. The cells are drawn here for the tables of texts of the forms too
+//! (`crate::form`).
 //!
 //! Drawing only: the texts, the order and the widths come from the presentation, and every
 //! interaction becomes an intent of the table, returned to the caller, which addresses it to
@@ -9,18 +10,19 @@
 use crate::actions::ViewActions;
 use crate::cell_style;
 use crate::column_filter::{self, FUNNEL_ROOM};
+use crate::form;
 use crate::icon::{self, ICON_SIZE};
-use crate::rows::{self, Arrows, HEADER_HEIGHT, RowsDrawn, WIDTH_TOLERANCE};
+use crate::rows::{self, Arrows, HEADER_HEIGHT, HEADER_MARGIN, RowsDrawn, WIDTH_TOLERANCE};
 use crate::scope;
 use egui::{ComboBox, Id, Layout, Response, Role, Sense, Vec2, WidgetInfo};
 use egui_extras::{Column, TableBody, TableBuilder};
 use ortelia_presentation::{
-    Align, CELL_ICON_ROOM, Cell, CellStyle, CellView, FilterIntent, MAX_COLUMN_WIDTH,
+    Align, CELL_ICON_ROOM, Cell, CellLayout, CellStyle, CellView, FilterIntent, MAX_COLUMN_WIDTH,
     MIN_COLUMN_WIDTH, TableIntent, TableRef, UiTexts,
 };
 
-/// The height of a row, in points.
-const ROW_HEIGHT: f32 = 20.0;
+/// The height of a row of texts, in points.
+pub(crate) const ROW_HEIGHT: f32 = 20.0;
 
 /// The width of the list of the prepared filters.
 const PREPARED_WIDTH: f32 = 160.0;
@@ -230,7 +232,7 @@ fn draw_table(
                 let style = table.cell_style(index, column, row_style);
                 let (_, response) = row.col(|ui| {
                     cell_style::begin(ui, &painter, &style);
-                    draw_cell(ui, &cell, def, &style);
+                    draw_cell(ui, &cell, (def.header(), def.cell_layout()), &style);
                 });
                 if let Some(text) = cell.hidden {
                     response.on_hover_text(text);
@@ -322,10 +324,17 @@ fn draw_header(
     let response = ui.allocate_rect(rect, sense);
     let right = match table.has_column_filters() {
         true => FUNNEL_ROOM,
-        false => 4.0,
+        false => HEADER_MARGIN,
     };
     let label = column.header();
-    rows::draw_header(ui, &response, 4.0, right, label, indicator.as_deref());
+    rows::draw_header(
+        ui,
+        &response,
+        HEADER_MARGIN,
+        right,
+        label,
+        indicator.as_deref(),
+    );
 
     if table.is_sortable() && response.clicked() {
         intents.push(TableIntent::SortBy {
@@ -362,34 +371,37 @@ fn draw_header(
     (response, intents)
 }
 
-/// A cell: its icon, if its column declares one, then its value, a text aligned as its column
-/// says, or a check box that cannot be changed, named by its column for the accessibility tree.
-/// `style`: the look of its text, whose colour and font `ui` already has.
-fn draw_cell(
+/// A cell of the column of header `header`, placed by `layout`: its icon, if its column declares
+/// one, then its value, a text or a check box that cannot be changed, named by the header for the
+/// accessibility tree. `style`: the look of its text, whose colour and font `ui` already has.
+pub(crate) fn draw_cell(
     ui: &mut egui::Ui,
     cell: &CellView,
-    column: &ortelia_presentation::Column,
+    (header, layout): (&str, CellLayout),
     style: &CellStyle,
 ) {
-    if column.has_icon_room() {
+    if layout.icon_room {
         // The room of the icon is the same on every row: the values stay aligned.
         ui.spacing_mut().item_spacing.x = CELL_ICON_ROOM - ICON_SIZE;
         if !draw_cell_icon(ui, cell) {
             ui.allocate_response(Vec2::splat(ICON_SIZE), Sense::hover());
         }
     }
-    let layout = match column.align() {
-        // The layout of the cells of the table: no child `Ui` needed.
-        Align::Left => {
-            draw_cell_content(ui, cell, column, style);
-            return;
+    let content = |ui: &mut egui::Ui| match layout.hides_value {
+        true => {
+            draw_cell_icon(ui, cell);
         }
+        false => draw_cell_value(ui, &cell.value, header, style),
+    };
+    let layout = match layout.align {
+        // The layout of the cells of the table: no child `Ui` needed.
+        Align::Left => return content(ui),
         // The main alignment of a left-to-right layout is only applied when it is justified: the
         // widget then takes the whole cell, and its content is centred in it.
         Align::Center => Layout::centered_and_justified(egui::Direction::LeftToRight),
         Align::Right => Layout::right_to_left(egui::Align::Center),
     };
-    ui.with_layout(layout, |ui| draw_cell_content(ui, cell, column, style));
+    ui.with_layout(layout, content);
 }
 
 /// The icon of a cell, named by the value that the cell hides, if it hides one. Gives `false`
@@ -405,18 +417,9 @@ fn draw_cell_icon(ui: &mut egui::Ui, cell: &CellView) -> bool {
     true
 }
 
-/// The value of a cell, or its icon alone if the column hides every value.
-fn draw_cell_content(
-    ui: &mut egui::Ui,
-    cell: &CellView,
-    column: &ortelia_presentation::Column,
-    style: &CellStyle,
-) {
-    if column.hides_value() {
-        draw_cell_icon(ui, cell);
-        return;
-    }
-    match &cell.value {
+/// The value of a cell of the column of header `header`.
+fn draw_cell_value(ui: &mut egui::Ui, value: &Cell, header: &str, style: &CellStyle) {
+    match value {
         Cell::Empty => {}
         Cell::Text(text) => {
             // Not selectable: a selectable label senses the clicks and drags, to select its
@@ -426,10 +429,19 @@ fn draw_cell_content(
         }
         &Cell::Check(mut checked) => {
             let response = ui.add_enabled(false, egui::Checkbox::without_text(&mut checked));
-            response.widget_info(|| {
-                WidgetInfo::selected(Role::CheckBox, false, checked, column.header())
-            });
+            response.widget_info(|| WidgetInfo::selected(Role::CheckBox, false, checked, header));
         }
+    }
+}
+
+/// The width that the value `value` needs in a cell, once drawn in the style `style`.
+pub(crate) fn value_width(ui: &mut egui::Ui, value: &Cell, style: &CellStyle) -> f32 {
+    match value {
+        Cell::Empty => 0.0,
+        Cell::Text(text) => {
+            cell_style::measured(ui, style, |ui| form::text_width(ui, text.as_str()))
+        }
+        Cell::Check(_) => ui.spacing().icon_width,
     }
 }
 

@@ -8,7 +8,7 @@ use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
 use crate::form::{ContentCell, FormCell, FormRef, RowLine};
-use crate::test_support::{cells_of, equal, folder, form, open_dir};
+use crate::test_support::{content_table, equal, folder, form, open_dir};
 use crate::tests::content::run;
 use crate::tree::tests::tree_intent;
 use crate::{AppState, FormIntent, Intent, TreeDetail, TreeIntent};
@@ -45,7 +45,7 @@ fn application_with(
     notes: Json,
     edit: impl FnOnce(&mut Json),
 ) -> (TempDir, AppState) {
-    let mut app = json!({ "formatVersion": "0.57", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.58", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -90,12 +90,7 @@ fn notes_table() -> Json {
 
 /// The table of the notes, with the form that shows it.
 fn table(state: &AppState) -> (FormRef<'_>, &ContentCell) {
-    (cells_of(form(state, VIEW)).into_iter())
-        .find_map(|(form, cell)| match cell {
-            FormCell::Content(content) if content.is_table() => Some((form, content)),
-            _ => None,
-        })
-        .expect("the table")
+    content_table(state, VIEW)
 }
 
 fn row(state: &AppState, index: usize) -> RowLine {

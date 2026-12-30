@@ -25,8 +25,8 @@
 use std::collections::HashSet;
 
 use ortelia_config::{
-    CheckedApp, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, SetId, Shown, SortOrder,
-    TableDocument, TableOptions,
+    Align, CheckedApp, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, SetId, Shown,
+    SortOrder, TableDocument, TableOptions,
 };
 use ortelia_model::condition::reach;
 use ortelia_model::document::Document;
@@ -106,6 +106,39 @@ pub enum TableIntent {
     ToggleFollow,
 }
 
+/// How the cells of a column are placed, in a table of the window or in a table of texts of a form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CellLayout {
+    pub align: Align,
+    /// `true` if the cells keep room for an icon at their left edge, [`CELL_ICON_ROOM`], whether
+    /// their row has one or not: their values stay aligned.
+    pub icon_room: bool,
+    /// `true` if the cells show their icon only, placed by `align`.
+    pub hides_value: bool,
+}
+
+impl CellLayout {
+    /// That of a column whose alignment is `declared`, or else `of_type`, the one of the type of
+    /// its values.
+    pub(crate) fn new(
+        declared: Option<Align>,
+        of_type: Align,
+        has_icon: bool,
+        hides_value: bool,
+    ) -> CellLayout {
+        let default = match hides_value {
+            // An icon alone.
+            true => Align::Center,
+            false => of_type,
+        };
+        CellLayout {
+            align: declared.unwrap_or(default),
+            icon_room: has_icon && !hides_value,
+            hides_value,
+        }
+    }
+}
+
 /// A cell of a table, as the interface draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellView {
@@ -116,6 +149,27 @@ pub struct CellView {
     /// The text of the value that the cell hides: the tooltip of the cell, and the name of its
     /// icon. `None` for a value shown or absent.
     pub hidden: Option<String>,
+}
+
+impl CellView {
+    /// The cell of the value `value`, which only gives its text if the column `hides_value`; that
+    /// of a boolean is given by `boolean`.
+    pub(crate) fn new(
+        icon: Option<ObjectIcon>,
+        value: Cell,
+        hides_value: bool,
+        boolean: impl FnOnce(bool) -> Option<String>,
+    ) -> CellView {
+        let (value, hidden) = match hides_value {
+            true => (Cell::Empty, value.described(boolean)),
+            false => (value, None),
+        };
+        CellView {
+            icon,
+            value,
+            hidden,
+        }
+    }
 }
 
 /// The state and the indexes of a table view.
@@ -1118,28 +1172,19 @@ impl<'a> TableRef<'a> {
         let icon = (column.icons.as_ref())
             .and_then(|icons| icons.icon(self.store, obj, position, self.images));
         let value = source.cell(self.store, obj);
-        let (value, hidden) = if source.hide_value {
-            (Cell::Empty, self.text(value))
-        } else {
-            (value, None)
-        };
-        CellView {
-            icon,
-            value,
-            hidden,
-        }
+        CellView::new(icon, value, source.hide_value, |checked| {
+            self.boolean(checked)
+        })
     }
 
     /// The text of the value `cell`; `None` without value.
     fn text(&self, cell: Cell) -> Option<String> {
-        match cell {
-            Cell::Empty => None,
-            Cell::Text(text) => Some(text),
-            Cell::Check(checked) => {
-                let [yes, no] = self.booleans?;
-                Some(if checked { yes } else { no }.to_owned())
-            }
-        }
+        cell.described(|checked| self.boolean(checked))
+    }
+
+    fn boolean(&self, checked: bool) -> Option<String> {
+        let [yes, no] = self.booleans?;
+        Some(if checked { yes } else { no }.to_owned())
     }
 
     /// The object of the row `row` (shown); `None` past the last row.

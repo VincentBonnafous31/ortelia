@@ -610,7 +610,7 @@ fn table_button<'h>(harness: &'h Harness<'_, Recorder>, label: &'h str) -> egui_
     form(harness).get_by_role_and_label(Role::Button, label)
 }
 
-fn is_enabled(harness: &Harness<'_, Recorder>, label: &str) -> bool {
+pub(super) fn is_enabled(harness: &Harness<'_, Recorder>, label: &str) -> bool {
     !table_button(harness, label).accesskit_node().is_disabled()
 }
 

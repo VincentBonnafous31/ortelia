@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.57" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.58" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -532,7 +532,8 @@
               "name": "ContentWithForm",
               "superClass": "FieldWidget",
               "attributes": [
-                { "name": "side", "type": "FormSide", "defaultValue": "below" }
+                { "name": "side", "type": "FormSide", "defaultValue": "below" },
+                { "name": "editInTable", "type": "Boolean", "defaultValue": "false" }
               ],
               "references": [
                 { "name": "viewer", "type": "ContentViewer", "lowerBound": 1 }

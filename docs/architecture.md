@@ -311,15 +311,16 @@ Un champ peut désigner une référence de contenance. Le contenu se montre de c
 | aucun | des lignes compactes, en retrait de leur profondeur, avec la classe et les champs de chaque objet |
 | `ContentTable` | une table, triable, avec les options de la présentation de sa classe |
 | `ContentTree` | un arbre à réordonner |
-| `ContentWithForm` | l'une des deux, et la fiche de l'objet sélectionné, dessous ou à droite |
+| `ContentWithForm` | l'une des deux, et la fiche de l'objet sélectionné, dessous ou à droite ; la table est en textes, sauf si `editInTable` la rend modifiable |
 | `ContentForm` | le formulaire complet d'un objet unique, sous une case qui le crée ou le retire |
 
 - Le contenu est copié dans un brouillon au premier changement. Un champ a un propriétaire (`Owner`), l'objet montré ou une ligne : les widgets, les listes et la validation sont les mêmes partout.
 - Changer la classe d'un objet garde les valeurs et les enfants compatibles, ou l'enveloppe (une condition devient l'opérande d'un `Not`).
 - `Edit::apply_drafts` applique ensemble les brouillons d'un formulaire et refait les liens vers la copie de chaque objet : renommer une langue garde les textes qui la citent.
 - Un contenu est désigné par son chemin depuis l'objet montré (`ContentPath`), qui ne change ni à la copie, ni à Appliquer. L'interface nomme ses widgets par l'objet, non par la place : un tri ne mêle pas les saisies.
-- Les colonnes d'une table viennent, pour chaque classe de ses lignes, de la section table de sa présentation, la même que lit une vue table ; à défaut, des champs de son formulaire. Les deux tables ont les mêmes options et le même tri de départ, et comparent leurs lignes par la même clé (`sort_key`). Une cellule est toujours un champ que l'on modifie.
-- La fiche (`FormRef::row_detail`, `tree_detail`) est le formulaire de la classe, sans ce que la table ou l'arbre montre déjà. Elle peut montrer elle-même une table et sa fiche : l'état de chaque table est rangé par son chemin.
+- Les colonnes d'une table viennent, pour chaque classe de ses lignes, de la section table de sa présentation, la même que lit une vue table ; à défaut, des champs de son formulaire. Les deux tables ont les mêmes options et le même tri de départ, et comparent leurs lignes par la même clé (`sort_key`).
+- Une cellule désigne toujours un champ de la copie de travail. Une table sans fiche, ou qui déclare `editInTable`, en montre le widget. Les autres sont en textes : `FormRef::row_texts` rend pour chaque cellule une `CellView`, comme une vue table, et l'interface les dessine par le même code.
+- La fiche (`FormRef::row_detail`, `tree_detail`) est le formulaire de la classe : complet à côté d'une table en textes, sans ce que la liste montre déjà à côté d'une table modifiable ou d'un arbre. Elle peut montrer elle-même une table et sa fiche : l'état de chaque table est rangé par son chemin.
 - La taille d'une liste avec fiche ne dépend que de l'utilisateur, qui déplace la séparation. Le module `form::sizes` la garde par référence, et non par chemin : la même pour tous les objets, et retrouvée à l'ouverture suivante, aussi dans la fenêtre de design. La présentation dit si la liste termine la vue (`FormRef::fills_view`) : la liste et la fiche se partagent alors la place et défilent chacune seule.
 - Deux options font les écrans du mode design : `rowPer` (une ligne par objet qu'une référence peut désigner, qu'il existe déjà ou non) et `ContentColumns` (une colonne par objet désigné, comme une par langue).
 

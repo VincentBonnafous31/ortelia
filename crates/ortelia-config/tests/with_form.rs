@@ -19,7 +19,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 
 /// The application whose form of `Page` shows the reference `path` by `widget`.
 fn parse(path: &str, widget: &Value) -> Result<AppFile, String> {
-    let app = json!({ "formatVersion": "0.57", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.58", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Page" },
         "presentations": { "items": [ { "class": "Page", "form": { "elements": [
@@ -54,6 +54,36 @@ fn table_or_tree_with_a_form() {
     assert!(matches!(tree.widget, CheckedContentWidget::Tree { .. }));
     let alone = check("notes", &json!({ "_type_": "ContentTable" })).expect("accepted");
     assert_eq!(alone.form_side, None);
+}
+
+/// Scenarios "Table modifiable sur place" and "Arbre modifiable sur place"; a table without
+/// form is always edited in place.
+#[test]
+fn table_edited_in_place() {
+    let edited = |widget: Value| match check("notes", &widget).expect("accepted").widget {
+        CheckedContentWidget::Table { texts, .. } => Some(!texts),
+        _ => None,
+    };
+    let widget = |viewer: &str, edit: Option<bool>| {
+        let mut widget = json!({ "_type_": "ContentWithForm", "viewer": { "_type_": viewer } });
+        if let Some(edit) = edit {
+            widget["editInTable"] = json!(edit);
+        }
+        widget
+    };
+    assert_eq!(edited(widget("ContentTable", Some(true))), Some(true));
+    assert_eq!(edited(widget("ContentTable", Some(false))), Some(false));
+    assert_eq!(edited(widget("ContentTable", None)), Some(false));
+    assert_eq!(edited(widget("ContentTree", Some(true))), None);
+    assert_eq!(edited(json!({ "_type_": "ContentTable" })), Some(true));
+}
+
+/// The key is that of the table with a form: a table alone has nothing to say.
+#[test]
+fn key_of_the_table_with_a_form_only() {
+    let widget = json!({ "_type_": "ContentTable", "editInTable": true });
+    let error = parse("notes", &widget).expect_err("refused");
+    assert!(error.contains("editInTable"), "{error}");
 }
 
 /// Scenario "Autre widget dans `viewer`".

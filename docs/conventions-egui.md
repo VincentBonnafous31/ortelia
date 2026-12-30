@@ -56,7 +56,8 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - **Contenu en table ou en arbre** : il défile seul. S'il a une fiche, sa taille vient de la présentation, ou d'une taille de départ, et n'est bornée qu'au dessin : elle ne dépend jamais de ce qui est mesuré dans la fiche ni du nombre de lignes, sinon la liste bougerait à chaque sélection.
 - **Séparation d'une liste et de sa fiche** : elle suit la position du pointeur, moins l'écart où il l'a prise, et non ses déplacements ; au-delà d'une butée, elle attend qu'il revienne. Elle a `Sense::CLICK | Sense::DRAG`, sans focus, pour la même raison que les lignes d'une table.
 - **Tab dans une table** : le `TableBuilder` a `Sense::CLICK`, sans focus, et les boutons d'une cellule aussi ; sinon Tab s'arrêterait sur chacun.
-- **Sélection d'une ligne** : au moment où l'on presse le bouton ou que le widget *prend* le focus (`gained_focus`), jamais tant qu'il l'*a* (`has_focus`).
+- **Table en textes** (module `form::table::texts`) : ses cellules ne sont pas des widgets. Le clic est celui de la ligne, et la table a une seule zone de focus, comme une vue table ; une ligne ajoutée donne le focus au premier champ de sa fiche.
+- **Sélection d'une ligne** modifiable sur place : au moment où l'on presse le bouton ou que le widget *prend* le focus (`gained_focus`), jamais tant qu'il l'*a* (`has_focus`).
 
 ## Boîtes et fenêtres surgissantes
 

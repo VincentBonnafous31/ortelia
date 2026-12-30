@@ -33,11 +33,11 @@ Le formulaire de ce nœud SHALL montrer les actions en table, une ligne par acti
 - **THEN** leurs onze lignes ont onze icônes différentes
 
 ### Requirement: Réglages d'une action
-Sous la table, le formulaire de l'action sélectionnée SHALL dire son genre et montrer ses autres propriétés, avec les mêmes boîtes de choix qu'ailleurs dans la fenêtre de design. Pour un genre qui n'en a pas, un texte SHALL le dire.
+Sous la table, le formulaire de l'action sélectionnée SHALL dire son genre et montrer toutes ses propriétés, avec les mêmes boîtes de choix qu'ailleurs dans la fenêtre de design. La table est en textes (voir `form-contents`) : une action se règle dans ce seul formulaire.
 
 #### Scenario: Création
 - **WHEN** l'on sélectionne la ligne `ajouter-personne`
-- **THEN** le formulaire a pour titre `Créer`, et montre dans l'ordre la classe du contenant `Annuaire`, la référence `personnes` et la classe, vide : elle n'est pas déclarée, l'action crée une `Personne`, classe de la référence
+- **THEN** le formulaire a pour titre `Créer`, et montre dans l'ordre l'identifiant, le libellé, le raccourci, la classe du contenant `Annuaire`, la référence `personnes` et la classe, vide : elle n'est pas déclarée, l'action crée une `Personne`, classe de la référence
 
 #### Scenario: Référence choisie
 - **WHEN** l'on ouvre la boîte de choix de la référence de cette action
@@ -45,7 +45,7 @@ Sous la table, le formulaire de l'action sélectionnée SHALL dire son genre et 
 
 #### Scenario: Action sans autre réglage
 - **WHEN** l'on ajoute une action « Quitter »
-- **THEN** le formulaire a pour titre `Quitter`, et un texte dit qu'il n'y a pas d'autre réglage
+- **THEN** le formulaire a pour titre `Quitter`, et montre l'identifiant, le libellé et le raccourci, seuls réglages de ce genre
 
 ### Requirement: Action ajoutée
 La table SHALL permettre d'ajouter une action de chaque genre ; la ligne ajoutée est sélectionnée. Rien ne change dans la configuration avant Appliquer.
@@ -86,7 +86,7 @@ Appliquer le retrait d'une action SHALL retirer, dans la même transaction, chaq
 - **THEN** le bandeau et les menus n'ont plus que l'entrée de l'action renommée, et la configuration n'a pas d'erreur
 
 ### Requirement: Action renommée
-Renommer une action dans la table SHALL garder tout ce qui la cite : à l'enregistrement, chaque entrée de menu écrit son nouvel identifiant.
+Renommer une action SHALL garder tout ce qui la cite : à l'enregistrement, chaque entrée de menu écrit son nouvel identifiant.
 
 #### Scenario: Entrées gardées
 - **WHEN** l'action `ajouter-personne` devient `nouvelle-personne`, que l'on applique puis enregistre

@@ -79,8 +79,8 @@ pub use form::{
     DropMark, DropPlace, FieldCell, FieldKind, FieldValue, FormCell, FormGrid, FormIntent,
     FormLayout, FormProblemSet, FormProblems, FormRef, FormTab, LinkCell, LinkEntry, LinkTarget,
     MenuBarButton, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons, RowLine, RowStyles,
-    Slot, TableButtons, TableCell, TableColumn, TabsCell, TabsKey, TabsLayout, TreeAction,
-    TreeArrow, TreeButtons, TreeDetail, TreePointer,
+    RowTexts, Slot, TableButtons, TableCell, TableColumn, TabsCell, TabsKey, TabsLayout,
+    TreeAction, TreeArrow, TreeButtons, TreeDetail, TreePointer,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};
@@ -98,8 +98,8 @@ pub use object_icon::{IconImage, ObjectIcon};
 pub use object_label::ObjectLabel;
 pub use sources::{FileFilter, FileMode, FileRequest};
 pub use table::{
-    Bound, BoundView, CELL_ICON_ROOM, CellView, Column, FilterContent, FilterIntent, FilterValues,
-    OpenFilterRef, PreparedFilter, TableIntent, TableRef, TableView, ValueChoice,
+    Bound, BoundView, CELL_ICON_ROOM, CellLayout, CellView, Column, FilterContent, FilterIntent,
+    FilterValues, OpenFilterRef, PreparedFilter, TableIntent, TableRef, TableView, ValueChoice,
 };
 pub use texts::TextLanguage;
 pub use tree::{NodeView, TreeIntent, TreeRef, TreeView};

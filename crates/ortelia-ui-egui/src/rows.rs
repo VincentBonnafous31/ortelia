@@ -27,6 +27,8 @@ const FOLLOW_RESERVE: f32 = 32.0;
 const ICON_MARGIN: f32 = 2.0;
 pub(crate) const ICON_COLUMN: f32 = ICON_SIZE + 2.0 * ICON_MARGIN;
 
+/// The room on each side of a header, above cells of texts.
+pub(crate) const HEADER_MARGIN: f32 = 4.0;
 /// The gap between the label of a header and the indicator of its sort, at the least.
 const INDICATOR_GAP: f32 = 4.0;
 

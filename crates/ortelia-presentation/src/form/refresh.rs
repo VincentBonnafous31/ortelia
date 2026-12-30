@@ -11,6 +11,7 @@ use super::calendar::CalendarState;
 use super::cells::{FormCell, OwnerClasses, class_of_owner, form_fields};
 use super::content::{ContentId, ContentLine, ContentPath, ContentShown, GridFor, Owner};
 use super::layout::Placer;
+use super::table::RowTable;
 use super::typing::TypingContext;
 use super::{FormView, content, tree, typing};
 
@@ -359,7 +360,10 @@ impl FormView {
             tables.extend(
                 contents
                     .filter(|(_, cell)| cell.has_row_form())
-                    .map(|(path, _)| path),
+                    .map(|(path, cell)| RowTable {
+                        path,
+                        texts: cell.is_text_table(),
+                    }),
             );
         }
         self.row_tables = tables;

@@ -308,11 +308,15 @@ Le schéma de `app.json` SHALL décrire l'action `ImportModel`, et le modèle `o
 - **THEN** ils ont les mêmes clés pour `ImportModel`
 
 ### Requirement: Contenu et fiche dans le schéma
-Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentWithForm`, avec la clé obligatoire `viewer`, un widget `ContentTable` ou `ContentTree`, et la clé facultative `side`, `below` ou `right`. Le modèle `ortelia:app` SHALL avoir une classe de ce nom, sous-classe de `FieldWidget`, dont `viewer` contient un `ContentViewer`.
+Le schéma de `app.json` SHALL décrire parmi les widgets d'un champ celui dont `_type_` vaut `ContentWithForm`, avec la clé obligatoire `viewer`, un widget `ContentTable` ou `ContentTree`, et les clés facultatives `side`, `below` ou `right`, et `editInTable`, un booléen. Le modèle `ortelia:app` SHALL avoir une classe de ce nom, sous-classe de `FieldWidget`, dont `viewer` contient un `ContentViewer`, et dont l'attribut `editInTable` vaut `false` par défaut.
 
 #### Scenario: Widget `ContentWithForm`
 - **WHEN** on lit `schemas/app.schema.json`
 - **THEN** le widget d'un champ accepte `{ "_type_": "ContentWithForm", "viewer": { "_type_": "ContentTree" }, "side": "right" }`, et refuse le même objet sans `viewer`, ou avec un `viewer` de `_type_` `TextField`
+
+#### Scenario: Clé `editInTable`
+- **WHEN** on lit `schemas/app.schema.json` et le modèle `ortelia:app`
+- **THEN** les deux décrivent `editInTable` pour `ContentWithForm`, un booléen facultatif, et non pour `ContentTable`
 
 ### Requirement: Options d'une table dans le schéma
 Le schéma de `app.json` SHALL décrire la section `table` d'une présentation avec les clés facultatives `filter`, `columnFilter`, `counter`, `objectIcon`, `header`, `sortable`, `resizable`, `movable`, `columnChoice` et `keepSettings`, des booléens, `preparedFilters`, `columns` et `sort`, des listes, et refuser une autre clé. Une colonne SHALL y accepter `hidden`, un booléen. Un filtre préparé SHALL y demander `name`, `label` et `when`, et accepter `active`. Les classes `TableSection`, `PreparedFilter` et `Column` du modèle `ortelia:app` SHALL avoir les mêmes propriétés, avec leur valeur par défaut.

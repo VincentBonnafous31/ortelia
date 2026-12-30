@@ -6,8 +6,9 @@
 //! buttons come from the presentation. The table takes the whole width of the form and, when
 //! its rows need more, the height that remains in the visible part of the form: it then scrolls
 //! alone, under its headers. With the form of its row selected (widget `ContentWithForm`), its
-//! height is that of module `super::split`. A cell always holds its widget, without frame at rest:
-//! a click in a text starts the typing where the click is.
+//! height is that of module `super::split`, and its cells are texts (module `texts`). Otherwise, a
+//! cell always holds its widget, without frame at rest: a click in a text starts the typing where
+//! the click is.
 //! A table whose rows begin with the icon of their object has a column more for them, before the
 //! others: of a fixed width, without header.
 
@@ -27,8 +28,13 @@ use super::split::{ListRoom, ListRows};
 use super::{CellFocus, Drawer, buttons_extra, frame_problems, min_width, mouse_acts, text_width};
 use crate::cell_style;
 use crate::menu::{self, Place};
-use crate::rows::{self, HEADER_HEIGHT, ICON_COLUMN, WIDTH_TOLERANCE, counter_changed};
+use crate::rows::{
+    self, Arrows, HEADER_HEIGHT, HEADER_MARGIN, ICON_COLUMN, WIDTH_TOLERANCE, counter_changed,
+};
 use crate::scope;
+use crate::table::ROW_HEIGHT;
+
+mod texts;
 
 /// The width a table asks at least of its form: below it, the form scrolls sideways.
 pub(super) const TABLE_MIN: f32 = 240.0;
@@ -102,8 +108,8 @@ impl Drawer<'_> {
         });
     }
 
-    /// Draws the rows of the table of `cell` in `room`; gives the limits of their height, the
-    /// headers included.
+    /// Draws the rows of the table of `cell` in `room`; gives the limits of its height, the headers
+    /// included.
     fn draw_table_rows(&mut self, ui: &mut egui::Ui, cell: &ContentCell, room: ListRoom) -> Rangef {
         let form = self.form;
         let columns = form.content_columns(cell).unwrap_or_default();
@@ -139,6 +145,16 @@ impl Drawer<'_> {
         let size = egui::vec2(width, height);
         let (response, mut child) = rows_area(ui, id, size, Role::Table, cell);
         let area = response.rect;
+        // The cells of texts are not widgets: the table has the focus for them, and the arrows.
+        let mut texts = form.row_texts(cell);
+        let is_text = texts.is_some();
+        let focus_id = rows::focus_id(id);
+        if is_text {
+            let arrows = rows::read_arrows(&child, focus_id, Arrows::Vertical);
+            if arrows.up || arrows.down {
+                self.intents.extend(form.arrow_intent(cell, !arrows.up));
+            }
+        }
 
         // The row to show: once, in the table, then the table in the form.
         let revealed = (form.revealed_row(cell))
@@ -161,6 +177,7 @@ impl Drawer<'_> {
         };
         // Those of the clicks on the headers: the drawing of the rows borrows `self`.
         let mut header_intents = Vec::new();
+        let mut clicked = false;
         ScrollArea::horizontal()
             .auto_shrink(false)
             .show(&mut child, |ui| {
@@ -208,7 +225,7 @@ impl Drawer<'_> {
                         if icons {
                             row.col(|ui| {
                                 cell_style::paint_background(ui, &painter, &row_style.style());
-                                chosen |= pressed_in(ui);
+                                chosen |= !is_text && pressed_in(ui);
                                 let object_icon = row_icons.as_mut().and_then(|i| i.icon(line));
                                 if let Some(object_icon) = object_icon {
                                     let drawn = rows::draw_row_icon(ui, &object_icon);
@@ -221,22 +238,38 @@ impl Drawer<'_> {
                         }
                         for (place, column) in columns.iter().enumerate() {
                             let style = row_styles.cell(line, column, row_style);
-                            row.col(|ui| {
+                            let text = (texts.as_mut())
+                                .map(|texts| self.text_cell(table, texts, line, column));
+                            let (_, response) = row.col(|ui| {
                                 cell_style::begin(ui, &painter, &style);
-                                chosen |=
-                                    self.draw_table_cell(ui, table, &mut state, line, place, style);
+                                match &text {
+                                    Some(text) => text.draw(ui, column, &style),
+                                    None => {
+                                        let state = &mut state;
+                                        chosen |= self
+                                            .draw_table_cell(ui, table, state, line, place, style);
+                                    }
+                                }
                             });
+                            if let Some(text) = text {
+                                text.show_notes(&painter, &visuals, response);
+                            }
                         }
                         if state.awaited == Some(line.key) {
                             state.awaited = None;
+                        }
+                        // Without cell, the row has no response: egui_extras would panic.
+                        let has_cells = icons || !columns.is_empty();
+                        if is_text && has_cells && row.response().clicked() {
+                            chosen = true;
+                            clicked = true;
                         }
                         if chosen && state.selected != Some(row.index()) {
                             self.intents.push(form.select_intent(cell, line));
                         }
                         // The problems of the object itself, and those that no cell shows.
-                        // Without column, the row has no response: egui_extras would panic.
                         let problems = self.problems.table_row(cell, line);
-                        if problems.is_some() && !columns.is_empty() {
+                        if problems.is_some() && has_cells {
                             frame_problems(&painter, &visuals, row.response(), problems);
                         }
                     });
@@ -257,6 +290,9 @@ impl Drawer<'_> {
             });
         self.intents.extend(header_intents);
         ui.data_mut(|d| d.insert_temp(awaited_id, state.awaited));
+        if is_text {
+            rows::register_focus(&mut child, focus_id, clicked);
+        }
 
         let line = ui.visuals().widgets.noninteractive.bg_stroke;
         if has_header {
@@ -468,6 +504,25 @@ impl Table<'_> {
         }
     }
 
+    /// The room on each side of a header: its label is above the texts of its cells.
+    fn header_margin(self, ui: &egui::Ui) -> f32 {
+        match self.cell.is_text_table() {
+            true => HEADER_MARGIN,
+            false => CELL_MARGIN + ui.spacing().button_padding.x,
+        }
+    }
+
+    /// The width that the header of `column` needs.
+    fn header_width(self, ui: &egui::Ui, column: &TableColumn) -> f32 {
+        match self.cell.has_header() {
+            true => {
+                let margins = 2.0 * self.header_margin(ui);
+                text_width(ui, column.label.as_str()) + margins + INDICATOR_ROOM
+            }
+            false => 0.0,
+        }
+    }
+
     fn header_id(self, column: usize) -> egui::Id {
         self.id.with(("header", column))
     }
@@ -477,9 +532,9 @@ impl Table<'_> {
     fn draw_header(self, ui: &mut egui::Ui, index: usize) -> Option<Intent> {
         let column = &self.columns[index];
         let label = column.label.as_str();
-        let margin = CELL_MARGIN + ui.spacing().button_padding.x;
+        let margin = self.header_margin(ui);
         if ui.is_sizing_pass() {
-            let width = text_width(ui, label) + 2.0 * margin + INDICATOR_ROOM;
+            let width = self.header_width(ui, column);
             ui.allocate_space(egui::vec2(width, HEADER_HEIGHT));
             return None;
         }
@@ -535,6 +590,7 @@ impl Table<'_> {
         }
         let (natural, least) = match kept {
             Some(kept) => (kept.natural, kept.least),
+            None if self.cell.is_text_table() => self.measured_texts(ui, styles),
             None => self.measured(ui, styles),
         };
         let fitted = fit(&natural, &least, available);
@@ -558,7 +614,6 @@ impl Table<'_> {
             rows,
             ..
         } = self;
-        let margins = 2.0 * (CELL_MARGIN + ui.spacing().button_padding.x);
         let rows: Vec<_> = (rows.iter().take(MEASURED_ROWS))
             .map(|&row| (row, styles.row(row)))
             .collect();
@@ -567,10 +622,7 @@ impl Table<'_> {
                 let mut least = (form.column_widgets(column).into_iter())
                     .map(|widget| min_width(ui, widget))
                     .fold(0.0, f32::max);
-                let header = match cell.has_header() {
-                    true => text_width(ui, column.label.as_str()) + margins + INDICATOR_ROOM,
-                    false => 0.0,
-                };
+                let header = self.header_width(ui, column);
                 let mut widest = 0.0_f32;
                 for &(row, row_style) in &rows {
                     let Some(shown) = form.table_cell(cell, row, column) else {
@@ -592,7 +644,7 @@ impl Table<'_> {
     }
 
     /// The height of the rows, the same for all: that of a line, or of the longest text of a column
-    /// of text areas, wrapped in its width, in the font of its style.
+    /// of text areas edited in place, wrapped in its width, in the font of its style.
     fn row_height(self, ui: &mut egui::Ui, widths: &[f32], styles: &mut RowStyles<'_>) -> f32 {
         let Table {
             id,
@@ -601,6 +653,9 @@ impl Table<'_> {
             columns,
             rows,
         } = self;
+        if cell.is_text_table() {
+            return ROW_HEIGHT;
+        }
         let line = ui.spacing().interact_size.y + 2.0 * CELL_MARGIN;
         let areas: Vec<(&TableColumn, f32)> = (columns.iter().zip(widths.iter().copied()))
             .filter(|(column, _)| {
