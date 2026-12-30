@@ -49,6 +49,8 @@ pub(in crate::form) struct TableHead {
     pub(in crate::form) row_per: Option<RefId>,
     /// `true`: its cells are texts, edited in the form of their row.
     pub(super) texts: bool,
+    /// `true`: its rows open, and do not stand for their objects.
+    pub(super) open_rows: bool,
 }
 
 impl ContentCell {
@@ -128,6 +130,12 @@ impl ContentCell {
     /// [`FormRef::row_texts`](crate::FormRef::row_texts)).
     pub fn is_text_table(&self) -> bool {
         self.head().is_some_and(|table| table.texts)
+    }
+
+    /// `true` for a table whose rows open (see [`FormRef::open_intent`](crate::FormRef::open_intent)):
+    /// an object received is not shown by its row, but by its own form if the view has one.
+    pub(in crate::form) fn opens_rows(&self) -> bool {
+        self.head().is_some_and(|table| table.open_rows)
     }
 
     /// `true` for a tree with the form of its node selected (see

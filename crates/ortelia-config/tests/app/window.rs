@@ -164,6 +164,7 @@ fn form_view() {
             title: None,
             widget: Widget::Form(FormWidget {
                 class: Some("Personne".into()),
+                send: None,
                 receive: vec![],
                 banner: None,
                 presentations: None

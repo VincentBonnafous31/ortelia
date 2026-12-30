@@ -2307,6 +2307,11 @@
                 "null"
               ],
               "default": null
+            },
+            "openRows": {
+              "description": "`true`: a double click on a row sends its object on the channel of the view (`send` of a\n`Form`), and an object of this list received by a form is shown in its own form, not by this\ntable. By default, an object received is shown by the form that has a row for it.",
+              "type": "boolean",
+              "default": false
             }
           },
           "additionalProperties": false,
@@ -2595,6 +2600,11 @@
                 "null"
               ],
               "default": null
+            },
+            "openRows": {
+              "description": "`true`: a double click on a row sends its object on the channel of the view (`send` of a\n`Form`), and an object of this list received by a form is shown in its own form, not by this\ntable. By default, an object received is shown by the form that has a row for it.",
+              "type": "boolean",
+              "default": false
             }
           },
           "additionalProperties": false,
@@ -3442,6 +3452,14 @@
             },
             "class": {
               "description": "The name of the class whose objects the form shows, abstract or not. The form is the one\ndeclared by the class, or by its nearest super class that declares one, or else one field\nper attribute. Without it, the form of the class of the object shown.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "send": {
+              "description": "The channel on which the form sends the object of a row opened by a double-click, in a\ntable of one of its contents. If it receives this channel too, it shows the object.",
               "type": [
                 "string",
                 "null"

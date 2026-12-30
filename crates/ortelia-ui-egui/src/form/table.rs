@@ -262,17 +262,27 @@ impl Drawer<'_> {
                         }
                         // Without cell, the row has no response: egui_extras would panic.
                         let has_cells = icons || !columns.is_empty();
-                        if is_text && has_cells && row.response().clicked() {
+                        let response = has_cells.then(|| row.response());
+                        if is_text && response.as_ref().is_some_and(egui::Response::clicked) {
                             chosen = true;
                             clicked = true;
                         }
                         if chosen && state.selected != Some(row.index()) {
                             self.intents.push(form.select_intent(cell, line));
                         }
+                        // A field or a box keeps its clicks: two on it do not open its row.
+                        if response
+                            .as_ref()
+                            .is_some_and(egui::Response::double_clicked)
+                        {
+                            self.intents.extend(form.open_intent(cell, line));
+                        }
                         // The problems of the object itself, and those that no cell shows.
                         let problems = self.problems.table_row(cell, line);
-                        if problems.is_some() && has_cells {
-                            frame_problems(&painter, &visuals, row.response(), problems);
+                        if problems.is_some()
+                            && let Some(response) = response
+                        {
+                            frame_problems(&painter, &visuals, response, problems);
                         }
                     });
                 };

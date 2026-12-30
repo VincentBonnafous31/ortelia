@@ -65,7 +65,8 @@ impl ViewKind {
         matches!(self, ViewKind::Table | ViewKind::Tree)
     }
 
-    /// `true` if the widget sends its selection.
+    /// `true` if the widget sends its selection. A form has none: it sends the objects opened
+    /// from its tables, only if it was asked to.
     fn sends(self) -> bool {
         self.has_data()
     }
@@ -455,11 +456,10 @@ impl Links {
         }
     }
 
-    /// Those of a widget that shares its selection on `channel`.
-    fn shared(channel: &str, kind: ViewKind, is_problems: bool) -> Links {
-        let receives = !is_problems && kind != ViewKind::Empty;
+    /// Those of a widget that shares its selection on `channel`: it sends, receives, or both.
+    fn shared(channel: &str, sends: bool, receives: bool) -> Links {
         Links {
-            send: kind.sends().then(|| channel.to_owned()),
+            send: sends.then(|| channel.to_owned()),
             receive: receives.then(|| channel.to_owned()).into_iter().collect(),
         }
     }
@@ -486,8 +486,8 @@ struct Plan {
     id: Option<String>,
     source: Option<NewSource>,
     links: Option<Links>,
-    /// The channel to declare, and the view without channel that uses it too.
-    partner: Option<(String, String)>,
+    /// The channel to declare, and the view without channel that uses it too, with its channels.
+    partner: Option<(String, String, Links)>,
     /// The channels that no view uses any more.
     unused: Vec<String>,
     /// The buttons to add, or to take away.
@@ -636,6 +636,12 @@ impl Scope<'_> {
         ViewKind::of(&self.view.widget)
     }
 
+    /// `true` if the view, as a widget of kind `kind`, sends on the channel it shares: a form keeps
+    /// the channel that it declares, and gets none otherwise.
+    fn sends(&self, kind: ViewKind) -> bool {
+        kind.sends() || (kind == self.base_kind() && self.view.widget.send().is_some())
+    }
+
     fn others(&self) -> impl Iterator<Item = &ViewDef> {
         (self.declared.views.iter().copied()).filter(|view| view.id != self.view.id)
     }
@@ -693,17 +699,20 @@ impl Scope<'_> {
         let links = match selection.as_ref().map(|selection| &selection.selected) {
             None | Some(SharedWith::Nobody) => Links::default(),
             Some(SharedWith::Unchanged) => Links {
-                send: (base_links.send.clone()).filter(|_| kind.selected.sends()),
+                send: (base_links.send.clone()).filter(|_| self.sends(kind.selected)),
                 receive: base_links.receive.clone(),
             },
             Some(SharedWith::Channel(channel)) => {
-                Links::shared(channel, kind.selected, keeps_problems)
+                Links::shared(channel, self.sends(kind.selected), !keeps_problems)
             }
             Some(SharedWith::View(view)) => {
                 let is_taken = |id: &str| self.file.channels.iter().any(|c| c.id == id);
                 let channel = free_name("selection", is_taken);
-                let links = Links::shared(&channel, kind.selected, keeps_problems);
-                partner = Some((channel, view.clone()));
+                let other = self.others().find(|other| other.id == *view);
+                let other_sends = other.is_some_and(|v| ViewKind::of(&v.widget).sends());
+                let links = Links::shared(&channel, self.sends(kind.selected), !keeps_problems);
+                let others = Links::shared(&channel, other_sends, true);
+                partner = Some((channel, view.clone(), others));
                 links
             }
         };
@@ -1034,7 +1043,7 @@ impl Scope<'_> {
             let problems = is_problems(&self.view.widget);
             let group = choices.iter().find(|choice| {
                 matches!(&choice.value, SharedWith::Channel(channel)
-                    if base == Links::shared(channel, base_kind, problems))
+                    if base == Links::shared(channel, self.sends(base_kind), !problems))
             });
             match group {
                 Some(choice) => choice.value.clone(),
@@ -1202,6 +1211,7 @@ impl Scope<'_> {
                 }
                 Widget::Form(FormWidget {
                     class,
+                    send: _,
                     receive: _,
                     banner,
                     presentations,
@@ -1319,7 +1329,7 @@ fn link(
     links: &Links,
 ) -> Result<(), StoreError> {
     let class = edit.store().model().class(edit.store().class_of(widget));
-    // A form does not send, an empty view does neither.
+    // An empty view has no channel.
     let (send, receive) = (class.reference("send"), class.reference("receive"));
     if let Some(send) = send {
         let to = (links.send.as_ref()).and_then(|id| channel(edit.store(), application, id));
@@ -1405,7 +1415,7 @@ impl Plan {
         if let Some(source) = &self.source {
             source.write(edit, application)?;
         }
-        if let Some((id, partner)) = &self.partner {
+        if let Some((id, partner, shared)) = &self.partner {
             let channels = reference(edit.store(), application, "channels");
             let class = edit.store().model().reference(channels).target();
             let created = edit.create_child(application, channels, Position::End, class)?;
@@ -1413,11 +1423,7 @@ impl Plan {
             let store = edit.store();
             let partner = (window.find(store, partner)).and_then(|view| widget_of(store, view));
             if let Some(partner) = partner {
-                let shared = Links {
-                    send: Some(id.clone()),
-                    receive: vec![id.clone()],
-                };
-                link(edit, application, partner, &shared)?;
+                link(edit, application, partner, shared)?;
             }
         }
         if let Some(links) = &self.links {

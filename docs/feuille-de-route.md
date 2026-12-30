@@ -38,11 +38,10 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Globe | les stations et les zones d'alerte |
 
 4. **Table** : les vues Mesures et Interventions, et tout ce qu'une table doit savoir faire ([détail](#table)).
-5. **Ergonomie**, d'abord celle du mode design ([détail](#ergonomie)).
-6. **Unités** : conversion, et choix de l'unité affichée ou saisie.
-7. **Courbe** : axe du temps, seuils, sélection partagée.
-8. **Plusieurs fenêtres** pour une application, la sélection restant commune.
-9. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
+5. **Unités** : conversion, et choix de l'unité affichée ou saisie.
+6. **Courbe** : axe du temps, seuils, sélection partagée.
+7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
+8. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
 
 ## Ensuite : application de logs
 
@@ -102,11 +101,12 @@ Afficher de gros volumes de logs, en lecture seule : une table des lignes (heure
 
 ## Ergonomie
 
-Étape 5 de l'application en cours. Les formulaires du mode design sont les plus chargés : c'est là que les défauts se voient. Une correction reste une option ou une règle valable pour toute application.
+Les formulaires du mode design sont les plus chargés : c'est là que les défauts se voient. Une correction reste une option ou une règle valable pour toute application.
 
-1. **Présentations dans l'arbre de design** : le nœud « Présentations » garde la table des classes et ses cases, sans fiche dessous ; chaque classe qui a une présentation devient un nœud enfant, dont le formulaire a toute la hauteur pour ses onglets.
-2. **Conditions** : un composant plus simple à lire et à construire.
-3. **Formulaires**, bonnes pratiques à appliquer :
+Bien plus tard :
+
+- **Conditions** : un composant plus simple à lire et à construire.
+- **Formulaires**, bonnes pratiques à appliquer :
    - libellé et champ sur la même ligne, libellés alignés à droite ;
    - peu de niveaux imbriqués ;
    - un champ sans objet rendu non modifiable plutôt que masqué (aujourd'hui, une condition ne sait que masquer) ;

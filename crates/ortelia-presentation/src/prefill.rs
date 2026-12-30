@@ -28,45 +28,68 @@ pub(crate) struct EditedClasses {
 pub(crate) struct Copy<'a> {
     pub(crate) document: &'a Store,
     pub(crate) draft: &'a Draft,
-    /// The object of the document whose content is the draft, and the reference of this content.
+    /// The object of the document whose content is the draft.
     pub(crate) shown: ObjectId,
-    pub(crate) field: RefId,
     /// The set that the set shown extends in the working copy, if it was chosen there.
     pub(crate) extends: Option<Option<ObjectId>>,
 }
 
-/// The presentations of a set: those of the draft for the set shown.
-struct SetShown<'a> {
+/// The presentations of a set, and the store that holds them: the draft if it copies them.
+struct SetRead<'a> {
     store: &'a Store,
-    presentations: &'a [ObjectId],
+    presentations: Vec<ObjectId>,
 }
 
 impl Copy<'_> {
-    /// The object `Class` of the presentation `obj` of the draft.
-    fn class_of(&self, obj: ObjectId) -> Option<ObjectId> {
-        let store = self.draft.store();
-        let class = |store: &Store, obj| {
-            let reference = (store.model().class(store.class_of(obj))).reference("class")?;
-            designated(self.document, store, obj, reference)
-        };
+    /// The presentation `obj` of the draft, where its class and its container are read: the holder of
+    /// the draft stands for the object shown, without its links.
+    fn place(&self, obj: ObjectId) -> (&Store, ObjectId) {
         if obj == self.draft.holder() {
-            // The holder stands for the object shown, without its links.
-            return class(self.document, self.shown);
+            (self.document, self.shown)
+        } else {
+            (self.draft.store(), obj)
         }
-        class(store, obj)
     }
 
-    /// The set shown, then the sets it takes its presentations from, down to the default one.
-    fn sets(&self) -> Vec<SetShown<'_>> {
+    /// The object `Class` of the presentation `obj` of the draft.
+    fn class_of(&self, obj: ObjectId) -> Option<ObjectId> {
+        let (store, obj) = self.place(obj);
+        let reference = (store.model().class(store.class_of(obj))).reference("class")?;
+        designated(self.document, store, obj, reference)
+    }
+
+    /// The set of the presentation `obj` of the draft, that is what holds it: this holder in the
+    /// document, the reference of the presentations, and the other ones.
+    fn own_set(&self, obj: ObjectId) -> Option<(ObjectId, RefId, SetRead<'_>)> {
+        let in_draft = obj != self.draft.holder();
+        let (store, obj) = self.place(obj);
+        let (holder, list) = store.container(obj)?;
+        let others = store.children(holder, list).iter().copied();
+        let set = SetRead {
+            store,
+            presentations: others.filter(|&other| other != obj).collect(),
+        };
+        let holder = if in_draft {
+            (holder == self.draft.holder()).then_some(self.shown)?
+        } else {
+            holder
+        };
+        Some((holder, list, set))
+    }
+
+    /// The set of the presentation `obj`, then the sets it takes its presentations from, down to the
+    /// default one.
+    fn sets(&self, obj: ObjectId) -> Vec<SetRead<'_>> {
         let document = self.document;
         let model = document.model();
-        let mut sets = Vec::new();
-        let Some((default, items)) = default_set(document) else {
-            return sets;
+        let of_document = |holder, list| SetRead {
+            store: document,
+            presentations: document.children(holder, list).to_vec(),
         };
-        let own = SetShown {
-            store: self.draft.store(),
-            presentations: self.draft.heads(),
+        let (Some((default, items)), Some((holder, list, own))) =
+            (default_set(document), self.own_set(obj))
+        else {
+            return Vec::new();
         };
         let named = model.builtin_class(BuiltinModel::App, "PresentationSet");
         let references = named.and_then(|class| {
@@ -76,34 +99,29 @@ impl Copy<'_> {
                 class.reference("presentations")?,
             ))
         });
-        if self.field == items {
+        if list == items {
             return vec![own];
         }
-        let Some((extends, presentations)) = references.filter(|r| r.1 == self.field) else {
-            return sets;
+        let Some((extends, presentations)) = references.filter(|r| r.1 == list) else {
+            return Vec::new();
         };
-        sets.push(own);
-        let mut seen = vec![self.shown];
+        let mut sets = vec![own];
+        let mut seen = vec![holder];
         let link = |obj| designated(document, document, obj, extends);
-        let mut parent = self.extends.unwrap_or_else(|| link(self.shown));
+        let mut parent = self.extends.unwrap_or_else(|| link(holder));
         // A set that extends itself is an error of the configuration: each one is read once.
         while let Some(set) = parent.filter(|set| !seen.contains(set)) {
             seen.push(set);
-            sets.push(SetShown {
-                store: document,
-                presentations: document.children(set, presentations),
-            });
+            sets.push(of_document(set, presentations));
             parent = link(set);
         }
-        sets.push(SetShown {
-            store: document,
-            presentations: document.children(default, items),
-        });
+        sets.push(of_document(default, items));
         sets
     }
 
-    /// The nearest section `section` declared for the class `class`, copied.
-    fn nearest(&self, class: ObjectId, section: RefId) -> Option<Cutting> {
+    /// The nearest section `section` declared for `class`, the class of the presentation `obj`,
+    /// copied.
+    fn nearest(&self, obj: ObjectId, class: ObjectId, section: RefId) -> Option<Cutting> {
         let document = self.document;
         let super_class =
             (document.model().class(document.class_of(class))).reference("superClass");
@@ -115,7 +133,7 @@ impl Copy<'_> {
             classes.push(parent);
         }
         let owner = section.owner();
-        self.sets().into_iter().find_map(|set| {
+        self.sets(obj).into_iter().find_map(|set| {
             let of = document.model().class(owner).reference("class")?;
             classes.iter().find_map(|&class| {
                 let mut presentations = set.presentations.iter();
@@ -169,7 +187,7 @@ pub(crate) fn section(
     let Some(class) = copy.class_of(presentation) else {
         return Prefilled::Deduced(Paths::default());
     };
-    if let Some(cutting) = copy.nearest(class, section) {
+    if let Some(cutting) = copy.nearest(presentation, class, section) {
         return Prefilled::Inherited(cutting);
     }
     let compiled = edited.and_then(|edited| {

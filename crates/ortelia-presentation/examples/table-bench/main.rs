@@ -527,11 +527,14 @@ fn design_row(state: &AppState, label: &str) -> Result<usize, Vec<String>> {
 /// data, the views and the preparation of the table `view` are included.
 fn timed_preview(path: &Path, view: &str) -> Result<Step, Vec<String>> {
     let mut state = in_design_mode(path);
-    // The class unfolded, then its first attribute, the row just under it.
-    let row = design_row(&state, "Classe : Personne")?;
-    let unfold = Intent::tree("arbre", TreeIntent::Toggle { row });
-    state.dispatch(Intent::Design(Box::new(unfold)));
-    state.prepare();
+    // The package then the class unfolded, then its first attribute, the row just under it.
+    let mut row = 0;
+    for label in ["Package : annuaire", "Classe : Personne"] {
+        row = design_row(&state, label)?;
+        let unfold = Intent::tree("arbre", TreeIntent::Toggle { row });
+        state.dispatch(Intent::Design(Box::new(unfold)));
+        state.prepare();
+    }
     let time = timed_apply(&mut state, view, row + 1, "Borne inférieure", "0")?;
     Ok(Step {
         name: "rebuild of the preview (analysis and table included)",

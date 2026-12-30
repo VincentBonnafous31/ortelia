@@ -110,7 +110,7 @@ fn application_of(model: &str, edit: impl FnOnce(&mut Value, &mut Value)) -> (Te
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.59", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.60", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

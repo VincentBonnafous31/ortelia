@@ -6,7 +6,12 @@ use super::*;
 /// dans l'arbre" (the icons: "Genres distingués").
 #[test]
 fn first_levels() {
-    let state = open_editor();
+    let mut state = open_editor();
+    let opened = tree(&state);
+    assert_eq!(opened.label(2), "Package : annuaire");
+    assert!(!opened.expanded(2));
+    assert_eq!(opened.label(3), "Types de base");
+    unfold(&mut state, "Package : annuaire");
     let mut expected = vec![
         "Espace de travail",
         "Modèle",
@@ -86,6 +91,7 @@ fn super_class_in_the_label_of_a_class() {
 fn labels_in_english() {
     let mut state = open_editor();
     assert_eq!(labels(&state)[2], "Package : annuaire");
+    unfold(&mut state, "Package : annuaire");
     state.dispatch(Intent::SetLanguage("en".into()));
     state.prepare();
     let shown = labels(&state);

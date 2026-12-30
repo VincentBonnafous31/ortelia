@@ -100,12 +100,11 @@ fn editor_on_its_own_model() {
         .position(|label| label == "Modèles importés")
         .expect("the node of the imported models");
     assert_eq!(shown[node + 1], "Modèle (ortelia:metamodel)");
-    // Unfolded on three levels, as the edited model: the packages of the model imported, folded.
+    // Unfolded on two levels, as the edited model: the models imported, folded.
     let tree = crate::tree::tests::tree(&state);
     assert!(tree.expanded(node));
-    assert!(tree.expanded(node + 1));
-    assert_eq!(shown[node + 2], "Package : ortelia");
-    assert!(!tree.expanded(node + 2));
+    assert!(tree.expandable(node + 1));
+    assert!(!tree.expanded(node + 1));
 }
 
 /// The model of the configuration imported in the editor: it is shown with the metamodel it

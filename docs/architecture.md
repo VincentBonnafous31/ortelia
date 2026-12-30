@@ -247,6 +247,8 @@ Crate `ortelia-presentation`. `AppState` tient l'application ouverte, ses vues e
 
 Les widgets ne se connaissent pas. Un widget envoie sa sélection sur les canaux de `send` et reçoit ceux de `receive` ; le broker (module `broker`) livre l'événement tout de suite à chaque receveur, sauf à l'émetteur. Il n'a pas d'état, et un widget qui reçoit ne renvoie jamais : il n'y a donc pas de boucle. L'événement porte toute la sélection.
 
+Un formulaire n'a pas de sélection à envoyer : sur son canal `send` part l'objet d'une ligne que l'on ouvre, d'un double-clic, dans une table de contenu qui déclare `openRows` (module `form::opening`). C'est le seul cas où l'émetteur reçoit aussi son événement, s'il reçoit ce canal : il montre l'objet ouvert, et l'arbre le sélectionne.
+
 Une vue cachée sous un onglet reçoit comme les autres. Une pile d'onglets qui déclare `followSelection` regarde, après la livraison, quelle vue montre l'objet, et fait passer son onglet devant ; elle garde l'onglet courant s'il montre l'objet ou s'il a envoyé l'événement. Une vue cachée à qui l'événement donne une ligne courante défile jusqu'à elle quand son onglet est montré.
 
 ### Table et arbre
@@ -331,7 +333,7 @@ Dans le métamodèle, la valeur d'une comparaison est un texte. Le module `form:
 
 ### Objet reçu
 
-Quand un formulaire reçoit un objet qu'il ne montre pas lui-même mais que l'un de ses ancêtres montre en ligne, il montre cet ancêtre, l'onglet et la ligne. C'est ce qui permet de cliquer sur un problème et d'arriver au champ.
+Quand un formulaire reçoit un objet qu'il ne montre pas lui-même mais que l'un de ses ancêtres montre en ligne, il montre cet ancêtre, l'onglet et la ligne. C'est ce qui permet de cliquer sur un problème et d'arriver au champ. Une table dont les lignes s'ouvrent (`openRows`) fait exception, si la vue a un formulaire pour ces objets.
 
 ---
 

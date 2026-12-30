@@ -116,15 +116,15 @@ Un titre ou un menu cite un texte par sa clé. Le bouton `+` après le champ cr�
 
 ### Présenter les classes
 
-Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ, à retoucher dans les onglets sous la table. Comme partout où une liste a une fiche, tirer la séparation donne plus de place à l'une ou à l'autre.
+Nœud **Présentations** : une ligne par classe, une case par section. Cocher une case écrit une section de départ ; on peut en cocher pour plusieurs classes avant d'appliquer. Chaque classe qui a une présentation a alors son nœud sous celui-ci, dont le formulaire montre les sections en onglets. Un double-clic sur la ligne d'une classe ouvre ce nœud, et propose d'abord d'appliquer s'il reste des modifications.
 
-Dans les autres tables qui ont une fiche, un clic ne fait que sélectionner la ligne, les flèches passent à la voisine, et tout se modifie dans la fiche.
+Ailleurs, une table a souvent une fiche : un clic ne fait que sélectionner la ligne, les flèches passent à la voisine, et tout se modifie dans la fiche. Tirer la séparation donne plus de place à l'une ou à l'autre.
 
 La plupart des listes ont leurs boutons à gauche, en icônes : ajouter (un menu s'il y a plusieurs classes), supprimer, monter, descendre et, dans un arbre, entrer dans l'élément précédent ou en sortir.
 
 - **Libellé / Icône / Style / Arbre** : le nom d'un objet (un attribut, ou un texte comme `{prenom} {nom}`), son icône, avec des règles et des décorations selon des conditions, le [style](#styles) de ses lignes, et ce qu'un arbre montre sous lui. Dans le texte d'un libellé, la partie entre `<i>` et `</i>` est en italique dans les arbres, et disparaît quand rien de ce qu'elle cite n'a de valeur : `{name} <i><- {superClass}</i>`.
 - **Table** : le filtre, celui de chaque colonne, le nombre d'éléments, l'icône de l'objet au début de chaque ligne et les en-têtes ; les colonnes, leur largeur et leur format, une icône et un [style](#styles) par colonne, le tri de départ. Cinq cases disent ce que l'utilisateur change : trier, élargir et déplacer les colonnes, les choisir, et garder ces réglages d'une ouverture à l'autre. Dans un formulaire, une table ne suit que les deux premières, et ses colonnes ne se filtrent pas. L'onglet **Filtres préparés** donne un nom et un libellé à une condition, de la même sorte que celles des icônes. **Actif à l'ouverture** choisit ce filtre au départ ; un seul peut l'être. Les filtres préparés ne servent que dans les vues. Ces réglages valent pour toutes les tables de la classe, vues et formulaires ; pour en avoir de différents dans une vue, lui donner un autre jeu de présentations. Sans section **Table**, une table n'a ni filtre ni nombre d'éléments. Sans colonne déclarée, elle a une colonne par attribut. Une liste d'objets de plusieurs classes a les colonnes de chacune, et une cellule est vide quand la classe de la ligne n'a pas la propriété. Pour n'en garder que certaines, cocher **Table** sur la classe mère : ses sous-classes en héritent. Une colonne **Masquée** est prête, avec sa largeur et son format, mais ne se montre pas au départ.
-- **Formulaire** : les champs, en arbre, que l'on range à la souris dans des groupes et des onglets. Chacun peut n'être visible que sous une condition (**Visible si**). **Champs manquants** ajoute les attributs que rien ne montre. Le widget **Contenu et fiche** montre une liste en table ou en arbre, et la fiche de la ligne sélectionnée. La table se lit, et sa fiche, qui a tous les champs, modifie. **Table modifiable sur place** convient aux listes que l'on remplit en série : on tape dans la table, et la fiche n'a que le reste. Une colonne que le formulaire de la classe ne montre pas ne se modifie que dans une telle table. **Place des boutons** met ceux d'une table ou d'un arbre **Au-dessus**, avec leur texte, ou **À gauche**, en icônes : une ligne de moins en hauteur, et le nom de chacun dans son infobulle.
+- **Formulaire** : les champs, en arbre, que l'on range à la souris dans des groupes et des onglets. Chacun peut n'être visible que sous une condition (**Visible si**). **Champs manquants** ajoute les attributs que rien ne montre. Le widget **Contenu et fiche** montre une liste en table ou en arbre, et la fiche de la ligne sélectionnée. La table se lit, et sa fiche, qui a tous les champs, modifie. **Table modifiable sur place** convient aux listes que l'on remplit en série : on tape dans la table, et la fiche n'a que le reste. Une colonne que le formulaire de la classe ne montre pas ne se modifie que dans une telle table. **Lignes qui s'ouvrent**, dans une table du contenu, ouvre l'objet d'une ligne par un double-clic : il est envoyé sur le canal d'envoi de la vue formulaire, et le formulaire le montre s'il reçoit ce canal. **Place des boutons** met ceux d'une table ou d'un arbre **Au-dessus**, avec leur texte, ou **À gauche**, en icônes : une ligne de moins en hauteur, et le nom de chacun dans son infobulle.
 - **Comportement des champs** : un champ non modifiable, une valeur montrée par un texte, un bouton de choix ou de création.
 
 Les dates se formatent par motif : `dd/MM/yyyy`, `d MMMM yyyy`.
@@ -252,20 +252,19 @@ Nœud **Libellés** : remplacer les noms par les textes voulus dans les colonnes
 
 ### 7. Présenter les classes
 
-Nœud **Présentations** : la table a une ligne par classe, et les réglages de la ligne sélectionnée sont dessous.
+Nœud **Présentations** : la table a une ligne par classe.
 
-1. `Annuaire`, onglet **Libellé / Icône / Style / Arbre** : cocher **Icône**, bouton `…` de **Icône par défaut**, onglet **Bibliothèque**, choisir `carnet`. Appliquer.
-2. `Personne`, même onglet : cocher **Icône**, choisir `personne` de la même façon. Appliquer.
-3. Nœud **Icônes** : renommer l'identifiant `carnet` en `annuaire`. Appliquer. La présentation suit.
-4. Nœud **Présentations**, `Racine` puis `Annuaire` : cocher **Arbre**, déjà rempli. Appliquer après chacune.
-5. `Personne`, onglet **Libellé / Icône / Style / Arbre** : cocher **Libellé** ; le chemin proposé est `nom`.
-6. Onglet **Table** : cocher **Table**, qui propose un filtre, le nombre d'éléments et une colonne par attribut. Supprimer la colonne `notes`. Largeurs `140` pour `nom` et `120` pour `prenom` ; format `dd/MM/yyyy` pour `date_naissance`. Onglet **Tri** : ajouter deux critères, `nom` puis `prenom`.
-7. Onglet **Formulaire** : cocher **Formulaire**, qui propose un champ par attribut. Dans la table des classes, cocher une case montre aussi son onglet.
+1. Cocher **Arbre** pour `Racine` ; **Icône** et **Arbre** pour `Annuaire` ; **Libellé**, **Icône**, **Formulaire** et **Table** pour `Personne`. Appliquer : chaque classe a son nœud sous **Présentations**, et ses sections sont déjà remplies, sauf l'icône.
+2. Double-clic sur `Annuaire`, onglet **Libellé / Icône / Style / Arbre** : bouton `…` de **Icône par défaut**, onglet **Bibliothèque**, choisir `carnet`. Appliquer.
+3. Nœud **Présentation : Personne**, même onglet : choisir `personne` de la même façon ; le chemin proposé pour le libellé est `nom`. Appliquer.
+4. Nœud **Icônes** : renommer l'identifiant `carnet` en `annuaire`. Appliquer. La présentation suit.
+5. Nœud **Présentation : Personne**, onglet **Table** : elle a un filtre, le nombre d'éléments et une colonne par attribut. Supprimer la colonne `notes`. Largeurs `140` pour `nom` et `120` pour `prenom` ; format `dd/MM/yyyy` pour `date_naissance`. Onglet **Tri** : ajouter deux critères, `nom` puis `prenom`.
+6. Onglet **Formulaire** : il a un champ par attribut.
    - Sélectionner `Champ : nom`, ajouter un **Groupe**. Bouton `+` de son libellé : clé `personne-identite`, `Identité`, `Identity`. Glisser dans ce groupe les champs `nom`, `prenom` et `date_naissance`, dans cet ordre.
    - `Champ : date_naissance` : le widget **Date** est déjà là ; format `d MMMM yyyy`.
    - Sélectionner `Champ : inscription`, ajouter un **Séparateur**.
    - `Champ : notes` : widget **Zone de texte** de `5` lignes ; cellule du libellé de `2` colonnes prises ; cellule de `2` colonnes prises, **Nouvelle ligne** cochée.
-8. Appliquer.
+7. Appliquer.
 
 ### 8. Finir la fenêtre
 
@@ -363,7 +362,7 @@ Nœud **Styles**, en ajouter cinq, puis appliquer :
 | `alerte-orange` | | `#e8842c` | |
 | `alerte-rouge` | | `#b3261e` | **Gras** |
 
-Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet **Bibliothèque**, avec leur couleur. Appliquer après chaque classe.
+Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet **Bibliothèque**, avec leur couleur. Cocher une première section d'une classe, puis double-cliquer sur sa ligne et répondre **Appliquer** : son nœud s'ouvre, et le reste se règle dans ses onglets. Appliquer après chaque classe.
 
 **`Reseau`**, onglet **Libellé / Icône / Style / Arbre** : cocher **Icône** (`carte`, bleu), **Libellé** et **Arbre**, déjà remplis. Pour chacun des deux enfants de l'arbre, cocher **Nœud intermédiaire** et choisir son icône : `relais radio`, vert, pour `stations` ; `avertissement`, vert, pour `zones`. L'arbre aura ainsi un nœud par liste. (**Remplacer par ses enfants** saute un niveau : cochée pour `stations`, cette case montre directement les équipements, sans ligne pour les stations.)
 

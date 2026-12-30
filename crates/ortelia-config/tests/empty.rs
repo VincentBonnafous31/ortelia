@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// The smallest `app.json`, with the keys of `keys` too.
 fn app(keys: Value) -> Value {
-    let mut app = json!({ "formatVersion": "0.59", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.60", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} });
     for (key, value) in keys.as_object().expect("an object") {
         app[key] = value.clone();

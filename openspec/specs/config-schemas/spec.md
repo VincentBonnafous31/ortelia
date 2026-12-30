@@ -46,7 +46,7 @@ La commande `cargo xtask gen-schemas` SHALL écrire `schemas/app.schema.json` et
 - **THEN** il y décrit :
   - une vue, avec les seules clés `_type_`, `id`, `weight`, un nombre facultatif, et `widget` ;
   - le widget `Table`, avec la clé obligatoire `data`, un texte, et quatre clés facultatives, `send`, un texte, `receive`, `toolbar` et `contextMenu`, des listes de textes ;
-  - le widget `Form`, avec trois clés facultatives, `class`, `receive` et `banner`, un booléen ;
+  - le widget `Form`, avec quatre clés facultatives, `class`, `send`, un texte, `receive`, et `banner`, un booléen ;
   - le widget `Empty`, sans autre clé que `_type_` ;
   - le widget `Tree`, avec la clé obligatoire `data`, un texte, et quatre clés facultatives, `expandLevels`, un entier, `send`, un texte, `receive` et `contextMenu`, des listes de textes.
 
@@ -346,3 +346,10 @@ Le schéma de `app.json` SHALL décrire pour `ContentTable` et `ContentTree` la 
 #### Scenario: Clé `buttons`
 - **WHEN** on lit `schemas/app.schema.json` et le modèle `ortelia:app`
 - **THEN** les deux décrivent `buttons` pour `ContentTable` et pour `ContentTree`, avec les valeurs `above` et `left`, et non pour `ContentWithForm`
+
+### Requirement: Lignes qui s'ouvrent dans le schéma
+Le schéma de `app.json` SHALL décrire pour `ContentTable` la clé facultative `openRows`, un booléen, et le modèle `ortelia:app` un attribut du même nom, faux par défaut.
+
+#### Scenario: Clé `openRows`
+- **WHEN** on lit `schemas/app.schema.json` et le modèle `ortelia:app`
+- **THEN** les deux décrivent `openRows` pour `ContentTable`, et non pour `ContentTree`

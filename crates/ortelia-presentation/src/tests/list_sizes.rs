@@ -32,7 +32,7 @@ fn list(path: &str, side: &str) -> Json {
 
 /// Two stations of two interventions; the form of `Station` has the elements `elements`.
 pub(crate) fn stations_with(elements: &Json) -> TempDir {
-    let app = json!({ "formatVersion": "0.59", "id": "t", "name": "T", "icons": {}, "styles": {},
+    let app = json!({ "formatVersion": "0.60", "id": "t", "name": "T", "icons": {}, "styles": {},
         "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Reseau" },
@@ -221,17 +221,17 @@ fn unknown_or_wrong_sizes_ignored() {
 
 // --- The window of design ---
 
-/// The reference `items` of the class `Presentations` of the application of design.
-fn presentations(state: &AppState) -> RefId {
+/// The reference `columns` of the class `TableSection` of the application of design.
+fn columns(state: &AppState) -> RefId {
     let design = state.design().expect("design mode").app.as_ref();
     let model = design.expect("opened").context.model();
-    let class = model.class_id("Presentations").expect("Presentations");
-    model.class(class).reference("items").expect("items")
+    let class = model.class_id("TableSection").expect("TableSection");
+    model.class(class).reference("columns").expect("columns")
 }
 
-pub(crate) fn resize_presentations(state: &mut AppState, height: Option<f32>) {
+pub(crate) fn resize_columns(state: &mut AppState, height: Option<f32>) {
     let intent = FormIntent::ResizeList {
-        reference: presentations(state),
+        reference: columns(state),
         side: FormSide::Below,
         size: height,
     };
@@ -256,10 +256,10 @@ fn sizes_of_the_window_of_design() {
     let dir = stations();
     let app = dir.path().join("app.json");
     let mut state = open_with_session(&app);
-    let expected = [("Presentations.items".to_owned(), Some(150.0))];
+    let expected = [("TableSection.columns".to_owned(), Some(150.0))];
     state.dispatch(Intent::ToggleDesign);
     assert_eq!(design_heights(&state), []);
-    resize_presentations(&mut state, Some(150.0));
+    resize_columns(&mut state, Some(150.0));
     assert_eq!(design_heights(&state), expected);
 
     // Left, then entered again: read in the views of the window of design.
@@ -275,7 +275,7 @@ fn sizes_of_the_window_of_design() {
     assert!(state.quit_requested && state.design().is_none());
     state.save_session();
     let saved = saved_json(&dir)["design"].clone();
-    let list = json!({ "class": "Presentations", "reference": "items", "height": 150.0 });
+    let list = json!({ "class": "TableSection", "reference": "columns", "height": 150.0 });
     let view = json!({ "id": "proprietes", "form": { "lists": [ list ] } });
     assert_eq!(saved["views"], json!([view]));
     let mut state = open_with_session(&app);

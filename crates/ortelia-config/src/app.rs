@@ -32,7 +32,7 @@ pub use window::{
 };
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.59";
+pub const APP_FORMAT_VERSION: &str = "0.60";
 
 /// A whole `app.json`: the definition of an application.
 //

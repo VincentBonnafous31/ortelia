@@ -83,7 +83,7 @@ fn pages_app(elements: &Json, page: &Json, read_only: bool) -> TempDir {
         { "_type_": "Field", "path": "title" },
         { "_type_": "Field", "path": "blocks" },
         { "_type_": "Field", "path": "columns", "widget": { "_type_": "ContentTable" } } ] });
-    let app = json!({ "formatVersion": "0.59", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.60", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }], "items": texts },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "pages", "format": "json", "file": "pages.json",

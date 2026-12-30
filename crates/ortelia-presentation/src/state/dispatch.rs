@@ -111,6 +111,7 @@ impl AppState {
                 let Some(OpenedApp {
                     context,
                     layout,
+                    broker,
                     validation,
                     chooser_trees,
                     path_choosers,
@@ -121,7 +122,7 @@ impl AppState {
                 };
                 // Two fields borrowed apart: the layout changed, and the document, changed by
                 // Apply.
-                if let Some(node) = layout.view_mut(&view)
+                let opened = if let Some(node) = layout.view_mut(&view)
                     && let ViewContent::Form(form) = &mut node.content
                 {
                     let read_only = shows_read_only(context, form);
@@ -140,7 +141,12 @@ impl AppState {
                         let paths = renames::followed_paths(context, &follower);
                         Followed::new(context, &renaming, paths)
                     });
-                    form.apply(intent, read_only, context.document_mut(), &followed);
+                    form.apply(intent, read_only, context.document_mut(), &followed)
+                } else {
+                    None
+                };
+                if let Some(obj) = opened {
+                    broker::open(layout, broker, context.document().store(), &view, obj);
                 }
             }
             Intent::Table { view, intent } => {

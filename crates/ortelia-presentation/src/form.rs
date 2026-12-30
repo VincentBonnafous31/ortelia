@@ -32,6 +32,7 @@ mod editing;
 mod layout;
 mod links;
 mod looks;
+mod opening;
 mod per_object;
 mod problems;
 mod refresh;
@@ -112,9 +113,11 @@ pub struct FormView {
     /// The cell of a content in columns whose value was removed: once it is left, its object is
     /// removed too (see [`FormView::leave_cell`]).
     emptied: Option<Owner>,
-    /// What a `Select` received while the copy was modified asks to show: shown once the user
-    /// applied or discarded the copy, in the dialog of the unapplied changes.
-    pending: Option<Received>,
+    /// What waits until the user applied or discarded the copy, in the dialog of the unapplied
+    /// changes.
+    pending: Option<Pending>,
+    /// `true` if the view sends on a channel the objects of the rows that open.
+    sends: bool,
     /// The calendar open, if any: one at a time.
     calendar: Option<CalendarState>,
     /// `false`: the banner is removed (`"banner": false`).
@@ -230,6 +233,15 @@ struct Received {
     line: Option<ObjectId>,
 }
 
+/// What waits for the answer of the dialog of the unapplied changes.
+#[derive(Debug)]
+enum Pending {
+    /// To show what a `Select` received asks.
+    Show(Received),
+    /// To open the row selected of the table of this path (see `opening`).
+    Open(ContentPath),
+}
+
 /// The banner of a form view: the icon and the label of the object shown, from the values of
 /// the document (never those of the working copy). Both empty without object.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -329,6 +341,12 @@ pub enum FormIntent {
         path: ContentPath,
         row: ContentId,
         reveal: bool,
+    },
+    /// Selects the row of key `row` of the table of `path`, whose rows open, and sends its object on
+    /// the channel of the view.
+    ContentOpen {
+        path: ContentPath,
+        row: ContentId,
     },
     /// Chooses the class of the object of a row, or of an empty single reference; `None`: the
     /// empty entry, which removes the object of a single reference.
@@ -447,6 +465,7 @@ impl FormView {
             typing: None,
             emptied: None,
             pending: None,
+            sends: false,
             calendar: None,
             banner,
             names: None,
@@ -622,6 +641,8 @@ impl FormView {
 
     /// Builds the forms in the language of `lookup`.
     fn build_forms(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
+        let mut senders = app.channels.iter().flat_map(|channel| &channel.senders);
+        self.sends = self.created.is_none() && senders.any(|sender| *sender == self.id);
         self.forms = match self.class {
             Some(class) if let Some(created) = self.created => {
                 Forms::Declared(class, FormView::creation_grid(created))
@@ -696,7 +717,7 @@ impl FormView {
         let form = self.read(store);
         let same_object = received.object.is_some() && received.object == form.object();
         if form.modified() && !same_object {
-            self.pending = Some(received);
+            self.pending = Some(Pending::Show(received));
             return shows;
         }
         if same_object && received.line.is_some() {
@@ -710,7 +731,10 @@ impl FormView {
     /// Asks its first field to take the focus, if it shows `obj`, just created, or will once the
     /// dialog of the unapplied changes is answered.
     pub(crate) fn focus_created(&mut self, obj: ObjectId) {
-        let pending = self.pending.as_ref().and_then(|received| received.object);
+        let pending = match &self.pending {
+            Some(Pending::Show(received)) => received.object,
+            Some(Pending::Open(_)) | None => None,
+        };
         if [self.object, pending].contains(&Some(obj)) {
             self.focus = Some((obj, table::next_number()));
         }

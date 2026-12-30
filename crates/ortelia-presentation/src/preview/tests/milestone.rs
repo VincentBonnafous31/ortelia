@@ -14,7 +14,7 @@ use super::view_actions::{tick, tick_all};
 use super::view_config::{apply as apply_view, choose as choose_kind, flip, type_id};
 use super::*;
 use crate::form::FormCell;
-use crate::test_support::{cells_of, click_box, entry_intent, file_names, outline, show_tab};
+use crate::test_support::{cells_of, entry_intent, file_names, outline, show_tab};
 use crate::tests::column_icon::change;
 use crate::tests::config_paths::{
     At, add as add_row, apply, choose_row, fill, holder, link, open, row, type_at,
@@ -22,7 +22,7 @@ use crate::tests::config_paths::{
 use crate::tests::content::run;
 use crate::tests::creator;
 use crate::tests::design_config::{
-    FORM_TAB, LABEL_ICON_TREE, TABLE, add_element, drop_element, select_element, show_presentation,
+    FORM_TAB, LABEL_ICON_TREE, TABLE, add_element, drop_element, select_element,
 };
 use crate::tests::image_chooser::choose as choose_image;
 use crate::tests::image_chooser::library::open_library_at;
@@ -30,6 +30,7 @@ use crate::tests::label_editor::{row_of, row_with, type_code, type_label};
 use crate::tests::model_editor::{
     FORM, attr, choose, create_in, problems, select, type_and_leave, unfold,
 };
+use crate::tests::presentation_editor::{check, open_class};
 use crate::tree::tests::tree;
 use crate::{ActionPlace, Side, ViewKind};
 
@@ -182,18 +183,34 @@ fn new_text(state: &mut AppState, label: &str, key: &str, fr: &str, en: &str) {
     creator::create(state);
 }
 
-/// Checks the section of icon of the class shown, whose default icon is `name` of the library.
+/// Opens the presentation of `class` from the table of the classes, and gives it for default icon
+/// `name` of the library.
 fn icon(state: &mut AppState, class: &str, name: &str) {
-    let editor = editor(state);
-    editor.prepare();
-    show_presentation(editor, &format!("Présentation : {class}"), LABEL_ICON_TREE);
-    click_box(editor, FORM, "Icône");
+    in_editor(state, |state| {
+        select(state, "Présentations");
+        open_class(state, class);
+        show_tab(state, FORM, LABEL_ICON_TREE);
+    });
     open_library_at(state, At::Shown, "Icône par défaut");
     choose_image(state, name);
     in_editor(state, apply);
 }
 
 fn build_presentations(state: &mut AppState) {
+    // The sections with nothing to choose, or almost, for every class at once.
+    in_editor(state, |state| {
+        select(state, "Présentations");
+        for (class, sections) in [
+            ("Racine", &["Arbre"][..]),
+            ("Annuaire", &["Icône", "Arbre"]),
+            ("Personne", &["Libellé", "Icône", "Formulaire", "Table"]),
+        ] {
+            for section in sections {
+                check(state, class, section);
+            }
+        }
+        apply(state);
+    });
     icon(state, "Annuaire", "carnet");
     icon(state, "Personne", "personne");
     in_editor(state, |state| {
@@ -201,18 +218,11 @@ fn build_presentations(state: &mut AppState) {
         let row = row_with(state, "Identifiant", "carnet");
         type_label(state, row, "Identifiant", "annuaire");
         apply(state);
-        for class in ["Racine", "Annuaire"] {
-            show_presentation(state, &format!("Présentation : {class}"), LABEL_ICON_TREE);
-            click_box(state, FORM, "Arbre");
-            apply(state);
-        }
-        show_presentation(state, "Présentation : Personne", LABEL_ICON_TREE);
-        click_box(state, FORM, "Libellé");
+        select(state, "Présentations");
+        open_class(state, "Personne");
         show_tab(state, FORM, TABLE);
-        click_box(state, FORM, "Table");
         build_table(state);
         show_tab(state, FORM, FORM_TAB);
-        click_box(state, FORM, "Formulaire");
         build_form(state);
         apply(state);
     });

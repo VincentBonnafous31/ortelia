@@ -68,17 +68,35 @@ pub(crate) fn model_file(dir: &TempDir) -> PathBuf {
     dir.path().join("annuaire/annuaire.model.json")
 }
 
-/// The row of the node `label` of the tree; a class is also found without its super class, the
-/// part of its label in italics.
-fn node_row(state: &AppState, label: &str) -> usize {
+/// The row of the node `label` of the tree, if it is shown; a class is also found without its super
+/// class, the part of its label in italics.
+fn shown_row(state: &AppState, label: &str) -> Option<usize> {
     let tree = tree(state);
-    let is_named = |row: &usize| {
+    (0..tree.row_count()).find(|row| {
         let shown = tree.node(*row).expect("a node").label;
         shown.text() == label || (shown.has_italics() && shown.parts()[0].0.trim_end() == label)
-    };
-    (0..tree.row_count())
-        .find(is_named)
-        .unwrap_or_else(|| panic!("no row {label} in {:?}", labels(state)))
+    })
+}
+
+/// The row of the node `label` of the tree: if it is not shown, the packages, the presentations and
+/// the window, folded at the opening, are unfolded first.
+fn node_row(state: &mut AppState, label: &str) -> usize {
+    if shown_row(state, label).is_none() {
+        unfold_third_level(state);
+    }
+    shown_row(state, label).unwrap_or_else(|| panic!("no row {label} in {:?}", labels(state)))
+}
+
+/// Unfolds the nodes of the third level of the tree: the packages with their classes, the
+/// presentations, the window.
+pub(crate) fn unfold_third_level(state: &mut AppState) {
+    // From the last one: the rows before it do not move.
+    for row in (0..tree(state).row_count()).rev() {
+        let shown = tree(state);
+        if shown.depth(row) == 2 && shown.expandable(row) && !shown.expanded(row) {
+            tree_intent(state, TreeIntent::Toggle { row });
+        }
+    }
 }
 
 /// Unfolds the node `label` of the tree.
@@ -90,20 +108,14 @@ pub(crate) fn unfold(state: &mut AppState, label: &str) {
 
 /// Clicks on the node `label` of the tree: the form shows its object.
 ///
-/// A presentation, `Présentation : Personne`, has no node: the row of its class is selected in the
-/// table of the node of the presentations. The same for an action, `Action : ajouter-personne`.
+/// An action, `Action : ajouter-personne`, has no node: its row is selected in the table of the node
+/// of the actions.
 pub(crate) fn select(state: &mut AppState, label: &str) {
-    let node = [
-        ("Présentation : ", "Présentations"),
-        ("Presentation: ", "Presentations"),
-        ("Action : ", "Actions"),
-        ("Action: ", "Actions"),
-    ];
-    let class = (node.iter()).find_map(|(prefix, node)| Some((label.strip_prefix(prefix)?, node)));
-    if let Some((class, node)) = class {
-        let node = row(state, node);
+    let action = ["Action : ", "Action: "].map(|prefix| label.strip_prefix(prefix));
+    if let Some(action) = action.into_iter().flatten().next() {
+        let node = row(state, "Actions");
         select_row(state, node);
-        crate::test_support::select_named_row(state, class);
+        crate::test_support::select_named_row(state, action);
         return;
     }
     let row = node_row(state, label);

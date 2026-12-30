@@ -17,7 +17,9 @@ use egui::Role;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use egui_kittest::{Harness, Node};
 use ortelia_config::ConfigError;
-use ortelia_presentation::{AppState, Cell, Intent, TableIntent, TextLanguage, ViewRef};
+use ortelia_presentation::{
+    AppState, Cell, Intent, TableIntent, TextLanguage, TreeIntent, ViewRef,
+};
 use ortelia_service::app::OpenError;
 use serde_json::Value as Json;
 
@@ -73,9 +75,34 @@ pub(crate) fn directory() -> AppState {
 }
 
 /// The model editor, the application of design opened on
-/// `test-data/annuaire/annuaire.model.json`: a test never saves it.
+/// `test-data/annuaire/annuaire.model.json`, its package unfolded: a test never saves it.
 pub(crate) fn model_editor() -> AppState {
-    AppState::open_design_on(&test_data().join("annuaire/annuaire.model.json"))
+    let mut state = AppState::open_design_on(&test_data().join("annuaire/annuaire.model.json"));
+    unfold_third_level(&mut state);
+    state
+}
+
+/// Unfolds the nodes of the third level of the tree of the window of design, or of the model editor
+/// `state`: the packages with their classes, the presentations, the window.
+pub(crate) fn unfold_third_level(state: &mut AppState) {
+    state.prepare();
+    let editor = state.design().unwrap_or(state);
+    let Some(ViewRef::Tree(tree)) = editor.view("arbre") else {
+        panic!("no tree")
+    };
+    let folded = |&row: &usize| tree.depth(row) == 2 && tree.expandable(row) && !tree.expanded(row);
+    // From the last one: the rows before it do not move.
+    let rows: Vec<usize> = (0..tree.row_count()).rev().filter(folded).collect();
+    let in_design = state.design().is_some();
+    for row in rows {
+        let toggle = Intent::tree("arbre", TreeIntent::Toggle { row });
+        state.dispatch(if in_design {
+            Intent::Design(Box::new(toggle))
+        } else {
+            toggle
+        });
+        state.prepare();
+    }
 }
 
 /// The test editor (the model editor with the actions New, Open and Save as), on a copy of the
@@ -1037,7 +1064,8 @@ fn validation_dialog_displayed() {
 }
 
 /// The model editor opened from a copy of `test-data` in a temporary folder (the places of
-/// `model-editor/` and `annuaire/annuaire.model.json` kept), its `app.json` changed by `edit`.
+/// `model-editor/` and `annuaire/annuaire.model.json` kept), its `app.json` changed by `edit`, its
+/// package unfolded.
 pub(crate) fn model_editor_edited(
     edit: impl FnOnce(&mut serde_json::Value),
 ) -> (tempfile::TempDir, AppState) {
@@ -1048,7 +1076,7 @@ pub(crate) fn model_editor_edited(
     edit(&mut app);
     std::fs::write(&path, serde_json::to_string_pretty(&app).expect("JSON")).expect("write");
     let mut state = AppState::open(&path);
-    state.prepare();
+    unfold_third_level(&mut state);
     (dir, state)
 }
 
@@ -1094,7 +1122,7 @@ fn empty_window() {
     let _lock = lock_app_tests();
     let dir = tempfile::tempdir().expect("temporary folder");
     let path = dir.path().join("app.json");
-    let app = r#"{ "formatVersion": "0.59", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
+    let app = r#"{ "formatVersion": "0.60", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     std::fs::write(&path, app).expect("write");
     let state = AppState::open(&path);

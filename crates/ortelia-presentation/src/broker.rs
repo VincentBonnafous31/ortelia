@@ -88,6 +88,24 @@ pub(crate) fn publish(
     }
 }
 
+/// Sends `obj`, the object of a row that the form of the view `source` opens, on its channel; then
+/// this form shows it too, if it receives this channel and has a form for it: unlike a table or a
+/// tree, whose selection is already what it sends.
+pub(crate) fn open(
+    layout: &mut WindowLayout,
+    broker: &Broker,
+    store: &Store,
+    source: &str,
+    obj: ObjectId,
+) {
+    let event = Event::select(vec![obj]);
+    publish(layout, broker, store, source, &event);
+    let channel = broker.sent_by(source);
+    if channel.is_some_and(|channel| channel.receivers.iter().any(|r| r == source)) {
+        layout.receive(source, &event, store);
+    }
+}
+
 /// Delivers `event` to each widget that receives `channel`, in the order of the window, except
 /// to the widget of the view `source`. Gives the views that show one of its objects.
 pub(crate) fn deliver<'a>(

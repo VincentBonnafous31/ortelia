@@ -71,6 +71,36 @@ fn unknown_channel() {
     );
 }
 
+/// Scenario "Formulaire qui envoie", and a channel that it does not know.
+#[test]
+fn form_that_sends() {
+    let form = |channel: &str| {
+        channel_form("proprietes", &["personne"])
+            .replace(r#""class""#, &format!(r#""send": "{channel}", "class""#))
+    };
+    let window = |channel: &str| {
+        let content = split(&[&channel_table("personnes", None, &[]), &form(channel)]);
+        with_channels(&["personne"], &content)
+    };
+    let checked = window("personne").check(&directory_model()).expect("check");
+    assert_eq!(
+        checked.channels,
+        [CheckedChannel {
+            id: "personne".into(),
+            senders: vec!["proprietes".into()],
+            receivers: vec!["proprietes".into()]
+        }]
+    );
+    assert!(checked.warnings.is_empty(), "{:?}", checked.warnings);
+    assert_eq!(
+        check_errors(&window("persone"), &directory_model()),
+        [ConfigError::UnknownChannel {
+            view: "proprietes".into(),
+            channel: "persone".into()
+        }]
+    );
+}
+
 /// Scenario "Canal reçu deux fois".
 #[test]
 fn channel_received_twice() {

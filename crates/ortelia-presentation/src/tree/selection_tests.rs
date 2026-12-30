@@ -38,7 +38,7 @@ fn shown(state: &AppState) -> Option<String> {
 }
 
 /// The rows highlighted, by their label.
-pub(super) fn highlighted(state: &AppState) -> Vec<String> {
+pub(crate) fn highlighted(state: &AppState) -> Vec<String> {
     let tree = tree(state);
     (0..tree.row_count())
         .filter(|&row| tree.is_selected(row))

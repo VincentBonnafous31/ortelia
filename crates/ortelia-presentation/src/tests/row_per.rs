@@ -8,7 +8,7 @@ use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 
 use crate::form::{ContentCell, FormCell, FormRef, RowLine};
-use crate::test_support::{content_table, equal, folder, form, open_dir};
+use crate::test_support::{content_table, equal, folder, form, open_dir, shown_labels};
 use crate::tests::content::run;
 use crate::tree::tests::tree_intent;
 use crate::{AppState, FormIntent, Intent, TreeDetail, TreeIntent};
@@ -45,7 +45,17 @@ fn application_with(
     notes: Json,
     edit: impl FnOnce(&mut Json),
 ) -> (TempDir, AppState) {
-    let mut app = json!({ "formatVersion": "0.59", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    application_of(MODEL, element, notes, edit)
+}
+
+/// [`application_with`], of the model `model`.
+fn application_of(
+    model: &str,
+    element: Json,
+    notes: Json,
+    edit: impl FnOnce(&mut Json),
+) -> (TempDir, AppState) {
+    let mut app = json!({ "formatVersion": "0.60", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -68,7 +78,7 @@ fn application_with(
         json!({ "avant": before, "themes": themes, "notes": notes, "page": { "notes": notes } });
     let dir = folder(&[
         ("app.json", &app.to_string()),
-        ("t.model.json", MODEL),
+        ("t.model.json", model),
         ("s.json", &data.to_string()),
     ]);
     let mut state = open_dir(&dir);
@@ -230,6 +240,54 @@ fn table_of_an_object_contained() {
         form.row_detail(cell),
         Some(TreeDetail::Object { .. })
     ));
+}
+
+/// Scenario "Onglet de la case cochée": the form of the row shows the tab of the object just
+/// created, and keeps it once the box is unchecked.
+#[test]
+fn tab_of_the_box_checked() {
+    let model = MODEL.replace(
+        r#"{ "name": "details", "type": "Detail", "upperBound": -1 }"#,
+        r#"{ "name": "details", "type": "Detail" }"#,
+    );
+    let (_dir, mut state) = application_of(&model, notes_table(), json!([]), |app| {
+        let details = json!({ "_type_": "Field", "path": "details",
+            "widget": { "_type_": "ContentForm" } });
+        let tabs = json!([
+            { "label": "un", "elements": [ { "_type_": "Field", "path": "texte" } ] },
+            { "label": "deux", "elements": [ details ] } ]);
+        app["labels"]["items"] = json!([
+            { "_type_": "TextLabel", "key": "un", "texts": [ { "lang": "fr", "text": "Un" } ] },
+            { "_type_": "TextLabel", "key": "deux",
+              "texts": [ { "lang": "fr", "text": "Deux" } ] } ]);
+        let items = app["presentations"]["items"].as_array_mut();
+        items.expect("a list").push(json!({ "class": "Note",
+            "form": { "elements": [ { "_type_": "Tabs", "tabs": tabs } ] } }));
+    });
+    select(&mut state, 1);
+    let current = |state: &AppState| -> String {
+        let labels = shown_labels(&form(state, VIEW));
+        let tabs = labels.into_iter().find(|label| label.starts_with('|'));
+        tabs.expect("the tabs")
+    };
+    let check = |state: &mut AppState| {
+        let (shown, cell) = table(state);
+        let columns = shown.content_columns(cell).expect("columns");
+        let column = columns.iter().find(|column| column.is_check());
+        let row = shown.table_rows(cell)[1];
+        let place = shown.table_cell(cell, row, column.expect("a column of boxes"));
+        let place = place.expect("a cell");
+        let FormCell::Content(content) = place.cell else {
+            panic!("a box");
+        };
+        let intent = place.form.content_form(content).toggle;
+        run(state, intent.expect("a box that can be clicked"));
+    };
+    assert_eq!(current(&state), "|Un*|Deux|");
+    check(&mut state);
+    assert_eq!(current(&state), "|Un|Deux*|");
+    check(&mut state);
+    assert_eq!(current(&state), "|Un|Deux*|");
 }
 
 /// The style of a row follows its class, and that of a column of the table section has no effect

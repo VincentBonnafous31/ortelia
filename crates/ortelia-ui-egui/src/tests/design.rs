@@ -14,7 +14,7 @@ use crate::OrteliaApp;
 use crate::tests::saving::modified;
 use crate::tests::{
     WINDOW, assert_near, directory_copy, drag, edited, lock_app_tests, places_in, presentation_of,
-    show,
+    show, unfold_third_level,
 };
 
 /// The application of a copy of the directory, entered in design mode, in a harness of the
@@ -149,6 +149,8 @@ fn entry_by_the_menu() {
 fn views_apart() {
     let _lock = lock_app_tests();
     let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    unfold_third_level(&mut harness.state_mut().state);
+    harness.run();
     design_window(&harness)
         .get_by_role(Role::Tree)
         .get_by_label("Classe : Personne")
@@ -246,6 +248,7 @@ fn attribute_changed(
         _ => panic!("no tree"),
     };
     if row_of(&state, attribute).is_none() {
+        select_in_design(&mut state, "Classe : Personne");
         let row = row_of(&state, "Classe : Personne").expect("the class");
         state.dispatch(in_design(Intent::tree("arbre", TreeIntent::Toggle { row })));
         state.prepare();
@@ -417,21 +420,21 @@ fn focus_and_tiles_kept_after_a_rebuild() {
     }
 }
 
-/// Selects the node `label` of the tree of the window of design.
+/// Selects the node `label` of the tree of the window of design; if it is not shown, the third level
+/// is unfolded first.
 pub(crate) fn select_in_design(state: &mut AppState, label: &str) {
-    // A presentation has no node: its class has a row in the table of their node.
-    if let Some(class) = label.strip_prefix("Présentation : ") {
-        select_in_design(state, "Présentations");
-        return select_row_in_design(state, class);
-    }
     if let Some(action) = label.strip_prefix("Action : ") {
         select_in_design(state, "Actions");
         return select_row_in_design(state, action);
     }
-    let Some(ViewRef::Tree(tree)) = state.design().and_then(|d| d.view("arbre")) else {
-        panic!("no tree")
+    let row_of = |state: &AppState| match state.design().and_then(|d| d.view("arbre")) {
+        Some(ViewRef::Tree(tree)) => (0..tree.row_count()).find(|&row| tree.label(row) == label),
+        _ => panic!("no tree"),
     };
-    let row = (0..tree.row_count()).find(|&row| tree.label(row) == label);
+    let row = row_of(state).or_else(|| {
+        unfold_third_level(state);
+        row_of(state)
+    });
     let click = TreeIntent::ClickRow {
         row: row.unwrap_or_else(|| panic!("no {label}")),
         toggle: false,
@@ -441,8 +444,7 @@ pub(crate) fn select_in_design(state: &mut AppState, label: &str) {
     state.prepare();
 }
 
-/// Selects the row `name` in the table that shows the form of its row: a class in that of the
-/// presentations, an action in its own.
+/// Selects the row `name` in the table that shows the form of its row: that of the actions.
 fn select_row_in_design(state: &mut AppState, name: &str) {
     let Some(ViewRef::Form(form)) = state.design().and_then(|d| d.view("proprietes")) else {
         panic!("no form")
@@ -456,8 +458,6 @@ fn select_row_in_design(state: &mut AppState, name: &str) {
     let named = |row: &&&ortelia_presentation::RowLine| {
         let shown = form.table_cell(table, row, column).expect("a cell");
         match shown.cell {
-            // A class is written with its package, `annuaire.Personne`.
-            FormCell::Link(link) => shown.form.link_text(link).rsplit('.').next() == Some(name),
             FormCell::Widget(widget) => {
                 matches!(shown.form.value(widget), ortelia_presentation::FieldValue::Text(text) if text == name)
             }
@@ -662,19 +662,22 @@ fn text_typed_in_an_empty_cell() {
 
 /// Shows the table of the presentation of `Personne` in the form of the window of design of
 /// the directory: its tab « Table ». By the arrows, which scroll the tree, down to the node after
-/// that of the presentations then back: this one is in sight.
+/// this one then back: it is in sight.
 pub(crate) fn show_table_form(harness: &mut Harness<'static, OrteliaApp>) {
-    select_in_design(&mut harness.state_mut().state, "Présentations");
+    select_in_design(&mut harness.state_mut().state, "Présentation : Personne");
     for arrow in [TreeIntent::SelectNext, TreeIntent::SelectPrevious] {
         let arrow = Intent::Design(Box::new(Intent::tree("arbre", arrow)));
         harness.state_mut().state.dispatch(arrow);
         // The scrolling is animated.
         harness.run_steps(10);
     }
-    select_row_in_design(&mut harness.state_mut().state, "Personne");
-    harness.run();
+    show_tab(harness, "Table");
+}
+
+/// Clicks on the tab `title` of the form of the window of design.
+pub(crate) fn show_tab(harness: &mut Harness<'static, OrteliaApp>, title: &str) {
     design_window(harness)
-        .get_by_role_and_label(Role::Tab, "Table")
+        .get_by_role_and_label(Role::Tab, title)
         .click();
     harness.run();
     harness.event(egui::Event::PointerGone);
@@ -701,10 +704,7 @@ fn form_elements<'a>(harness: &'a Harness<'static, OrteliaApp>) -> egui_kittest:
 fn show_form_tab(harness: &mut Harness<'static, OrteliaApp>) {
     select_in_design(&mut harness.state_mut().state, "Présentation : Personne");
     harness.run();
-    design_window(harness)
-        .get_by_role_and_label(Role::Tab, "Formulaire")
-        .click();
-    harness.run();
+    show_tab(harness, "Formulaire");
 }
 
 /// Holds the field `date_naissance` of the form of `Personne` between two fields of its group.
@@ -772,10 +772,6 @@ fn act_on_columns(
         });
         content.expect("a content")
     }
-    let classes = content(form.form().expect("a form"));
-    let Some(TreeDetail::Object { form, .. }) = form.row_detail(classes) else {
-        panic!("a class selected");
-    };
     fn tab(grid: &FormGrid, tab: usize) -> &FormGrid {
         let tabs = grid.cells.iter().find_map(|cell| match cell {
             FormCell::Tabs(tabs) => Some(tabs),
@@ -906,15 +902,17 @@ fn rule_of_a_style_shown_by_a_click() {
     assert!(!design.is_modified());
 }
 
-/// The table of the presentations (`form-contents`, `presentation-editor`): the invitation, the
-/// boxes, a click on which selects the row too, and the form of this row under the table.
+/// The table of the presentations (`form-contents`, `presentation-editor`): a row, which a double
+/// click opens, and the boxes, two clicks on which open nothing.
 #[test]
 fn table_of_the_presentations() {
     let _lock = lock_app_tests();
-    let (_dir, mut harness) = in_design(Harness::builder().with_size([1200.0, 800.0]));
+    // The form of the row opened takes a few frames to settle.
+    let builder = Harness::builder().with_size([1200.0, 800.0]);
+    let builder = builder.with_max_steps(10);
+    let (_dir, mut harness) = in_design(builder);
     select_in_design(&mut harness.state_mut().state, "Présentations");
     harness.run();
-    harness.get_by_label("Sélectionnez une ligne pour voir ses propriétés");
     // The boxes of a column, from top to bottom.
     let boxes = |harness: &Harness<'static, OrteliaApp>, section: &str| -> Vec<bool> {
         let table = harness.get_by_role_and_label(Role::Table, "Classes");
@@ -940,16 +938,28 @@ fn table_of_the_presentations() {
         found.sort_by(|a, b| a.y.total_cmp(&b.y));
         found[2]
     };
+    let tab = |harness: &Harness<'static, OrteliaApp>| {
+        let design = design_window(harness);
+        (design.query_by_role_and_label(Role::Tab, "Comportement des champs")).is_some()
+    };
+    assert!(!tab(&harness));
+    let name = {
+        let table = harness.get_by_role_and_label(Role::Table, "Classes");
+        let left = table.rect().left() + 60.0;
+        egui::pos2(left, person.y)
+    };
+    crate::tests::double_click(&mut harness, name);
+    harness.run();
+    assert!(tab(&harness));
+
+    // The two clicks are now close enough to make a double click.
+    select_in_design(&mut harness.state_mut().state, "Présentations");
+    harness.run();
     click_at(&mut harness, person);
     assert_eq!(boxes(&harness, "Table"), [false, false, false]);
-    assert!(
-        harness
-            .query_by_label("Sélectionnez une ligne pour voir ses propriétés")
-            .is_none()
-    );
-    harness.get_by_role_and_label(Role::Tab, "Comportement des champs");
     click_at(&mut harness, person);
     assert_eq!(boxes(&harness, "Table"), [false, false, true]);
+    assert!(!tab(&harness));
 }
 
 fn click_at(harness: &mut Harness<'static, OrteliaApp>, pos: egui::Pos2) {
@@ -1202,7 +1212,7 @@ fn path_of_a_column_chosen() {
 }
 
 /// Scenario "Poignée glissée" (`form-contents`): the table of the columns of `Personne`, in the
-/// form of its presentation, is sized by its edge; that of the presentations does not change.
+/// form of its presentation, is sized by its edge.
 #[test]
 fn table_of_the_columns_resized() {
     let _lock = lock_app_tests();
@@ -1211,18 +1221,12 @@ fn table_of_the_columns_resized() {
     let places = |harness: &Harness<'static, OrteliaApp>, role: Role| {
         places_in(&design_window(harness).get_by_role(Role::Form), role)
     };
-    let drag_edge = |harness: &mut Harness<'static, OrteliaApp>, rank: usize, down: f32| {
-        let from = places(harness, Role::Splitter)[rank].center();
-        drag(harness, from, from + egui::vec2(0.0, down));
-    };
-    // The edge of the inner table comes in sight.
-    drag_edge(&mut harness, 0, -90.0);
     let before = places(&harness, Role::Table);
-    assert_eq!(before.len(), 2);
-    drag_edge(&mut harness, 1, 40.0);
+    assert_eq!(before.len(), 1);
+    let from = places(&harness, Role::Splitter)[0].center();
+    drag(&mut harness, from, from + egui::vec2(0.0, 40.0));
     let after = places(&harness, Role::Table);
-    assert_eq!(after[0], before[0]);
-    assert_near(after[1].height(), before[1].height() + 40.0);
+    assert_near(after[0].height(), before[0].height() + 40.0);
 }
 
 /// Scenario "Données d'une table" (`object-chooser`) in the interface: the data of a view are
