@@ -469,16 +469,15 @@ pub(crate) fn content_table<'a>(state: &'a AppState, id: &str) -> (FormRef<'a>, 
         .expect("the table")
 }
 
-/// Selects the row named `name` in the table that the window of design shows: a class in that of the
-/// presentations, an action in its own.
+/// Selects the row named `name` in the table that the window of design shows, the first one with the
+/// form of its row if there is one: a class in that of the presentations, an action in its own.
 pub(crate) fn select_named_row(state: &mut AppState, name: &str) {
-    let form = form(state, "proprietes");
-    let (shown, cell) = (cells_of(form).into_iter())
-        .find_map(|(form, cell)| match cell {
+    let with_form =
+        (cells_of(form(state, "proprietes")).into_iter()).find_map(|(form, cell)| match cell {
             FormCell::Content(content) if content.has_row_form() => Some((form, content)),
             _ => None,
-        })
-        .expect("a table with the form of its row");
+        });
+    let (shown, cell) = with_form.unwrap_or_else(|| content_table(state, "proprietes"));
     let rows = shown.table_rows(cell);
     let names: Vec<String> = rows.iter().map(|row| row_name(shown, cell, row)).collect();
     let row = (names.iter().position(|found| found == name))

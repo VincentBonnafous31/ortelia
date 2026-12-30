@@ -603,7 +603,7 @@ pub(crate) fn editor_showing_in(
     label: &str,
 ) -> AppState {
     use ortelia_presentation::{TreeIntent, ViewRef};
-    state.prepare();
+    crate::tests::unfold_third_level(&mut state);
     let row_of = |state: &AppState, label: &str| match state.view("arbre") {
         Some(ViewRef::Tree(tree)) => (0..tree.row_count())
             .find(|&row| tree.label(row) == label)
@@ -1006,6 +1006,7 @@ fn hidden_group_of_a_data_type_not_drawn() {
 mod button_column;
 mod contained;
 pub(crate) mod content;
+mod open_rows;
 mod row_form;
 mod row_icons;
 mod split;

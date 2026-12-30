@@ -389,8 +389,8 @@ fn changes_given_up() {
     let (_dir, mut state) = modified_editor();
     act(&mut state, "recharger-modele");
     run(&mut state, Intent::DiscardSourceChanges);
-    assert!(labels(&state).contains(&"Classe : Personne".to_owned()));
     assert!(!state.is_modified());
+    select(&mut state, "Classe : Personne");
 }
 
 /// Scenarios "Ne pas enregistrer", "Annuler" and "Enregistrer d'abord", and "Boîte de l'éditeur
@@ -489,7 +489,7 @@ fn reload_from_the_menu_bar() {
     assert!(!state.is_modified());
     act(&mut state, "recharger-modele");
     assert!(state.dialog().is_none());
-    assert!(labels(&state).contains(&"Classe : Personne".to_owned()));
+    select(&mut state, "Classe : Personne");
 }
 
 /// Scenario "Recharger depuis le menu de la table" (`actions`).
@@ -514,7 +514,7 @@ fn reload_from_the_menu_of_the_table() {
 /// `data/stations.json`, and `zones`, without file.
 fn network() -> TempDir {
     let model = crate::test_support::test_file("reseau-meteo/reseau.model.json");
-    let app = r#"{ "formatVersion": "0.59", "id": "test", "name": "Test", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.60", "id": "test", "name": "Test", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "sources": [
             { "_type_": "File", "id": "stations", "format": "json", "file": "data/stations.json",

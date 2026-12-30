@@ -643,7 +643,7 @@ impl ViewNode {
 
     /// Gives an event received from the broker to the widget of the view, as it is: the view
     /// is only the holder of its widget. `true` if the widget shows one of the objects, even hidden
-    /// by a filter or under a folded node; no event: a widget that receives cannot send.
+    /// by a filter or under a folded node; no event: a widget that receives one sends none in return.
     pub(crate) fn receive(&mut self, event: &Event, store: &Store) -> bool {
         #[cfg(test)]
         {
@@ -657,7 +657,8 @@ impl ViewNode {
         }
     }
 
-    /// The event of the current selection of the widget, if it can send one.
+    /// The event of the current selection of the widget, if it has one. A form has none: it sends
+    /// the object of a row that is opened ([`crate::broker::open`]).
     pub(crate) fn selection_event(&self, store: &Store) -> Option<Event> {
         match &self.content {
             ViewContent::Table(table) => Some(table.selection_event()),

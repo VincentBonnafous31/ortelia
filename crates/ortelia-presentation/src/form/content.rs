@@ -868,6 +868,7 @@ impl Builder<'_, '_> {
                 toolbar,
                 row_per,
                 texts,
+                open_rows,
             } => Display::Table(TableHead {
                 label,
                 options: (self.app.list_table(self.model, self.set, target))
@@ -879,6 +880,7 @@ impl Builder<'_, '_> {
                 toolbar: toolbar.clone(),
                 row_per: *row_per,
                 texts: *texts,
+                open_rows: *open_rows,
             }),
             CheckedContentWidget::Form { prefill } => Display::Form {
                 label,
@@ -1432,7 +1434,6 @@ impl FormView {
                     document: store,
                     draft,
                     shown,
-                    field,
                     extends,
                 };
                 prefill::section(&copy, edited.as_ref(), parent, reference)
@@ -1639,7 +1640,7 @@ impl FormView {
     /// again from it (specification `form-view`). The form of an ancestor is the one the view
     /// would show for it; its rows are those of the walk of the contents in the document, with
     /// the conditions of the cells and of the rows. An ancestor that shows another ancestor without
-    /// `obj`, as a table without a form does, is passed over.
+    /// `obj`, as a table without a form does, is passed over, and so is a table whose rows open, if the view has a form for `obj`.
     pub(super) fn shown_for(&self, store: &Store, obj: ObjectId) -> ObjectId {
         let mut shown = obj;
         while let Some(ancestor) = crate::tree::ancestors(store, shown)
@@ -1686,6 +1687,9 @@ impl FormView {
             else {
                 return false;
             };
+            if cell.opens_rows() && self.grid_for(store, obj).is_some() {
+                return false;
+            }
             // Only the contents that hold `obj`, at any depth, are walked.
             if !in_content(store, obj, parent, cell.reference) {
                 return false;

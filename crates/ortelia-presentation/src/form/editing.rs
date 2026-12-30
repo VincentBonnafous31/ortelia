@@ -10,7 +10,7 @@ use super::choosing::Place;
 use super::content::Owner;
 use super::table::TablePlaces;
 use super::tree::{TreeAction, TreePlaces};
-use super::{FormIntent, FormView, Resolution, typing};
+use super::{FormIntent, FormView, Pending, Resolution, typing};
 use crate::format::Read;
 use crate::label_sync::Followed;
 use crate::menu_entries::LostEntries;
@@ -35,7 +35,7 @@ impl FormView {
         read_only: bool,
         document: &mut Document,
         followed: &Followed,
-    ) {
+    ) -> Option<ObjectId> {
         // The user is in the form already.
         if !matches!(intent, FormIntent::Resolve(_)) {
             self.focus = None;
@@ -50,20 +50,20 @@ impl FormView {
                 let gone = matches!(owner, Owner::Cell { key, .. } if !store.is_alive(key));
                 // Only a field intent, and nothing in a source in read-only mode.
                 if read_only || gone || !intent.is_field_intent() {
-                    return;
+                    return None;
                 }
                 (self.translate_owner(owner), *intent)
             }
             // Not changes of the copy: possible in a source in read-only mode.
             FormIntent::ContentFilter { path, text } => {
                 self.set_filter(&path, text);
-                return;
+                return None;
             }
             FormIntent::ContentSort { path, column } => {
                 // The value being typed counts: its field gives it only after this click.
                 self.leave_field(store);
                 self.sort_by(store, &path, column);
-                return;
+                return None;
             }
             FormIntent::ResizeList {
                 reference,
@@ -71,35 +71,38 @@ impl FormView {
                 size,
             } => {
                 self.sizes.set(reference, side, size);
-                return;
+                return None;
             }
             FormIntent::ShowTab { key, tab } => {
                 self.leave_field(store);
                 self.show_tab(key, tab);
-                return;
+                return None;
             }
             FormIntent::Tree {
                 path,
                 action: action @ (TreeAction::Select { .. } | TreeAction::Toggle(_)),
             } => {
                 self.browse_tree(&path, &action, store);
-                return;
+                return None;
             }
             FormIntent::Tree { path, action } => {
                 if read_only || self.read(store).object().is_none() {
-                    return;
+                    return None;
                 }
                 self.copy_changes += 1;
                 self.leave_field(store);
                 self.change_tree(&path, &action, store);
-                return;
+                return None;
             }
             FormIntent::ContentSelect { path, row, reveal } => {
                 self.select_row(store, &path, row);
                 if reveal {
                     self.show_row(path, row);
                 }
-                return;
+                return None;
+            }
+            FormIntent::ContentOpen { path, row } => {
+                return self.open_row(store, path, row);
             }
             intent @ (FormIntent::ContentClass { .. }
             | FormIntent::ContentAdd { .. }
@@ -107,12 +110,12 @@ impl FormView {
             | FormIntent::ContentMove { .. }
             | FormIntent::ContentLiteral { .. }) => {
                 if read_only || self.read(store).object().is_none() {
-                    return;
+                    return None;
                 }
                 self.copy_changes += 1;
                 self.leave_field(store);
                 self.apply_structure(intent, store);
-                return;
+                return None;
             }
             intent => (Owner::Shown, intent),
         };
@@ -146,7 +149,7 @@ impl FormView {
                         }
                 })
         {
-            return;
+            return None;
         }
         // A choice is ignored unless it gives a living object of the target class, or nothing.
         if let FormIntent::Link { reference, target } = &intent
@@ -158,7 +161,7 @@ impl FormView {
                     .is_none()
                 || target.is_some_and(|obj| store.check_link_target(*reference, obj).is_err()))
         {
-            return;
+            return None;
         }
         // The typing changes the copy at once for a text, but counts for the visibility when the
         // field is left: an element shown while the field has a value would otherwise vanish
@@ -237,20 +240,22 @@ impl FormView {
             }
             FormIntent::CloseCalendar => self.calendar = None,
             FormIntent::Resolve(resolution) => {
-                let Some(received) = self.pending.take() else {
-                    return;
-                };
+                let pending = self.pending.take()?;
                 match resolution {
                     Resolution::Apply => self.write(document, followed),
                     Resolution::Discard => self.discard(),
                 }
-                self.show(&received);
+                match pending {
+                    Pending::Show(received) => self.show(&received),
+                    Pending::Open(path) => return self.selected_object(document.store(), &path),
+                }
             }
             // Handled above.
             FormIntent::Owned { .. }
             | FormIntent::ContentFilter { .. }
             | FormIntent::ContentSort { .. }
             | FormIntent::ContentSelect { .. }
+            | FormIntent::ContentOpen { .. }
             | FormIntent::Tree { .. }
             | FormIntent::ShowTab { .. }
             | FormIntent::ResizeList { .. }
@@ -260,6 +265,7 @@ impl FormView {
             | FormIntent::ContentMove { .. }
             | FormIntent::ContentLiteral { .. } => {}
         }
+        None
     }
 
     /// A text typed in the field of `attr` of `owner`: kept as typed for a number or a date,

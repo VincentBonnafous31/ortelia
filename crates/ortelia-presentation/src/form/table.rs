@@ -143,7 +143,7 @@ pub(super) struct TableState {
     /// The row selected; it may be hidden by the filter, or removed since.
     pub(super) selected: Option<ContentId>,
     /// In a table with a row per object, the one that the row selected designates: the row is found
-    /// again by it. `None` until the refresh that follows a selection.
+    /// again by it. Kept by [`FormView::remember_row`].
     pub(super) target: Option<ObjectId>,
 }
 
@@ -644,6 +644,8 @@ impl FormView {
         if !self.table_state_mut(path).select(row) {
             return;
         }
+        // No refresh follows if the table shows no form beside its rows.
+        self.remember_row(store, path);
         // The form of the row left goes away, maybe with the field being typed in.
         self.leave_field(store);
         self.forget_row_form(path);

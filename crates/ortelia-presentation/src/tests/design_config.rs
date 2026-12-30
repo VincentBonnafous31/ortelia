@@ -10,7 +10,7 @@ use tempfile::TempDir;
 use crate::state::DEFAULT_SIZE;
 use crate::test_support::{cell_labelled, cells_of, entry_intent, form, show_tab};
 use crate::tests::model_editor::{FORM, link_value, list_entries, menu, select, unfold};
-use crate::tree::tests::{labels, row, tree};
+use crate::tree::tests::{labels, tree};
 use crate::*;
 
 pub(crate) const APPLICATION: &str = "Application : Annuaire des personnes";
@@ -219,12 +219,11 @@ fn application_in_the_tree() {
     assert!(labels(&state).contains(&"Presentations".to_owned()));
 }
 
-/// Scenarios "Présentation sans nœud sous elle" and "Éléments du formulaire de l'annuaire"
-/// (`content-tree`): in the order of the file, the group unfolded.
+/// Scenario "Éléments du formulaire de l'annuaire" (`content-tree`): in the order of the file, the
+/// group unfolded.
 #[test]
 fn elements_of_a_form() {
     let (_dir, mut state) = editor();
-    assert!(!tree(&state).expandable(row(&state, "Présentations")));
     show_presentation(&mut state, PERSON, FORM_TAB);
     let shown = elements(&state);
     assert_eq!(
@@ -378,6 +377,8 @@ fn every_node_can_be_created() {
         let owner = model.class_id(&presentation.class).expect("class");
         if !model.full_name(owner).starts_with("ortelia.app.")
             || ["Group", "Tabs", "Tab", "Menu"].contains(&presentation.class.as_str())
+            // The boxes of the table of the classes create the presentations.
+            || ["Presentations", "PresentationSet"].contains(&presentation.class.as_str())
         {
             continue;
         }

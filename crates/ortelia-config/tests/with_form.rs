@@ -19,7 +19,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 
 /// The application whose form of `Page` shows the reference `path` by `widget`.
 fn parse(path: &str, widget: &Value) -> Result<AppFile, String> {
-    let app = json!({ "formatVersion": "0.59", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.60", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Page" },
         "presentations": { "items": [ { "class": "Page", "form": { "elements": [
@@ -103,6 +103,25 @@ fn unknown_place_of_the_buttons() {
         "viewer": { "_type_": "ContentTable" } });
     let error = parse("notes", &with_form).expect_err("refused");
     assert!(error.contains("buttons"), "{error}");
+}
+
+/// Scenarios "Table dont les lignes s'ouvrent" and "Arbre dont les lignes s'ouvrent": alone or with a
+/// form; not by default.
+#[test]
+fn rows_that_open() {
+    let opens = |widget: &Value| match check("notes", widget).expect("accepted").widget {
+        CheckedContentWidget::Table { open_rows, .. } => open_rows,
+        other => panic!("{other:?}"),
+    };
+    let table = json!({ "_type_": "ContentTable", "openRows": true });
+    assert!(opens(&table));
+    assert!(opens(
+        &json!({ "_type_": "ContentWithForm", "viewer": table })
+    ));
+    assert!(!opens(&json!({ "_type_": "ContentTable" })));
+    let tree = json!({ "_type_": "ContentTree", "openRows": true });
+    let error = parse("notes", &tree).expect_err("refused");
+    assert!(error.contains("openRows"), "{error}");
 }
 
 /// The key is that of the table with a form: a table alone has nothing to say.

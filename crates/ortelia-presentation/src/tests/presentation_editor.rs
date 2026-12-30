@@ -30,10 +30,10 @@ use crate::tests::model_editor::{
     FORM, attr, choose, create_in, form_intent, menu, problems, rename, select, type_and_leave,
     unfold,
 };
-use crate::tree::tests::{labels, row as tree_row, tree};
-use crate::{
-    AppState, ContentCell, FormRef, FormSide, Intent, TableIntent, TreeButtons, TreeDetail,
-};
+use crate::tests::saving::answer;
+use crate::tree::selection_tests::highlighted;
+use crate::tree::tests::{labels, row as tree_row, select_row, tree};
+use crate::{AppState, ContentCell, FormRef, FormSide, Intent, TableIntent, TreeButtons};
 
 const ROOT: &str = "Présentation : Racine";
 const DIRECTORY: &str = "Présentation : Annuaire";
@@ -42,13 +42,10 @@ const NODE: &str = "Présentations";
 /// The view of the main window that shows a person.
 const PERSON_FORM: &str = "proprietes";
 
-/// What the form of the window of design shows; for the node of the presentations, what is under
-/// the table: the form of the row selected.
+/// What the form of a presentation shows under its class.
 fn shown(state: &AppState) -> Vec<String> {
     let mut labels = shown_labels(&form(state, FORM));
-    if labels.first().is_some_and(|label| label == "<Classes>") {
-        labels.remove(0);
-    }
+    assert_eq!(labels.remove(0), "Classe");
     labels
 }
 
@@ -103,6 +100,12 @@ fn presentation_of_a_class() {
             "[ ] Arbre",
         ]
     );
+    // The class is decided by the table of the classes.
+    let editable = (cells_of(form(editor, FORM)).into_iter()).find_map(|(form, cell)| match cell {
+        FormCell::Link(link) => Some(form.link_editable(link)),
+        _ => None,
+    });
+    assert_eq!(editable, Some(false));
     show_tab(editor, FORM, TABLE);
     assert_eq!(
         shown(editor),
@@ -131,7 +134,7 @@ fn presentation_of_a_class() {
     assert_eq!(content(editor, "sort").label(), Some("Tri"));
 }
 
-/// Scenario "Présentation d'un jeu".
+/// Scenarios "Présentation d'un jeu" and "Jeu de présentations".
 #[test]
 fn presentation_of_a_set() {
     let (_dir, mut state) = directory_with(|dir| {
@@ -145,22 +148,17 @@ fn presentation_of_a_set() {
         .find(|label| label.contains("compact"))
         .expect("the set")
         .clone();
-    assert!(!tree(editor).expandable(tree_row(editor, &set)));
+    let node = tree_row(editor, &set);
+    assert!(tree(editor).expandable(node));
+    unfold(editor, &set);
     select(editor, &set);
-    select_named_row(editor, "Personne");
+    assert_eq!(classes(editor), ["Racine", "Annuaire", "Personne Table"]);
+    assert_eq!(labels(editor)[node + 1], PERSON);
+    select_row(editor, node + 1);
     let tabs = "|Libellé / Icône / Style / Arbre*|Formulaire|Table|Comportement des champs|";
     assert_eq!(
         shown(editor),
-        [
-            "Nom",
-            "Jeu parent",
-            "<Présentations>",
-            tabs,
-            "[ ] Libellé",
-            "[ ] Icône",
-            "[ ] Style",
-            "[ ] Arbre"
-        ]
+        [tabs, "[ ] Libellé", "[ ] Icône", "[ ] Style", "[ ] Arbre"]
     );
 }
 
@@ -205,24 +203,26 @@ fn table_removed() {
     assert!(presentation_of(&mut app, "Personne").get("table").is_none());
 }
 
+/// The paths of the columns of the section shown.
+fn column_paths(state: &AppState) -> Vec<String> {
+    let rows = holder(state, "columns").table_rows(&content(state, "columns"));
+    let rows = 0..rows.len();
+    rows.map(|n| text(state, At::Row("columns", "Column", n), "Chemin"))
+        .collect()
+}
+
 /// Scenario "Case décochée par erreur".
 #[test]
 fn table_unchecked_by_mistake() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
     show_presentation(editor, PERSON, TABLE);
-    let paths = |state: &AppState| -> Vec<String> {
-        let rows = holder(state, "columns").table_rows(&content(state, "columns"));
-        let rows = 0..rows.len();
-        rows.map(|n| text(state, At::Row("columns", "Column", n), "Chemin"))
-            .collect()
-    };
-    let before = paths(editor);
+    let before = column_paths(editor);
     assert_eq!(before.len(), 8);
     click_box(editor, FORM, "Table");
     form_intent(editor, FormIntent::Cancel);
     assert_eq!(shown(editor)[1], "[x] Table");
-    assert_eq!(paths(editor), before);
+    assert_eq!(column_paths(editor), before);
 }
 
 /// Scenario "Arbre rendu au modèle".
@@ -272,7 +272,7 @@ fn empty_section_framed() {
     assert_eq!(framed(design(&mut state), "Table"), Vec::<String>::new());
 }
 
-/// Scenario "Présentation refaite": applied once only.
+/// Scenario "Présentation refaite": its sections made and filled, then applied once only.
 #[test]
 fn presentation_made_again() {
     let (_dir, mut state) = directory_with(|dir| {
@@ -282,8 +282,10 @@ fn presentation_made_again() {
         });
     });
     let editor = design(&mut state);
+    select(editor, NODE);
+    check(editor, "Personne", "Libellé");
+    apply(editor);
     select(editor, PERSON);
-    click_box(editor, FORM, "Libellé");
     assert_eq!(text(editor, At::Shown, "Chemin"), "nom");
     show_tab(editor, FORM, TABLE);
     click_box(editor, FORM, "Table");
@@ -620,6 +622,24 @@ fn nothing_to_create_under_the_presentations() {
     }
 }
 
+/// Scenario "Présentation supprimée depuis l'arbre" (`configuration-editor`).
+#[test]
+fn presentation_deleted_in_the_tree() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    unfold(editor, NODE);
+    let entries: Vec<String> = menu(editor, DIRECTORY);
+    assert!(
+        entries.iter().any(|entry| entry.trim() == "Supprimer"),
+        "{entries:?}"
+    );
+    crate::tests::model_editor::ask_deletion(editor, DIRECTORY);
+    crate::tests::links::confirm(editor, crate::LinkFate::Clear);
+    assert!(!labels(editor).iter().any(|label| label == DIRECTORY));
+    select(editor, NODE);
+    assert_eq!(classes(editor)[1], "Annuaire");
+}
+
 /// Takes every row of the table `name` out.
 fn remove_rows(state: &mut AppState, name: &str) {
     loop {
@@ -636,12 +656,7 @@ fn remove_rows(state: &mut AppState, name: &str) {
 
 /// The table of the classes of the form shown.
 fn classes_cell(state: &AppState) -> (FormRef<'_>, &ContentCell) {
-    (cells_of(form(state, FORM)).into_iter())
-        .find_map(|(form, cell)| match cell {
-            FormCell::Content(content) if content.has_row_form() => Some((form, content)),
-            _ => None,
-        })
-        .expect("the table of the classes")
+    content_table(state, FORM)
 }
 
 /// The rows of the table of the classes: the name of the class, then the headers of the columns
@@ -667,7 +682,7 @@ fn classes(state: &AppState) -> Vec<String> {
 }
 
 /// Clicks on the box `section` of the row of `class`, in the table.
-fn check(state: &mut AppState, class: &str, section: &str) {
+pub(crate) fn check(state: &mut AppState, class: &str, section: &str) {
     let (form, cell) = classes_cell(state);
     let columns = form.content_columns(cell).expect("a table");
     let column = (columns.iter().find(|c| c.is_check() && c.label == section)).expect(section);
@@ -681,8 +696,17 @@ fn check(state: &mut AppState, class: &str, section: &str) {
     run(state, intent);
 }
 
+/// Double-clicks on the row of `class`, in the table: the first click selects it.
+pub(crate) fn open_class(state: &mut AppState, class: &str) {
+    select_named_row(state, class);
+    let (form, cell) = classes_cell(state);
+    let row = form.selected_row(cell).expect("a row");
+    let intent = form.open_intent(cell, form.table_rows(cell)[row]);
+    run(state, intent.expect("a table whose rows open"));
+}
+
 /// The name of the row selected.
-pub(crate) fn selected_class(state: &AppState) -> Option<String> {
+fn selected_class(state: &AppState) -> Option<String> {
     let (form, cell) = classes_cell(state);
     let row = form.selected_row(cell)?;
     Some(row_name(form, cell, form.table_rows(cell)[row]))
@@ -694,18 +718,19 @@ const DIRECTORY_CLASSES: [&str; 3] = [
     "Personne Libellé Icône Formulaire Table",
 ];
 
-/// Scenarios "Nœud de l'annuaire", "Classes de l'annuaire" and, in `form-contents`, "Sans
-/// sélection".
+/// Scenarios "Nœud de l'annuaire" and "Classes de l'annuaire".
 #[test]
 fn classes_of_the_directory() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
-    assert!(!tree(editor).expandable(tree_row(editor, NODE)));
-    assert!(
-        !labels(editor)
-            .iter()
-            .any(|label| label.contains("Présentation :"))
+    let node = tree_row(editor, NODE);
+    assert!(!tree(editor).expanded(node));
+    unfold(editor, NODE);
+    assert_eq!(
+        labels(editor)[node + 1..node + 4],
+        [ROOT, DIRECTORY, PERSON]
     );
+    assert!((1..4).all(|child| !tree(editor).expandable(node + child)));
     select(editor, NODE);
     assert_eq!(classes(editor), DIRECTORY_CLASSES);
     let (shown, cell) = classes_cell(editor);
@@ -731,10 +756,7 @@ fn classes_of_the_directory() {
         shown.content_counter(cell),
         Some(format!("{count} / {count}"))
     );
-    assert!(matches!(
-        shown.row_detail(cell),
-        Some(TreeDetail::Invite(_))
-    ));
+    assert!(shown.row_detail(cell).is_none());
     let buttons = shown.table_buttons(cell).expect("buttons");
     assert!(buttons.add.is_empty());
     assert!(buttons.remove.is_none());
@@ -742,7 +764,8 @@ fn classes_of_the_directory() {
     assert!(!editor.is_modified());
 }
 
-/// Scenarios "Classe ajoutée au modèle", and "Cible ajoutée" (`form-contents`).
+/// Scenarios "Classe ajoutée au modèle", "Présentation d'une classe ajoutée", and "Cible ajoutée"
+/// (`form-contents`).
 #[test]
 fn class_added_to_the_model() {
     let (_dir, mut state) = directory();
@@ -758,6 +781,16 @@ fn class_added_to_the_model() {
     expected.push("Service".to_owned());
     assert_eq!(classes(editor), expected);
     assert!(!form(editor, FORM).modified());
+    unfold(editor, NODE);
+    let node = "Présentation : Service".to_owned();
+    select_named_row(editor, "Service");
+    check(editor, "Service", "Table");
+    // The tree shows the document, and the table its copy.
+    assert!(!labels(editor).contains(&node));
+    apply(editor);
+    assert!(labels(editor).contains(&node));
+    assert_eq!(selected_class(editor).as_deref(), Some("Service"));
+    assert_eq!(classes(editor)[3], "Service Table");
 }
 
 /// Scenarios "Présentation retirée", and "Ligne vidée" and "Ligne vide remplie" (`form-contents`).
@@ -765,13 +798,16 @@ fn class_added_to_the_model() {
 fn presentation_removed_and_made() {
     let (dir, mut state) = directory();
     let editor = design(&mut state);
-    select(editor, DIRECTORY);
+    select(editor, NODE);
+    select_named_row(editor, "Annuaire");
     check(editor, "Annuaire", "Icône");
     check(editor, "Annuaire", "Arbre");
     assert_eq!(selected_class(editor).as_deref(), Some("Annuaire"));
     apply(editor);
     assert_eq!(selected_class(editor).as_deref(), Some("Annuaire"));
     assert_eq!(classes(editor)[1], "Annuaire");
+    unfold(editor, NODE);
+    assert!(!labels(editor).iter().any(|label| label == DIRECTORY));
     let written = |editor: &mut AppState| -> Vec<String> {
         editor.dispatch(Intent::Save);
         editor.prepare();
@@ -799,6 +835,101 @@ fn presentation_removed_and_made() {
     check(editor, "Annuaire", "Arbre");
     apply(editor);
     assert_eq!(written(editor), ["Personne", "Annuaire"]);
+}
+
+/// Scenario "Présentation ouverte": from its node folded too.
+#[test]
+fn presentation_opened() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    select(editor, NODE);
+    assert!(!labels(editor).iter().any(|label| label == PERSON));
+    open_class(editor, "Personne");
+    assert_eq!(highlighted(editor), [PERSON]);
+    assert_eq!(shown(editor)[1], "[x] Libellé");
+    // The selection of the node itself shows it too, and that of its parent the table.
+    select(editor, NODE);
+    assert_eq!(classes(editor), DIRECTORY_CLASSES);
+    select(editor, PERSON);
+    assert_eq!(shown(editor)[1], "[x] Libellé");
+}
+
+/// Scenario "Cases cochées puis présentation ouverte": a presentation that the document has once
+/// the copy is applied; with others checked in the same table.
+#[test]
+fn presentation_checked_then_opened() {
+    let (_dir, mut state) = directory_with(|dir| {
+        edit_json(&dir.join("app.json"), |app| {
+            let presentations = app["presentations"]["items"].as_array_mut().expect("list");
+            presentations.retain(|p| p["class"] == "Racine");
+        });
+    });
+    let editor = design(&mut state);
+    select(editor, NODE);
+    check(editor, "Personne", "Formulaire");
+    check(editor, "Annuaire", "Libellé");
+    check(editor, "Annuaire", "Table");
+    open_class(editor, "Annuaire");
+    // The question first: nothing is opened behind it.
+    assert_eq!(highlighted(editor), [NODE]);
+    assert_eq!(classes(editor)[1], "Annuaire Libellé Table");
+    answer(editor, "Appliquer");
+    assert_eq!(highlighted(editor), [DIRECTORY]);
+    assert_eq!(shown(editor)[1], "[x] Libellé");
+    show_tab(editor, FORM, TABLE);
+    assert_eq!(shown(editor)[1], "[x] Table");
+    assert!(labels(editor).iter().any(|label| label == PERSON));
+}
+
+/// Scenario "Classe sans présentation": with and without changes to apply.
+#[test]
+fn class_without_presentation_opened() {
+    let (_dir, mut state) = directory_with(|dir| {
+        edit_json(&dir.join("app.json"), |app| {
+            let presentations = app["presentations"]["items"].as_array_mut().expect("list");
+            presentations.retain(|p| p["class"] != "Annuaire");
+        });
+    });
+    let editor = design(&mut state);
+    select(editor, NODE);
+    open_class(editor, "Annuaire");
+    assert_eq!(highlighted(editor), [NODE]);
+    assert_eq!(selected_class(editor).as_deref(), Some("Annuaire"));
+    check(editor, "Racine", "Icône");
+    open_class(editor, "Annuaire");
+    assert!(editor.dialog().is_none());
+    assert_eq!(highlighted(editor), [NODE]);
+    assert_eq!(classes(editor)[0], "Racine Icône Arbre");
+}
+
+/// Scenario "Plusieurs classes cochées": applied once, the table shown all along.
+#[test]
+fn several_classes_checked() {
+    let (_dir, mut state) = directory_with(|dir| {
+        edit_json(&dir.join("app.json"), |app| {
+            app["presentations"] = json!({});
+        });
+    });
+    let editor = design(&mut state);
+    select(editor, NODE);
+    for (class, section) in [
+        ("Personne", "Libellé"),
+        ("Personne", "Table"),
+        ("Annuaire", "Arbre"),
+    ] {
+        check(editor, class, section);
+    }
+    let expected = ["Racine", "Annuaire Arbre", "Personne Libellé Table"];
+    assert_eq!(classes(editor), expected);
+    apply(editor);
+    assert_eq!(classes(editor), expected);
+    assert_eq!(highlighted(editor), [NODE]);
+    unfold(editor, NODE);
+    let node = tree_row(editor, NODE);
+    let mut presentations = labels(editor)[node + 1..node + 3].to_vec();
+    presentations.sort();
+    assert_eq!(presentations, [DIRECTORY, PERSON]);
+    assert!(!labels(editor).iter().any(|label| label == ROOT));
 }
 
 /// A class deleted while its presentation is kept: its row comes after the others, and the
@@ -865,40 +996,19 @@ fn box_unchecked_then_cancelled() {
     form_intent(editor, FormIntent::Cancel);
     assert_eq!(classes(editor), DIRECTORY_CLASSES);
     assert!(!form(editor, FORM).modified());
-    select_named_row(editor, "Personne");
-    show_tab(editor, FORM, TABLE);
-    assert_eq!(
-        holder(editor, "columns")
-            .table_rows(&content(editor, "columns"))
-            .len(),
-        8
-    );
+    show_presentation(editor, PERSON, TABLE);
+    assert_eq!(column_paths(editor).len(), 8);
 }
 
-/// Scenarios "Onglet de la case cochée" and "Widget d'une date": each box checked shows the tab of
-/// its section, and the fields of the dates have their widget.
+/// Scenario "Widget d'une date".
 #[test]
-fn tab_of_the_box_checked() {
+fn widget_of_a_date() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
     select(editor, NODE);
-    select_named_row(editor, "Personne");
-    let is_current = |state: &AppState, tab: &str| {
-        (shown(state).iter()).any(|l| l.starts_with('|') && l.contains(&format!("|{tab}*|")))
-    };
-    for (section, tab) in [
-        ("Table", TABLE),
-        ("Formulaire", FORM_TAB),
-        ("Icône", LABEL_ICON_TREE),
-    ] {
-        // A box unchecked leaves the tab.
-        show_tab(editor, FORM, BEHAVIOR);
-        check(editor, "Personne", section);
-        assert!(is_current(editor, BEHAVIOR), "{section}");
-        check(editor, "Personne", section);
-        assert!(is_current(editor, tab), "{section}");
+    for _ in 0..2 {
+        check(editor, "Personne", "Formulaire");
     }
-    show_tab(editor, FORM, FORM_TAB);
     apply(editor);
     let store = editor.app.as_ref().expect("app").context.document().store();
     let widgets: Vec<&str> = (store.descendants(store.root().expect("root")).into_iter())
@@ -931,6 +1041,7 @@ fn persons_shown_by(widget: &str) -> (TempDir, AppState) {
         edit_json(&dir.join("app.json"), |app| {
             let view = &mut app["window"]["content"]["children"][1]["children"][1]["widget"];
             view.as_object_mut().expect("a form").remove("class");
+            view["send"] = json!("personne");
         });
     });
     let editor = design(&mut state);
@@ -982,6 +1093,32 @@ fn list_with_the_form_of_its_row() {
     assert!(list.is_text_table());
     assert_eq!(list.form_side(), Some(FormSide::Right));
     assert_eq!(shown.table_rows(list).len(), 10);
+}
+
+/// Scenario "Option choisie" of the rows that open (`configuration-editor`): the table of the persons
+/// opens them once it is applied.
+#[test]
+fn rows_that_open_chosen() {
+    let (_dir, mut state) = persons_shown_by("ContentTable");
+    let opens = |state: &mut AppState| {
+        select(state, "Annuaire");
+        let shown = form(state, PERSON_FORM);
+        let list = content_cell_of(state, PERSON_FORM);
+        shown
+            .open_intent(&list, shown.table_rows(&list)[0])
+            .is_some()
+    };
+    applied(&mut state);
+    assert!(!opens(&mut state));
+    let widget = At::Row("widget", "ContentTable", 0);
+    change(
+        design(&mut state),
+        widget,
+        "Lignes qui s'ouvrent",
+        |form, field| form.toggle_intent(field),
+    );
+    applied(&mut state);
+    assert!(opens(&mut state));
 }
 
 /// Scenario "Place choisie" of the buttons of a list, for a table and for a tree.
@@ -1151,16 +1288,10 @@ fn table_deduced() {
     let fields = person_fields(&state);
     let editor = design(&mut state);
     show_presentation(editor, PERSON, TABLE);
-    check(editor, "Personne", "Table");
-    check(editor, "Personne", "Table");
-    let paths: Vec<String> = (0..fields.len())
-        .map(|n| {
-            format!(
-                "Champ : {}",
-                text(editor, At::Row("columns", "Column", n), "Chemin")
-            )
-        })
-        .collect();
+    click_box(editor, FORM, "Table");
+    click_box(editor, FORM, "Table");
+    let paths = column_paths(editor).into_iter();
+    let paths: Vec<String> = paths.map(|path| format!("Champ : {path}")).collect();
     assert_eq!(paths, fields);
     assert_eq!(
         options_checked(editor),
@@ -1178,36 +1309,78 @@ fn table_deduced() {
     assert_eq!(headers(&state).len(), fields.len());
 }
 
+/// Adds to the model of `dir` a class `Employe`, that inherits from `Personne`.
+fn add_employee(dir: &std::path::Path) {
+    edit_json(&dir.join("annuaire.model.json"), |model| {
+        let classes = (model["packages"][0]["classes"].as_array_mut()).expect("list");
+        classes.push(json!({ "name": "Employe", "superClass": "Personne",
+            "attributes": [ { "name": "matricule", "type": "String" } ] }));
+    });
+}
+
 /// Scenario "Section de la classe mère": that of the draft, when it is not applied yet.
 #[test]
 fn section_of_the_super_class() {
+    let (_dir, mut state) = directory_with(add_employee);
+    let fields = person_fields(&state).len();
+    let editor = design(&mut state);
+    select(editor, NODE);
+    // That of the file has 8 columns, and the one deduced from `Employe` one more than this one.
+    for _ in 0..2 {
+        check(editor, "Personne", "Table");
+    }
+    check(editor, "Employe", "Table");
+    apply(editor);
+    show_presentation(editor, "Présentation : Employe", TABLE);
+    assert_eq!(column_paths(editor).len(), fields);
+}
+
+/// Scenario "Section héritée dans le formulaire d'une présentation".
+#[test]
+fn section_of_the_super_class_in_its_form() {
     let (_dir, mut state) = directory_with(|dir| {
-        edit_json(&dir.join("annuaire.model.json"), |model| {
-            let classes = model["packages"][0]["classes"]
-                .as_array_mut()
-                .expect("list");
-            classes.push(json!({ "name": "Employe", "superClass": "Personne",
-                "attributes": [ { "name": "matricule", "type": "String" } ] }));
+        add_employee(dir);
+        edit_json(&dir.join("app.json"), |app| {
+            let presentations = app["presentations"]["items"].as_array_mut().expect("list");
+            presentations.push(json!({ "class": "Employe", "label": { "path": "nom" } }));
         });
     });
     let editor = design(&mut state);
-    show_presentation(editor, "Présentation : Personne", TABLE);
-    remove_rows(editor, "columns");
-    add(editor, "columns", 0, "Column");
-    open(editor, At::Row("columns", "Column", 0), "Chemin");
-    choose_row(editor, &["prenom"]);
-    select_named_row(editor, "Employe");
-    check(editor, "Employe", "Table");
-    assert_eq!(
-        text(editor, At::Row("columns", "Column", 0), "Chemin"),
-        "prenom"
-    );
-    assert_eq!(
-        holder(editor, "columns")
-            .table_rows(&content(editor, "columns"))
-            .len(),
-        1
-    );
+    show_presentation(editor, PERSON, TABLE);
+    let expected = column_paths(editor);
+    assert_eq!(expected.len(), 8);
+    show_presentation(editor, "Présentation : Employe", TABLE);
+    click_box(editor, FORM, "Table");
+    assert_eq!(column_paths(editor), expected);
+}
+
+/// Scenario "Section du jeu parent dans le formulaire d'une présentation", and a section unchecked
+/// by mistake, which is not that of the file.
+#[test]
+fn section_of_the_parent_set_in_its_form() {
+    let (_dir, mut state) = directory_with(|dir| {
+        edit_json(&dir.join("app.json"), |app| {
+            app["presentationSets"] = json!([ { "name": "compact", "presentations": [
+                { "class": "Personne", "label": { "path": "prenom" } } ] } ]);
+        });
+    });
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, FORM_TAB);
+    let expected = elements(editor);
+    let set = (labels(editor).into_iter()).find(|label| label.contains("compact"));
+    let node = tree_row(editor, &set.expect("the set"));
+    select_row(editor, node + 1);
+    show_tab(editor, FORM, FORM_TAB);
+    click_box(editor, FORM, "Formulaire");
+    assert_eq!(elements(editor), expected);
+    show_tab(editor, FORM, LABEL_ICON_TREE);
+    assert_eq!(text(editor, At::Shown, "Chemin"), "prenom");
+    for _ in 0..2 {
+        click_box(editor, FORM, "Libellé");
+    }
+    assert_eq!(text(editor, At::Shown, "Chemin"), "nom");
+    apply(editor);
+    no_problem(editor);
 }
 
 /// Scenario "Section du jeu parent".
@@ -1222,13 +1395,16 @@ fn section_of_the_parent_set() {
     show_presentation(editor, PERSON, FORM_TAB);
     let expected = elements(editor);
     let set = (labels(editor).into_iter()).find(|label| label.contains("compact"));
-    select(editor, &set.expect("the set"));
+    let set = set.expect("the set");
+    select(editor, &set);
     check(editor, "Personne", "Formulaire");
-    select_named_row(editor, "Personne");
-    show_tab(editor, FORM, FORM_TAB);
-    assert_eq!(elements(editor), expected);
     apply(editor);
     no_problem(editor);
+    unfold(editor, &set);
+    let node = tree_row(editor, &set);
+    select_row(editor, node + 1);
+    show_tab(editor, FORM, FORM_TAB);
+    assert_eq!(elements(editor), expected);
 }
 
 /// Scenario "Arbre déduit".
@@ -1245,8 +1421,8 @@ fn tree_deduced() {
             .collect::<Vec<_>>()
     };
     assert_eq!(children(editor), ["annuaire"]);
-    check(editor, "Racine", "Arbre");
-    check(editor, "Racine", "Arbre");
+    click_box(editor, FORM, "Arbre");
+    click_box(editor, FORM, "Arbre");
     assert_eq!(children(editor), ["annuaire"]);
     applied(&mut state);
     assert_eq!(labels(&state), before);
@@ -1277,13 +1453,13 @@ fn directory_made_again() {
             check(editor, class, section);
         }
     }
-    for (class, icon) in [("Annuaire", "annuaire"), ("Personne", "personne")] {
-        select_named_row(editor, class);
-        show_tab(editor, FORM, LABEL_ICON_TREE);
-        choose(editor, "Icône par défaut", &format!("Icône : {icon}"));
-    }
     apply(editor);
     assert_eq!(classes(editor), DIRECTORY_CLASSES);
+    for (class, icon) in [(DIRECTORY, "annuaire"), (PERSON, "personne")] {
+        select(editor, class);
+        choose(editor, "Icône par défaut", &format!("Icône : {icon}"));
+        apply(editor);
+    }
     follow(&mut state);
     assert_eq!(state.preview_stale(), None);
     state.dispatch(Intent::Design(Box::new(Intent::Save)));
@@ -1300,9 +1476,7 @@ fn directory_made_again() {
 fn intermediate_node_of_the_persons() {
     let (_dir, mut state) = directory();
     let editor = design(&mut state);
-    select(editor, NODE);
-    select_named_row(editor, "Annuaire");
-    show_tab(editor, FORM, LABEL_ICON_TREE);
+    select(editor, DIRECTORY);
     let child = || At::Row("children", "TreeChild", 0);
     let shown_fields = |state: &AppState| {
         let (_, row) = row(state, ("children", "TreeChild", 0));

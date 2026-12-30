@@ -23,7 +23,6 @@ use crate::tests::model_editor::{
     FORM, ask_deletion, attr, create_in, form_intent, problems, rename, select, type_and_leave,
     unfold,
 };
-use crate::tests::presentation_editor::selected_class;
 use crate::{AppState, Intent, LinkFate};
 
 /// The names of the class and of the property of each problem, and its severity.
@@ -163,7 +162,6 @@ fn from_the_problem_to_the_form() {
     // Another presentation, its first tab shown: the problem shows the tab of the table, and the row.
     select(&mut state, "Présentation : Annuaire");
     show_tab(&mut state, FORM, BEHAVIOR);
-    assert_eq!(selected_class(&state).as_deref(), Some("Annuaire"));
     state.dispatch(Intent::table(
         "problemes",
         TableIntent::ClickRow {
@@ -173,7 +171,6 @@ fn from_the_problem_to_the_form() {
         },
     ));
     state.prepare();
-    assert_eq!(selected_class(&state).as_deref(), Some("Personne"));
     let (form, cell) = (holder(&state, "columns"), content_cell(&state));
     assert_eq!(form.selected_row(&cell), Some(2));
     let tree = crate::tree::tests::tree(&state);
@@ -181,7 +178,7 @@ fn from_the_problem_to_the_form() {
         .filter(|&row| tree.is_selected(row))
         .map(|row| tree.label(row))
         .collect();
-    assert_eq!(selected, ["Présentations"]);
+    assert_eq!(selected, ["Présentation : Personne"]);
 }
 
 /// Scenario "Texte que rien ne cite".

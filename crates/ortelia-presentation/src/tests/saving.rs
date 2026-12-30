@@ -69,6 +69,14 @@ pub(crate) fn dialog_title(state: &AppState) -> Option<String> {
     state.dialog().map(|d| d.title.to_owned())
 }
 
+/// Clicks on the button `label` of the dialog open.
+pub(crate) fn answer(state: &mut AppState, label: &str) {
+    let dialog = state.dialog().expect("a dialog");
+    let button = buttons(&dialog).into_iter().find(|(text, _)| text == label);
+    let (_, intent) = button.unwrap_or_else(|| panic!("no button {label}"));
+    crate::tests::content::run(state, intent);
+}
+
 pub(crate) fn buttons(dialog: &DialogViewModel<'_>) -> Vec<(String, Intent)> {
     dialog
         .buttons

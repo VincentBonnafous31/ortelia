@@ -364,7 +364,7 @@ fn presentation_without_class() {
     // Only a class deleted leaves its presentation without any.
     crate::tests::model_editor::ask_deletion(editor, "Classe : Personne");
     crate::tests::links::confirm(editor, crate::LinkFate::Clear);
-    select(editor, "Présentation : ");
+    select(editor, "Présentation");
     crate::test_support::show_tab(editor, FORM, crate::tests::design_config::FORM_TAB);
     let fill = crate::tests::design_config::element_buttons(editor).fill;
     assert_eq!(fill.expect("the button").1, None);
@@ -770,7 +770,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.59", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.60", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

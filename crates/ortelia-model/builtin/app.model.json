@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.59" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.60" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -500,7 +500,8 @@
               "name": "ContentTable",
               "superClass": "ContentViewer",
               "attributes": [
-                { "name": "rowPer", "type": "String" }
+                { "name": "rowPer", "type": "String" },
+                { "name": "openRows", "type": "Boolean", "defaultValue": "false" }
               ],
               "references": [
                 { "name": "toolbar", "type": "MenuEntry", "upperBound": -1 }
@@ -815,6 +816,7 @@
               ],
               "references": [
                 { "name": "class", "type": "Class", "containment": false },
+                { "name": "send", "type": "Channel", "containment": false },
                 { "name": "receive", "type": "Channel", "upperBound": -1, "containment": false },
                 { "name": "presentations", "type": "PresentationSet", "containment": false }
               ]

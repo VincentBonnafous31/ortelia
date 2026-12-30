@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.59",
+  "formatVersion": "0.60",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1103,6 +1103,9 @@
       { "_type_": "ElementLabel", "element": "ContentTable.rowPer", "texts": [
           { "lang": "fr", "text": "Une ligne par" },
           { "lang": "en", "text": "One row per" } ] },
+      { "_type_": "ElementLabel", "element": "ContentTable.openRows", "texts": [
+          { "lang": "fr", "text": "Lignes qui s'ouvrent" },
+          { "lang": "en", "text": "Rows that open" } ] },
       { "_type_": "ElementLabel", "element": "ContentTable.toolbar", "texts": [
           { "lang": "fr", "text": "Bandeau" },
           { "lang": "en", "text": "Toolbar" } ] },
@@ -1493,6 +1496,9 @@
       { "_type_": "ElementLabel", "element": "Form.class", "texts": [
           { "lang": "fr", "text": "Classe" },
           { "lang": "en", "text": "Class" } ] },
+      { "_type_": "ElementLabel", "element": "Form.send", "texts": [
+          { "lang": "fr", "text": "Canal envoyé" },
+          { "lang": "en", "text": "Channel sent" } ] },
       { "_type_": "ElementLabel", "element": "Form.receive", "texts": [
           { "lang": "fr", "text": "Canaux reçus" },
           { "lang": "en", "text": "Channels received" } ] },
@@ -2511,6 +2517,7 @@
       "form": {
         "elements": [
           { "_type_": "Field", "path": "banner" },
+          { "_type_": "Field", "path": "send" },
           { "_type_": "Field", "path": "receive" },
           { "_type_": "Field", "path": "presentations" },
           { "_type_": "Field", "path": "class",
@@ -2576,12 +2583,11 @@
     {
       "class": "Presentations",
       "icon": { "default": "presentation" },
-      "tree": { "children": [] },
+      "tree": { "children": [ { "path": "items" } ] },
       "form": {
         "elements": [
           { "_type_": "Field", "path": "items",
-            "widget": { "_type_": "ContentWithForm", "editInTable": true, "viewer": {
-              "_type_": "ContentTable", "rowPer": "class" } } }
+            "widget": { "_type_": "ContentTable", "rowPer": "class", "openRows": true } }
         ]
       }
     },
@@ -2589,12 +2595,11 @@
       "class": "Presentation",
       "label": { "text": "libelle-config-presentation" },
       "table": { "filter": true, "counter": true },
-      "features": [ { "path": "class", "chooser": "classe" } ],
       "icon": { "default": "presentation" },
       "tree": { "children": [] },
       "form": {
         "elements": [
-          { "_type_": "Field", "path": "class" },
+          { "_type_": "Field", "path": "class", "widget": { "_type_": "TextField" } },
           { "_type_": "Tabs", "tabs": [
               { "label": "onglet-libelle-icone-style-arbre", "elements": [
                   { "_type_": "Field", "path": "label",
@@ -2627,14 +2632,13 @@
       "class": "PresentationSet",
       "label": { "text": "libelle-config-presentation-set" },
       "icon": { "default": "jeu" },
-      "tree": { "children": [] },
+      "tree": { "children": [ { "path": "presentations" } ] },
       "form": {
         "elements": [
           { "_type_": "Field", "path": "name" },
           { "_type_": "Field", "path": "extends" },
           { "_type_": "Field", "path": "presentations",
-            "widget": { "_type_": "ContentWithForm", "editInTable": true, "viewer": {
-              "_type_": "ContentTable", "rowPer": "class" } } }
+            "widget": { "_type_": "ContentTable", "rowPer": "class", "openRows": true } }
         ]
       }
     },
@@ -3309,7 +3313,7 @@
               "widget": {
                 "_type_": "Tree",
                 "data": "/",
-                "expandLevels": 3,
+                "expandLevels": 2,
                 "send": "selection",
                 "receive": ["selection"],
                 "followSelection": true,
@@ -3354,7 +3358,7 @@
               "_type_": "View",
               "id": "proprietes",
               "weight": 60,
-              "widget": { "_type_": "Form", "receive": ["selection"] }
+              "widget": { "_type_": "Form", "send": "selection", "receive": ["selection"] }
             }
           ]
         },

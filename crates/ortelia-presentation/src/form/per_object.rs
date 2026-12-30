@@ -182,11 +182,18 @@ impl FormView {
     /// Keeps the targets of the rows selected, for [`FormView::reselect_rows`].
     pub(super) fn remember_rows(&mut self, store: &Store) {
         for index in 0..self.per_object.len() {
-            let (path, by) = (self.per_object[index].path(), self.per_object[index].by);
-            let target = (self.selected_row_object(store, &path))
-                .and_then(|(held, row, _)| designated(store, held, row, by));
-            self.table_state_mut(&path).target = target;
+            self.remember_row(store, &self.per_object[index].path());
         }
+    }
+
+    /// Keeps the target of the row selected of the table of `path`, if it has a row per object.
+    pub(super) fn remember_row(&mut self, store: &Store, path: &ContentPath) {
+        let Some(by) = self.per_object(path).map(|table| table.by) else {
+            return;
+        };
+        let target = (self.selected_row_object(store, path))
+            .and_then(|(held, row, _)| designated(store, held, row, by));
+        self.table_state_mut(path).target = target;
     }
 
     /// The object of the row selected of the table of `path`: its store, its identifier there, and

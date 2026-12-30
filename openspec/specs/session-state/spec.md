@@ -413,12 +413,12 @@ L'état de session SHALL contenir, pour chaque vue formulaire désignée par son
 - **THEN** il ne contient rien pour la vue `fiche`
 
 #### Scenario: Fenêtre de design
-- **WHEN** en mode design, on donne à la table des présentations la hauteur 150, que l'application est fermée puis rouverte avec son état de session, et que l'on entre en mode design
-- **THEN** la table des présentations a la hauteur 150
+- **WHEN** en mode design, on donne à la table des colonnes d'une présentation la hauteur 150, que l'application est fermée puis rouverte avec son état de session, et que l'on entre en mode design
+- **THEN** la table des colonnes a la hauteur 150
 
 #### Scenario: Mode design quitté puis repris
-- **WHEN** l'on donne à la table des présentations la hauteur 150, que l'on quitte le mode design, puis que l'on y revient
-- **THEN** la table des présentations a la hauteur 150
+- **WHEN** l'on donne à la table des colonnes d'une présentation la hauteur 150, que l'on quitte le mode design, puis que l'on y revient
+- **THEN** la table des colonnes a la hauteur 150
 
 #### Scenario: Configuration appliquée
 - **WHEN** la liste `interventions` a la hauteur 200 dans la fenêtre principale, et que l'on applique en mode design un autre titre pour la fenêtre

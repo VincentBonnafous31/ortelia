@@ -479,7 +479,14 @@ fn keys_of_a_view_and_its_widgets() {
     );
     assert_eq!(
         keys(form),
-        ["_type_", "class", "receive", "banner", "presentations"]
+        [
+            "_type_",
+            "class",
+            "send",
+            "receive",
+            "banner",
+            "presentations"
+        ]
     );
     optional_of(&form["properties"]["banner"], "boolean");
     // The set of presentations of a widget, by its name.
@@ -607,7 +614,11 @@ fn polymorphic_elements_of_a_form() {
     );
     assert_eq!(fill["additionalProperties"], false);
     assert_eq!(form["additionalProperties"], false);
-    assert_eq!(keys(table), ["_type_", "buttons", "toolbar", "rowPer"]);
+    // And scenario "Clé `openRows`", which the widget `ContentTree` above has not.
+    assert_eq!(
+        keys(table),
+        ["_type_", "buttons", "toolbar", "rowPer", "openRows"]
+    );
     // Scenario "Clé `buttons`": it is optional, with its two places.
     let places: Vec<&serde_json::Value> = (definitions["ButtonsPlace"]["oneOf"].as_array())
         .expect("two places")

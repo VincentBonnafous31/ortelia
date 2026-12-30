@@ -12,7 +12,7 @@ use super::configuration::{configure, edit_source, reasons};
 use super::*;
 use crate::state::DialogKind;
 use crate::test_support::{entry, file_names, outline};
-use crate::tests::list_sizes::{design_heights, resize_presentations};
+use crate::tests::list_sizes::{design_heights, resize_columns};
 
 /// An empty folder named `stock`.
 pub(super) fn stock() -> (TempDir, PathBuf) {
@@ -273,7 +273,7 @@ fn model_to_create_named_as_a_file() {
 #[test]
 fn application_without_model() {
     let (_dir, folder) = stock();
-    let app = r#"{ "formatVersion": "0.59", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
+    let app = r#"{ "formatVersion": "0.60", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     fs::write(folder.join("app.json"), app).expect("written");
     let mut state = AppState::open(&folder.join("app.json"));
@@ -577,13 +577,13 @@ fn session_of_a_repaired_application() {
 #[test]
 fn size_given_up_during_a_repair() {
     let dir = broken();
-    let list = json!({ "class": "Presentations", "reference": "items", "height": 150.0 });
+    let list = json!({ "class": "TableSection", "reference": "columns", "height": 150.0 });
     let view = json!({ "id": "proprietes", "form": { "lists": [ list ] } });
     let session = json!({ "formatVersion": "1", "design": { "views": [view] } });
     fs::write(dir.path().join(SESSION), session.to_string()).expect("written");
     let mut state = repair(&dir);
     assert_eq!(design_heights(&state).len(), 1);
-    resize_presentations(&mut state, None);
+    resize_columns(&mut state, None);
     assert_eq!(design_heights(&state), []);
     fs::write(
         dir.path().join(MODEL),

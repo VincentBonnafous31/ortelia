@@ -75,11 +75,11 @@ fn data_beside_a_table() {
     assert!(message.contains("`data`"), "{message}");
 }
 
-/// Scenarios "Formulaire qui envoie", "Widget vide qui reçoit" and "Canal déclaré sur la vue".
+/// Scenarios "Widget vide qui reçoit" and "Canal déclaré sur la vue".
 #[test]
 fn channels_according_to_the_widget() {
     let send = r#""send": "personne""#;
-    let message = content_parse_error(&split(&[TABLE_CONTENT, &in_widget(FORM_CONTENT, send)]));
+    let message = content_parse_error(&split(&[TABLE_CONTENT, &in_widget(EMPTY_CONTENT, send)]));
     assert!(message.contains("`send`"), "{message}");
     let receive = r#""receive": ["personne"]"#;
     let message = content_parse_error(&split(&[TABLE_CONTENT, &in_widget(EMPTY_CONTENT, receive)]));
@@ -95,7 +95,7 @@ fn refused_key_reported_in_its_widget() {
     let content = r#"{ "_type_": "View", "id": "proprietes",
         "widget": {
             "_type_": "Form",
-            "send": "personne",
+            "data": "/annuaire",
             "class": "Personne"
         } }"#;
     let text = with_window(&format!(
@@ -109,7 +109,7 @@ fn refused_key_reported_in_its_widget() {
     let first = line_of(r#""widget": {"#);
     let last = line_of(r#""class": "Personne""#) + 1;
     let JsonError { line, message, .. } = json_error(&text);
-    assert!(message.contains("`send`"), "{message}");
+    assert!(message.contains("`data`"), "{message}");
     assert!(
         (first..=last).contains(&line),
         "line {line}, widget {first} to {last}"

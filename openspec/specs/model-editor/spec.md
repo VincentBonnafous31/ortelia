@@ -22,7 +22,7 @@ L'éditeur de modèles SHALL être l'application de design incluse dans Ortelia 
 - **THEN** `model.file` vaut `editor.model.json`, ce fichier a pour imports `ortelia:metamodel` et `ortelia:app`, et les sources `modele` et `application` n'ont pas de fichier
 
 ### Requirement: Disposition de l'éditeur
-La fenêtre de l'éditeur SHALL être partagée en deux, de haut en bas. En haut, la vue arbre `arbre`, à gauche, part de la racine avec trois niveaux dépliés ; la vue formulaire `proprietes`, à droite, n'a pas de classe déclarée. En bas, la vue table `problemes` montre le document des problèmes. L'arbre et la table des problèmes envoient sur le canal `selection`, que l'arbre et le formulaire reçoivent. L'arbre suit la sélection, actif à l'ouverture.
+La fenêtre de l'éditeur SHALL être partagée en deux, de haut en bas. En haut, la vue arbre `arbre`, à gauche, part de la racine avec deux niveaux dépliés : les packages, les présentations et la fenêtre sont repliés ; la vue formulaire `proprietes`, à droite, n'a pas de classe déclarée. En bas, la vue table `problemes` montre le document des problèmes. L'arbre et la table des problèmes envoient sur le canal `selection`, que l'arbre et le formulaire reçoivent. L'arbre suit la sélection, actif à l'ouverture.
 
 #### Scenario: Deux vues
 - **WHEN** on ouvre l'éditeur de modèles
@@ -41,7 +41,8 @@ Chaque nœud de l'arbre de l'éditeur SHALL dire le genre de son objet par son l
 
 #### Scenario: Deux premiers niveaux
 - **WHEN** on ouvre l'éditeur de modèles
-- **THEN** sous `Modèle`, l'arbre montre `Package : annuaire`, puis sous lui `Classe : Racine`, `Classe : Annuaire`, `Classe : Personne`, `Énuméré : SituationFamiliale` et `Type de donnée : TexteLong`, repliés
+- **THEN** sous `Modèle`, l'arbre montre `Package : annuaire`, replié
+- **THEN** une fois ce package déplié, il montre sous lui `Classe : Racine`, `Classe : Annuaire`, `Classe : Personne`, `Énuméré : SituationFamiliale` et `Type de donnée : TexteLong`, repliés
 
 #### Scenario: Espace de travail et types de base
 - **WHEN** on ouvre l'éditeur de modèles
@@ -448,11 +449,11 @@ L'éditeur SHALL montrer chaque import du modèle édité dans l'arbre, sous le 
 - **THEN** l'arbre montre `Import : ortelia:metamodel` avant `Package : annuaire`, avec l'icône `import`, et `annuaire/annuaire.model.json` a pour `imports` la liste `[{ "model": "ortelia:metamodel" }]`
 
 ### Requirement: Modèles importés dans l'éditeur
-`editor.model.json` SHALL déclarer la classe `ImportedModels`, de liste de contenance `models` de `Model`, et la référence de contenance obligatoire `imported` de `Workspace`, de type `ImportedModels`. L'arbre de l'éditeur SHALL montrer le nœud `Modèles importés` (`Imported models` en anglais), avec son icône, après les types de base, déplié à l'ouverture comme eux, et sous lui un modèle par fichier importé, déplié à l'ouverture comme le modèle édité, ses packages repliés. Ouvert sur `editor.model.json`, l'éditeur SHALL n'avoir aucune référence non résolue, aucune erreur de compilation, et proposer les classes du métamodèle dans les listes de types.
+`editor.model.json` SHALL déclarer la classe `ImportedModels`, de liste de contenance `models` de `Model`, et la référence de contenance obligatoire `imported` de `Workspace`, de type `ImportedModels`. L'arbre de l'éditeur SHALL montrer le nœud `Modèles importés` (`Imported models` en anglais), avec son icône, après les types de base, déplié à l'ouverture comme eux, et sous lui un modèle par fichier importé, replié. Ouvert sur `editor.model.json`, l'éditeur SHALL n'avoir aucune référence non résolue, aucune erreur de compilation, et proposer les classes du métamodèle dans les listes de types.
 
 #### Scenario: Éditeur ouvert sur son propre modèle
 - **WHEN** l'éditeur est ouvert sur une copie de `test-data` dont la source `modele` lit `editor.model.json`
-- **THEN** il n'y a aucune référence non résolue, aucune erreur de compilation, et l'arbre montre, sous `Modèles importés`, la ligne `Modèle (ortelia:metamodel)`, dépliée, la ligne repliée `Package : ortelia`, puis `Modèle (ortelia:app)` et son package
+- **THEN** il n'y a aucune référence non résolue, aucune erreur de compilation, et l'arbre montre, sous `Modèles importés`, les lignes repliées `Modèle (ortelia:metamodel)` et `Modèle (ortelia:app)`
 
 #### Scenario: Nœud vide
 - **WHEN** on ouvre l'éditeur de modèles, dont le modèle édité n'a pas d'import

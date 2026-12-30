@@ -333,6 +333,11 @@ pub struct ContentTableDef {
     /// and a single concrete class. Without effect in the form of an object contained.
     #[serde(default, rename = "rowPer")]
     pub row_per: Option<String>,
+    /// `true`: a double click on a row sends its object on the channel of the view (`send` of a
+    /// `Form`), and an object of this list received by a form is shown in its own form, not by this
+    /// table. By default, an object received is shown by the form that has a row for it.
+    #[serde(default, rename = "openRows")]
+    pub open_rows: bool,
 }
 
 /// The options of the form of a content.
@@ -744,6 +749,8 @@ pub enum CheckedContentWidget {
         row_per: Option<RefId>,
         /// `true`: its cells are texts, edited in the form of their row.
         texts: bool,
+        /// `true`: its rows open, and do not stand for their objects.
+        open_rows: bool,
     },
     /// In columns of the table of the object that holds them, for a list of a single concrete
     /// class: one column per object that `by`, a single non-containment reference of this
@@ -1362,6 +1369,7 @@ impl FormChecker<'_, '_> {
                             widget,
                             FieldWidget::ContentWithForm(both) if !both.edit_in_table
                         ),
+                        open_rows: table.open_rows,
                     });
                 }
                 if let Some(tree) = widget.tree() {

@@ -997,8 +997,8 @@ fn design_menu_bar() {
     harness.snapshot("design_menu_bar");
 }
 
-/// Scenario "Table des présentations inchangée" (`ui-snapshots`): the boxes of the classes, and the
-/// form of the row selected.
+/// Scenario "Table des présentations inchangée" (`ui-snapshots`): a box per section, and the presentations
+/// in the tree.
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
@@ -1006,12 +1006,9 @@ fn design_menu_bar() {
 )]
 fn design_presentations() {
     let _lock = lock_app_tests();
-    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let builder = snapshot_harness().with_size([1120.0, 900.0]);
     let (_dir, mut harness) = crate::tests::design::in_design(builder);
-    crate::tests::design::select_in_design(
-        &mut harness.state_mut().state,
-        "Présentation : Personne",
-    );
+    crate::tests::design::select_in_design(&mut harness.state_mut().state, "Présentations");
     harness.run();
     harness.snapshot("design_presentations");
 }

@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.59`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.60`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.58"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.58` et `0.59`
+- **WHEN** `app.json` déclare `"formatVersion": "0.59"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.59` et `0.60`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -465,11 +465,11 @@ Le widget d'une vue SHALL pouvoir déclarer un canal d'envoi (`send`), le nom d'
 - **THEN** la lecture réussit, et le widget n'a ni canal d'envoi ni canal de réception
 
 ### Requirement: Envoi et réception selon le widget
-Les widgets `Table` et `Tree` SHALL accepter `send` et `receive`. Le widget `Form` SHALL accepter `receive`, et MUST NOT avoir de `send`. Le widget `Empty` MUST NOT avoir de `send` ni de `receive`. La vue MUST NOT avoir de clé `send` ni `receive` : ses canaux sont ceux de son widget. Sinon, la lecture échoue avec une erreur qui cite la clé.
+Les widgets `Table`, `Tree` et `Form` SHALL accepter `send` et `receive`. Une table et un arbre envoient leur sélection à chaque changement ; un formulaire envoie l'objet d'une ligne que l'on ouvre dans une table qui déclare `openRows` (voir « Objet d'une ligne ouvert » de `form-contents`). Le widget `Empty` MUST NOT avoir de `send` ni de `receive`. La vue MUST NOT avoir de clé `send` ni `receive` : ses canaux sont ceux de son widget. Sinon, la lecture échoue avec une erreur qui cite la clé.
 
 #### Scenario: Formulaire qui envoie
 - **WHEN** le widget formulaire de la vue `proprietes` déclare `"send": "personne"`
-- **THEN** la lecture échoue avec une erreur qui cite `send`
+- **THEN** la lecture réussit, et le widget de `proprietes` envoie sur `personne`
 
 #### Scenario: Widget vide qui reçoit
 - **WHEN** le widget `Empty` d'une vue déclare `"receive": ["personne"]`
@@ -1987,3 +1987,14 @@ Les widgets `ContentTable` et `ContentTree`, seuls ou dans la clé `viewer` d'un
 #### Scenario: Place inconnue
 - **WHEN** la clé `buttons` vaut `right`
 - **THEN** la lecture échoue avec une erreur qui cite `right`
+
+### Requirement: Lignes qui s'ouvrent
+Le widget `ContentTable`, seul ou dans la clé `viewer` d'un `ContentWithForm`, SHALL accepter une clé facultative `openRows`, un booléen, faux par défaut : ses lignes s'ouvrent (voir « Objet d'une ligne ouvert » de `form-contents`). Elle SHALL être acceptée que les vues formulaires aient un canal d'envoi ou non : une présentation sert à plusieurs vues. Le widget `ContentTree` MUST NOT l'avoir.
+
+#### Scenario: Table dont les lignes s'ouvrent
+- **WHEN** un champ de contenu a pour widget `{ "_type_": "ContentTable", "openRows": true }`
+- **THEN** la vérification réussit
+
+#### Scenario: Arbre dont les lignes s'ouvrent
+- **WHEN** un champ de contenu a pour widget `{ "_type_": "ContentTree", "openRows": true }`
+- **THEN** la lecture échoue avec une erreur qui cite `openRows`

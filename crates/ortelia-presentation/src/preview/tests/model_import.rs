@@ -185,6 +185,7 @@ fn only_on_the_model() {
     let (_dir, mut state) = directory();
     let design = editor(&mut state);
     design.prepare();
+    crate::tests::model_editor::unfold(design, "Package : annuaire");
     let on = |label: &str| menu(design, label).iter().any(|line| line == ENTRY);
     assert!(on(MODEL));
     for label in [
@@ -430,7 +431,7 @@ fn file_of_a_list() {
 fn configuration_without_model() {
     let (_dir, folder) = stock();
     fs::write(folder.join("a.json"), r#"{ "nom": "a" }"#).expect("written");
-    let app = r#"{ "formatVersion": "0.59", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
+    let app = r#"{ "formatVersion": "0.60", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     fs::write(folder.join("app.json"), app).expect("written");
     let mut state = AppState::open(&folder.join("app.json"));

@@ -799,6 +799,19 @@ fn channels(state: &AppState, id: &str) -> (Json, Json) {
     (widget["send"].clone(), widget["receive"].clone())
 }
 
+/// Scenario "Canal choisi" (`configuration-editor`), in the form of the view in the window of design.
+#[test]
+fn channel_of_a_form_chosen() {
+    let (_dir, mut state) = directory();
+    assert_eq!(channels(&state, "proprietes").0, Json::Null);
+    editor(&mut state).prepare();
+    crate::tests::config_paths::select_view(editor(&mut state), "proprietes");
+    crate::tests::model_editor::choose(editor(&mut state), "Canal envoyé", "Canal : personne");
+    crate::tests::config_paths::applied(&mut state);
+    assert_eq!(reasons(&mut state), [""; 0]);
+    assert_eq!(channels(&state, "proprietes").0, json!("personne"));
+}
+
 /// Scenario "Sens unique gardé".
 #[test]
 fn other_channels_kept() {
@@ -872,6 +885,57 @@ fn channel_created_then_removed() {
     }
     flip(&mut state, "arbre");
     assert_eq!(selections(&state, "arbre").0, ["À part"]);
+}
+
+/// Scenario "Formulaire partagé" (`view-configuration`): a form without channel only receives the
+/// selection that a table shares with it.
+#[test]
+fn form_shared_with_a_table() {
+    let (_dir, mut state) = directory();
+    configure(&mut state, |json| {
+        json.as_object_mut().expect("an object").remove("channels");
+        for view in ["arbre", "personnes", "proprietes"] {
+            let widget = widget_of(json, view).as_object_mut().expect("an object");
+            widget.remove("send");
+            widget.remove("receive");
+        }
+    });
+    flip(&mut state, "personnes");
+    let form = SharedWith::View("proprietes".into());
+    share(&mut state, "personnes", form);
+    apply(&mut state, "personnes");
+    let receive = json!(["selection"]);
+    assert_eq!(
+        channels(&state, "personnes"),
+        (json!("selection"), receive.clone())
+    );
+    assert_eq!(channels(&state, "proprietes"), (Json::Null, receive));
+}
+
+/// Scenario "Formulaire qui envoie" (`view-configuration`): it still sends, on the channel chosen.
+#[test]
+fn form_that_sends_configured() {
+    let (_dir, mut state) = directory();
+    configure(&mut state, |json| {
+        json["channels"] = json!([{ "id": "personne" }, { "id": "autre" }]);
+        widget_of(json, "arbre")["send"] = json!("autre");
+        widget_of(json, "arbre")["receive"] = json!(["autre"]);
+        widget_of(json, "proprietes")["send"] = json!("personne");
+    });
+    assert_eq!(reasons(&mut state), [""; 0]);
+    flip(&mut state, "proprietes");
+    assert_eq!(
+        selections(&state, "proprietes").1,
+        "Partagée avec personnes"
+    );
+    type_id(&mut state, "proprietes", "fiche");
+    apply(&mut state, "proprietes");
+    let on = |channel: &str| (json!(channel), json!([channel]));
+    assert_eq!(channels(&state, "fiche"), on("personne"));
+    flip(&mut state, "fiche");
+    share(&mut state, "fiche", SharedWith::Channel("autre".into()));
+    apply(&mut state, "fiche");
+    assert_eq!(channels(&state, "fiche"), on("autre"));
 }
 
 /// A selection in progress that the new kind does not propose is chosen again; one whose view

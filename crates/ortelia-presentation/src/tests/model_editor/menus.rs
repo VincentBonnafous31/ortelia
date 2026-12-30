@@ -6,7 +6,8 @@ use super::*;
 /// creations, a separator, then the deletion.
 #[test]
 fn menu_of_a_class() {
-    let state = open_editor();
+    let mut state = open_editor();
+    unfold(&mut state, "Package : annuaire");
     assert_eq!(
         menu(&state, "Classe : Personne"),
         [

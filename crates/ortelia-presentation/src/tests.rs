@@ -23,6 +23,7 @@ pub(crate) mod links;
 pub(crate) mod list_sizes;
 mod menu_editor;
 pub(crate) mod model_editor;
+mod open_rows;
 pub(crate) mod presentation_editor;
 mod row_form;
 mod row_per;

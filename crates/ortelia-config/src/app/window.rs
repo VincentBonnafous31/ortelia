@@ -190,12 +190,13 @@ pub enum Widget {
 }
 
 impl Widget {
-    /// The channel on which the widget sends its events, if any: only a table or a tree sends.
+    /// The channel on which the widget sends its events, if any: none for an empty view.
     pub fn send(&self) -> Option<&str> {
         match self {
             Widget::Table(table) => table.send.as_deref(),
             Widget::Tree(tree) => tree.send.as_deref(),
-            Widget::Empty(_) | Widget::Form(_) => None,
+            Widget::Form(form) => form.send.as_deref(),
+            Widget::Empty(_) => None,
         }
     }
 
@@ -355,6 +356,10 @@ pub struct FormWidget {
     /// per attribute. Without it, the form of the class of the object shown.
     #[serde(default)]
     pub class: Option<String>,
+    /// The channel on which the form sends the object of a row opened by a double-click, in a
+    /// table of one of its contents. If it receives this channel too, it shows the object.
+    #[serde(default)]
+    pub send: Option<String>,
     /// The channels whose events the form receives: it shows the selected object, if only one.
     #[serde(default)]
     pub receive: Vec<String>,

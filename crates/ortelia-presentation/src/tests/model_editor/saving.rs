@@ -145,7 +145,8 @@ fn plain(state: &AppState, label: &str) -> String {
 /// Scenario "Genres distingués".
 #[test]
 fn kinds_told_apart() {
-    let state = open_editor();
+    let mut state = open_editor();
+    unfold(&mut state, "Package : annuaire");
     let icons: Vec<String> = [
         "Espace de travail",
         "Modèle",
