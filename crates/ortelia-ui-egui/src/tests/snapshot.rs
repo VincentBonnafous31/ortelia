@@ -10,7 +10,9 @@
 //! in the same package, it sees the private items (`OrteliaApp`, `draw_main_window`).
 
 use egui_kittest::{Harness, HarnessBuilder, OsThreshold, SnapshotError, SnapshotOptions};
-use ortelia_presentation::{ImageChooserIntent, ImageTab, Intent, LibraryIntent, TableIntent};
+use ortelia_presentation::{
+    Color, ImageChooserIntent, ImageTab, Intent, LibraryIntent, TableIntent,
+};
 
 use crate::tests::{directory, field_intent, lock_app_tests, open_failed, recorder_of, show};
 use crate::*;
@@ -1013,6 +1015,38 @@ fn design_presentations() {
     harness.snapshot("design_presentations");
 }
 
+/// The styles, and the palette of a colour, its other colours unfolded.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn design_palette() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 640.0]);
+    let (_dir, mut harness) = crate::tests::design::palette_of_a_style(builder, None);
+    let others = "Autre couleur…";
+    egui_kittest::kittest::Queryable::get_by_label(&harness, others).click();
+    harness.run();
+    harness.run();
+    harness.snapshot("design_palette");
+}
+
+/// The colours of the cells of a table whose form has colour fields.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn table_colors() {
+    let _lock = lock_app_tests();
+    let state = crate::cell_style::tests::table_of_colors();
+    let builder = snapshot_harness().with_size([900.0, 300.0]);
+    let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.snapshot("table_colors");
+}
+
 /// Scenario "Trait dans un groupe": the element held is dimmed, and the line of its place starts at
 /// the indent of the fields of the group.
 #[test]
@@ -1139,7 +1173,7 @@ fn design_icon_library() {
     let (_dir, mut harness) = crate::image_chooser::tests::icons_open(builder);
     for intent in [
         ImageChooserIntent::ShowTab(ImageTab::Library),
-        ImageChooserIntent::Library(LibraryIntent::Color(5)),
+        ImageChooserIntent::Library(LibraryIntent::Color(Color([0xd9, 0x69, 0x1e]))),
         ImageChooserIntent::Library(LibraryIntent::Background(2)),
         ImageChooserIntent::Click { cell: 7 },
     ] {

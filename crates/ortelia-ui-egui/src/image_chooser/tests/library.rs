@@ -2,7 +2,7 @@
 //! of the dialog, and the images released when it closes.
 
 use egui::Rect;
-use ortelia_presentation::{ImageTab, LibraryIntent};
+use ortelia_presentation::{Color, ImageTab, LibraryIntent};
 
 use super::*;
 
@@ -74,7 +74,7 @@ fn settings() {
     for (name, intent) in [
         (
             "rouge",
-            ImageChooserIntent::Library(LibraryIntent::Color(6)),
+            ImageChooserIntent::Library(LibraryIntent::Color(Color([0xd6, 0x45, 0x45]))),
         ),
         (
             "Disque",

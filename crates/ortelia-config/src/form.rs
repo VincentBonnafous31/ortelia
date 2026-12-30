@@ -233,6 +233,9 @@ pub enum FieldWidget {
     DateField(DateFieldDef),
     /// A date and a time.
     DateTimeField(DateFieldDef),
+    /// A colour, for a text that holds its code, as in CSS: a swatch, which opens a palette, then
+    /// the code. The tables that show the attribute in read-only cells have the swatch too.
+    ColorField(NoOptions),
     /// A table of the objects of a list of contained objects, one row per object. The columns of a
     /// class are those of the section `table` of its presentation, as in a table of the window, or
     /// else the fields of its form; then its contents with the widget `ContentColumns`. Two fields
@@ -461,6 +464,7 @@ impl FieldWidget {
             FieldWidget::RadioGroup(_) => "RadioGroup",
             FieldWidget::DateField(_) => "DateField",
             FieldWidget::DateTimeField(_) => "DateTimeField",
+            FieldWidget::ColorField(_) => "ColorField",
             FieldWidget::ContentTable(_) => "ContentTable",
             FieldWidget::ContentColumns(_) => "ContentColumns",
             FieldWidget::ContentForm(_) => "ContentForm",
@@ -532,6 +536,26 @@ pub struct CheckedGrid {
     /// The weight of each column, finite and positive or zero.
     pub grow: Vec<f32>,
     pub elements: Vec<CheckedElement>,
+}
+
+impl CheckedGrid {
+    /// The field that shows `shown`, the first one, groups and tabs included, with the conditions
+    /// of these groups and its own.
+    pub fn field_of(&self, shown: Shown) -> Option<(&CheckedField, Vec<&CheckedCondition>)> {
+        self.elements.iter().find_map(|element| match element {
+            CheckedElement::Field(field) if field.shown == shown => {
+                Some((field, field.visible.iter().collect()))
+            }
+            CheckedElement::Group { visible, .. } | CheckedElement::Tabs { visible, .. } => {
+                let found = (element.grids().into_iter()).find_map(|grid| grid.field_of(shown));
+                found.map(|(field, mut conditions)| {
+                    conditions.extend(visible);
+                    (field, conditions)
+                })
+            }
+            _ => None,
+        })
+    }
 }
 
 /// An element of a form, checked.
@@ -666,6 +690,7 @@ pub enum CheckedWidget {
     /// `None`: the default pattern of the language.
     Date(Option<DatePattern>),
     DateTime(Option<DatePattern>),
+    Color,
 }
 
 impl CheckedField {
@@ -724,7 +749,9 @@ pub fn accepts_link(widget: &CheckedWidget, reference: &Reference) -> bool {
 /// the check and for its test against [`default_widget`].
 pub fn accepts(widget: &CheckedWidget, attr_type: AttrType) -> bool {
     match widget {
-        CheckedWidget::TextField | CheckedWidget::TextArea { .. } => attr_type == AttrType::String,
+        CheckedWidget::TextField | CheckedWidget::TextArea { .. } | CheckedWidget::Color => {
+            attr_type == AttrType::String
+        }
         CheckedWidget::NumberField => matches!(attr_type, AttrType::Int | AttrType::Float),
         CheckedWidget::CheckBox => attr_type == AttrType::Boolean,
         CheckedWidget::ComboBox | CheckedWidget::RadioGroup => {
@@ -1656,6 +1683,7 @@ impl FormChecker<'_, '_> {
             FieldWidget::DateTimeField(date) => {
                 CheckedWidget::DateTime(pattern(self, &date.format, true)?)
             }
+            FieldWidget::ColorField(_) => CheckedWidget::Color,
             FieldWidget::ContentTable(_)
             | FieldWidget::ContentColumns(_)
             | FieldWidget::ContentForm(_)

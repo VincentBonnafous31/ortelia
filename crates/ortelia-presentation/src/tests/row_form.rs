@@ -26,7 +26,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 /// tree shows the root, the items and their parts; the root is selected. `part`: the first part
 /// of the second item.
 fn application(part: Json) -> (TempDir, AppState) {
-    let app = json!({ "formatVersion": "0.61", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.62", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "ElementLabel", "element": "Item.parts",
               "texts": [ { "lang": "fr", "text": "Pièces" } ] },

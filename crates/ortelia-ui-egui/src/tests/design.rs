@@ -858,6 +858,57 @@ fn table_of_the_actions() {
     assert!(cell(&harness, "Ctrl+N1").is_some());
 }
 
+/// The window of design on the styles `discret`, with colours, and `alerte`, without; the palette of
+/// the background of the second one is open.
+pub(crate) fn palette_of_a_style(
+    builder: egui_kittest::HarnessBuilder<OrteliaApp>,
+    size: Option<(f32, f32)>,
+) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
+    let edit = |dir: &tempfile::TempDir| {
+        edited(dir, "app.json", |app| {
+            app["styles"]["items"] = json!([
+                { "name": "discret", "color": "#808080", "backgroundColor": "#2f9a57" },
+                { "name": "alerte" } ]);
+        });
+    };
+    let (dir, mut harness) = in_design_of(builder, edit, size);
+    select_in_design(&mut harness.state_mut().state, "Styles");
+    harness.run();
+    let window = design_window(&harness);
+    let swatches: Vec<_> = window
+        .query_all_by_role_and_label(Role::Button, "Palette")
+        .collect();
+    // Two styles, each with the colour of its text and that of its background.
+    assert_eq!(swatches.len(), 4);
+    let last = swatches[3].rect().center();
+    click_at(&mut harness, last);
+    harness.run();
+    (dir, harness)
+}
+
+/// Scenario "Couleur prise dans la palette" (`configuration-editor`).
+#[test]
+fn background_taken_in_the_palette() {
+    let _lock = lock_app_tests();
+    let builder = Harness::builder().with_size([1400.0, 900.0]);
+    let (_dir, mut harness) = palette_of_a_style(builder, Some((1300.0, 850.0)));
+    let choice = harness.get_by_role_and_label(Role::RadioButton, "rouge clair");
+    let place = choice.rect().center();
+    click_at(&mut harness, place);
+    harness.run();
+    assert!(!egui::Popup::is_any_open(&harness.ctx));
+    let state = &harness.state().state;
+    let light_red = (state.texts().palette.rows()[0].iter())
+        .find(|named| named.name == "rouge clair")
+        .expect("in the palette");
+    let code = light_red.color.to_string();
+    let shown = design_window(&harness)
+        .query_all_by_role(Role::TextInput)
+        .filter(|field| field.value().as_deref() == Some(&code[..]))
+        .count();
+    assert_eq!(shown, 1);
+}
+
 /// Scenario "Règle montrée d'un clic" (`presentation-editor`): the settings of the rule are beside
 /// the table, and nothing opens.
 #[test]

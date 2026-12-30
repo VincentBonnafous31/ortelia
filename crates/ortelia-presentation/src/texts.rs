@@ -374,6 +374,25 @@ pub enum Message<'a> {
     NextMonth,
     CalendarMonth,
     CalendarYear,
+    /// A colour of the palette, by its identifier.
+    ColorName {
+        id: &'a str,
+    },
+    /// A tint of the colour `name`.
+    ColorLight {
+        name: &'a str,
+    },
+    ColorDark {
+        name: &'a str,
+    },
+    /// The names, for the accessibility and in tooltips, of the parts of a colour field: its
+    /// swatch, then its square and its bar.
+    ColorOpen,
+    ColorShade,
+    ColorHue,
+    /// The buttons under the palette.
+    ColorOther,
+    ColorNone,
     /// The name, for the accessibility, of the empty entry of a list.
     NoValue,
     /// The entries of a list of a boolean value (`true`, `false`): the value of a typed comparison
@@ -627,6 +646,14 @@ impl Message<'_> {
             Message::NextMonth => "calendar-next-month",
             Message::CalendarMonth => "calendar-month",
             Message::CalendarYear => "calendar-year",
+            Message::ColorName { .. } => "color-name",
+            Message::ColorLight { .. } => "color-light",
+            Message::ColorDark { .. } => "color-dark",
+            Message::ColorOpen => "color-open",
+            Message::ColorShade => "color-shade",
+            Message::ColorHue => "color-hue",
+            Message::ColorOther => "color-other",
+            Message::ColorNone => "color-none",
             Message::NoValue => "choice-none",
             Message::ValueTrue => "value-true",
             Message::ValueFalse => "value-false",
@@ -727,6 +754,12 @@ impl Message<'_> {
             Message::ValidationBannerLine { feature, message } => {
                 args.set("feature", feature);
                 args.set("message", message);
+            }
+            Message::ColorName { id } => {
+                args.set("id", id);
+            }
+            Message::ColorLight { name } | Message::ColorDark { name } => {
+                args.set("name", name);
             }
             Message::UnresolvedLink { identifier } => {
                 args.set("identifier", identifier);
@@ -887,6 +920,11 @@ impl Message<'_> {
             | Message::NextMonth
             | Message::CalendarMonth
             | Message::CalendarYear
+            | Message::ColorOpen
+            | Message::ColorShade
+            | Message::ColorHue
+            | Message::ColorOther
+            | Message::ColorNone
             | Message::NoValue
             | Message::ValueTrue
             | Message::ValueFalse

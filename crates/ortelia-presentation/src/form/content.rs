@@ -676,24 +676,6 @@ fn table_features(app: &CheckedApp, model: &Model, set: SetId, class: ClassId) -
     found
 }
 
-/// The field of `grid` that shows `shown`, the first one, groups and tabs included, with the
-/// conditions of these groups and its own.
-fn field_of(grid: &CheckedGrid, shown: Shown) -> Option<(CheckedField, Vec<&CheckedCondition>)> {
-    grid.elements.iter().find_map(|element| match element {
-        CheckedElement::Field(field) if field.shown == shown => {
-            Some((field.clone(), field.visible.iter().collect()))
-        }
-        CheckedElement::Group { visible, .. } | CheckedElement::Tabs { visible, .. } => {
-            let found = (element.grids().into_iter()).find_map(|grid| field_of(grid, shown));
-            found.map(|(field, mut conditions)| {
-                conditions.extend(visible);
-                (field, conditions)
-            })
-        }
-        _ => None,
-    })
-}
-
 impl Builder<'_, '_> {
     /// Adds the fields and the content fields of `checked` to `form`, groups and tabs flattened,
     /// each with `conditions` and its own condition.
@@ -774,13 +756,14 @@ impl Builder<'_, '_> {
     ) {
         let first = form.fields.len();
         for column in columns {
-            let (mut field, visible) = field_of(checked, column.shown).unwrap_or_else(|| {
-                let widget = default_widget_of(self.model, column.shown);
-                (
-                    CheckedField::with_defaults(column.shown, widget),
-                    Vec::new(),
-                )
-            });
+            let (mut field, visible) = match checked.field_of(column.shown) {
+                Some((field, visible)) => (field.clone(), visible),
+                None => {
+                    let widget = default_widget_of(self.model, column.shown);
+                    let field = CheckedField::with_defaults(column.shown, widget);
+                    (field, Vec::new())
+                }
+            };
             if let (Some(format), CheckedWidget::Date(pattern) | CheckedWidget::DateTime(pattern)) =
                 (&column.format, &mut field.widget)
             {

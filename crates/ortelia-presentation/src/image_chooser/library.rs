@@ -13,6 +13,7 @@ use crate::UiTexts;
 use crate::form::next_number;
 use crate::icon_names::{IconName, IconNames, words};
 use crate::images::FileImage;
+use crate::palette::NamedColor;
 use crate::texts::TextLanguage;
 
 /// The backgrounds offered, in the order shown.
@@ -44,7 +45,7 @@ impl Default for LibrarySettings {
 pub enum LibraryIntent {
     /// 0 for all the themes.
     Theme(usize),
-    Color(usize),
+    Color(Color),
     /// The text of the field of the colour.
     ColorCode(String),
     Background(usize),
@@ -102,9 +103,9 @@ impl LibraryTab {
             LibraryIntent::Theme(place) if place <= self.names.themes.len() => {
                 self.settings.theme = place.checked_sub(1);
             }
-            LibraryIntent::Color(place) if place < COLORS.len() => {
-                (_, self.settings.color) = COLORS[place];
-                self.code = self.settings.color.to_string();
+            LibraryIntent::Color(color) => {
+                self.settings.color = color;
+                self.code = color.to_string();
             }
             LibraryIntent::ColorCode(code) => {
                 if let Some(color) = Color::parse(&code) {
@@ -115,7 +116,7 @@ impl LibraryTab {
             LibraryIntent::Background(place) if place < BACKGROUNDS.len() => {
                 self.settings.background = BACKGROUNDS[place];
             }
-            LibraryIntent::Theme(_) | LibraryIntent::Color(_) | LibraryIntent::Background(_) => {}
+            LibraryIntent::Theme(_) | LibraryIntent::Background(_) => {}
         }
         if self.settings.theme != former.theme {
             self.filter(filter);
@@ -188,8 +189,7 @@ pub struct ImageLibraryRef<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImageColor<'a> {
     pub name: &'a str,
-    /// Red, green, blue.
-    pub rgb: [u8; 3],
+    pub color: Color,
     /// `true` for the colour of the images.
     pub selected: bool,
 }
@@ -219,9 +219,9 @@ impl<'a> ImageLibraryRef<'a> {
     /// The colours offered.
     pub fn colors(&self) -> impl Iterator<Item = ImageColor<'a>> + use<'a> {
         let tab = self.tab;
-        (COLORS.iter().zip(&tab.names.colors)).map(|((_, color), name)| ImageColor {
+        (self.texts.palette.plain().iter()).map(|NamedColor { name, color }| ImageColor {
             name,
-            rgb: color.0,
+            color: *color,
             selected: *color == tab.settings.color,
         })
     }

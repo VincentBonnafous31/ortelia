@@ -67,6 +67,7 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - Le premier champ prend le focus une fois par ouverture (numéro donné par la présentation), hors de la passe de mesure (`is_sizing_pass`), où les widgets sont désactivés.
 - Une infobulle ne peut pas contenir de `ScrollArea` : egui la ferme au premier tour de molette. Un long texte va dans un `Popup`.
 - Le calendrier est un `Popup` en `IgnoreClicks`, dont le clic dehors est détecté à part : sinon, un clic dans une de ses listes, autre popup, le fermerait. Le `DatePickerButton` d'egui_extras est écarté : ses textes sont en anglais dans la bibliothèque.
+- La palette d'un champ de couleur (module `color_field`) est un `Popup` ordinaire, dont l'état reste dans la mémoire d'egui, comme celui d'une liste déroulante. Le sélecteur de couleur d'egui est écarté pour la même raison que son calendrier. Un curseur tenu sans bouger n'émet rien : une intention par image redessinerait sans fin.
 
 ## Menus et raccourcis (modules `menu`, `actions`)
 

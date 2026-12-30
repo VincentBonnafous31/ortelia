@@ -127,6 +127,32 @@ calendar-previous-month = Mois précédent
 calendar-next-month = Mois suivant
 calendar-month = Mois
 calendar-year = Année
+# The colours of the palette of a colour field, and their tints.
+color-name = { $id ->
+    [blue] bleu
+    [cyan] cyan
+    [green] vert
+    [olive] olive
+    [ochre] ocre
+    [orange] orange
+    [red] rouge
+    [pink] rose
+    [purple] violet
+    [brown] brun
+    [grey] gris
+    [white] blanc
+    [silver] argent
+    [charcoal] anthracite
+   *[black] noir
+}
+color-light = { $name } clair
+color-dark = { $name } foncé
+# The parts of a colour field: its swatch, the square and the bar of the other colours, the buttons.
+color-open = Palette
+color-shade = Saturation et luminosité
+color-hue = Teinte
+color-other = Autre couleur…
+color-none = Aucune
 # The name, for the accessibility, of the empty entry of a list, which removes the value.
 choice-none = Aucune valeur
 value-true = vrai

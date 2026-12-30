@@ -2313,6 +2313,20 @@
           ]
         },
         {
+          "description": "A colour, for a text that holds its code, as in CSS: a swatch, which opens a palette, then\nthe code. The tables that show the attribute in read-only cells have the swatch too.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ColorField"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        },
+        {
           "description": "A table of the objects of a list of contained objects, one row per object. The columns of a\nclass are those of the section `table` of its presentation, as in a table of the window, or\nelse the fields of its form; then its contents with the widget `ContentColumns`. Two fields\nof the same property, or of the same declared label, share a column.",
           "type": "object",
           "properties": {

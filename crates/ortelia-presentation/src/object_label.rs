@@ -221,6 +221,7 @@ impl ObjectLabels {
                         class,
                         Feature::Attribute(attr),
                     )),
+                    is_color: false,
                 },
             },
             Shown::Link(reference) => ShownFormat::Link(reference),

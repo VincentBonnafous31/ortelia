@@ -1,18 +1,6 @@
-# The names of the library of icons (ortelia:icons): of its colours, of its themes, and of its icons,
+# The names of the library of icons (ortelia:icons): of its themes, and of its icons,
 # with the other words by which the filter finds them. Two icons never have the same name, nor names
 # that give the same file. A letter joined to another (œ) has a keyword in separate letters.
-
-icon-color-blue = blue
-icon-color-cyan = cyan
-icon-color-green = green
-icon-color-olive = olive
-icon-color-ochre = ochre
-icon-color-orange = orange
-icon-color-red = red
-icon-color-pink = pink
-icon-color-purple = purple
-icon-color-brown = brown
-icon-color-grey = grey
 
 icon-theme-people = People
 icon-person = person

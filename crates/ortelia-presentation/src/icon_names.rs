@@ -29,8 +29,6 @@ const KEYWORDS: &str = "keywords";
 /// The library of icons, named in one language.
 #[derive(Debug)]
 pub(crate) struct IconNames {
-    /// The colours offered, in the order of [`library::COLORS`].
-    pub(crate) colors: Vec<String>,
     /// The themes, in the order of the library.
     pub(crate) themes: Vec<String>,
     /// The icons of all the themes, in the same order.
@@ -83,9 +81,6 @@ impl IconNames {
             }
         }
         IconNames {
-            colors: (library::COLORS.iter())
-                .map(|(id, _)| name(format!("icon-color-{id}")))
-                .collect(),
             themes: (themes.iter())
                 .map(|theme| name(format!("icon-theme-{}", theme.id)))
                 .collect(),

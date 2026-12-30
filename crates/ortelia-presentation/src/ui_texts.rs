@@ -1,6 +1,7 @@
 //! The fixed texts of the interface in the language chosen, looked up once per language.
 
 use crate::layout_editor::ArrangeTexts;
+use crate::palette::Palette;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::view_config::ViewConfigTexts;
 
@@ -96,6 +97,13 @@ pub struct UiTexts {
     pub next_month: String,
     pub calendar_month: String,
     pub calendar_year: String,
+    /// The colours that a colour field offers, and the names of what surrounds them.
+    pub palette: Palette,
+    pub color_open: String,
+    pub color_shade: String,
+    pub color_hue: String,
+    pub color_other: String,
+    pub color_none: String,
     /// The name of the empty entry of a list, which removes the value.
     pub no_value: String,
     /// The entries of the list of a boolean value of a condition: `vrai`, `faux`.
@@ -220,6 +228,12 @@ impl UiTexts {
             next_month: text(Message::NextMonth),
             calendar_month: text(Message::CalendarMonth),
             calendar_year: text(Message::CalendarYear),
+            palette: Palette::new(catalog, language),
+            color_open: text(Message::ColorOpen),
+            color_shade: text(Message::ColorShade),
+            color_hue: text(Message::ColorHue),
+            color_other: text(Message::ColorOther),
+            color_none: text(Message::ColorNone),
             no_value: text(Message::NoValue),
             value_true: text(Message::ValueTrue),
             value_false: text(Message::ValueFalse),

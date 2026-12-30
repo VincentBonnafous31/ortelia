@@ -37,7 +37,7 @@ fn labels(model: &Model, labels: &[(&str, &str, &str)]) -> Labels {
         .collect();
     let labels = labels.join(", ");
     let text = format!(
-        r#"{{ "formatVersion": "0.61", "id": "a", "name": "A", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.62", "id": "a", "name": "A", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "actions": {{}},
                  "labels": {{ "languages": [{{ "code": "fr" }}, {{ "code": "en" }}],
                      "items": [ {labels} ] }},
                  "model": {{ "file": "m.model.json", "root": "Racine" }},

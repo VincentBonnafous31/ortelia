@@ -1,7 +1,7 @@
 //! The columns of a table view: those of each class of its rows. Two classes share the column of
 //! their properties of the same name, where each row shows the property of its class.
 
-use ortelia_config::{Align, CheckedApp, CheckedColumn, CheckedTable, SetId, Shown};
+use ortelia_config::{Align, CheckedApp, CheckedColumn, CheckedTable, CheckedWidget, SetId, Shown};
 use ortelia_model::metamodel::{AttrType, ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Feature;
@@ -285,16 +285,22 @@ fn column(
     for (class, spec) in specs {
         places[class.index()] = Some(sources.len());
         let attribute = spec.shown.attribute();
+        let attr_type = attribute.map(|attr| model.attribute(attr).attr_type());
+        // A text, as the form of the class shows it.
+        let form = (set.filter(|_| attr_type == Some(AttrType::String)))
+            .and_then(|set| app.form_of(model, set, class));
+        let field = form.and_then(|form| form.field_of(spec.shown));
         sources.push(Source {
             class,
             shown: spec.shown,
-            attr_type: attribute.map(|attr| model.attribute(attr).attr_type()),
+            attr_type,
             format: ValueFormat {
                 conventions: Conventions::English,
                 // `None`: the default pattern of the language, chosen by the format.
                 pattern: spec.format,
                 literals: Vec::new(),
                 texts: Vec::new(),
+                is_color: field.is_some_and(|(field, _)| field.widget == CheckedWidget::Color),
             },
             hide_value: spec.hide_value,
         });

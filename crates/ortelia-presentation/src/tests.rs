@@ -3,6 +3,7 @@
 
 mod action_editor;
 mod analysis;
+mod colors;
 pub(crate) mod column_icon;
 mod condition;
 pub(crate) mod config_paths;

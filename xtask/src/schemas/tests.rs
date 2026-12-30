@@ -586,6 +586,7 @@ fn polymorphic_elements_of_a_form() {
             "RadioGroup",
             "DateField",
             "DateTimeField",
+            "ColorField",
             "ContentTable",
             "ContentColumns",
             "ContentForm",
@@ -593,6 +594,10 @@ fn polymorphic_elements_of_a_form() {
             "ContentWithForm"
         ]
     );
+    // Scenario "Widget décrit": `ColorField` has no option.
+    let color = &definitions["FieldWidget"]["oneOf"][8];
+    assert_eq!(keys(color), ["_type_"]);
+    assert_eq!(color["additionalProperties"], false);
     // Scenarios "Widget `ContentTable`", "Widget `ContentColumns`" and "Widget
     // `ContentForm`": the keys of each, and no other.
     let widgets = definitions["FieldWidget"]["oneOf"].as_array();

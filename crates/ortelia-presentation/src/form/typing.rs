@@ -636,6 +636,7 @@ fn value_field(
             pattern: None,
             literals,
             texts: Vec::new(),
+            is_color: false,
         },
         typed: Some(typed),
         ..field.clone()

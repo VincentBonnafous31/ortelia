@@ -309,7 +309,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.61", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.62", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -391,16 +391,16 @@ fn actions_absent_or_in_a_list() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.61\"", "\"0.60\"")).expect_err("0.60");
+    let error = AppFile::parse(&VALID.replace("\"0.62\"", "\"0.61\"")).expect_err("0.61");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.60".into()
+            found: "0.61".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.60`") && message.contains("`0.61`"),
+        message.contains("`0.61`") && message.contains("`0.62`"),
         "{message}"
     );
 }
@@ -409,7 +409,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.61\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.62\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,

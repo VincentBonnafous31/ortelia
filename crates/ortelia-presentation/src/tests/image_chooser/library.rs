@@ -7,7 +7,7 @@ use ortelia_service::library::Background;
 use ortelia_service::test_apps::library_svg;
 
 use super::*;
-use crate::{FileImage, ImageLibraryRef, LibraryIntent};
+use crate::{Color, FileImage, ImageLibraryRef, LibraryIntent};
 
 // --- Helpers ---
 
@@ -46,13 +46,9 @@ fn code(state: &mut AppState, text: &str) {
 
 /// Chooses the colour, or the background, named `name`.
 fn color(state: &mut AppState, name: &str) {
-    let place = settings(state)
-        .colors()
-        .position(|color| color.name == name);
-    act(
-        state,
-        Act::Library(LibraryIntent::Color(place.expect("a colour"))),
-    );
+    let chosen = settings(state).colors().find(|color| color.name == name);
+    let chosen = chosen.expect("a colour").color;
+    act(state, Act::Library(LibraryIntent::Color(chosen)));
 }
 
 fn background(state: &mut AppState, name: &str) {
@@ -190,7 +186,7 @@ fn chooser_without_library() {
     state.dispatch(button(&state, person, PHOTO).expect("an active button"));
     for intent in [
         Act::ShowTab(ImageTab::Library),
-        Act::Library(LibraryIntent::Color(1)),
+        Act::Library(LibraryIntent::Color(Color::BLACK)),
         Act::Library(LibraryIntent::Theme(1)),
     ] {
         state.dispatch(Intent::ImageChooser(intent));

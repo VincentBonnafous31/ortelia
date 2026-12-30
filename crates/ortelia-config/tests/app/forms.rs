@@ -440,8 +440,23 @@ fn widget_suits_its_attribute() {
         ("situation", "ComboBox"),
         ("date_naissance", "DateField"),
         ("inscription", "DateTimeField"),
+        ("nom", "ColorField"),
     ] {
         checked_widget(path, &format!(r#"{{ "_type_": "{widget}" }}"#));
+    }
+    // Scenarios "Champ de couleur" and "Couleur pour un entier".
+    assert_eq!(
+        checked_widget("nom", r#"{ "_type_": "ColorField" }"#),
+        CheckedWidget::Color
+    );
+    let errors = form_errors(
+        "",
+        &field_with("nombre_enfants", r#"{ "_type_": "ColorField" }"#),
+    );
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let message = errors[0].to_string();
+    for part in ["nombre_enfants", "ColorField", "Int"] {
+        assert!(message.contains(part), "{part}: {message}");
     }
     // A situation in a number field: the name of the enum.
     assert!(matches!(

@@ -26,6 +26,7 @@
 mod calendar;
 mod cells;
 mod choosing;
+mod color;
 mod content;
 mod creation;
 mod editing;

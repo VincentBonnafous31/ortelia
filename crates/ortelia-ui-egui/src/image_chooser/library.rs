@@ -2,19 +2,13 @@
 //! to the filter, then, under the cells, the colours and their field, the backgrounds, and the
 //! origin of the icons, with their licences.
 
-use egui::{
-    Color32, ComboBox, Popup, PopupCloseBehavior, RichText, Role, ScrollArea, Sense, Stroke,
-    StrokeKind, TextEdit, Vec2, WidgetInfo, vec2,
-};
-use ortelia_presentation::{ImageColor, ImageLibraryRef, LibraryIntent, Severity};
+use egui::{ComboBox, Popup, PopupCloseBehavior, RichText, ScrollArea, TextEdit, Vec2, vec2};
+use ortelia_presentation::{ImageLibraryRef, LibraryIntent, Severity};
 
-use crate::form;
+use crate::{color_field, form};
 
 /// The width of the list of the themes.
 const THEME_WIDTH: f32 = 200.0;
-/// The side of a colour, and the space around it, where its frame is drawn when it is chosen.
-const SWATCH: f32 = 20.0;
-const SWATCH_MARGIN: f32 = 3.0;
 /// The width of the field of the colour: a code, and a little more.
 const CODE_WIDTH: f32 = 70.0;
 /// The place of the texts of the licences, and their size: 80 characters are as wide as it.
@@ -52,9 +46,9 @@ pub(super) fn draw_settings(ui: &mut egui::Ui, library: ImageLibraryRef<'_>) -> 
         let label = ui.label(library.color_text());
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            for (place, color) in library.colors().enumerate() {
-                if draw_color(ui, color) {
-                    intents.push(LibraryIntent::Color(place));
+            for color in library.colors() {
+                if color_field::draw_choice(ui, color.name, color.color, color.selected) {
+                    intents.push(LibraryIntent::Color(color.color));
                 }
             }
         });
@@ -82,34 +76,6 @@ pub(super) fn draw_settings(ui: &mut egui::Ui, library: ImageLibraryRef<'_>) -> 
     });
     draw_credits(ui, library);
     intents
-}
-
-/// Draws a colour, framed if it is the one chosen; `true` if it is clicked.
-fn draw_color(ui: &mut egui::Ui, color: ImageColor<'_>) -> bool {
-    let size = Vec2::splat(SWATCH + 2.0 * SWATCH_MARGIN);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    response.widget_info(|| {
-        WidgetInfo::selected(
-            Role::RadioButton,
-            ui.is_enabled(),
-            color.selected,
-            color.name,
-        )
-    });
-    let radius = ui.visuals().widgets.inactive.corner_radius;
-    let [red, green, blue] = color.rgb;
-    let fill = Color32::from_rgb(red, green, blue);
-    ui.painter()
-        .rect_filled(rect.shrink(SWATCH_MARGIN), radius, fill);
-    let frame = if color.selected {
-        Stroke::new(2.0, ui.visuals().strong_text_color())
-    } else if response.hovered() || response.has_focus() {
-        ui.style().interact(&response).bg_stroke
-    } else {
-        Stroke::NONE
-    };
-    (ui.painter()).rect_stroke(rect, radius, frame, StrokeKind::Inside);
-    response.on_hover_text(color.name).clicked()
 }
 
 /// Draws the origin of the icons, its notices in a tooltip; a click shows the licences. Not all

@@ -1,18 +1,6 @@
-# The names of the library of icons (ortelia:icons): of its colours, of its themes, and of its icons,
+# The names of the library of icons (ortelia:icons): of its themes, and of its icons,
 # with the other words by which the filter finds them. Two icons never have the same name, nor names
 # that give the same file.
-
-icon-color-blue = bleu
-icon-color-cyan = cyan
-icon-color-green = vert
-icon-color-olive = olive
-icon-color-ochre = ocre
-icon-color-orange = orange
-icon-color-red = rouge
-icon-color-pink = rose
-icon-color-purple = violet
-icon-color-brown = brun
-icon-color-grey = gris
 
 icon-theme-people = Personnes
 icon-person = personne

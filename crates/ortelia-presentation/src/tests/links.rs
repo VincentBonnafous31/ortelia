@@ -42,7 +42,7 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.61", "id": "t", "name": "T", "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let mut app = json!({ "formatVersion": "0.62", "id": "t", "name": "T", "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",
@@ -99,7 +99,7 @@ fn cells(state: &AppState) -> Vec<Vec<String>> {
         .map(|row| {
             (0..table.columns().len())
                 .map(|column| match table.cell(row, column).value {
-                    Cell::Text(text) => text,
+                    Cell::Text(text) | Cell::Color { text, .. } => text,
                     Cell::Empty => "-".to_owned(),
                     Cell::Check(_) => panic!("a check box"),
                 })

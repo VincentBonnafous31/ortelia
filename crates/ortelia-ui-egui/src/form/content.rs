@@ -10,13 +10,13 @@
 
 use egui::{Layout, RichText, TextWrapMode};
 use ortelia_presentation::{
-    AddLine, ClassId, ContentCell, ContentLine, FieldValue, FormCell, FormLayout, FormRef, RefId,
-    RowLine, Slot,
+    AddLine, ClassId, ContentCell, ContentLine, FieldKind, FieldValue, FormCell, FormLayout,
+    FormRef, RefId, RowLine, Slot,
 };
 
 use super::{
-    COMBO_MIN, Drawer, buttons_extra, field_min_width, group_frame, mark_problems, text_width,
-    widget_min_width,
+    COMBO_MIN, Drawer, buttons_extra, field_min_width, group_frame, mark_problems,
+    side_button_room, text_width, widget_min_width,
 };
 
 impl Drawer<'_> {
@@ -311,7 +311,11 @@ pub(super) fn row_field_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell)
         FormCell::Widget(field) => match form.value(field) {
             // The margins of a text field, and room for the cursor at the end.
             FieldValue::Text(text) => {
-                text_width(ui, text.as_str()) + 4.0 * spacing.button_padding.x
+                let swatch = match field.kind() {
+                    FieldKind::ColorField => side_button_room(ui),
+                    _ => 0.0,
+                };
+                swatch + text_width(ui, text.as_str()) + 4.0 * spacing.button_padding.x
             }
             FieldValue::Choice { text, .. } => text_width(ui, text.as_str()) + combo_extra(ui),
             FieldValue::Check(_) => 0.0,

@@ -139,7 +139,7 @@ Le bouton `…` d'un champ d'icône ouvre une boîte à deux onglets. **Mes imag
 
 ### Styles
 
-Un style est un aspect qui a un nom : couleur du texte et du fond, gras, italique, souligné, barré, chasse fixe (tous les caractères de la même largeur). Nœud **Styles** de l'application : une ligne par style. Une couleur s'écrit comme en CSS, `#` suivi de six chiffres hexadécimaux : `#b3261e`. Un fond sans couleur de texte donne un texte noir ou blanc, le plus lisible des deux.
+Un style est un aspect qui a un nom : couleur du texte et du fond, gras, italique, souligné, barré, chasse fixe (tous les caractères de la même largeur). Nœud **Styles** de l'application : une ligne par style. Une couleur se choisit par sa pastille : une palette, puis **Autre couleur…** pour toutes les autres. Son code se tape aussi, comme en CSS : `#` suivi de six chiffres hexadécimaux, `#b3261e`. Un fond sans couleur de texte donne un texte noir ou blanc, le plus lisible des deux.
 
 Une présentation choisit ensuite les styles, à deux endroits :
 
@@ -147,6 +147,8 @@ Une présentation choisit ensuite les styles, à deux endroits :
 - **pour une colonne** : onglet **Table**, case **Style** de la colonne sélectionnée.
 
 Chacun a un style par défaut et des règles, avec les mêmes conditions que les icônes. La première règle vraie donne le style, et elle seule. Quand la ligne et la colonne ont un style, la couleur de la colonne l'emporte, et le reste s'ajoute : une cellule peut être barrée par sa ligne et grasse par sa colonne.
+
+Le même champ sert à toute application : pour un attribut texte, choisir le widget **Couleur** dans le formulaire de la classe. Ses tables montrent alors la pastille devant le code.
 
 Les styles valent dans les tables des vues et dans celles des formulaires. Une ligne sélectionnée garde les couleurs de la sélection.
 

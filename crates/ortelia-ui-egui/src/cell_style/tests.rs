@@ -99,6 +99,32 @@ pub(crate) fn form_of(mut app: Json, persons: &str) -> AppState {
     state
 }
 
+/// The persons in the table of the window, three of their texts being colours, aligned in the three
+/// ways, but for one, which is none, on rows of several backgrounds.
+pub(crate) fn table_of_colors() -> AppState {
+    let mut app = styled_app();
+    let person = presentation_of(&mut app, "Personne");
+    let texts = ["nom", "prenom", "notes"];
+    let fields = texts.map(
+        |path| json!({ "_type_": "Field", "path": path, "widget": { "_type_": "ColorField" } }),
+    );
+    person["form"] = json!({ "elements": fields });
+    person["table"]["columns"] = json!([ { "path": "nom", "width": 120 },
+        { "path": "prenom", "align": "center", "width": 120 },
+        { "path": "notes", "align": "right", "width": 120 }, { "path": "situation" } ]);
+    let mut persons: Json = serde_json::from_str(&persons()).expect("JSON");
+    let list = persons.as_array_mut().expect("the persons");
+    let codes = [
+        "#2f9a57", "#1e1e1e", "vert", "#ffffff", "#8b0000", "#ffe0e0",
+    ];
+    for (person, code) in list.iter_mut().zip(codes) {
+        for path in texts {
+            person[path] = json!(code);
+        }
+    }
+    opened(&app, &persons.to_string())
+}
+
 fn drawn(state: AppState) -> Harness<'static, Recorder> {
     let mut harness = dispatcher_of(HarnessBuilder::default().with_size(WINDOW), state);
     harness.run();
