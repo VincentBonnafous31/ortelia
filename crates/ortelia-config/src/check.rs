@@ -42,8 +42,8 @@ pub use checked::{
     CheckedAction, CheckedActionKind, CheckedChannel, CheckedColumn, CheckedContent, CheckedLabel,
     CheckedMenuEntry, CheckedModelImports, CheckedPreparedFilter, CheckedPresentation,
     CheckedSource, CheckedSplit, CheckedTabStack, CheckedTable, CheckedTableView, CheckedTitle,
-    CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow, SourceOp, TableDocument,
-    TableOptions, TargetPath,
+    CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow, ExportFormat, SourceOp,
+    TableDocument, TableOptions, TargetPath,
 };
 pub(crate) use paths::{
     Crossing, PathError, crosses_list, find_class, follow, follow_segments, path_segments,

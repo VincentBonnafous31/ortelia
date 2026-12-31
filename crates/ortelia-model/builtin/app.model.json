@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.64" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.65" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -259,6 +259,31 @@
             },
             {
               "name": "ImportModel",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
+              "name": "ExportCsv",
+              "superClass": "Action",
+              "attributes": [
+                { "name": "separator", "type": "CsvSeparator" },
+                { "name": "decimalSeparator", "type": "DecimalSeparator" }
+              ],
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
+              "name": "ExportJson",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
+              "name": "ExportXml",
               "superClass": "Action",
               "references": [
                 { "name": "label", "type": "TextLabel", "containment": false }
@@ -874,6 +899,14 @@
             {
               "name": "RowHeight",
               "literals": [{ "name": "compact" }, { "name": "normal" }, { "name": "medium" }, { "name": "large" }]
+            },
+            {
+              "name": "CsvSeparator",
+              "literals": [{ "name": "semicolon" }, { "name": "comma" }, { "name": "tab" }]
+            },
+            {
+              "name": "DecimalSeparator",
+              "literals": [{ "name": "comma" }, { "name": "point" }]
             },
             {
               "name": "ButtonsPlace",

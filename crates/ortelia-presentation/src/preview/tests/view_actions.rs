@@ -13,6 +13,20 @@ use super::*;
 use crate::test_support::{presentation_of, widget_of};
 use crate::{ActionPlace, LinkFate, Side, ViewConfigIntent, ViewKind};
 
+/// The lines of the three exports, which every table proposes.
+const EXPORTS: [&str; 3] = ["Exporter en CSV…", "Exporter en JSON…", "Exporter en XML…"];
+
+/// The lines without those of the exports, checked to be all there and unchecked.
+fn changes(state: &AppState, view: &str) -> Vec<String> {
+    let mut lines = lines(state, view);
+    for export in EXPORTS {
+        let line = format!("{export} ..");
+        let place = lines.iter().position(|found| *found == line);
+        lines.remove(place.unwrap_or_else(|| panic!("no {line}: {lines:?}")));
+    }
+    lines
+}
+
 /// The lines: the label, then the places checked (`B` for the toolbar, `M` for the menu), those
 /// unchecked as dots.
 fn lines(state: &AppState, view: &str) -> Vec<String> {
@@ -121,10 +135,10 @@ fn actions_of_the_directory() {
     flip(&mut state, "personnes");
     flip(&mut state, "arbre");
     flip(&mut state, "proprietes");
-    assert_eq!(
-        lines(&state, "personnes"),
-        [format!("{ADD} BM"), format!("{DELETE} BM")]
-    );
+    let exports = EXPORTS.map(|export| format!("{export} .."));
+    let mut expected = vec![format!("{ADD} BM"), format!("{DELETE} BM")];
+    expected.extend(exports);
+    assert_eq!(lines(&state, "personnes"), expected);
     assert_eq!(
         lines(&state, "arbre"),
         [format!("{ADD} M"), format!("{DELETE} M")]
@@ -155,7 +169,7 @@ fn several_lists() {
         "/annuaire/services"
     );
     assert_eq!(
-        lines(&state, "vue-1"),
+        changes(&state, "vue-1"),
         [
             "Ajouter : Service ..",
             "Ajouter : Agence ..",
@@ -202,7 +216,10 @@ fn read_only_data() {
         json["sources"][0]["readOnly"] = json!(true);
     });
     add(&mut state, "proprietes", Side::Right);
-    assert_eq!(lines(&state, "vue-1"), [""; 0]);
+    assert_eq!(
+        lines(&state, "vue-1"),
+        EXPORTS.map(|export| format!("{export} .."))
+    );
     // The tree starts above these data, and has no other list.
     flip(&mut state, "arbre");
     assert_eq!(lines(&state, "arbre"), [""; 0]);
@@ -219,7 +236,7 @@ fn boxes() {
     let (_dir, mut state) = directory();
     add(&mut state, "proprietes", Side::Right);
     assert_eq!(
-        lines(&state, "vue-1"),
+        changes(&state, "vue-1"),
         [format!("{ADD} .."), format!("{DELETE} ..")]
     );
     // Another kind forgets them, not the same one chosen again.
@@ -249,7 +266,7 @@ fn boxes() {
     });
     assert_eq!(reasons(&mut state), [""; 0]);
     flip(&mut state, "personnes");
-    assert_eq!(lines(&state, "personnes")[2], "Enregistrer .M");
+    assert_eq!(lines(&state, "personnes")[5], "Enregistrer .M");
 
     tick(&mut state, "personnes", DELETE, ActionPlace::Toolbar);
     assert_eq!(title(&state, "personnes"), "personnes *");
@@ -262,7 +279,7 @@ fn boxes() {
     let data = |path: &str| ViewConfigIntent::Data(path.into());
     send(&mut state, "personnes", data("/annuaire/services"));
     assert_eq!(
-        lines(&state, "personnes"),
+        changes(&state, "personnes"),
         ["Ajouter : Service ..", "Supprimer ..", "Enregistrer .M"]
     );
     send(&mut state, "personnes", data("/annuaire/personnes"));
@@ -471,12 +488,44 @@ fn actions_in_english() {
     let (_dir, mut state) = directory();
     flip(&mut state, "personnes");
     set_language(&mut state, "en");
-    assert_eq!(lines(&state, "personnes"), ["Add: Person BM", "Delete BM"]);
+    let lines = lines(&state, "personnes");
+    assert_eq!(
+        lines[..3],
+        ["Add: Person BM", "Delete BM", "Export to CSV… .."]
+    );
     let texts = &state.texts().view_config;
     assert_eq!(
         (texts.toolbar.as_str(), texts.menu.as_str()),
         ("Toolbar", "Menu")
     );
+}
+
+/// Scenarios "Export créé" and "Export réutilisé".
+#[test]
+fn exports() {
+    let (_dir, mut state) = directory();
+    flip(&mut state, "personnes");
+    tick(&mut state, "personnes", EXPORTS[0], ActionPlace::Toolbar);
+    apply(&mut state, "personnes");
+    assert_eq!(reasons(&mut state), [""; 0]);
+    assert_eq!(
+        actions(&state)[2..],
+        [json!({ "_type_": "ExportCsv", "id": "exporter-csv" })]
+    );
+    assert_eq!(cited(&state, "personnes", "toolbar")[2], "exporter-csv");
+
+    configure(&mut state, |json| {
+        json["actions"]["items"][2]["separator"] = json!("tab");
+    });
+    add(&mut state, "proprietes", Side::Right);
+    assert_eq!(hint(&state, "vue-1", 2), "Action existante : exporter-csv");
+    tick(&mut state, "vue-1", EXPORTS[0], ActionPlace::Menu);
+    apply(&mut state, "vue-1");
+    assert_eq!(
+        cited(&state, "personnes-2", "contextMenu"),
+        ["exporter-csv"]
+    );
+    assert_eq!(actions(&state).len(), 3);
 }
 
 /// An action that the tree would hide does not keep another one from being cited.

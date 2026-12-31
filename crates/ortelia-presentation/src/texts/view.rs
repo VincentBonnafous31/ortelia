@@ -61,6 +61,7 @@ pub enum ViewText<'a> {
     /// The beginning of the identifier of an action created.
     AddPrefix,
     DeletePrefix,
+    ExportPrefix,
     ExistingAction {
         action: &'a str,
     },
@@ -144,6 +145,7 @@ impl ViewText<'_> {
             ViewText::Delete => "view-config-delete",
             ViewText::AddPrefix => "view-config-add-prefix",
             ViewText::DeletePrefix => "view-config-delete-prefix",
+            ViewText::ExportPrefix => "view-config-export-prefix",
             ViewText::ExistingAction { .. } => "view-config-existing-action",
             ViewText::NewAction => "view-config-new-action",
             ViewText::SameShortcut { .. } => "view-config-same-shortcut",
@@ -257,6 +259,7 @@ impl ViewText<'_> {
             ViewText::Delete,
             ViewText::AddPrefix,
             ViewText::DeletePrefix,
+            ViewText::ExportPrefix,
             ViewText::ExistingAction {
                 action: "ajouter-personne",
             },

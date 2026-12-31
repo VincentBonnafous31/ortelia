@@ -15,8 +15,8 @@
 use std::collections::HashSet;
 
 use ortelia_config::{
-    CheckedAction, CheckedActionKind, CheckedApp, CheckedMenuEntry, SetId, Shortcut, ShortcutKey,
-    Shown, SourceOp,
+    CheckedAction, CheckedActionKind, CheckedApp, CheckedMenuEntry, ExportFormat, SetId, Shortcut,
+    ShortcutKey, Shown, SourceOp,
 };
 use ortelia_model::metamodel::{ClassId, RefId};
 use ortelia_model::store::{ObjectId, Position, Store};
@@ -125,6 +125,9 @@ pub(crate) fn default_text(kind: CheckedActionKind) -> Option<Message<'static>> 
         CheckedActionKind::SyncLabels => Message::SyncLabelsAction,
         CheckedActionKind::SyncPresentations => Message::SyncPresentationsAction,
         CheckedActionKind::ImportModel => Message::ImportModelAction,
+        CheckedActionKind::Export(format) => Message::ExportAction {
+            format: format.name(),
+        },
         CheckedActionKind::Source { op, .. } => match op {
             SourceOp::New => Message::NewSourceAction,
             SourceOp::Open => Message::OpenSourceAction,
@@ -185,6 +188,8 @@ pub(crate) enum ActionTarget {
     Source { op: SourceOp, source: usize },
     /// Add to `model` a package that describes a file to choose.
     ImportModel { model: ObjectId },
+    /// Write what the table shows to a file to choose.
+    Export { format: ExportFormat },
 }
 
 /// The widget that proposes an action, as the action sees it, with the lists whose objects it
@@ -194,6 +199,8 @@ pub(crate) enum ActionScope<'a> {
     /// A table: the creations go in its list.
     Table {
         list: TableList,
+        /// It shows a row, to export.
+        has_rows: bool,
         kept_lists: &'a KeptLists,
     },
     /// A tree: the creations go under the object selected, or in the list of the intermediate
@@ -284,6 +291,10 @@ pub(crate) fn target(
             let model = selected.single()?;
             model_import::can_receive(context, model).then_some(ActionTarget::ImportModel { model })
         }
+        CheckedActionKind::Export(format) => {
+            let has_rows = matches!(scope, ActionScope::Table { has_rows: true, .. });
+            has_rows.then_some(ActionTarget::Export { format })
+        }
         // The actions of the window act on no widget: see `menu::window_action_applies`.
         CheckedActionKind::SaveAll
         | CheckedActionKind::Quit
@@ -312,6 +323,7 @@ pub(crate) fn applies(
         CheckedActionKind::Delete { class } => deletion_applies(class, scope, selected, context),
         CheckedActionKind::Create { .. }
         | CheckedActionKind::ImportModel
+        | CheckedActionKind::Export(_)
         | CheckedActionKind::Source { .. } => {
             target(action, scope, selected, context, flags).is_some()
         }
@@ -443,6 +455,7 @@ fn view_actions<'a>(
         ViewContent::Table(table) => Some(ViewActions {
             scope: ActionScope::Table {
                 list: table.creation_list(),
+                has_rows: table.has_rows(),
                 kept_lists: table.kept_lists(),
             },
             selected: match context {
@@ -687,6 +700,7 @@ impl AppState {
             }
             Some(ActionTarget::Source { op, source }) => self.run_source_action(op, source),
             Some(ActionTarget::ImportModel { model }) => self.request_model_file(model),
+            Some(ActionTarget::Export { format }) => self.request_export_file(view, format),
         }
     }
 

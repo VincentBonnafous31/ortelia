@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The export in XML: the brackets of an element, and an arrow that leaves them. Drawn for Ortelia. -->
+  <path d="M5 3.2 1.4 7.6 5 12" fill="none" stroke="#2f7d4f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M8.6 2.4 6.4 7" fill="none" stroke="#2f7d4f" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M7.5 8.7h4V6.3l3.7 3.7-3.7 3.7v-2.4h-4z" fill="#f6c945" stroke="#7b5211" stroke-linejoin="round"/>
+</svg>

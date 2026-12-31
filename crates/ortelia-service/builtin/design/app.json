@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.64",
+  "formatVersion": "0.65",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -812,6 +812,45 @@
       { "_type_": "ElementLabel", "element": "ImportModel.label", "texts": [
           { "lang": "fr", "text": "Libellé" },
           { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "ExportCsv", "texts": [
+          { "lang": "fr", "text": "Exporter en CSV" },
+          { "lang": "en", "text": "Export to CSV" } ] },
+      { "_type_": "ElementLabel", "element": "ExportCsv.label", "texts": [
+          { "lang": "fr", "text": "Libellé" },
+          { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "ExportCsv.separator", "texts": [
+          { "lang": "fr", "text": "Séparateur" },
+          { "lang": "en", "text": "Separator" } ] },
+      { "_type_": "ElementLabel", "element": "ExportCsv.decimalSeparator", "texts": [
+          { "lang": "fr", "text": "Séparateur décimal" },
+          { "lang": "en", "text": "Decimal separator" } ] },
+      { "_type_": "ElementLabel", "element": "ExportJson", "texts": [
+          { "lang": "fr", "text": "Exporter en JSON" },
+          { "lang": "en", "text": "Export to JSON" } ] },
+      { "_type_": "ElementLabel", "element": "ExportJson.label", "texts": [
+          { "lang": "fr", "text": "Libellé" },
+          { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "ExportXml", "texts": [
+          { "lang": "fr", "text": "Exporter en XML" },
+          { "lang": "en", "text": "Export to XML" } ] },
+      { "_type_": "ElementLabel", "element": "ExportXml.label", "texts": [
+          { "lang": "fr", "text": "Libellé" },
+          { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "CsvSeparator.semicolon", "texts": [
+          { "lang": "fr", "text": "Point-virgule" },
+          { "lang": "en", "text": "Semicolon" } ] },
+      { "_type_": "ElementLabel", "element": "CsvSeparator.comma", "texts": [
+          { "lang": "fr", "text": "Virgule" },
+          { "lang": "en", "text": "Comma" } ] },
+      { "_type_": "ElementLabel", "element": "CsvSeparator.tab", "texts": [
+          { "lang": "fr", "text": "Tabulation" },
+          { "lang": "en", "text": "Tab" } ] },
+      { "_type_": "ElementLabel", "element": "DecimalSeparator.comma", "texts": [
+          { "lang": "fr", "text": "Virgule" },
+          { "lang": "en", "text": "Comma" } ] },
+      { "_type_": "ElementLabel", "element": "DecimalSeparator.point", "texts": [
+          { "lang": "fr", "text": "Point" },
+          { "lang": "en", "text": "Point" } ] },
       { "_type_": "ElementLabel", "element": "Presentations", "texts": [
           { "lang": "fr", "text": "Présentations" },
           { "lang": "en", "text": "Presentations" } ] },
@@ -1778,6 +1817,9 @@
       { "id": "action-synchroniser-presentations",
         "file": "icons/action-synchroniser-presentations.svg" },
       { "id": "action-importer-modele", "file": "icons/action-importer-modele.svg" },
+      { "id": "action-exporter-csv", "file": "icons/action-exporter-csv.svg" },
+      { "id": "action-exporter-json", "file": "icons/action-exporter-json.svg" },
+      { "id": "action-exporter-xml", "file": "icons/action-exporter-xml.svg" },
       { "id": "presentation", "file": "icons/presentation.svg" },
       { "id": "jeu", "file": "icons/jeu.svg" },
       { "id": "selecteur", "file": "icons/selecteur.svg" },
@@ -2583,6 +2625,47 @@
       "class": "ImportModel",
       "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
       "icon": { "default": "action-importer-modele" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" }
+        ]
+      }
+    },
+    {
+      "class": "ExportCsv",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
+      "icon": { "default": "action-exporter-csv" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" },
+          { "_type_": "Field", "path": "separator" },
+          { "_type_": "Field", "path": "decimalSeparator" }
+        ]
+      }
+    },
+    {
+      "class": "ExportJson",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
+      "icon": { "default": "action-exporter-json" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" }
+        ]
+      }
+    },
+    {
+      "class": "ExportXml",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
+      "icon": { "default": "action-exporter-xml" },
       "features": [ { "path": "label", "creator": "nouveau-texte" } ],
       "form": {
         "elements": [

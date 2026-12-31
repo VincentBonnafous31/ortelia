@@ -227,6 +227,9 @@ fn polymorphic_actions() {
         sync_labels,
         sync_presentations,
         import_model,
+        export_csv,
+        export_json,
+        export_xml,
     ] = &variants[..]
     else {
         panic!("the variants of ActionDef")
@@ -299,12 +302,27 @@ fn polymorphic_actions() {
         (sync_labels, "SyncLabels"),
         (sync_presentations, "SyncPresentations"),
         (import_model, "ImportModel"),
+        (export_json, "ExportJson"),
+        (export_xml, "ExportXml"),
     ] {
         assert_eq!(action["properties"]["_type_"]["const"], name);
         assert_eq!(keys(action), ["_type_", "id", "label", "shortcut"]);
         assert_eq!(action["required"], serde_json::json!(["_type_", "id"]));
         assert_eq!(action["additionalProperties"], false);
     }
+    assert_eq!(export_csv["properties"]["_type_"]["const"], "ExportCsv");
+    assert_eq!(
+        keys(export_csv),
+        [
+            "_type_",
+            "id",
+            "label",
+            "shortcut",
+            "separator",
+            "decimalSeparator"
+        ]
+    );
+    assert_eq!(export_csv["required"], serde_json::json!(["_type_", "id"]));
 }
 
 /// Scenario "Contenu polymorphe de la fenêtre": each variant is an object whose `_type_` is

@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.64", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.65", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -253,6 +253,9 @@ fn cases() -> Vec<Case> {
                   "owner": "Annuaire", "reference": "chef" })),
               ("/window/content/children/1/widget/contextMenu", json!([ item("chef") ]))],
          &["window.content.children[1].widget.contextMenu[0].action config-tree-action-hidden"]),
+        (vec![("/actions/items/-", json!({ "_type_": "ExportJson", "id": "exporter" })),
+              ("/window/content/children/1/widget/contextMenu", json!([ item("exporter") ]))],
+         &["window.content.children[1].widget.contextMenu[0].action config-tree-export"]),
         (vec![("/window/content/children/1/widget/data", json!("/annuaire/personnes"))],
          &["window.content.children[1].widget.data config-tree-data-list"]),
         (vec![("/window/content/children/1/widget/data", json!("/annuaire/personnes/adresse"))],

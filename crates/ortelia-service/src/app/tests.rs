@@ -63,7 +63,7 @@ fn app_json(model: &str, root: &str, sources: &[(&str, &str, &str)]) -> String {
         _ => "/annuaire/personnes",
     };
     format!(
-        r#"{{ "formatVersion": "0.64", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.65", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "{model}", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -718,6 +718,7 @@ fn folder_in_place_of_a_data_file() {
 mod config;
 mod empty;
 mod examples;
+mod export;
 mod icons;
 mod imports;
 mod links;

@@ -241,6 +241,7 @@ action-new-source = Nouveau
 action-open-source = Ouvrir…
 action-reload-source = Recharger
 action-save-source-as = Enregistrer sous…
+action-export = Exporter en { $format }…
 
 ## Mode design
 
@@ -400,6 +401,7 @@ view-config-delete = Supprimer
 # The beginning of the identifier of an action created.
 view-config-add-prefix = ajouter
 view-config-delete-prefix = supprimer
+view-config-export-prefix = exporter
 
 # The buttons of a tree or of a table, and why the following of the selection cannot be chosen.
 view-config-buttons = Bandeau

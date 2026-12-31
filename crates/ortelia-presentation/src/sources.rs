@@ -11,7 +11,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
-use ortelia_config::{CheckedActionKind, SourceFormat, SourceOp};
+use ortelia_config::{CheckedActionKind, ExportFormat, SourceFormat, SourceOp};
 use ortelia_model::document::Target;
 use ortelia_model::store::ObjectId;
 use ortelia_service::app::{AppContext, SaveError, SourceError, SourceStatus};
@@ -21,6 +21,7 @@ use ortelia_service::model_import::ImportError;
 
 use crate::chooser::{Answer, FileField, Opener};
 use crate::form::next_number;
+use crate::format::Conventions;
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
 use crate::model_import::file_name;
@@ -97,6 +98,8 @@ pub(crate) enum Pending {
     FieldFile { opener: Opener, folder: PathBuf },
     /// The action `ImportModel`: the file that a new package of `model` will describe.
     ImportModel { model: ObjectId },
+    /// An export: the file where what the table `view` shows is written.
+    Export { view: String, format: ExportFormat },
     /// Ouvrir: the file read into the source.
     Open { source: usize },
     /// Enregistrer sous, or Enregistrer for a source without location: the file where the source
@@ -538,6 +541,57 @@ impl AppState {
         self.request_json_file(folder, Pending::ImportModel { model });
     }
 
+    /// Asks the interface for the file of the export of the table `view`: from the folder of the
+    /// last export, else from that of the application.
+    pub(crate) fn request_export_file(&mut self, view: &str, format: ExportFormat) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        let folder =
+            (self.export_folder.clone()).unwrap_or_else(|| app.context.folder().to_owned());
+        let extension = format.extension();
+        let request = FileRequest {
+            id: next_number(),
+            mode: FileMode::Save,
+            filter: Some(self.filter_of(extension)),
+            folder,
+            file_name: Some(format!("{view}.{extension}")),
+        };
+        let view = view.to_owned();
+        self.waiting = Some((request, Pending::Export { view, format }));
+    }
+
+    /// Writes into `path` what the table `view` shows now, or opens the dialog of the failed
+    /// writing.
+    fn export_table(&mut self, view: &str, format: ExportFormat, path: &Path) {
+        // The document may have changed since the last frame.
+        self.prepare();
+        let Some(OpenedApp {
+            context,
+            layout,
+            language,
+            ..
+        }) = &mut self.app
+        else {
+            return;
+        };
+        let Some(ViewContent::Table(table)) = layout.view_mut(view).map(|view| &mut view.content)
+        else {
+            return;
+        };
+        let booleans = [&self.texts.value_true, &self.texts.value_false].map(String::as_str);
+        let conventions = Conventions::of(language);
+        let result = context.export(path, |writer| {
+            table.export(context.document(), format, conventions, booleans, writer)
+        });
+        self.save_errors.clear();
+        match result {
+            Ok(()) => self.export_folder = path.parent().map(Path::to_owned),
+            Err(error) => self.save_errors.push(error),
+        }
+        self.end_saving(false);
+    }
+
     /// Asks the interface for the file of `field`, whose button `opener` designates: from the
     /// folder of the file that the field names, if it exists, else from that of its source.
     pub(crate) fn request_field_file(&mut self, opener: Opener, field: FileField) {
@@ -639,6 +693,7 @@ impl AppState {
                 self.answer_field(&opener, Answer::Path(written_path(&path, &folder)));
             }
             Pending::ImportModel { model } => self.model_file_chosen(model, path),
+            Pending::Export { view, format } => self.export_table(&view, format, &path),
             Pending::Open { source } => {
                 let result = app.context.load_source_from(source, &path);
                 self.source_read(source, Some(path), result);

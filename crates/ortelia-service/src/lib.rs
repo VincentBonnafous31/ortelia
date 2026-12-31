@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod builtin;
+pub mod export;
 pub mod fs;
 pub mod icons;
 pub mod images;
@@ -20,7 +21,7 @@ pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
     use std::io::ErrorKind;
     use std::path::PathBuf;
 
-    use app::{OpenError, SaveError, SourceError};
+    use app::{OpenError, SaveCause, SaveError, SourceError};
     use ortelia_model::message::ToUserMessage;
 
     let file = PathBuf::from("annuaire/personnes.json");
@@ -59,14 +60,16 @@ pub fn message_samples() -> Vec<ortelia_model::message::UserMessage> {
             .user_message(),
         );
     }
-    samples.push(
-        SaveError {
-            file: source_file.clone(),
+    for cause in [
+        SaveCause::System {
             kind: ErrorKind::ReadOnlyFilesystem,
             message: "os error".to_owned(),
-        }
-        .user_message(),
-    );
+        },
+        SaveCause::OwnFile,
+    ] {
+        let file = source_file.clone();
+        samples.push(SaveError { file, cause }.user_message());
+    }
     for error in [
         model_import::ImportError::NoObject(model_import::FileKind::Data),
         model_import::ImportError::NoObject(model_import::FileKind::Schema),

@@ -4,7 +4,9 @@ use std::collections::HashMap;
 
 use ortelia_model::metamodel::{ClassId, Model};
 
-use super::checked::{CheckedAction, CheckedActionKind, CheckedMenuEntry, CheckedView, SourceOp};
+use super::checked::{
+    CheckedAction, CheckedActionKind, CheckedMenuEntry, CheckedView, ExportFormat, SourceOp,
+};
 use super::paths::find_class;
 use super::window::{ShownData, widget_accepts};
 use crate::app::{ActionDef, MenuEntryDef, SourceActionDef, SourceDef, ViewDef};
@@ -145,6 +147,12 @@ fn check_action_kind(
         ActionDef::SyncLabels(_) => Some(CheckedActionKind::SyncLabels),
         ActionDef::SyncPresentations(_) => Some(CheckedActionKind::SyncPresentations),
         ActionDef::ImportModel(_) => Some(CheckedActionKind::ImportModel),
+        ActionDef::ExportCsv(csv) => Some(CheckedActionKind::Export(ExportFormat::Csv {
+            separator: csv.separator,
+            decimal: csv.decimal_separator,
+        })),
+        ActionDef::ExportJson(_) => Some(CheckedActionKind::Export(ExportFormat::Json)),
+        ActionDef::ExportXml(_) => Some(CheckedActionKind::Export(ExportFormat::Xml)),
         ActionDef::Delete(delete) => match &delete.class {
             None => Some(CheckedActionKind::Delete { class: None }),
             Some(name) => class_id(name, "class", errors)
@@ -271,7 +279,15 @@ pub(super) fn check_widget_actions(
                 CheckedView::Tree(tree) => {
                     if !accepts(ShownData::Tree(tree.set)) {
                         let (view, action) = error();
-                        errors.push("action", ConfigError::TreeActionHidden { view, action });
+                        errors.push(
+                            "action",
+                            match scope.actions[index].kind {
+                                CheckedActionKind::Export(_) => {
+                                    ConfigError::TreeExport { view, action }
+                                }
+                                _ => ConfigError::TreeActionHidden { view, action },
+                            },
+                        );
                     }
                 }
                 CheckedView::Empty { .. } | CheckedView::Form { .. } => {}

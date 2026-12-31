@@ -9,8 +9,8 @@
 //! neighbours (under 200 ms per revision), of the styles of its rows by the same condition, then of
 //! those of a page of rows by a condition on each person alone, of a change of the document while a
 //! tab hides the table, sorted and filtered, of the styles by `Unique` of a page of rows of a form
-//! that shows the persons in a table, for the first image after a change then for the next one, and
-//! of the rebuild of the application after a change of its model in design mode (under 500 ms).
+//! that shows the persons in a table, for the first image after a change then for the next one, of
+//! the export of the table in each format, and of the rebuild of the application after a change of its model in design mode (under 500 ms).
 //!
 //! ```text
 //! cargo xtask gen-data --model annuaire --count 100000 --out ~/annuaire-100k
@@ -130,6 +130,7 @@ fn measure(path: &Path) -> Result<Vec<Step>, Vec<String>> {
     steps.push(timed_icons(path, &view)?);
     steps.extend(timed_styles(path, &view)?);
     steps.push(timed_hidden(path, &view)?);
+    steps.extend(timed_exports(path, &view)?);
     steps.extend(timed_form_styles(path)?);
     steps.extend(timed_column_filter(path, &view)?);
     steps.push(timed_prepared_filter(path, &view)?);
@@ -414,6 +415,55 @@ fn timed_hidden(path: &Path, view: &str) -> Result<Step, Vec<String>> {
         Some(0) => Ok(Step { rows: None, ..step }),
         _ => Err(vec!["the table hidden has rows".to_owned()]),
     }
+}
+
+/// Times the export of the table `view` in each format, into a temporary folder.
+fn timed_exports(path: &Path, view: &str) -> Result<Vec<Step>, Vec<String>> {
+    let formats = [
+        ("ExportCsv", "export of the table in CSV"),
+        ("ExportJson", "export of the table in JSON"),
+        ("ExportXml", "export of the table in XML"),
+    ];
+    let mut state = opened_with(path, |app| {
+        let entries = formats.map(|(kind, _)| {
+            let actions = app["actions"]["items"].as_array_mut();
+            let action = serde_json::json!({ "_type_": kind, "id": kind });
+            actions.expect("the actions of the directory").push(action);
+            serde_json::json!({ "_type_": "Item", "action": kind })
+        });
+        let toolbar = serde_json::json!({ "_type_": "Split", "id": "essai", "direction": "vertical",
+            "children": [ { "_type_": "View", "id": view, "widget": { "_type_": "Table",
+                "data": "/annuaire/personnes", "toolbar": entries } }, empty_view("essai-1") ] });
+        set_content(app, toolbar);
+    })?;
+    let dir = tempfile::tempdir().map_err(|error| vec![error.to_string()])?;
+    let mut steps = Vec::new();
+    for (kind, name) in formats {
+        state.dispatch(Intent::action(view, kind));
+        let Some(id) = state.file_request().map(|request| request.id) else {
+            return Err(vec![format!("{kind}: no file asked")]);
+        };
+        let path = Some(dir.path().join(kind));
+        steps.push(timed_export(
+            &mut state,
+            view,
+            name,
+            Intent::FileChosen { id, path },
+        ));
+    }
+    match state.dialog() {
+        Some(dialog) => Err(dialog.lines.to_vec()),
+        None => Ok(steps),
+    }
+}
+
+/// Times `intent` itself, which writes the file.
+fn timed_export(state: &mut AppState, view: &str, name: &'static str, intent: Intent) -> Step {
+    let start = Instant::now();
+    state.dispatch(intent);
+    let time = start.elapsed();
+    let rows = Some(rows(state, view));
+    Step { name, time, rows }
 }
 
 /// Gives `content` to the window, without its menu, whose actions may name views it no longer has.

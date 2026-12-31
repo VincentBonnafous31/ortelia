@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use super::*;
-use crate::app::{DesignFile, repairable_files};
+use crate::app::{DesignFile, SaveCause, repairable_files};
 
 /// An empty folder named `stock`, in a temporary folder.
 fn stock() -> (tempfile::TempDir, PathBuf) {
@@ -67,7 +67,8 @@ fn file_that_appeared_is_kept() {
         .position(|s| s.location.as_deref() == Some(&file)))
     .expect("the configuration");
     let error = design.save(index).expect_err("it exists");
-    assert_eq!(error.kind, std::io::ErrorKind::AlreadyExists);
+    let kind = std::io::ErrorKind::AlreadyExists;
+    assert!(matches!(error.cause, SaveCause::System { kind: found, .. } if found == kind));
     assert_eq!(fs::read_to_string(&file).expect("read"), "{}");
     assert!(design.sources()[index].to_create);
 }

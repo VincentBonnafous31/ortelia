@@ -63,7 +63,7 @@ pub(super) struct Declared {
 pub(super) struct Source {
     /// The class whose property is read: that of the rows, or of their container.
     class: ClassId,
-    shown: ColumnShown,
+    pub(super) shown: ColumnShown,
     /// The labels of the containers, for a column that shows them.
     labels: Option<ObjectLabels>,
     /// The type of the attribute; `None` for a reference or a label, shown as a text.
@@ -164,17 +164,23 @@ impl Column {
 }
 
 impl Source {
+    /// The object that it reads for the row of `obj`: this one, or its container.
+    #[inline]
+    pub(super) fn read(&self, store: &Store, obj: ObjectId) -> Option<ObjectId> {
+        match self.shown.container() {
+            None => Some(obj),
+            // The nearest one.
+            Some(class) => ancestors(store, obj)
+                .skip(1)
+                .find(|&above| store.model().is_subclass_of(store.class_of(above), class)),
+        }
+    }
+
     /// What it reads for the row of `obj`; `None` without a container of its class, or for an empty
     /// text. Inlined: called for every row by the sort and the filters.
     #[inline]
     pub(super) fn held<'s>(&self, store: &'s Store, obj: ObjectId) -> Option<Held<'s>> {
-        let read = match self.shown.container() {
-            None => obj,
-            // The nearest one.
-            Some(class) => ancestors(store, obj)
-                .skip(1)
-                .find(|&above| store.model().is_subclass_of(store.class_of(above), class))?,
-        };
+        let read = self.read(store, obj)?;
         let text = match self.shown.property() {
             Some(Shown::Attribute(attr)) => return Some(Held::Value(store.get(read, attr))),
             Some(Shown::Link(reference)) => link_text(store, read, reference)?,

@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use ortelia_config::{
     ActionDef, AppFile, CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedView, ConfigError,
-    ConfigWarning, CreateActionDef, DeleteActionDef, ItemDef, MenuEntryDef, Shortcut, ShortcutKey,
-    SourceActionDef, SourceOp, ToolbarFault, WindowActionDef,
+    ConfigWarning, CreateActionDef, CsvSeparator, DecimalSeparator, DeleteActionDef, ExportFormat,
+    ItemDef, MenuEntryDef, Shortcut, ShortcutKey, SourceActionDef, SourceOp, ToolbarFault,
+    WindowActionDef,
 };
 use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::{Value, json};
@@ -355,7 +356,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.64", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.65", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -388,7 +389,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.64", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.65", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -633,6 +634,84 @@ fn deletion_of_another_class() {
         .expect("object")
         .remove("class");
     check(&app).expect("without class");
+}
+
+/// The directory with the action `export`, of identifier `exporter`.
+fn with_export(mut export: Value) -> Value {
+    let mut app = directory();
+    export["id"] = json!("exporter");
+    let actions = app["actions"]["items"].as_array_mut().expect("actions");
+    actions.push(export);
+    app
+}
+
+/// Scenario "Export déclaré": without option, that of the language.
+#[test]
+fn export_of_a_table() {
+    let kind = |export: Value| {
+        let mut app = with_export(export);
+        table_widget(&mut app)["toolbar"] = items(&["exporter"]);
+        let checked = check(&app).expect("valid");
+        checked.actions.last().expect("an action").kind
+    };
+    assert_eq!(
+        kind(json!({ "_type_": "ExportCsv", "separator": "tab", "decimalSeparator": "point" })),
+        CheckedActionKind::Export(ExportFormat::Csv {
+            separator: Some(CsvSeparator::Tab),
+            decimal: Some(DecimalSeparator::Point),
+        })
+    );
+    let kinds = ["ExportCsv", "ExportJson", "ExportXml"];
+    assert_eq!(
+        kinds.map(|name| kind(json!({ "_type_": name }))),
+        ExportFormat::ALL.map(CheckedActionKind::Export)
+    );
+}
+
+/// Scenarios "Option du CSV sur un autre format" and "Séparateur inconnu".
+#[test]
+fn wrong_options_of_an_export() {
+    for (export, cited) in [
+        (
+            json!({ "_type_": "ExportJson", "separator": "comma" }),
+            "separator",
+        ),
+        (
+            json!({ "_type_": "ExportCsv", "separator": "pipe" }),
+            "pipe",
+        ),
+    ] {
+        let error = AppFile::parse(&with_export(export).to_string()).expect_err("refused");
+        assert!(error.to_string().contains(cited), "{error}");
+    }
+}
+
+/// Scenarios "Export dans un arbre" and "Export dans la barre de menus".
+#[test]
+fn export_out_of_a_table() {
+    let export = || with_export(json!({ "_type_": "ExportXml" }));
+    let mut app = export();
+    tree_widget(&mut app)["contextMenu"] = items(&["exporter"]);
+    assert_single(
+        &errors(&app),
+        ConfigError::TreeExport {
+            view: "arbre".into(),
+            action: "exporter".into(),
+        },
+        &["arbre", "exporter"],
+    );
+
+    let mut app = export();
+    let label = app["actions"]["items"][0]["label"].clone();
+    app["window"]["menu"] =
+        json!([ { "_type_": "Menu", "label": label, "entries": items(&["exporter"]) } ]);
+    assert_single(
+        &errors(&app),
+        ConfigError::MenuBarWidgetAction {
+            action: "exporter".into(),
+        },
+        &["exporter"],
+    );
 }
 
 /// Scenario "Référence que l'arbre ne montre pas".

@@ -832,6 +832,9 @@ impl ToUserMessage for ConfigError {
             ConfigError::TreeActionHidden { view, action } => m("config-tree-action-hidden")
                 .text("view", view)
                 .text("action", action),
+            ConfigError::TreeExport { view, action } => m("config-tree-export")
+                .text("view", view)
+                .text("action", action),
             ConfigError::DuplicateShortcut { view, shortcut } => m("config-duplicate-shortcut")
                 .text("view", view)
                 .text("shortcut", shortcut),
@@ -1673,6 +1676,10 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::TreeActionHidden {
             view: s("arbre"),
             action: s("ajouter-personne"),
+        },
+        ConfigError::TreeExport {
+            view: s("arbre"),
+            action: s("exporter"),
         },
         ConfigError::DuplicateShortcut {
             view: s("personnes"),

@@ -539,7 +539,7 @@ impl ShownData {
 }
 
 /// `true` if a widget can propose an action of kind `kind`: a table one that applies to its list,
-/// a tree any one, unless it hides the object created.
+/// a tree any one, but an export, or the creation of an object that it hides.
 pub(crate) fn widget_accepts(
     sets: &[CheckedSet],
     model: &Model,
@@ -554,6 +554,8 @@ pub(crate) fn widget_accepts(
                 owner, reference, ..
             },
         ) => tree_shows(sets, model, set, owner, reference),
+        // It writes the rows of a table.
+        (ShownData::Tree(_), CheckedActionKind::Export(_)) => false,
         (ShownData::Tree(_), _) => true,
     }
 }
@@ -578,7 +580,8 @@ fn table_accepts(
         | CheckedActionKind::ToggleDesign
         | CheckedActionKind::SyncLabels
         | CheckedActionKind::SyncPresentations
-        | CheckedActionKind::ImportModel => true,
+        | CheckedActionKind::ImportModel
+        | CheckedActionKind::Export(_) => true,
         CheckedActionKind::Delete { class: Some(class) } => {
             let shown = model.reference(list).target();
             model.are_related(class, shown)

@@ -35,7 +35,7 @@ fn layers(form: Option<Json>) -> (TempDir, AppState) {
     if let Some(elements) = form {
         layer["form"] = json!({ "elements": elements });
     }
-    let app = json!({ "formatVersion": "0.64", "id": "t", "name": "T", "styles": {}, "icons": {},
+    let app = json!({ "formatVersion": "0.65", "id": "t", "name": "T", "styles": {}, "icons": {},
         "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             label("Layer.name", "Nom"), label("Layer.tint", TINT), label("Root.layers", "Couches") ] },

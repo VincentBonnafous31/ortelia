@@ -32,13 +32,13 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "r", "
 
 /// The network, opened: the tree `arbre`, unfolded, and the table `travaux` of the works of every
 /// station, which share the channel `c`; the application changed by `edit`.
-fn open(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
+pub(super) fn open(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     let action = |id: &str| json!([ { "_type_": "Item", "action": id } ]);
     let label = |element: &str, fr: &str, en: &str| {
         json!({ "_type_": "ElementLabel", "element": element, "texts": [
             { "lang": "fr", "text": fr }, { "lang": "en", "text": en } ] })
     };
-    let mut app = json!({ "formatVersion": "0.64", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.65", "id": "r", "name": "R",
         "styles": {}, "icons": { "items": [] }, "channels": [ { "id": "c" } ],
         "actions": { "items": [
             { "_type_": "Create", "id": "creer", "owner": "Station", "reference": "travaux",

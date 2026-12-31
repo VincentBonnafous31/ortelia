@@ -603,7 +603,7 @@ fn lists_gathered() {
         .iter()
         .map(|line| line.label.as_str())
         .collect();
-    assert_eq!(actions, ["Ajouter : Adresse", "Supprimer"]);
+    assert_eq!(actions[..2], ["Ajouter : Adresse", "Supprimer"]);
     apply(&mut state, "vue-1");
     let written = widget(&state, "adresses");
     assert_eq!(

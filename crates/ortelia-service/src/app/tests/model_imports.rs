@@ -22,7 +22,7 @@ const WORKSPACE: &str = r#"{
 }"#;
 
 const APP: &str = r#"{
-  "formatVersion": "0.64", "id": "ws", "name": "WS", "presentations": {}, "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+  "formatVersion": "0.65", "id": "ws", "name": "WS", "presentations": {}, "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
   "model": { "file": "ws.model.json", "root": "Workspace" },
   "sources": [
     { "_type_": "File", "id": "modele", "format": "json", "file": "edite.model.json",
@@ -35,7 +35,7 @@ const APP: &str = r#"{
 
 /// A model file that imports `imports` and declares, in the package `package`, the class
 /// `class`.
-fn model(imports: &[&str], package: &str, class: &str) -> String {
+pub(super) fn model(imports: &[&str], package: &str, class: &str) -> String {
     model_with(imports, package, class, "")
 }
 
@@ -54,7 +54,7 @@ fn model_with(imports: &[&str], package: &str, class: &str, features: &str) -> S
 }
 
 /// The workspace whose edited model imports `imports`, with the other model files `files`.
-fn workspace(imports: &[&str], files: &[(&str, &str)]) -> TempDir {
+pub(super) fn workspace(imports: &[&str], files: &[(&str, &str)]) -> TempDir {
     workspace_of(&model(imports, "edite", "Edite"), files)
 }
 

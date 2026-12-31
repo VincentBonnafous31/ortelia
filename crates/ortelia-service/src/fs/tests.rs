@@ -61,6 +61,19 @@ fn failure_leaves_the_file() {
 }
 
 /// A folder that does not exist: the error of the system, nothing created.
+/// Two paths to a file, written or not yet.
+#[test]
+fn same_file_by_two_paths() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    fs::create_dir(dir.path().join("sub")).expect("a folder");
+    let direct = dir.path().join("a.json");
+    let around = dir.path().join("sub").join("..").join("a.json");
+    assert!(same_file(&direct, &around));
+    assert!(!same_file(&direct, &around.with_file_name("b.json")));
+    fs::write(&direct, "").expect("written");
+    assert!(same_file(&direct, &around));
+}
+
 #[test]
 fn folder_missing() {
     let dir = tempfile::tempdir().expect("a folder");

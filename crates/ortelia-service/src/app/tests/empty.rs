@@ -9,9 +9,9 @@ use ortelia_model::validation::validate;
 use super::*;
 
 /// The smallest `app.json`, with `keys` before its window (`"model": { … },`).
-fn app(keys: &str) -> String {
+pub(super) fn app(keys: &str) -> String {
     format!(
-        r#"{{ "formatVersion": "0.64", "id": "essai", "name": "Essai", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.65", "id": "essai", "name": "Essai", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "actions": {{}},
              "labels": {{ "languages": [ {{ "code": "fr" }} ] }}, {keys} "window": {{}} }}"#
     )
 }
