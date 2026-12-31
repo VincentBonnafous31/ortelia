@@ -139,9 +139,10 @@ impl Drawer<'_> {
                 // when it does not fit (a box whose size is known only after its drawing would
                 // overflow instead). Its identifiers follow the index of the field in the row form.
                 let width = row_field_width(ui, drawer.form, &field.cell);
+                let label = drawer.form.row_label(field);
                 let spacing = ui.spacing().item_spacing.x;
                 let size = egui::vec2(
-                    text_width(ui, field.label.as_str()) + spacing + width,
+                    text_width(ui, &*label) + spacing + width,
                     ui.spacing().interact_size.y,
                 );
                 let layout = Layout::left_to_right(egui::Align::Center);
@@ -149,7 +150,7 @@ impl Drawer<'_> {
                     // The index of the field in the identifiers: two text fields of a row would
                     // share one otherwise.
                     ui.push_id(index, |ui| {
-                        let label = ui.label(field.label.as_str()).id;
+                        let label = ui.label(&*label).id;
                         ui.allocate_ui_with_layout(
                             egui::vec2(width, size.y),
                             Layout::top_down(egui::Align::Min),

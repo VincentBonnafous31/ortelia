@@ -27,7 +27,7 @@ fn data(model: &Model, app: &CheckedApp, path: &str) -> ViewData {
 /// An application of the model `model`, of root `root`, with the sources and the content given.
 fn app(root: &str, sources: Value, content: Value) -> Value {
     json!({
-        "formatVersion": "0.66", "id": "a", "name": "A",
+        "formatVersion": "0.67", "id": "a", "name": "A",
         "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "model": { "file": "a.model.json", "root": root },
         "sources": sources,
@@ -47,7 +47,7 @@ fn source(id: &str, target: &str) -> Value {
 
 /// Contains itself by a list and by two single references, one of an abstract class.
 const RECURSIVE: &str = r#"{
-  "formatVersion": "0.11",
+  "formatVersion": "0.12",
   "packages": [ { "name": "p", "classes": [
     { "name": "Dossier", "references": [
       { "name": "enfants", "type": "Dossier", "upperBound": -1 },
@@ -204,7 +204,7 @@ fn data_without_end() {
         .collect();
     references.push(json!({ "name": "items", "type": "A", "upperBound": -1 }));
     let model = compile(
-        &json!({ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+        &json!({ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
             { "name": "A", "references": references } ] } ] })
         .to_string(),
     );
@@ -312,7 +312,7 @@ fn written(model: &Model, kinds: &[CheckedActionKind]) -> Vec<String> {
 
 /// Lists inherited, of several classes, and a class that contains itself.
 const LISTS: &str = r#"{
-  "formatVersion": "0.11",
+  "formatVersion": "0.12",
   "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
       { "name": "groupes", "type": "Groupe", "upperBound": -1 },
@@ -445,7 +445,7 @@ fn creation_in_an_object_without_row() {
 #[test]
 fn owner_of_a_list_shared() {
     let model = compile(
-        r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
             { "name": "Racine", "references": [
               { "name": "bases", "type": "Base", "upperBound": -1 } ] },
             { "name": "Base", "abstract": true, "references": [

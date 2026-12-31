@@ -3,7 +3,7 @@
 //! 2. resolve the super classes and compute each chain of ancestors;
 //! 3. build the layout of each class, ancestors first, resolving the types on the way;
 //! 4. assemble the classes, record which ones have subclasses, check the non-containment
-//!    references and the enums;
+//!    references, the units read in the data and the enums;
 //! 5. check the constraints against the compiled model;
 //! 6. read the default values.
 //!
@@ -16,6 +16,7 @@
 mod constraints;
 mod layout;
 mod names;
+mod unit_from;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -62,6 +63,11 @@ pub(crate) enum Site {
         list: FeatureList,
         index: usize,
     },
+    /// Where the attribute at `index` of the class reads its unit.
+    UnitFrom {
+        class: DeclPath,
+        index: usize,
+    },
     Enum(DeclPath),
     Literal {
         enumeration: DeclPath,
@@ -88,6 +94,7 @@ impl Site {
             Site::Model => None,
             Site::Class(path) | Site::Enum(path) | Site::DataType(path) => Some(path.file),
             Site::Feature { class, .. }
+            | Site::UnitFrom { class, .. }
             | Site::Constraint { class, .. }
             | Site::Condition { class, .. } => Some(class.file),
             Site::Literal { enumeration, .. } => Some(enumeration.file),
@@ -286,24 +293,17 @@ pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
     let mut super_of = Vec::with_capacity(decls.classes.len());
     for (index, class) in decls.classes.iter().enumerate() {
         let super_class = class.super_class.as_ref().and_then(|name| {
-            let site = Site::Class(decls.class_paths[index].clone());
-            let error = match names.class(decls.class_paths[index].file, name) {
-                Lookup::One(found) => return Some(found),
-                Lookup::Ambiguous(candidates) => ModelError::AmbiguousName {
-                    name: name.clone(),
-                    candidates: decls.class_full_names(&candidates),
-                },
-                Lookup::NotImported(found) => ModelError::NotImported {
-                    name: name.clone(),
-                    file: names.class_file(found),
-                },
-                Lookup::Unknown => ModelError::UnknownSuperClass {
-                    class: class.name.clone(),
-                    super_class: name.clone(),
-                },
+            let path = &decls.class_paths[index];
+            let unknown = || ModelError::UnknownSuperClass {
+                class: class.name.clone(),
+                super_class: name.clone(),
             };
-            report(&mut errors, &site, "superClass", error);
-            None
+            let found = names.resolve_class(path.file, name, unknown);
+            found
+                .map_err(|error| {
+                    report(&mut errors, &Site::Class(path.clone()), "superClass", error);
+                })
+                .ok()
         });
         super_of.push(super_class);
     }
@@ -384,6 +384,7 @@ pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
         classes[parent.index()].has_subclasses = true;
     }
     let designable = check_links(&classes, &decls, &owns, &mut errors);
+    unit_from::resolve(&mut classes, &decls, &names, &owns, &mut errors);
     let has_links = classes
         .iter()
         .any(|c| c.references.iter().any(|r| !r.containment));

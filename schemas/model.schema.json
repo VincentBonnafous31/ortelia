@@ -160,6 +160,17 @@
           ],
           "default": null
         },
+        "unitFrom": {
+          "description": "Where the data give the unit of the values, when it is not the same for all the objects:\ninstead of `unit`.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/UnitFromDef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "identifier": {
           "description": "`true` for the attribute that identifies an object of the class: a non-containment\nreference to the class designates its target by this value.",
           "type": "boolean",
@@ -170,6 +181,25 @@
       "required": [
         "name",
         "type"
+      ]
+    },
+    "UnitFromDef": {
+      "description": "The unit of an attribute, read in the data: that of a measurement is given by its sensor.",
+      "type": "object",
+      "properties": {
+        "of": {
+          "description": "The class of the container that gives the unit: the nearest one above the object, of this\nclass or of one of its subclasses.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Its attribute, of type `String`, that holds the name of the unit.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "of",
+        "path"
       ]
     },
     "ReferenceDef": {

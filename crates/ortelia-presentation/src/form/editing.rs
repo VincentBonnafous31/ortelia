@@ -293,7 +293,7 @@ impl FormView {
             };
             match field.reads_on_commit() {
                 true => None,
-                false => Some(match field.format.read(field.attr_type, &text) {
+                false => Some(match form.format(field).read(field.attr_type, &text) {
                     Read::Value(value) => value,
                     Read::Empty | Read::Unreadable => OwnedValue::Unset,
                 }),
@@ -335,10 +335,11 @@ impl FormView {
             };
             // The text of the copy put back unchanged is not read again: a pattern without the
             // seconds would otherwise change the value.
-            if text == field.format.text(form.field_value(field), false) {
+            let format = form.format(field);
+            if text == format.text(form.field_value(field), false) {
                 return;
             }
-            field.format.read(field.attr_type, &text)
+            format.read(field.attr_type, &text)
         };
         match read {
             Read::Value(value) => self.set_value(owner, attr, value, store),

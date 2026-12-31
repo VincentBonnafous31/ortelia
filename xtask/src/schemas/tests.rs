@@ -609,6 +609,7 @@ fn polymorphic_elements_of_a_form() {
             "DateField",
             "DateTimeField",
             "ColorField",
+            "UnitField",
             "ContentTable",
             "ContentColumns",
             "ContentForm",

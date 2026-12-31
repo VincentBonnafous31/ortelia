@@ -170,6 +170,6 @@ impl<'a> FormRef<'a> {
             return text_cell(text);
         }
         let pattern = look.and_then(|look| look.pattern.as_ref());
-        field.format.cell_in(pattern, self.field_value(field))
+        self.format(field).cell_in(pattern, self.field_value(field))
     }
 }

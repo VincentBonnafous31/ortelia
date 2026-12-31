@@ -23,7 +23,7 @@ use crate::elements::{Element, ModelElements};
 use crate::metamodel::builtin::{self, BuiltinModel};
 use crate::metamodel::file::{
     AttributeDef, ClassDef, ConstraintDef, DataTypeDef, EnumDef, ImportDef, LiteralDef, PackageDef,
-    ReferenceDef, Severity,
+    ReferenceDef, Severity, UnitFromDef,
 };
 use crate::metamodel::{
     AttrType, ClassId, CompileError, DeclPath, FeatureList, FileInfo, MODEL_FORMAT_VERSION, Model,
@@ -603,6 +603,11 @@ impl Origins {
                 FeatureList::Attributes => class(path).attributes[*index],
                 FeatureList::References => class(path).references[*index],
             },
+            Site::UnitFrom { class: path, index } => {
+                let attr = class(path).attributes[*index];
+                // It was read from this object.
+                Reader::new(store).child(attr, "unitFrom").unwrap_or(attr)
+            }
             Site::Enum(path) => package(&path.packages).enums[path.index].object,
             Site::Literal { enumeration, index } => {
                 package(&enumeration.packages).enums[enumeration.index].literals[*index]
@@ -773,6 +778,13 @@ impl<'s> Reader<'s> {
             upper_bound,
             default_value: self.text(attr, "defaultValue"),
             unit: self.text(attr, "unit"),
+            // Without class or path, left out: the validation reports the value missing.
+            unit_from: self.child(attr, "unitFrom").and_then(|from| {
+                Some(UnitFromDef {
+                    of: self.link(from, "of")?,
+                    path: self.text(from, "path")?,
+                })
+            }),
             identifier: self.boolean(attr, "identifier").unwrap_or(false),
         })
     }

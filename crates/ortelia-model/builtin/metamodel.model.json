@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.11",
+  "formatVersion": "0.12",
   "packages": [
     {
       "name": "ortelia",
@@ -7,7 +7,7 @@
         {
           "name": "Model",
           "attributes": [
-            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.11" }
+            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.12" }
           ],
           "references": [
             { "name": "imports", "type": "Import", "upperBound": -1 },
@@ -118,7 +118,8 @@
             { "name": "identifier", "type": "Boolean", "defaultValue": "false" }
           ],
           "references": [
-            { "name": "type", "type": "Type", "lowerBound": 1, "containment": false }
+            { "name": "type", "type": "Type", "lowerBound": 1, "containment": false },
+            { "name": "unitFrom", "type": "UnitFrom" }
           ],
           "constraints": [
             {
@@ -139,6 +140,15 @@
                 ]
               }
             }
+          ]
+        },
+        {
+          "name": "UnitFrom",
+          "attributes": [
+            { "name": "path", "type": "String", "lowerBound": 1 }
+          ],
+          "references": [
+            { "name": "of", "type": "Class", "lowerBound": 1, "containment": false }
           ]
         },
         {

@@ -10,6 +10,7 @@ mod links;
 mod test_data;
 mod tolerant;
 mod types;
+mod unit_from;
 
 fn test_file(path: &str) -> ModelFile {
     let full = format!("{}/../../test-data/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -20,7 +21,7 @@ fn test_file(path: &str) -> ModelFile {
 /// Builds a model file from the JSON text of its single package.
 fn package(json: &str) -> ModelFile {
     ModelFile::parse(&format!(
-        r#"{{ "formatVersion": "0.11", "packages": [ {json} ] }}"#
+        r#"{{ "formatVersion": "0.12", "packages": [ {json} ] }}"#
     ))
     .expect("parse")
 }

@@ -562,11 +562,12 @@ impl Drawer<'_> {
         match cell {
             // In a box of the height of a widget, centred: aligned with the widgets of one line
             // of its row, at the top in front of a text area or a group.
-            FormCell::Label(text) => {
+            FormCell::Label(_) | FormCell::UnitLabel(..) => {
+                let text = self.form.label_text(cell).unwrap_or_default();
                 let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
                 let layout = Layout::left_to_right(Align::Center);
                 let label = ui.allocate_ui_with_layout(size, layout, |ui| {
-                    ui.add(egui::Label::new(text.as_str()).extend())
+                    ui.add(egui::Label::new(&*text).extend())
                 });
                 return Some(label.inner.id);
             }
@@ -772,6 +773,9 @@ impl Drawer<'_> {
                             self.intents.push(form.choose_intent(field, None));
                         }
                         for (index, literal) in field.choices().iter().enumerate() {
+                            if let Some(title) = field.title(index) {
+                                ui.weak(title);
+                            }
                             let chosen = selected == Some(index);
                             if ui.selectable_label(chosen, literal.as_str()).clicked() && !chosen {
                                 self.intents.push(form.choose_intent(field, Some(index)));
@@ -953,7 +957,10 @@ fn min_widths(ui: &egui::Ui, form: FormRef<'_>, grid: &FormGrid, layout: &FormLa
                     },
                 }
             }
-            cell => min_width(ui, cell),
+            cell => match form.label_text(cell) {
+                Some(text) => text_width(ui, &*text),
+                None => min_width(ui, cell),
+            },
         })
         .collect()
 }
@@ -1012,8 +1019,12 @@ fn widget_min_width(ui: &egui::Ui, cell: &FormCell) -> f32 {
         FormCell::Link(cell) if cell.list() => COMBO_MIN,
         FormCell::Link(_) => TEXT_MIN,
         FormCell::Widget(field) => field_min_width(ui, field),
-        // The cells that hold a grid, the tables and the trees are measured by `min_widths`.
-        FormCell::Group { .. } | FormCell::Tabs(_) | FormCell::Separator => 0.0,
+        // The cells that hold a grid, the tables, the trees and the labels with the unit of their
+        // object are measured by `min_widths`.
+        FormCell::UnitLabel(..)
+        | FormCell::Group { .. }
+        | FormCell::Tabs(_)
+        | FormCell::Separator => 0.0,
         FormCell::Content(cell) if cell.is_form() => ui.spacing().icon_width,
         // The rows wrap in the width they have.
         FormCell::Content(_) => COMBO_MIN,

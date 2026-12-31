@@ -18,6 +18,7 @@
           "modele": "PT100",
           "installe_le": "2018-03-07",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -35,6 +36,7 @@
           "modele": "Alizia 312",
           "installe_le": "2015-10-21",
           "frequence_s": 3600,
+          "unite": "m/s",
           "hauteur_mat": 10,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9.9, "qualite": "DOUTEUSE" },
@@ -51,6 +53,7 @@
           "modele": "Précis 3030",
           "installe_le": "2021-11-17",
           "frequence_s": 3600,
+          "unite": "mm",
           "surface_cm2": 400,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 0.1, "qualite": "DOUTEUSE" },
@@ -113,6 +116,7 @@
           "modele": "PT100",
           "installe_le": "2016-02-19",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": []
@@ -123,6 +127,7 @@
           "modele": "Précis 3030",
           "installe_le": "2022-05-07",
           "frequence_s": 3600,
+          "unite": "mm",
           "surface_cm2": 400,
           "mesures": []
         }
@@ -154,6 +159,7 @@
           "modele": "PT100",
           "installe_le": "2015-06-02",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -171,6 +177,7 @@
           "modele": "WMT700",
           "installe_le": "2022-01-24",
           "frequence_s": 3600,
+          "unite": "m/s",
           "hauteur_mat": 10,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 7, "qualite": "BONNE" },
@@ -208,6 +215,7 @@
           "modele": "PT100",
           "installe_le": "2021-08-10",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -225,6 +233,7 @@
           "modele": "WMT700",
           "installe_le": "2018-07-09",
           "frequence_s": 3600,
+          "unite": "m/s",
           "hauteur_mat": 10,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 6.6, "qualite": "BONNE" },
@@ -248,6 +257,7 @@
           "modele": "Précis 3030",
           "installe_le": "2022-06-10",
           "frequence_s": 3600,
+          "unite": "mm",
           "surface_cm2": 1000,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 0, "qualite": "BONNE" },
@@ -287,6 +297,7 @@
           "modele": "PT100",
           "installe_le": "2018-12-11",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -304,6 +315,7 @@
           "modele": "WMT700",
           "installe_le": "2021-08-09",
           "frequence_s": 3600,
+          "unite": "m/s",
           "hauteur_mat": 10,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9.6, "qualite": "BONNE" },
@@ -320,6 +332,7 @@
           "modele": "Précis 3030",
           "installe_le": "2019-12-10",
           "frequence_s": 3600,
+          "unite": "mm",
           "surface_cm2": 400,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 1.5, "qualite": "BONNE" },
@@ -364,6 +377,7 @@
           "modele": "PT100",
           "installe_le": "2015-01-05",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -381,6 +395,7 @@
           "modele": "WMT700",
           "installe_le": "2020-10-08",
           "frequence_s": 3600,
+          "unite": "m/s",
           "hauteur_mat": 10,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 11.9, "qualite": "BONNE" },
@@ -397,6 +412,7 @@
           "modele": "Précis 3030",
           "installe_le": "2015-09-10",
           "frequence_s": 3600,
+          "unite": "mm",
           "surface_cm2": 400,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 1.8, "qualite": "BONNE" },
@@ -450,6 +466,7 @@
           "modele": "PT100",
           "installe_le": "2018-12-09",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -467,6 +484,7 @@
           "modele": "Précis 3030",
           "installe_le": "2022-06-15",
           "frequence_s": 3600,
+          "unite": "mm",
           "surface_cm2": 400,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 0.5, "qualite": "BONNE" },
@@ -496,6 +514,7 @@
           "modele": "PT100",
           "installe_le": "2017-05-27",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -513,6 +532,7 @@
           "modele": "Alizia 312",
           "installe_le": "2017-09-04",
           "frequence_s": 3600,
+          "unite": "m/s",
           "hauteur_mat": 10,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 9.2, "qualite": "BONNE" },
@@ -552,6 +572,7 @@
           "modele": "PT100",
           "installe_le": "2021-04-12",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -569,6 +590,7 @@
           "modele": "Alizia 312",
           "installe_le": "2017-05-25",
           "frequence_s": 3600,
+          "unite": "m/s",
           "hauteur_mat": 10,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 10, "qualite": "BONNE" },
@@ -621,6 +643,7 @@
           "modele": "PT100",
           "installe_le": "2023-07-22",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -638,6 +661,7 @@
           "modele": "WMT700",
           "installe_le": "2017-10-08",
           "frequence_s": 3600,
+          "unite": "m/s",
           "hauteur_mat": 10,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 7, "qualite": "BONNE" },
@@ -691,6 +715,7 @@
           "modele": "PT100",
           "installe_le": "2017-02-23",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -708,6 +733,7 @@
           "modele": "Précis 3030",
           "installe_le": "2020-12-11",
           "frequence_s": 3600,
+          "unite": "mm",
           "surface_cm2": 1000,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 1, "qualite": "BONNE" },
@@ -738,6 +764,7 @@
           "modele": "PT100",
           "installe_le": "2019-03-20",
           "frequence_s": 3600,
+          "unite": "degC",
           "plage_min": -40,
           "plage_max": 60.5,
           "mesures": [
@@ -755,6 +782,7 @@
           "modele": "WMT700",
           "installe_le": "2022-01-18",
           "frequence_s": 3600,
+          "unite": "m/s",
           "hauteur_mat": 10,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 12.8, "qualite": "BONNE" },
@@ -778,6 +806,7 @@
           "modele": "Précis 3030",
           "installe_le": "2024-03-11",
           "frequence_s": 3600,
+          "unite": "mm",
           "surface_cm2": 1000,
           "mesures": [
             { "_type_": "Releve", "instant": "2026-03-12T06:00:00Z", "valeur": 0.1, "qualite": "BONNE" },

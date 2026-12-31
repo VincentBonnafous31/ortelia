@@ -14,7 +14,7 @@ fn importing(imports: &[&str]) -> String {
         .map(|import| format!(r#"{{ "model": "{import}" }}"#))
         .collect();
     format!(
-        r#"{{ "formatVersion": "0.11", "imports": [ {} ] }}"#,
+        r#"{{ "formatVersion": "0.12", "imports": [ {} ] }}"#,
         imports.join(", ")
     )
 }
@@ -25,9 +25,9 @@ fn with_imports(text: &str, imports: &[&str]) -> String {
         .map(|import| format!(r#"{{ "model": "{import}" }}"#))
         .collect();
     text.replacen(
-        r#""formatVersion": "0.11","#,
+        r#""formatVersion": "0.12","#,
         &format!(
-            r#""formatVersion": "0.11", "imports": [ {} ],"#,
+            r#""formatVersion": "0.12", "imports": [ {} ],"#,
             imports.join(", ")
         ),
         1,
@@ -41,7 +41,7 @@ fn one(result: Result<Model, Vec<ModelLoadError>>) -> ModelLoadError {
     errors.remove(0)
 }
 
-const FIRST: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "a", "classes": [
+const FIRST: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "a", "classes": [
         { "name": "Base", "attributes": [ { "name": "code", "type": "String" } ] } ] } ] }"#;
 
 /// Scenario "Erreur de syntaxe".
@@ -69,7 +69,7 @@ fn syntax_error_names_the_second_file() {
 /// Scenario "Type inconnu dans le second fichier".
 #[test]
 fn compile_error_names_the_file_of_the_class() {
-    let second = r#"{ "formatVersion": "0.11", "imports": [ { "model": "a.model.json" } ],
+    let second = r#"{ "formatVersion": "0.12", "imports": [ { "model": "a.model.json" } ],
             "packages": [ { "name": "b", "classes": [
             { "name": "Station", "superClass": "Base",
               "attributes": [ { "name": "altitude", "type": "Entier" } ] } ] } ] }"#;
@@ -96,14 +96,14 @@ fn compile_error_names_the_file_of_the_class() {
 /// file of its enum, a data type whose base type is not a base type in its own file.
 #[test]
 fn other_errors_name_their_file() {
-    let duplicate = r#"{ "formatVersion": "0.11", "packages": [ { "name": "a", "classes": [
+    let duplicate = r#"{ "formatVersion": "0.12", "packages": [ { "name": "a", "classes": [
             { "name": "Base" } ] } ] }"#;
     let error = one(load(
         "b",
         &[("a", FIRST), ("b", &with_imports(duplicate, &["a"]))],
     ));
     assert_eq!(error.file.as_deref(), Some("b"));
-    let literal = r#"{ "formatVersion": "0.11", "packages": [ { "name": "b", "enums": [
+    let literal = r#"{ "formatVersion": "0.12", "packages": [ { "name": "b", "enums": [
             { "name": "E", "literals": [ { "name": "X" }, { "name": "X" } ] } ] } ] }"#;
     let error = one(load(
         "a",
@@ -112,9 +112,9 @@ fn other_errors_name_their_file() {
     assert_eq!(error.file.as_deref(), Some("b"));
     // A data type derived from a data type of another file: the error is in the file of
     // the derived type, even unused.
-    let base = r#"{ "formatVersion": "0.11", "packages": [ { "name": "b", "dataTypes": [
+    let base = r#"{ "formatVersion": "0.12", "packages": [ { "name": "b", "dataTypes": [
             { "name": "X", "baseType": "String" } ] } ] }"#;
-    let derived = r#"{ "formatVersion": "0.11", "packages": [ { "name": "d", "dataTypes": [
+    let derived = r#"{ "formatVersion": "0.12", "packages": [ { "name": "d", "dataTypes": [
             { "name": "W", "baseType": "X" } ] } ] }"#;
     let error = one(load(
         "d",
@@ -129,7 +129,7 @@ fn other_errors_name_their_file() {
         })
     );
     // An invalid pattern, in the file of its data type, even unused.
-    let pattern = r#"{ "formatVersion": "0.11", "packages": [ { "name": "e", "dataTypes": [
+    let pattern = r#"{ "formatVersion": "0.12", "packages": [ { "name": "e", "dataTypes": [
             { "name": "Code", "baseType": "String", "pattern": "[A-Z" } ] } ] }"#;
     let error = one(load(
         "a",
@@ -142,7 +142,7 @@ fn other_errors_name_their_file() {
 /// Scenario "Version inconnue".
 #[test]
 fn unknown_version_is_refused() {
-    let text = FIRST.replace("\"0.11\"", "\"0.9\"");
+    let text = FIRST.replace("\"0.12\"", "\"0.9\"");
     let error = one(load("a.model.json", &[("a.model.json", &text)]));
     assert_eq!(
         error,
@@ -154,7 +154,7 @@ fn unknown_version_is_refused() {
         }
     );
     let message = error.to_string();
-    for part in ["a.model.json", "0.11", "0.9"] {
+    for part in ["a.model.json", "0.12", "0.9"] {
         assert!(message.contains(part), "{part}: {message}");
     }
 }
@@ -193,7 +193,7 @@ fn schema_key_is_refused() {
 /// position of the literal.
 #[test]
 fn literal_written_as_a_text_is_refused() {
-    let text = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "enums": [
+    let text = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "enums": [
             { "name": "Qualite", "literals": ["BONNE", "DOUTEUSE"] } ] } ] }"#;
     let error = one(load("a", &[("a", text)]));
     let ModelLoadErrorKind::Syntax(JsonError {
@@ -223,9 +223,9 @@ fn test_file(path: &str) -> String {
 fn two_unreadable_files() {
     let first = "{ \"formatVersion\": \"0.6\", \"packages\": [\n  { \"name\": \"a\", \"classes\": [ { \"name\": \"X\"";
     // The second declares a type unknown: it would fail the compilation.
-    let second = r#"{ "formatVersion": "0.11", "packages": [ { "name": "b", "classes": [
+    let second = r#"{ "formatVersion": "0.12", "packages": [ { "name": "b", "classes": [
             { "name": "Y", "attributes": [ { "name": "y", "type": "Entier" } ] } ] } ] }"#;
-    let third = r#"{ "formatVersion": "0.11", "packages": [ { "name": "c", "classes": [
+    let third = r#"{ "formatVersion": "0.12", "packages": [ { "name": "c", "classes": [
             { "name": "Z", "atributes": [] } ] } ] }"#;
     let root = importing(&["a", "b", "c"]);
     let files = [
@@ -253,7 +253,7 @@ fn two_unreadable_files() {
 fn compile_errors_of_several_files() {
     let file = |package: &str, type_name: &str| {
         format!(
-            r#"{{ "formatVersion": "0.11", "packages": [ {{ "name": "{package}", "classes": [
+            r#"{{ "formatVersion": "0.12", "packages": [ {{ "name": "{package}", "classes": [
                 {{ "name": "{package}X", "attributes": [ {{ "name": "x", "type": "{type_name}" }} ] }} ] }} ] }}"#
         )
     };
@@ -314,7 +314,7 @@ fn builtin_configuration_model_compiles() {
     let class = |model: &Model| model.builtin_class(BuiltinModel::App, "Application");
     assert_eq!(class(&model), Some(id("Application")));
     // Nor those of a file of the user with the same names.
-    let own = r#"{ "formatVersion": "0.11", "packages": [ { "name": "app",
+    let own = r#"{ "formatVersion": "0.12", "packages": [ { "name": "app",
             "classes": [ { "name": "Application" } ] } ] }"#;
     let own = load("m.model.json", &[("m.model.json", own)]).expect("model");
     assert!(own.class_id("Application").is_some());
@@ -332,7 +332,7 @@ fn builtin_configuration_model_compiles() {
 /// files, is compiled once.
 #[test]
 fn configuration_model_imported() {
-    let text = r#"{ "formatVersion": "0.11",
+    let text = r#"{ "formatVersion": "0.12",
             "imports": [ { "model": "ortelia:metamodel" }, { "model": "ortelia:app" } ],
             "packages": [ { "name": "essai", "classes": [
                 { "name": "Racine", "references": [
@@ -405,7 +405,7 @@ fn editor_classes_with_the_builtin_metamodel() {
 /// Scenario "Classe homonyme d'un autre fichier".
 #[test]
 fn homonym_class_of_another_file() {
-    let text = r#"{ "formatVersion": "0.11", "packages": [ { "name": "donnees", "classes": [
+    let text = r#"{ "formatVersion": "0.12", "packages": [ { "name": "donnees", "classes": [
             { "name": "Model" } ] } ] }"#;
     let model = load("a", &[("a", text)]).expect("model");
     assert!(model.class_id("Model").is_some());
@@ -415,7 +415,7 @@ fn homonym_class_of_another_file() {
 /// Scenario "Package `ortelia` déclaré par une application", nested.
 #[test]
 fn reserved_package() {
-    let text = r#"{ "formatVersion": "0.11", "packages": [ { "name": "a", "packages": [
+    let text = r#"{ "formatVersion": "0.12", "packages": [ { "name": "a", "packages": [
             { "name": "ortelia" } ] } ] }"#;
     let error = one(load("a.model.json", &[("a.model.json", text)]));
     assert_eq!(

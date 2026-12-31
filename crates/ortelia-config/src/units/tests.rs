@@ -27,6 +27,7 @@ fn quantities_of_ortelia() {
             ("temperature", "K degC degF".to_owned()),
             ("duration", "ms s min h d".to_owned()),
             ("area", "mm2 cm2 m2 ha km2".to_owned()),
+            ("speed", "m/s km/h kn".to_owned()),
         ]
     );
     let celsius = catalog.unit(catalog.find("degC").expect("degC"));
@@ -34,7 +35,7 @@ fn quantities_of_ortelia() {
     assert_eq!(catalog.find("hPa"), None);
 }
 
-/// Scenarios "Degrés Celsius en kelvins" and "Mille marin"; the noise of the computation goes.
+/// Scenarios "Degrés Celsius en kelvins", "Mille marin" and "Nœud"; the noise of the computation goes.
 #[test]
 fn exact_conversions() {
     for (value, from, to, expected) in [
@@ -51,6 +52,8 @@ fn exact_conversions() {
         (90.0, "min", "h", 1.5),
         (2.5, "ha", "m2", 25000.0),
         (-40.0, "degF", "degC", -40.0),
+        (1.0, "kn", "km/h", 1.852),
+        (10.0, "m/s", "km/h", 36.0),
     ] {
         let found = converted(value, from, to);
         assert_eq!(found, expected, "{value} {from} -> {to}");

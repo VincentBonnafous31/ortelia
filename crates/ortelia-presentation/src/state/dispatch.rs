@@ -408,9 +408,10 @@ impl AppState {
         let app = opened.context.app();
         let language = opened.language.as_str();
         let model = opened.context.document().model();
-        let mut lookup = LabelLookup::new(&app.labels, model, language)
-            .with_units(UnitsInForce::new(app, &opened.units));
         let text_language = TextLanguage::of(language);
+        let mut lookup = LabelLookup::new(&app.labels, model, language)
+            .with_units(UnitsInForce::new(app, &opened.units))
+            .with_texts((&self.catalog, text_language));
         let problem_labels = problems::labels(&self.catalog, text_language, language);
         opened.layout.relabel(
             app,

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.11",
+  "formatVersion": "0.12",
   "imports": [ { "model": "ortelia:metamodel" } ],
   "packages": [
     {
@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.66" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.67" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -561,6 +561,10 @@
             },
             {
               "name": "ColorField",
+              "superClass": "FieldWidget"
+            },
+            {
+              "name": "UnitField",
               "superClass": "FieldWidget"
             },
             {

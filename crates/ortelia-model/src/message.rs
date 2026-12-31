@@ -228,6 +228,27 @@ pub fn samples() -> Vec<UserMessage> {
             class: text("Personne"),
             attribute: text("prenoms"),
         },
+        ModelError::TwoUnits {
+            class: text("Releve"),
+            attribute: text("valeur"),
+        },
+        ModelError::UnitFromClass {
+            class: text("Releve"),
+            attribute: text("valeur"),
+            of: text("Capteurs"),
+        },
+        ModelError::UnitFromAttribute {
+            class: text("Releve"),
+            attribute: text("valeur"),
+            of: "Capteur".into(),
+            path: "unites".into(),
+        },
+        ModelError::UnitFromNotText {
+            class: text("Releve"),
+            attribute: text("valeur"),
+            of: "Capteur".into(),
+            path: "frequence".into(),
+        },
         ModelError::InvalidDefaultValue {
             class: text("Personne"),
             attribute: text("nombre_enfants"),

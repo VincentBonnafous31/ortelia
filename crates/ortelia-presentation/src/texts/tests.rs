@@ -29,6 +29,7 @@ impl Message<'static> {
             Message::FilterColumn,
             Message::SearchValues,
             Message::AllValues,
+            Message::MixedUnits,
             Message::BoundFrom,
             Message::BoundTo,
             Message::ResetColumns,

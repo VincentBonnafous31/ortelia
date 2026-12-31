@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.66",
+  "formatVersion": "0.67",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -109,6 +109,7 @@
       { "_type_": "ElementLabel", "element": "Point.lon", "texts": [{ "lang": "fr", "text": "Longitude" }] },
       { "_type_": "ElementLabel", "element": "Capteur", "texts": [{ "lang": "fr", "text": "Capteur" }] },
       { "_type_": "ElementLabel", "element": "Capteur.frequence_s", "texts": [{ "lang": "fr", "text": "Fréquence" }] },
+      { "_type_": "ElementLabel", "element": "Capteur.unite", "texts": [{ "lang": "fr", "text": "Unité" }] },
       { "_type_": "ElementLabel", "element": "Capteur.mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] },
       { "_type_": "ElementLabel", "element": "Mesure", "texts": [{ "lang": "fr", "text": "Mesure" }] },
       { "_type_": "ElementLabel", "element": "Mesure.instant", "texts": [{ "lang": "fr", "text": "Instant" }] },
@@ -458,9 +459,49 @@
         }
       },
       { "class": "Equipement", "label": { "path": "numero_serie" }, "tree": {} },
-      { "class": "Thermometre", "icon": { "default": "thermometre" } },
-      { "class": "Anemometre", "icon": { "default": "cyclone" } },
-      { "class": "Pluviometre", "icon": { "default": "pluie" } },
+      {
+        "class": "Thermometre",
+        "icon": { "default": "thermometre" },
+        "form": {
+          "elements": [
+            { "_type_": "Field", "path": "numero_serie" },
+            { "_type_": "Field", "path": "modele" },
+            { "_type_": "Field", "path": "installe_le", "widget": { "_type_": "DateField" } },
+            { "_type_": "Field", "path": "frequence_s" },
+            { "_type_": "Field", "path": "unite", "widget": { "_type_": "UnitField" } },
+            { "_type_": "Field", "path": "plage_min" },
+            { "_type_": "Field", "path": "plage_max" }
+          ]
+        }
+      },
+      {
+        "class": "Anemometre",
+        "icon": { "default": "cyclone" },
+        "form": {
+          "elements": [
+            { "_type_": "Field", "path": "numero_serie" },
+            { "_type_": "Field", "path": "modele" },
+            { "_type_": "Field", "path": "installe_le", "widget": { "_type_": "DateField" } },
+            { "_type_": "Field", "path": "frequence_s" },
+            { "_type_": "Field", "path": "unite", "widget": { "_type_": "UnitField" } },
+            { "_type_": "Field", "path": "hauteur_mat" }
+          ]
+        }
+      },
+      {
+        "class": "Pluviometre",
+        "icon": { "default": "pluie" },
+        "form": {
+          "elements": [
+            { "_type_": "Field", "path": "numero_serie" },
+            { "_type_": "Field", "path": "modele" },
+            { "_type_": "Field", "path": "installe_le", "widget": { "_type_": "DateField" } },
+            { "_type_": "Field", "path": "frequence_s" },
+            { "_type_": "Field", "path": "unite", "widget": { "_type_": "UnitField" } },
+            { "_type_": "Field", "path": "surface_cm2" }
+          ]
+        }
+      },
       { "class": "Camera", "icon": { "default": "appareil-photo" } },
       {
         "class": "Intervention",

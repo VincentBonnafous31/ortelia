@@ -17,7 +17,7 @@ use crate::{AppState, FilterContent, FilterIntent, Intent, MenuNode, TableIntent
 
 const TABLE: &str = "travaux";
 
-const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "r", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "r", "classes": [
     { "name": "Reseau", "references": [
         { "name": "stations", "type": "Station", "upperBound": -1 } ] },
     { "name": "Lieu", "abstract": true, "attributes": [
@@ -38,7 +38,7 @@ pub(super) fn open(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
         json!({ "_type_": "ElementLabel", "element": element, "texts": [
             { "lang": "fr", "text": fr }, { "lang": "en", "text": en } ] })
     };
-    let mut app = json!({ "formatVersion": "0.66", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.67", "id": "r", "name": "R",
         "styles": {}, "icons": { "items": [] }, "channels": [ { "id": "c" } ],
         "actions": { "items": [
             { "_type_": "Create", "id": "creer", "owner": "Station", "reference": "travaux",

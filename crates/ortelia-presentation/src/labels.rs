@@ -5,14 +5,18 @@
 //! created: the missing keys are gathered there, once each, and logged at the `WARN` level.
 //! They are names of the configuration, not data of the user.
 
-use ortelia_config::{CheckedFeature, Labels, Shown};
+use std::cell::OnceCell;
+use std::sync::Arc;
+
+use ortelia_config::{CheckedFeature, Conversion, Labels, Quantity, Shown};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::elements::Element;
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, EnumId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, AttrType, ClassId, EnumId, Model, RefId, UnitFrom};
 use ortelia_model::validation::Feature;
 use tracing::warn;
 
-use crate::units::{ShownUnit, UnitsInForce};
+use crate::texts::{Catalog, Message, TextLanguage};
+use crate::units::{KnownUnits, ShownUnit, UnitList, UnitSource, UnitsInForce};
 
 /// Looks labels up in one language, and gathers the keys it did not find.
 #[derive(Debug)]
@@ -22,6 +26,10 @@ pub struct LabelLookup<'a> {
     lang: &'a str,
     /// The units shown; `None`: those of the model, as they are written.
     units: Option<UnitsInForce<'a>>,
+    /// Those that the data may name, made for the first attribute that reads its unit there.
+    known_units: OnceCell<Arc<KnownUnits>>,
+    /// The texts of Ortelia, for the labels of its quantities.
+    texts: Option<(&'a Catalog, TextLanguage)>,
     missing: Vec<String>,
     /// `true`: a missing key is neither logged nor gathered (see [`LabelLookup::quiet`]).
     quiet: bool,
@@ -34,6 +42,8 @@ impl<'a> LabelLookup<'a> {
             model,
             lang,
             units: None,
+            known_units: OnceCell::new(),
+            texts: None,
             missing: Vec::new(),
             quiet: false,
         }
@@ -59,6 +69,52 @@ impl<'a> LabelLookup<'a> {
         }
     }
 
+    /// The same lookup, which knows the labels of the quantities of Ortelia: for a menu or a list
+    /// of units.
+    #[must_use]
+    pub(crate) fn with_texts(self, texts: (&'a Catalog, TextLanguage)) -> LabelLookup<'a> {
+        LabelLookup {
+            texts: Some(texts),
+            ..self
+        }
+    }
+
+    /// The label of `quantity`: that of the application, else that of Ortelia, or else its name.
+    pub(crate) fn quantity(&mut self, quantity: &Quantity) -> String {
+        let name = &quantity.name;
+        match (&quantity.label, self.texts) {
+            (Some(key), _) => self.key(key),
+            (None, Some((catalog, language))) => {
+                catalog.text(language, &Message::QuantityName { name })
+            }
+            (None, None) => name.clone(),
+        }
+    }
+
+    /// The units that a field proposes; none without units.
+    pub(crate) fn unit_list(&mut self) -> UnitList {
+        let units = self.units;
+        units.map_or_else(UnitList::default, |units| {
+            UnitList::new(units.catalog(), self)
+        })
+    }
+
+    /// How a bound of `feature` is converted to be shown, for an object whose unit has the name
+    /// that `name` gives if it is read in the data.
+    pub(crate) fn bound_conversion<'n>(
+        &self,
+        feature: Feature,
+        name: impl FnOnce(UnitFrom) -> Option<&'n str>,
+    ) -> Option<Conversion> {
+        let Feature::Attribute(attr) = feature else {
+            return None;
+        };
+        match self.model.attribute(attr).unit_from() {
+            Some(from) => self.units?.conversion_of(name(from)?),
+            None => self.unit(feature).conversion,
+        }
+    }
+
     /// The unit in which the values of `feature` are shown; none for a reference.
     pub(crate) fn unit(&self, feature: Feature) -> ShownUnit<'a> {
         let Feature::Attribute(attr) = feature else {
@@ -69,6 +125,21 @@ impl<'a> LabelLookup<'a> {
             Some(units) => units.of(attribute),
             None => ShownUnit::of_model(attribute),
         }
+    }
+
+    /// What shows the values of `feature` in the units of the data; `None` if its unit is that of the
+    /// model, or for the labels of objects, which show a number alone.
+    pub(crate) fn unit_source(&self, feature: Feature) -> Option<UnitSource> {
+        let Feature::Attribute(attr) = feature else {
+            return None;
+        };
+        let units = self.units?;
+        UnitSource::new(self.model.attribute(attr), || {
+            let known = self
+                .known_units
+                .get_or_init(|| Arc::new(units.known_units()));
+            Arc::clone(known)
+        })
     }
 
     /// The label of an attribute shown with `class`: the one that `class` gives it, else that of

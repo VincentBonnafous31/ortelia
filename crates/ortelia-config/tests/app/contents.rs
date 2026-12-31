@@ -123,7 +123,7 @@ fn contents_that_have_no_table() {
         refused("Racine", "annuaire", ContentRefusal::NotAList)
     );
     let model = compile(
-        r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
              { "name": "Racine", "references": [ { "name": "formes", "type": "Forme", "upperBound": -1 },
                                                  { "name": "annuaire", "type": "Annuaire" } ] },
              { "name": "Annuaire", "references": [ { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },

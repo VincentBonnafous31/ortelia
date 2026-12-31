@@ -290,7 +290,8 @@ impl OpenedApp {
         let model = context.document().model();
         let text_language = TextLanguage::of(&initial.language);
         let mut lookup = LabelLookup::new(&app.labels, model, &initial.language)
-            .with_units(UnitsInForce::new(app, &units));
+            .with_units(UnitsInForce::new(app, &units))
+            .with_texts((catalog, text_language));
         let problem_labels = problems::labels(catalog, text_language, &initial.language);
         let layout = WindowLayout::build(app, model, &mut lookup, &problem_labels);
         let declared = declared_state(app, model, &layout);

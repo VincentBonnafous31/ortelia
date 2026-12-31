@@ -813,7 +813,7 @@ fn name_already_taken() {
 /// An application whose items hold rules, each with the path of an item, chosen by a chooser of
 /// answer `result` that the set `set` describes (the default set if empty).
 fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
-    let model = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
         { "name": "Box", "references": [ { "name": "items", "type": "Item", "upperBound": -1 } ] },
         { "name": "Item",
           "attributes": [ { "name": "name", "type": "String", "identifier": true } ],
@@ -832,7 +832,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.66", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.67", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

@@ -360,7 +360,7 @@
       "type": "object",
       "properties": {
         "quantities": {
-          "description": "The quantities that the application adds to those of Ortelia (`angle`, `distance`,\n`temperature`, `duration` and `area`). One of the same name as one of Ortelia adds its\nunits to it.",
+          "description": "The quantities that the application adds to those of Ortelia (`angle`, `distance`,\n`temperature`, `duration`, `area` and `speed`). One of the same name as one of Ortelia adds\nits units to it.",
           "type": "array",
           "items": {
             "$ref": "#/definitions/QuantityDef"
@@ -407,7 +407,7 @@
       ]
     },
     "UnitDef": {
-      "description": "A unit, and its conversion: value in the unit of reference = value × `factor` + `offset`. The\nunit of reference is the same for all the units of a quantity: the degree, the metre, the\nkelvin, the second and the square metre for the quantities of Ortelia.",
+      "description": "A unit, and its conversion: value in the unit of reference = value × `factor` + `offset`. The\nunit of reference is the same for all the units of a quantity: the degree, the metre, the\nkelvin, the second, the square metre and the metre per second for the quantities of Ortelia.",
       "type": "object",
       "properties": {
         "name": {
@@ -2631,6 +2631,20 @@
             "_type_": {
               "type": "string",
               "const": "ColorField"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
+        },
+        {
+          "description": "A drop-down list of the units that Ortelia and the application know, under the label of their\nquantity, for a text that holds the name of a unit.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "UnitField"
             }
           },
           "additionalProperties": false,

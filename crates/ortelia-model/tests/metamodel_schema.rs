@@ -21,6 +21,7 @@ const PAIRS: Pairs = Pairs {
         ("PackageDef", "Package"),
         ("ClassDef", "Class"),
         ("AttributeDef", "Attribute"),
+        ("UnitFromDef", "UnitFrom"),
         ("ReferenceDef", "Reference"),
         ("DataTypeDef", "DataType"),
         ("EnumDef", "Enum"),

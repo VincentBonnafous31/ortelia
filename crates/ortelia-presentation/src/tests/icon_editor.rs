@@ -254,13 +254,13 @@ fn file_typed() {
 /// `condition` holds, else `x`; first as read, then once the name `typed` is given to the first
 /// one, without applying.
 fn icons_when(condition: Json, typed: &str) -> [Vec<String>; 2] {
-    const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+    const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 } ] },
         { "name": "Item",
           "attributes": [ { "name": "name", "type": "String", "identifier": true } ],
           "references": [ { "name": "next", "type": "Item", "containment": false } ] } ] } ] }"#;
     let icon = |id: &str| json!({ "id": id, "file": format!("{id}.svg") });
-    let app = json!({ "formatVersion": "0.66", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.67", "id": "t", "name": "T",
         "actions": {}, "styles": {}, "icons": { "items": [ icon("x"), icon("y") ] },
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },

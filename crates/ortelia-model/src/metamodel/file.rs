@@ -1,4 +1,4 @@
-//! The model file format (`*.model.json`, format 0.11), as read by serde.
+//! The model file format (`*.model.json`, format 0.12), as read by serde.
 //!
 //! These structs mirror the file one to one; `compile.rs` turns them into a [`Model`].
 //! `deny_unknown_fields` rejects a misspelt key (serde_json's error then names the key, with its
@@ -106,10 +106,26 @@ pub struct AttributeDef {
     /// the data type.
     #[serde(default)]
     pub unit: Option<String>,
+    /// Where the data give the unit of the values, when it is not the same for all the objects:
+    /// instead of `unit`.
+    #[serde(default)]
+    pub unit_from: Option<UnitFromDef>,
     /// `true` for the attribute that identifies an object of the class: a non-containment
     /// reference to the class designates its target by this value.
     #[serde(default)]
     pub identifier: bool,
+}
+
+/// The unit of an attribute, read in the data: that of a measurement is given by its sensor.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct UnitFromDef {
+    /// The class of the container that gives the unit: the nearest one above the object, of this
+    /// class or of one of its subclasses.
+    pub of: String,
+    /// Its attribute, of type `String`, that holds the name of the unit.
+    pub path: String,
 }
 
 /// A reference: by default a containment reference, whose children belong to the object that

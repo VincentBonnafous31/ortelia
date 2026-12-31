@@ -15,6 +15,7 @@ use super::columns::{Column, Held, Source, session_name};
 use crate::format::{Conventions, CsvTexts};
 use crate::selection::VisibleRows;
 use crate::session::ColumnName;
+use crate::units::DataUnit;
 
 impl TableView {
     /// `true` if it shows a row.
@@ -122,7 +123,10 @@ impl Source {
     fn csv_text(&self, store: &Store, obj: ObjectId, texts: &CsvTexts<'_>) -> String {
         match self.held(store, obj) {
             None => String::new(),
-            Some(Held::Value(value)) => self.format.csv_text(value, texts),
+            Some(Held::Value(value)) => {
+                let conversion = self.unit(store, obj).and_then(DataUnit::conversion);
+                self.format.csv_text(value, conversion, texts)
+            }
             Some(Held::Text(text)) => text,
         }
     }

@@ -85,7 +85,7 @@ pub use form::{
     FormLayout, FormProblemSet, FormProblems, FormRef, FormTab, LinkCell, LinkEntry, LinkTarget,
     MenuBarButton, Owner, Resolution, RevealedRow, RowField, RowForm, RowIcons, RowLine, RowStyles,
     RowTexts, Slot, TableButtons, TableCell, TableColumn, TabsCell, TabsKey, TabsLayout,
-    TreeAction, TreeArrow, TreeButtons, TreeDetail, TreePointer,
+    TreeAction, TreeArrow, TreeButtons, TreeDetail, TreePointer, UnitLabel,
 };
 pub use format::Cell;
 pub use grid::{ColumnWidths, Grid, Placement};

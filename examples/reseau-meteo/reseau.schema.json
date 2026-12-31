@@ -48,6 +48,7 @@
         "modele": { "type": "string", "title": "Modèle" },
         "installe_le": { "type": "string", "title": "Installé le", "format": "date" },
         "frequence_s": { "type": "integer", "title": "Fréquence" },
+        "unite": { "type": "string", "title": "Unité" },
         "mesures": { "title": "Mesures", "type": "array", "items": { "$ref": "#/$defs/Mesure" } }
       }
     },

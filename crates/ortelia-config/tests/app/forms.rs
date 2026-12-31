@@ -441,6 +441,7 @@ fn widget_suits_its_attribute() {
         ("date_naissance", "DateField"),
         ("inscription", "DateTimeField"),
         ("nom", "ColorField"),
+        ("nom", "UnitField"),
     ] {
         checked_widget(path, &format!(r#"{{ "_type_": "{widget}" }}"#));
     }
@@ -448,6 +449,11 @@ fn widget_suits_its_attribute() {
     assert_eq!(
         checked_widget("nom", r#"{ "_type_": "ColorField" }"#),
         CheckedWidget::Color
+    );
+    // Scenario "Champ d'unité".
+    assert_eq!(
+        checked_widget("nom", r#"{ "_type_": "UnitField" }"#),
+        CheckedWidget::Unit
     );
     let errors = form_errors(
         "",

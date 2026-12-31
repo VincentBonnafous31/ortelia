@@ -197,7 +197,7 @@ fn single_reference_without_object_refused() {
 #[test]
 fn unordered_list_keeps_its_order() {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
             { "name": "Texte", "references": [
                 { "name": "mots", "type": "Mot", "upperBound": -1, "ordered": false } ] },
             { "name": "Mot", "attributes": [ { "name": "valeur", "type": "String" } ] } ] } ] }"#,
@@ -224,7 +224,7 @@ fn unordered_list_keeps_its_order() {
 #[test]
 fn text_of_a_literal() {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.11", "packages": [ { "name": "p",
+        r#"{ "formatVersion": "0.12", "packages": [ { "name": "p",
             "classes": [ { "name": "Tache", "attributes": [ { "name": "etat", "type": "Etat" } ] } ],
             "enums": [ { "name": "Etat", "literals": [
                 { "name": "clos" }, { "name": "en_cours", "literal": "en-cours" } ] } ] } ] }"#,
@@ -253,7 +253,7 @@ fn text_of_a_literal() {
 /// abstract `Item` held by the `Racine` of the package `base`.
 fn homonyms_model() -> Arc<Model> {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.11", "packages": [
+        r#"{ "formatVersion": "0.12", "packages": [
             { "name": "base", "classes": [
                 { "name": "Racine", "references": [
                     { "name": "items", "type": "Item", "upperBound": -1 } ] },

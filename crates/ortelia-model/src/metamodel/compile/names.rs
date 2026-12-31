@@ -7,7 +7,7 @@ use super::layout::base_type_name;
 use super::{DeclPath, FileInfo, class_id, enum_id};
 use crate::condition::ConditionErrorKind;
 use crate::metamodel::file::{ClassDef, DataTypeDef, EnumDef, PackageDef};
-use crate::metamodel::{AttrType, BASE_TYPES, BuiltinModel, ClassId, EnumId, Model};
+use crate::metamodel::{AttrType, BASE_TYPES, BuiltinModel, ClassId, EnumId, Model, ModelError};
 use crate::naming::{NameIndex, Resolved, join};
 
 /// What a type name designates, before data types are reduced to their base type.
@@ -238,6 +238,28 @@ impl<'d, 'f> Names<'d, 'f> {
     /// Looks up the class name `name` written in `file`.
     pub(super) fn class(&self, file: usize, name: &str) -> Lookup<ClassId> {
         lookup(self.scopes.of(file).map(|s| &s.classes), self.classes, name)
+    }
+
+    /// The class that `name`, written in `file`, designates; else the error to report, that of
+    /// `unknown` if no class has this name.
+    pub(super) fn resolve_class(
+        &self,
+        file: usize,
+        name: &str,
+        unknown: impl FnOnce() -> ModelError,
+    ) -> Result<ClassId, ModelError> {
+        match self.class(file, name) {
+            Lookup::One(class) => Ok(class),
+            Lookup::Ambiguous(candidates) => Err(ModelError::AmbiguousName {
+                name: name.to_owned(),
+                candidates: self.decls.class_full_names(&candidates),
+            }),
+            Lookup::NotImported(found) => Err(ModelError::NotImported {
+                name: name.to_owned(),
+                file: self.class_file(found),
+            }),
+            Lookup::Unknown => Err(unknown()),
+        }
     }
 
     /// Looks up the type name `name` written in `file`.

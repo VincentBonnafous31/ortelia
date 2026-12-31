@@ -447,7 +447,10 @@ fn converted_numbers() {
             booleans: ["x", ""],
             decimal: '.',
         };
-        assert_eq!(format.csv_text(value, &texts), expected.replace(',', "."));
+        assert_eq!(
+            format.csv_text(value, None, &texts),
+            expected.replace(',', ".")
+        );
     }
     let format = converted("m", "km");
     assert_eq!(format.cell(Value::Unset), Cell::Empty);

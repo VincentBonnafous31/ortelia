@@ -12,7 +12,7 @@ use crate::intent::LinkFate;
 use crate::test_support::{folder, open_dir};
 use crate::{AppState, Intent, MenuNode};
 
-const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
     { "name": "Reseau", "references": [
         { "name": "stations", "type": "Station", "upperBound": -1 },
         { "name": "zones", "type": "Zone", "upperBound": -1 } ] },
@@ -41,7 +41,7 @@ fn network(data: &Json, widget: &Json) -> (TempDir, AppState) {
         json!({ "_type_": "TextLabel", "key": key, "texts": [
             { "lang": "fr", "text": key }, { "lang": "en", "text": key } ] })
     };
-    let app = json!({ "formatVersion": "0.66", "id": "r", "name": "R",
+    let app = json!({ "formatVersion": "0.67", "id": "r", "name": "R",
         "styles": {}, "icons": { "items": [ { "id": "station", "file": "station.svg" } ] },
         "actions": { "items": [
             { "_type_": "Create", "id": "station", "owner": "Reseau", "reference": "stations", "label": "ajouter-station" },

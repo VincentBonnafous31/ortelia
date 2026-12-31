@@ -23,7 +23,7 @@ fn directory() -> Value {
 /// A model where `Employe` inherits from `Personne`.
 fn inherited_model() -> Arc<Model> {
     compile(
-        r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
             { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
             { "name": "Annuaire", "references": [
                 { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
@@ -35,7 +35,7 @@ fn inherited_model() -> Arc<Model> {
 /// An application of languages `fr` and `en` with the labels `labels`, whose window shows the
 /// table of `/annuaire/personnes`.
 fn app(labels: Value) -> Value {
-    json!({ "formatVersion": "0.66", "id": "a", "name": "A", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
+    json!({ "formatVersion": "0.67", "id": "a", "name": "A", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": labels },
         "model": { "file": "m.model.json", "root": "Racine" },
         "window": { "content": { "_type_": "View", "id": "v",
@@ -195,7 +195,7 @@ fn element_labelled_twice() {
 fn duplicate_by_a_change_of_the_model() {
     let model = |homonym: &str| {
         compile(&format!(
-            r#"{{ "formatVersion": "0.11", "packages": [
+            r#"{{ "formatVersion": "0.12", "packages": [
                 {{ "name": "annuaire", "classes": [
                     {{ "name": "Racine", "references": [
                         {{ "name": "annuaire", "type": "Annuaire" }} ] }},
@@ -360,7 +360,7 @@ fn label_that_names_nothing() {
 /// A model whose packages `annuaire` and `rh` each declare a class `Personne`.
 fn homonyms() -> Arc<Model> {
     compile(
-        r#"{ "formatVersion": "0.11", "packages": [
+        r#"{ "formatVersion": "0.12", "packages": [
             { "name": "annuaire", "classes": [
                 { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
                 { "name": "Annuaire", "references": [

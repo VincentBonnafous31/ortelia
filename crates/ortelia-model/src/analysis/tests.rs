@@ -99,7 +99,7 @@ fn directory_without_model() {
 /// Scenario "Classe homonyme d'une application".
 #[test]
 fn homonym_class_of_an_application() {
-    let text = r#"{ "formatVersion": "0.11", "packages": [ { "name": "donnees", "classes": [
+    let text = r#"{ "formatVersion": "0.12", "packages": [ { "name": "donnees", "classes": [
         { "name": "Model" } ] } ] }"#;
     let model = Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("model"));
     let root = model.class_id("Model").expect("Model");
@@ -411,4 +411,28 @@ fn elements_declared_by_their_objects() {
 fn model_with_an_error_not_whole() {
     let (meta, ..) = person(&["nom", "nom"]);
     assert!(analyze(meta.store()).whole().is_none());
+}
+
+/// An error of the unit read on a container is on the key at fault of its declaration; without
+/// path, the declaration is left out.
+#[test]
+fn unit_read_on_a_container() {
+    let mut meta = Meta::new();
+    let text = meta.in_package("dataTypes", "DataType", "Texte");
+    let sensor = meta.class("Capteur");
+    let value = attribute(&mut meta, sensor, "valeur", text);
+    let from = child(&mut meta, value, ("Attribute", "unitFrom"), "UnitFrom");
+    let of = meta.n.reference("UnitFrom", "of");
+    meta.document
+        .edit()
+        .set_link(from, of, Some(sensor))
+        .expect("link");
+    assert!(problems_of(&meta, from).is_empty());
+    set(&mut meta, from, ("UnitFrom", "path"), Value::Str("unite"));
+    let problems = problems_of(&meta, from);
+    assert_eq!(keys(&problems), [Some("path")]);
+    assert!(matches!(
+        problems[0].1,
+        ModelError::UnitFromAttribute { .. }
+    ));
 }

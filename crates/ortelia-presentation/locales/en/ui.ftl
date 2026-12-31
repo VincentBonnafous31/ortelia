@@ -22,6 +22,7 @@ filter-all-rows = All rows
 filter-column = Filter the column
 filter-search = Search
 filter-all = (all)
+filter-mixed-units = Several quantities: filter the rows first, to keep only one.
 filter-from = From
 filter-to = To
 columns-reset = Reset columns
@@ -229,6 +230,7 @@ quantity-name = { $name ->
     [temperature] Temperature
     [duration] Duration
     [area] Area
+    [speed] Speed
    *[other] { $name }
 }
 menu-unit-of-model = As in the model
