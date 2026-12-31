@@ -46,7 +46,8 @@ pub use checked::{
     TableOptions, TargetPath,
 };
 pub(crate) use paths::{
-    PathError, find_class, follow, follow_segments, path_segments, resolve_target,
+    Crossing, PathError, crosses_list, find_class, follow, follow_segments, path_segments,
+    resolve_target,
 };
 pub(crate) use presentations::PresentationScope;
 pub use window::default_weight;

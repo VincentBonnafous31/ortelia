@@ -1,16 +1,17 @@
 //! Tests of the table view (specification `table-view`), on `test-data/annuaire` and on
 //! applications written in temporary folders.
 
-use ortelia_config::{Align, AppFile, CheckedApp, Shown, SortOrder};
+use ortelia_config::{Align, AppFile, CheckedApp, ColumnShown, Shown, SortOrder};
 use ortelia_model::metamodel::{AttrId, Model, ModelFile};
 use ortelia_model::value::Value;
 use ortelia_service::app::AppContext;
 
+use super::columns::session_name;
 use super::{TableIntent, TableView};
 use crate::broker::Event;
 use crate::format::Cell;
 use crate::labels::LabelLookup;
-use crate::session::{ColumnSession, SortSession, TableSession};
+use crate::session::{ColumnName, ColumnSession, SortSession, TableSession};
 use crate::test_support::{directory, directory_with, lock_log_tests, numbered_persons, test_file};
 
 /// The table of an open application, in its first language, prepared.
@@ -49,8 +50,8 @@ fn attr(context: &AppContext, name: &str) -> AttrId {
 }
 
 /// The column of the attribute `name` of `Personne`, as the table names its columns and criteria.
-fn shown(context: &AppContext, name: &str) -> Shown {
-    Shown::Attribute(attr(context, name))
+fn shown(context: &AppContext, name: &str) -> ColumnShown {
+    Shown::Attribute(attr(context, name)).into()
 }
 
 /// The names of the attributes of the columns, in the order shown.
@@ -58,7 +59,7 @@ fn column_names(table: &TableView, model: &Model) -> Vec<String> {
     table
         .columns
         .iter()
-        .map(|c| c.shown.name(model).to_owned())
+        .map(|c| session_name(c.shown, model).path)
         .collect()
 }
 
@@ -166,7 +167,7 @@ fn columns_deduced_from_the_model() {
     let aligns: Vec<(String, Align)> = table
         .columns
         .iter()
-        .map(|c| (c.shown.name(model).to_owned(), c.align()))
+        .map(|c| (session_name(c.shown, model).path, c.align()))
         .collect();
     for (name, align) in aligns {
         let expected = match name.as_str() {
@@ -201,7 +202,7 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.63", "id": "a", "name": "A", "icons": {{}}, "styles": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.64", "id": "a", "name": "A", "icons": {{}}, "styles": {{}}, "actions": {{}},
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": {labels} }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {{ "items": {presentations} }},
@@ -712,7 +713,10 @@ fn columns(saved: &[(&str, Option<f32>)]) -> Vec<ColumnSession> {
         .map(|&(path, width)| ColumnSession {
             hidden: None,
             filter: None,
-            path: path.to_owned(),
+            name: ColumnName {
+                of: None,
+                path: path.to_owned(),
+            },
             width,
         })
         .collect()
@@ -723,7 +727,10 @@ fn sort(saved: &[(&str, SortOrder)]) -> Option<Vec<SortSession>> {
         saved
             .iter()
             .map(|&(path, order)| SortSession {
-                path: path.to_owned(),
+                name: ColumnName {
+                    of: None,
+                    path: path.to_owned(),
+                },
                 order,
             })
             .collect(),
@@ -773,7 +780,11 @@ fn session_of_a_modified_layout() {
     click(&mut table, &context, "nom", true);
     filter(&mut table, &context, "dup");
     let session = table.session(context.document().model());
-    let names: Vec<&str> = session.columns.iter().map(|c| c.path.as_str()).collect();
+    let names: Vec<&str> = session
+        .columns
+        .iter()
+        .map(|c| c.name.path.as_str())
+        .collect();
     assert_eq!(
         names,
         [
@@ -802,7 +813,11 @@ fn session_of_an_unchanged_layout() {
     let context = directory();
     let table = table(&context);
     let session = table.session(context.document().model());
-    let names: Vec<&str> = session.columns.iter().map(|c| c.path.as_str()).collect();
+    let names: Vec<&str> = session
+        .columns
+        .iter()
+        .map(|c| c.name.path.as_str())
+        .collect();
     assert_eq!(names, PRESENTATION_COLUMNS);
     assert_eq!(session.columns[0].width, Some(140.0));
     assert_eq!(

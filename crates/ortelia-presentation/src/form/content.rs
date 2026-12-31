@@ -624,7 +624,9 @@ fn row_form_of(
     }
     if kind.table
         && kind.section
-        && let Some(columns) = declared_columns(app, model, set, class)
+        && let Some(columns) = app
+            .table_of(model, set, class)
+            .and_then(|table| table.columns_in_form())
     {
         builder.add_section(&columns, checked, &mut form);
     }
@@ -638,19 +640,6 @@ struct RowsOf {
     table: bool,
     /// `true` if the columns of a table are those of the section `table` of the class.
     section: bool,
-}
-
-/// The columns shown that the section `table` declares for the rows of `class`; `None`: the fields
-/// of its form give them.
-fn declared_columns<'a>(
-    app: &'a CheckedApp,
-    model: &Model,
-    set: SetId,
-    class: ClassId,
-) -> Option<Vec<&'a CheckedColumn>> {
-    let section = app.table_of(model, set, class)?;
-    let columns = section.declared_columns()?.iter();
-    Some(columns.filter(|column| !column.hidden).collect())
 }
 
 /// The properties of an object of `class` that a table shows: the columns of its section, or else
@@ -667,9 +656,9 @@ fn table_features(app: &CheckedApp, model: &Model, set: SetId, class: ClassId) -
             }
         }
     }
-    let columns = declared_columns(app, model, set, class);
+    let columns = (app.table_of(model, set, class)).and_then(|table| table.columns_in_form());
     let mut found: Vec<Feature> = (columns.iter().flatten())
-        .map(|column| column.shown.feature())
+        .map(|(shown, _)| shown.feature())
         .collect();
     let form = checked_form(app, model, set, class, true);
     add(&form, columns.is_none(), &mut found);
@@ -750,17 +739,17 @@ impl Builder<'_, '_> {
     /// the same property, or one without option; with the format and the style of the column.
     fn add_section(
         &mut self,
-        columns: &[&CheckedColumn],
+        columns: &[(Shown, &CheckedColumn)],
         checked: &CheckedGrid,
         form: &mut RowForm,
     ) {
         let first = form.fields.len();
-        for column in columns {
-            let (mut field, visible) = match checked.field_of(column.shown) {
+        for &(shown, column) in columns {
+            let (mut field, visible) = match checked.field_of(shown) {
                 Some((field, visible)) => (field.clone(), visible),
                 None => {
-                    let widget = default_widget_of(self.model, column.shown);
-                    let field = CheckedField::with_defaults(column.shown, widget);
+                    let widget = default_widget_of(self.model, shown);
+                    let field = CheckedField::with_defaults(shown, widget);
                     (field, Vec::new())
                 }
             };
@@ -781,7 +770,7 @@ impl Builder<'_, '_> {
             // Widths of a few hundred points: exact in an `f32`.
             #[allow(clippy::cast_precision_loss)]
             widths: (columns.iter())
-                .map(|column| column.width.map(|width| width as f32))
+                .map(|(_, column)| column.width.map(|width| width as f32))
                 .collect(),
         });
     }

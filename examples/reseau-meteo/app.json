@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.63",
+  "formatVersion": "0.64",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -208,6 +208,21 @@
         "texts": [{ "lang": "fr", "text": "Ajouter : Pluviomètre" }]
       },
       { "_type_": "TextLabel", "key": "action-ajouter-camera", "texts": [{ "lang": "fr", "text": "Ajouter : Caméra" }] },
+      {
+        "_type_": "TextLabel",
+        "key": "action-ajouter-maintenance",
+        "texts": [{ "lang": "fr", "text": "Ajouter : Maintenance" }]
+      },
+      {
+        "_type_": "TextLabel",
+        "key": "action-ajouter-panne",
+        "texts": [{ "lang": "fr", "text": "Ajouter : Panne" }]
+      },
+      {
+        "_type_": "TextLabel",
+        "key": "action-ajouter-etalonnage",
+        "texts": [{ "lang": "fr", "text": "Ajouter : Étalonnage" }]
+      },
       { "_type_": "TextLabel", "key": "action-supprimer", "texts": [{ "lang": "fr", "text": "Supprimer" }] },
       { "_type_": "TextLabel", "key": "titre", "texts": [{ "lang": "fr", "text": "Réseau de stations météo" }] },
       { "_type_": "TextLabel", "key": "filtre-en-service", "texts": [{ "lang": "fr", "text": "En service" }] },
@@ -219,7 +234,8 @@
       { "_type_": "TextLabel", "key": "filtre-orange-rouge", "texts": [{ "lang": "fr", "text": "Orange ou rouge" }] },
       { "_type_": "TextLabel", "key": "onglet-stations", "texts": [{ "lang": "fr", "text": "Stations" }] },
       { "_type_": "TextLabel", "key": "onglet-alertes", "texts": [{ "lang": "fr", "text": "Alertes" }] },
-      { "_type_": "TextLabel", "key": "onglet-mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] }
+      { "_type_": "TextLabel", "key": "onglet-mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] },
+      { "_type_": "TextLabel", "key": "onglet-interventions", "texts": [{ "lang": "fr", "text": "Interventions" }] }
     ]
   },
   "icons": {
@@ -301,6 +317,30 @@
         "owner": "Station",
         "reference": "equipements",
         "label": "action-ajouter-camera"
+      },
+      {
+        "_type_": "Create",
+        "id": "ajouter-maintenance",
+        "class": "Maintenance",
+        "owner": "Station",
+        "reference": "interventions",
+        "label": "action-ajouter-maintenance"
+      },
+      {
+        "_type_": "Create",
+        "id": "ajouter-panne",
+        "class": "Panne",
+        "owner": "Station",
+        "reference": "interventions",
+        "label": "action-ajouter-panne"
+      },
+      {
+        "_type_": "Create",
+        "id": "ajouter-etalonnage",
+        "class": "Etalonnage",
+        "owner": "Station",
+        "reference": "interventions",
+        "label": "action-ajouter-etalonnage"
       },
       { "_type_": "Delete", "id": "supprimer", "label": "action-supprimer", "shortcut": "Delete" }
     ]
@@ -557,6 +597,30 @@
       }
     ]
   },
+  "presentationSets": [
+    {
+      "name": "toutes-interventions",
+      "presentations": [
+        {
+          "class": "Intervention",
+          "table": {
+            "filter": true,
+            "columnFilter": true,
+            "counter": true,
+            "objectIcon": true,
+            "header": true,
+            "sortable": true,
+            "resizable": true,
+            "movable": true,
+            "columnChoice": true,
+            "keepSettings": true,
+            "columns": [{ "of": "Station" }, { "path": "date" }, { "path": "technicien" }],
+            "sort": [{ "path": "date", "order": "desc" }]
+          }
+        }
+      ]
+    }
+  ],
   "window": {
     "title": "titre",
     "width": 1300,
@@ -655,6 +719,30 @@
                         "data": "/mesures",
                         "send": "selection",
                         "receive": ["selection"]
+                      }
+                    },
+                    {
+                      "_type_": "View",
+                      "id": "interventions",
+                      "title": "onglet-interventions",
+                      "widget": {
+                        "_type_": "Table",
+                        "data": "/stations/interventions",
+                        "presentations": "toutes-interventions",
+                        "send": "selection",
+                        "receive": ["selection"],
+                        "toolbar": [
+                          { "_type_": "Item", "action": "ajouter-maintenance" },
+                          { "_type_": "Item", "action": "ajouter-panne" },
+                          { "_type_": "Item", "action": "ajouter-etalonnage" },
+                          { "_type_": "Item", "action": "supprimer" }
+                        ],
+                        "contextMenu": [
+                          { "_type_": "Item", "action": "ajouter-maintenance" },
+                          { "_type_": "Item", "action": "ajouter-panne" },
+                          { "_type_": "Item", "action": "ajouter-etalonnage" },
+                          { "_type_": "Item", "action": "supprimer" }
+                        ]
                       }
                     }
                   ]

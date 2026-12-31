@@ -48,7 +48,7 @@ Un clic droit sur une ligne non sélectionnée SHALL d'abord la sélectionner se
 - **THEN** `Dupont` et `Martin` sont toujours sélectionnés, et le menu contextuel est ouvert
 
 ### Requirement: Création applicable dans une table
-Une action `Create` proposée par une table SHALL viser l'objet qui tient la liste de la table : elle s'applique quand cet objet existe et que la référence n'est pas pleine, quelle que soit la sélection. Sans cet objet (un objet du chemin de la table manque, ou une table qui déclare `from` est vide faute d'objet de départ), elle SHALL NOT s'appliquer.
+Une action `Create` proposée par une table SHALL viser l'objet qui tient la liste de la table : elle s'applique quand cet objet existe et que la référence n'est pas pleine, quelle que soit la sélection. Dans une table qui rassemble plusieurs listes, l'objet visé SHALL être celui qui tient la liste des lignes sélectionnées, quand il est le même pour toutes. Sans cet objet (un objet du chemin de la table manque, ou une table qui déclare `from` est vide faute d'objet de départ, des listes rassemblées sans ligne sélectionnée, ou avec des lignes de listes différentes), elle SHALL NOT s'appliquer.
 
 #### Scenario: Table de l'annuaire
 - **WHEN** l'annuaire est ouvert, avec ou sans personne sélectionnée
@@ -61,6 +61,14 @@ Une action `Create` proposée par une table SHALL viser l'objet qui tient la lis
 #### Scenario: Annuaire absent
 - **WHEN** l'annuaire a été supprimé du document
 - **THEN** l'action `ajouter-personne` ne s'applique pas dans la table `personnes`, et son bouton est grisé
+
+#### Scenario: Intervention ajoutée à la station de la ligne
+- **WHEN** la table des interventions de toutes les stations propose l'action `ajouter-panne`, qu'une intervention de la station `Aigoual` est sélectionnée, et qu'on déclenche l'action
+- **THEN** la panne est ajoutée à la fin des interventions de l'Aigoual, et sa ligne est sélectionnée
+
+#### Scenario: Aucune ligne, ou deux stations
+- **WHEN** aucune intervention n'est sélectionnée, ou que les lignes sélectionnées sont de deux stations
+- **THEN** l'action ne s'applique pas, et son bouton est grisé
 
 ### Requirement: Création applicable dans un arbre
 Une action `Create` proposée par un arbre SHALL viser l'objet sélectionné : elle s'applique quand la sélection est un seul objet, de la classe `owner` de l'action ou d'une de ses sous-classes, et que sa référence `reference` n'est pas pleine.

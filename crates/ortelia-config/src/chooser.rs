@@ -13,7 +13,7 @@ use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
 use crate::app::{ChooserDef, ChooserResult, TreeChooserDef};
-use crate::check::{PathError, follow_segments, path_segments};
+use crate::check::{Crossing, PathError, follow_segments, path_segments};
 use crate::declared::Declared;
 use crate::error::ConfigError;
 use crate::file_chooser::{CheckedFileChooser, FileChooserId, check_file_chooser};
@@ -277,7 +277,7 @@ fn check_source(
         // Wrong whatever the root: reported even without one.
         (Err(error), _) => Err(error),
         (Ok(_), None) => return None,
-        (Ok(segments), Some(root)) => follow_segments(model, root, &segments, true),
+        (Ok(segments), Some(root)) => follow_segments(model, root, &segments, Crossing::Single),
     };
     let error = match refs {
         Ok(refs) => {

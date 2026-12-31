@@ -37,7 +37,7 @@ Sous l'espace de travail, l'arbre SHALL montrer « Application » après le mod�
 - **THEN** son nœud est `Créateur : nouvelle-personne`, entre les sélecteurs et la fenêtre
 
 ### Requirement: Formulaire d'une table
-L'onglet « Table » du formulaire d'une présentation SHALL montrer ses colonnes en table (voir `form-contents`), une ligne par colonne, avec les en-têtes « Chemin », « Largeur », « Alignement », « Format », « Valeur masquée » et « Masquée », et ses critères de tri en table, avec les en-têtes « Chemin » et « Ordre ». Une ligne SHALL pouvoir être modifiée, ajoutée, retirée et déplacée. Sous la table des colonnes, la fiche de la colonne sélectionnée SHALL montrer tous ses réglages, dont son icône : son genre, « Icône de l'objet » ou « Selon des conditions », et pour ce dernier les mêmes champs qu'une section icône, avec les mêmes boîtes de choix et les mêmes conditions.
+L'onglet « Table » du formulaire d'une présentation SHALL montrer ses colonnes en table (voir `form-contents`), une ligne par colonne, avec les en-têtes « Conteneur », « Chemin », « Largeur », « Alignement », « Format », « Valeur masquée » et « Masquée », et ses critères de tri en table, avec les en-têtes « Conteneur », « Chemin » et « Ordre ». Une ligne SHALL pouvoir être modifiée, ajoutée, retirée et déplacée. Sous la table des colonnes, la fiche de la colonne sélectionnée SHALL montrer tous ses réglages, dont son icône : son genre, « Icône de l'objet » ou « Selon des conditions », et pour ce dernier les mêmes champs qu'une section icône, avec les mêmes boîtes de choix et les mêmes conditions.
 
 #### Scenario: Colonnes de l'annuaire
 - **WHEN** l'on sélectionne `Présentation : Personne` et montre son onglet « Table »
@@ -62,6 +62,14 @@ L'onglet « Table » du formulaire d'une présentation SHALL montrer ses colonne
 #### Scenario: Colonne masquée au départ
 - **WHEN** dans une copie de l'annuaire en mode design, on coche « Masquée » pour la colonne `prenom` de `Personne`, puis applique
 - **THEN** la table des personnes ne montre plus la colonne `Prénom`
+
+#### Scenario: Colonne d'un conteneur sans JSON
+- **WHEN** dans une copie du réseau de stations météo en mode design, on ajoute aux colonnes d'`Intervention` une ligne de conteneur `Station`, choisit `nom` dans la boîte de son chemin, puis applique
+- **THEN** la boîte propose les propriétés de `Station`, la configuration n'a pas d'erreur, et la colonne vaut `{ "of": "Station", "path": "nom" }`
+
+#### Scenario: Attribut du conteneur renommé
+- **WHEN** l'on renomme ensuite `Station.nom` en `titre` dans le modèle, puis applique
+- **THEN** le chemin de cette colonne devient `titre`, et celui d'une colonne `nom` d'une autre classe ne change pas
 
 ### Requirement: Contenus montrés dans un formulaire
 Un objet de la configuration SHALL se montrer dans le formulaire de son conteneur, et non dans l'arbre, quand il n'est qu'une partie de ce conteneur : langues, libellés et leurs textes, sections d'une présentation et éléments de son formulaire, colonnes d'une grille, cellule, widget et condition d'un élément, descripteurs de propriété, classes choisissables d'un sélecteur, widget d'une vue avec son bandeau et son menu contextuel, barre de menus de la fenêtre, modèle de l'application. Un objet que d'autres désignent SHALL avoir son nœud dans l'arbre, sauf une langue et un texte, que montre le formulaire des libellés.
@@ -262,13 +270,14 @@ La vérification de la configuration éditée SHALL lire le fichier de chaque ic
 
 ### Requirement: Chemins de la configuration choisis
 Chaque chemin de la configuration, sauf ceux du widget `ContentColumns`, SHALL avoir un bouton de choix, dont la boîte ne rend choisissable que ce que ce champ peut désigner :
-- colonne, critère de tri, libellé d'une présentation : un attribut ou une référence non contenante de la classe de la présentation ;
+- colonne, critère de tri, libellé d'une présentation : un attribut ou une référence non contenante de la classe de la présentation, ou, pour une colonne ou un critère qui déclare `of`, de cette classe ;
 - image d'une section `icon` : un attribut, à travers des références simples ;
 - fichier d'un sélecteur d'images : un attribut de la classe du sélecteur ;
 - champ d'un formulaire, descripteur de propriété : un attribut ou une référence de cette classe ;
 - enfant d'un arbre : une référence, à travers des références simples ;
 - référence d'une action `Create` : une référence de contenance de la classe qui la porte ;
-- données d'une table, liste d'un créateur ou d'un sélecteur d'images : une liste de contenance depuis la classe racine de l'application, ou, pour une table qui déclare `from`, depuis cette classe ;
+- données d'une table : une liste de contenance, à travers des contenances simples ou multiples, depuis la classe racine de l'application, ou, pour une table qui déclare `from`, depuis cette classe ;
+- liste d'un créateur ou d'un sélecteur d'images : une liste de contenance, à travers des contenances simples, depuis la classe racine de l'application ;
 - données d'un arbre : la racine, ou une référence simple de contenance ;
 - branche d'une source : la racine, ou une référence de contenance.
 
@@ -293,6 +302,10 @@ Hors des conditions, un chemin SHALL aussi pouvoir se saisir au clavier.
 #### Scenario: Application sans classe racine
 - **WHEN** la configuration n'a pas de classe racine
 - **THEN** le bouton de choix des données d'une vue est désactivé
+
+#### Scenario: Données à travers une liste
+- **WHEN** dans le réseau de stations météo en mode design, on ouvre la boîte des données d'une table, déplie `stations` et choisit `interventions`
+- **THEN** le champ vaut `/stations/interventions`
 
 ### Requirement: Conditions de la configuration éditées
 Une condition de la configuration (`visible` d'un élément, règle ou décoration d'une icône, enfant d'arbre, classe choisissable) SHALL s'éditer comme celle d'une contrainte : chemin choisi dans la boîte et non saisi, valeur et opérateurs selon l'attribut désigné (voir `typed-comparisons`).

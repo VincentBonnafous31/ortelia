@@ -748,6 +748,23 @@ impl Model {
         self.class(class).display.get(depth) == Some(&ancestor)
     }
 
+    /// `true` if one of the two classes is the other or inherits from it: an object of the first may
+    /// be one of the second, or the reverse.
+    pub fn are_related(&self, a: ClassId, b: ClassId) -> bool {
+        self.is_subclass_of(a, b) || self.is_subclass_of(b, a)
+    }
+
+    /// The classes that may contain an object of `class`, directly: one of their containment
+    /// references has for target this class, one of its super classes or, for an object of a
+    /// subclass, one of its subclasses. A class declares its inherited references too, so that a
+    /// subclass of a container is one as well.
+    pub fn containers_of(&self, class: ClassId) -> impl Iterator<Item = &Class> {
+        self.classes().iter().filter(move |container| {
+            (container.references().iter())
+                .any(|r| r.is_containment() && self.are_related(class, r.target()))
+        })
+    }
+
     /// The name of a type, for messages: a base type name or the name of the enum.
     pub fn type_name(&self, attr_type: AttrType) -> &str {
         match attr_type {

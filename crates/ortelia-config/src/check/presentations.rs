@@ -12,7 +12,7 @@ use super::checked::{
     CheckedColumn, CheckedLabel, CheckedMenuEntry, CheckedPreparedFilter, CheckedPresentation,
     CheckedTable, CheckedTreeChild, CheckedView, CheckedWindow, TableOptions,
 };
-use super::paths::find_class;
+use super::paths::{can_contain, find_class};
 use super::{nearest_section, tree_children};
 use crate::app::{
     ColumnDef, LabelDef, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, PreparedFilterDef, PresentationDef,
@@ -32,7 +32,7 @@ use crate::labels::Labels;
 use crate::location::Errors;
 use crate::pattern::DatePattern;
 use crate::sets::{CheckedSet, SetId};
-use crate::shown::{Shown, resolve_shown};
+use crate::shown::{ColumnShown, Shown, resolve_shown};
 use crate::style::StyleTable;
 use crate::template::check_template;
 
@@ -107,7 +107,7 @@ pub(super) fn check_table_rows(
                         .collect();
                     let has_section = |row| {
                         nearest_section(sets, model, set, row, |p| p.table.as_ref())
-                            .is_some_and(|table| table.declared_columns().is_some())
+                            .is_some_and(|table| table.columns_in_form().is_some())
                     };
                     if (rows.iter()).any(|(row, form)| {
                         has_column(form) || (!per_object && has_section(row.id()))
@@ -640,8 +640,10 @@ fn check_table(
     let mut checked: Vec<CheckedColumn> = Vec::new();
     for (index, column) in def.columns.iter().enumerate() {
         let place = format!("table.columns[{index}]");
+        // As the errors name it.
+        let name = column_name(column.of.as_deref(), column.path.as_deref());
         let icon = (column.icon.as_ref()).and_then(|icon| {
-            check_column_icon(model, class, column, icon, &place, &mut looks.icons, errors)
+            check_column_icon(model, class, &name, icon, &place, &mut looks.icons, errors)
         });
         let style = column.style.as_ref().and_then(|style| {
             let place = format!("{place}.style");
@@ -649,39 +651,37 @@ fn check_table(
         });
         let style = style.map(Arc::new);
         let errors = &mut errors.at(&place);
-        let named = |path: &str| (class_name.to_owned(), path.to_owned());
-        let Some(shown) = resolve_shown(model, class, &column.path) else {
-            let (class, path) = named(&column.path);
-            errors.push("path", ConfigError::UnknownColumn { class, path });
+        let named = || (class_name.to_owned(), name.clone());
+        let Some(shown) = check_column_shown(model, class, column, errors) else {
             continue;
         };
         if checked.iter().any(|c| c.shown == shown) {
-            let (class, path) = named(&column.path);
+            let (class, path) = named();
             errors.push("path", ConfigError::DuplicateColumn { class, path });
             continue;
         }
         if let Some(width) = column.width
             && !(MIN_COLUMN_WIDTH..=MAX_COLUMN_WIDTH).contains(&width)
         {
-            let (class, path) = named(&column.path);
+            let (class, path) = named();
             errors.push("width", ConfigError::ColumnWidth { class, path, width });
         }
         let format = column.format.as_ref().and_then(|pattern| {
-            let attr_type = shown
-                .attribute()
+            let attr_type = (shown.property())
+                .and_then(Shown::attribute)
                 .map(|attr| model.attribute(attr).attr_type());
             let with_time = match attr_type {
                 Some(AttrType::Date) => false,
                 Some(AttrType::DateTime) => true,
                 _ => {
-                    let (class, path) = named(&column.path);
+                    let (class, path) = named();
                     errors.push("format", ConfigError::FormatNotDate { class, path });
                     return None;
                 }
             };
             DatePattern::parse(pattern, with_time)
                 .map_err(|error| {
-                    let (class, path) = named(&column.path);
+                    let (class, path) = named();
                     errors.push(
                         "format",
                         ConfigError::InvalidPattern {
@@ -695,7 +695,7 @@ fn check_table(
                 .ok()
         });
         if column.hide_value && column.icon.is_none() {
-            let (class, path) = named(&column.path);
+            let (class, path) = named();
             errors.push("hideValue", ConfigError::HiddenColumn { class, path });
         }
         checked.push(CheckedColumn {
@@ -714,17 +714,27 @@ fn check_table(
         errors.push("table.columns", ConfigError::NoShownColumn { class });
     }
 
-    let mut criteria: Vec<(Shown, SortOrder)> = Vec::new();
+    let mut criteria: Vec<(ColumnShown, SortOrder)> = Vec::new();
     for (index, criterion) in def.sort.iter().enumerate() {
         let errors = &mut errors.at(&format!("table.sort[{index}]"));
-        let column = resolve_shown(model, class, &criterion.path)
-            .filter(|&shown| def.columns.is_empty() || checked.iter().any(|c| c.shown == shown));
+        let (of, path) = (criterion.of.as_deref(), criterion.path.as_deref());
+        if of.is_none() && path.is_none() {
+            let class = class_name.to_owned();
+            errors.push("path", ConfigError::EmptyColumn { class });
+            continue;
+        }
+        // Without columns, the table has those of the attributes of the class.
+        let is_column = |shown: &ColumnShown| match def.columns.is_empty() {
+            true => shown.own().is_some(),
+            false => checked.iter().any(|c| c.shown == *shown),
+        };
+        let column = resolve_column(model, class, of, path).filter(is_column);
         let Some(shown) = column else {
             errors.push(
                 "path",
                 ConfigError::UnknownSortColumn {
                     class: class_name.to_owned(),
-                    path: criterion.path.clone(),
+                    path: column_name(of, path),
                 },
             );
             continue;
@@ -734,7 +744,7 @@ fn check_table(
                 "path",
                 ConfigError::DuplicateSort {
                     class: class_name.to_owned(),
-                    path: criterion.path.clone(),
+                    path: column_name(of, path),
                 },
             );
             continue;
@@ -762,6 +772,66 @@ fn check_table(
         columns: checked,
         sort: criteria,
     })
+}
+
+/// The name of a column in the errors: `nom`, `Station.nom` for a property of a container, or
+/// `Station` for its label.
+fn column_name(of: Option<&str>, path: Option<&str>) -> String {
+    match (of, path) {
+        (Some(of), Some(path)) => format!("{of}.{path}"),
+        (of, path) => of.or(path).unwrap_or_default().to_owned(),
+    }
+}
+
+/// What a column of the table of `class` shows; `None` for a name unknown, or without any.
+fn resolve_column(
+    model: &Model,
+    class: ClassId,
+    of: Option<&str>,
+    path: Option<&str>,
+) -> Option<ColumnShown> {
+    let Some(of) = of else {
+        return resolve_shown(model, class, path?).map(ColumnShown::Own);
+    };
+    let class = model.class_id(of)?;
+    let shown = match path {
+        Some(path) => Some(resolve_shown(model, class, path)?),
+        None => None,
+    };
+    Some(ColumnShown::Container { class, shown })
+}
+
+/// What `column`, of the table of `class`, shows. `None` if an error was found.
+fn check_column_shown(
+    model: &Model,
+    class: ClassId,
+    column: &ColumnDef,
+    errors: &mut Errors<'_>,
+) -> Option<ColumnShown> {
+    let class_name = || model.class(class).name().to_owned();
+    if let Some(of) = &column.of {
+        let unknown = || ConfigError::UnknownColumnClass {
+            class: class_name(),
+            of: of.clone(),
+        };
+        let container = find_class(model, of, "of", errors, unknown)?;
+        if !can_contain(model, container, class) {
+            let (class, of) = (class_name(), of.clone());
+            errors.push("of", ConfigError::ColumnClassNotContainer { class, of });
+            return None;
+        }
+    }
+    let shown = resolve_column(model, class, column.of.as_deref(), column.path.as_deref());
+    if shown.is_none() {
+        let class = class_name();
+        let error = match (column.of.clone(), column.path.clone()) {
+            (Some(of), Some(path)) => ConfigError::UnknownContainerColumn { class, of, path },
+            (None, Some(path)) => ConfigError::UnknownColumn { class, path },
+            (_, None) => ConfigError::EmptyColumn { class },
+        };
+        errors.push("path", error);
+    }
+    shown
 }
 
 /// Checks the prepared filters of the table of `class`: a name of its own for each one, one active
@@ -808,7 +878,7 @@ fn check_prepared_filters(
 fn check_column_icon(
     model: &Model,
     class: ClassId,
-    column: &ColumnDef,
+    column: &str,
     icon: &ColumnIconDef,
     place: &str,
     icons: &mut IconTable,
@@ -821,7 +891,7 @@ fn check_column_icon(
     let location = format!("{place}.icon");
     let empty = ConfigError::EmptyColumnIcon {
         class: model.class(class).name().to_owned(),
-        path: column.path.clone(),
+        path: column.to_owned(),
     };
     (icons.check_section(model, class, section, &location, empty, errors))
         .map(CheckedColumnIcon::Conditional)

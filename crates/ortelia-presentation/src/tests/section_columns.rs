@@ -110,7 +110,7 @@ fn application_of(model: &str, edit: impl FnOnce(&mut Value, &mut Value)) -> (Te
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.63", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.64", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -233,6 +233,42 @@ fn columns_in_their_order() {
     }
     assert_eq!(under(&state), None);
     assert!(!form.modified());
+}
+
+/// Scenarios "Colonne d'un conteneur" and "Seulement des colonnes d'un conteneur": the form shows
+/// the container already.
+#[test]
+fn columns_of_the_container_left_out() {
+    let labels = |state: &AppState| {
+        let (form, cell) = table(state);
+        let columns = form.content_columns(cell).expect("columns");
+        (columns.iter().map(|c| c.label.clone())).collect::<Vec<_>>()
+    };
+    let (_dir, state) = application_with(|app, _| {
+        for class in ["Titre", "Note"] {
+            let table = json!({ "columns": [ { "of": "Root" }, { "path": "rang" } ],
+                "sort": [ { "of": "Root" } ] });
+            presentation(app, class)["table"] = table;
+        }
+        presentation(app, "Encart")["table"] = json!({ "columns": [ { "path": "nom" } ] });
+    });
+    assert_eq!(labels(&state), ["Rang", "Nom"]);
+    let ranks: Vec<Option<String>> = (0..3)
+        .map(|index| crate::tests::label_editor::text(&state, &row(&state, index), "Rang"))
+        .collect();
+    assert_eq!(ranks, ["1", "2", "3"].map(|rank| Some(rank.to_owned())));
+
+    let columns = |section: &'static str| {
+        application_with(move |app, _| {
+            for class in ["Titre", "Note", "Encart"] {
+                let table: Value = serde_json::from_str(section).expect("a section");
+                presentation(app, class)["table"] = table;
+            }
+        })
+    };
+    let (_dir, only) = columns(r#"{ "columns": [ { "of": "Root" } ] }"#);
+    let (_dir, none) = columns("{}");
+    assert_eq!(labels(&only), labels(&none));
 }
 
 /// A property of the form has the label key of a column without being one: `note` has the label key of `rang`, which

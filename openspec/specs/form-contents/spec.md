@@ -605,7 +605,7 @@ Un problème d'une propriété qui n'est pas une colonne, ou d'un objet contenu 
 - **THEN** cette ligne est sélectionnée et montrée, et sa fiche est montrée
 
 ### Requirement: Colonnes de la section table
-Un contenu en table SHALL avoir, pour une classe de lignes dont la présentation a une section table avec des colonnes, les colonnes de cette section, sauf celles qu'elle déclare `hidden`, dans leur ordre, avec leur largeur et leur format, puis celles des contenus en colonnes de son formulaire. La section est celle qu'une vue table lirait : dans le jeu de présentations de la vue, celle de la classe ou de sa plus proche super-classe. Une cellule SHALL être le champ que le formulaire de la classe a pour cette propriété, à défaut un champ sans option. Deux classes SHALL partager une colonne pour la même propriété, pour des propriétés de même nom, ou pour la même clé de libellé de leurs champs. Une table avec une ligne par objet (`rowPer`) et la boîte qui crée un objet MUST NOT lire les colonnes de la section : elles gardent les champs du formulaire. L'en-tête d'une colonne partagée ne SHALL montrer une unité que si toutes les classes ont la même. L'alignement, l'icône et la valeur masquée d'une colonne SHALL valoir dans une table en textes, et être sans effet dans une table dont les cellules se modifient.
+Un contenu en table SHALL avoir, pour une classe de lignes dont la présentation a une section table avec des colonnes, les colonnes de cette section, sauf celles qu'elle déclare `hidden` et celles d'un conteneur (`of`), dont le formulaire montre déjà l'objet, dans leur ordre, avec leur largeur et leur format, puis celles des contenus en colonnes de son formulaire. La section est celle qu'une vue table lirait : dans le jeu de présentations de la vue, celle de la classe ou de sa plus proche super-classe. Une cellule SHALL être le champ que le formulaire de la classe a pour cette propriété, à défaut un champ sans option. Deux classes SHALL partager une colonne pour la même propriété, pour des propriétés de même nom, ou pour la même clé de libellé de leurs champs. Une table avec une ligne par objet (`rowPer`) et la boîte qui crée un objet MUST NOT lire les colonnes de la section : elles gardent les champs du formulaire. L'en-tête d'une colonne partagée ne SHALL montrer une unité que si toutes les classes ont la même. L'alignement, l'icône et la valeur masquée d'une colonne SHALL valoir dans une table en textes, et être sans effet dans une table dont les cellules se modifient.
 
 #### Scenario: Même colonnes que la vue table
 - **WHEN** dans une application d'essai, la section table de `Intervention` a les colonnes `date` puis `genre`, et que le formulaire de `Station` montre ses interventions en table
@@ -642,6 +642,14 @@ Un contenu en table SHALL avoir, pour une classe de lignes dont la présentation
 #### Scenario: Colonne masquée
 - **WHEN** la section table de `Intervention` a les colonnes `date` et `technicien`, celle-ci masquée, et que ses interventions sont montrées en table avec une fiche
 - **THEN** la table n'a pas la colonne `technicien`, et la fiche de la ligne montre ce champ
+
+#### Scenario: Colonne d'un conteneur
+- **WHEN** la section table de `Intervention` a les colonnes `{ "of": "Station" }`, `date` et `technicien`, et trie par la première, et que le formulaire de `Station` montre ses interventions en table
+- **THEN** cette table a les colonnes `date` et `technicien`, dans l'ordre de la liste
+
+#### Scenario: Seulement des colonnes d'un conteneur
+- **WHEN** la section table de `Intervention` n'a que la colonne `{ "of": "Station" }`
+- **THEN** la table du formulaire a les champs du formulaire d'`Intervention`, comme sans section
 
 ### Requirement: Contenu et fiche
 Un champ au widget `ContentWithForm` SHALL montrer son contenu en table ou en arbre, selon `viewer`, et à côté la fiche de l'objet sélectionné : son formulaire. À côté d'une table en textes, il SHALL être complet ; à côté d'une table modifiable sur place ou d'un arbre, il SHALL être sans les propriétés que la table ou l'arbre montre déjà, contenus compris. Quand la liste d'une table accepte plusieurs classes, la fiche SHALL avoir pour titre le libellé de la classe de l'objet. S'il ne reste rien à montrer, un texte SHALL le dire ; sans sélection, un texte SHALL inviter à en faire une. Les valeurs de la fiche se modifient dans la même copie de travail que les cellules, et sont écrites par le même Appliquer. Il en SHALL être de même dans le formulaire d'un objet contenu et dans une autre fiche.

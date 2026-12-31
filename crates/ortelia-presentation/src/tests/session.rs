@@ -8,7 +8,7 @@ use ortelia_config::SortOrder;
 use tempfile::TempDir;
 
 use crate::layout::ViewContent;
-use crate::session::{FORMAT_VERSION, SessionFile, SortSession};
+use crate::session::{ColumnName, FORMAT_VERSION, SessionFile, SortSession};
 use crate::test_support::{
     assert_parts, capture_log, column_of, directory_copy, directory_with_content, empty_json,
     folder, lock_log_tests, open_directory, open_with_session, saved_json, split, split_json,
@@ -157,7 +157,7 @@ fn modified_layout() {
         panic!("a table")
     };
     let table = table.session(app.context.document().model());
-    assert_eq!(table.columns[0].path, "date_naissance");
+    assert_eq!(table.columns[0].name.path, "date_naissance");
     assert_eq!(table.filter, "dup");
     assert_eq!(saved.views[0].table, Some(table));
 }
@@ -171,18 +171,24 @@ fn unchanged_layout() {
     let table = saved.views[0].table.as_ref().expect("table");
     assert_eq!(table.columns.len(), 8);
     assert_eq!(
-        (table.columns[0].path.as_str(), table.columns[0].width),
+        (table.columns[0].name.path.as_str(), table.columns[0].width),
         ("nom", Some(140.0))
     );
     assert_eq!(
         table.sort,
         Some(vec![
             SortSession {
-                path: "nom".into(),
+                name: ColumnName {
+                    of: None,
+                    path: "nom".into(),
+                },
                 order: SortOrder::Asc
             },
             SortSession {
-                path: "prenom".into(),
+                name: ColumnName {
+                    of: None,
+                    path: "prenom".into(),
+                },
                 order: SortOrder::Asc
             }
         ])

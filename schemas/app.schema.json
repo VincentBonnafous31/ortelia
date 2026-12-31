@@ -1630,8 +1630,20 @@
       "type": "object",
       "properties": {
         "path": {
-          "description": "The name of an attribute of the class, inherited ones included.",
-          "type": "string"
+          "description": "The name of an attribute of the class, inherited ones included; of the class `of` for a\ncolumn that declares one. Without `path`, such a column shows the label of its object.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "of": {
+          "description": "The class of an object that contains the one of the row, directly or not: the column shows\nthis object, the nearest one, instead of that of the row. Not shown in the table of a form.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         },
         "width": {
           "description": "The width of the column, in points (20 to 2000). By default, a width for its type.",
@@ -1695,10 +1707,7 @@
           "default": false
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ]
+      "additionalProperties": false
     },
     "Align": {
       "description": "The alignment of the values of a column.",
@@ -1890,7 +1899,19 @@
       "properties": {
         "path": {
           "description": "The path of a column of the table.",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "of": {
+          "description": "The class `of` of this column, if it declares one.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         },
         "order": {
           "default": "asc",
@@ -1901,10 +1922,7 @@
           ]
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ]
+      "additionalProperties": false
     },
     "SortOrder": {
       "description": "The direction of a sort.",

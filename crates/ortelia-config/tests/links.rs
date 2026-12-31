@@ -39,7 +39,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Package`, with a source of the classes, a table of the classes, and
 /// the labels of the template `libelle-attribut`.
 fn app() -> Value {
-    json!({ "formatVersion": "0.63", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {},
+    json!({ "formatVersion": "0.64", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }], "items": [
             { "_type_": "TextLabel", "key": "libelle-attribut", "texts": [
                 { "lang": "fr", "text": "Attribut {name} : {type}" } ] } ] },
@@ -110,8 +110,8 @@ fn reference_shown_by_a_presentation() {
     let presentation = &checked.presentations()[&class];
     assert_eq!(presentation.label, Some(CheckedLabel::Value(super_class)));
     let table = presentation.table.as_ref().expect("table");
-    assert_eq!(table.columns[1].shown, super_class);
-    assert_eq!(table.sort[0].0, super_class);
+    assert_eq!(table.columns[1].shown, super_class.into());
+    assert_eq!(table.sort[0].0, super_class.into());
     let widgets = |class| {
         let form = checked.presentations()[&class].form.as_ref().expect("form");
         form.elements

@@ -184,11 +184,22 @@ pub struct TableSession {
     pub unkept: bool,
 }
 
-/// A column, named by the path of its attribute, as in the presentation.
+/// What names a column, as in the presentation: the class of the container that it shows, if it
+/// does, and the path of its attribute, empty for the label of the container.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ColumnName {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
+    pub path: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ColumnSession {
-    pub path: String,
+    /// Its keys are among those of the column.
+    #[serde(flatten)]
+    pub name: ColumnName,
     pub width: Option<f32>,
     /// Only for a column that the user showed or hid: the presentation tells for the others, which
     /// follow it when it changes.
@@ -221,7 +232,8 @@ pub struct FilterSession {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SortSession {
-    pub path: String,
+    #[serde(flatten)]
+    pub name: ColumnName,
     pub order: SortOrder,
 }
 
@@ -324,24 +336,26 @@ fn merged<T: PartialEq>(user: Option<T>, before: Option<T>, after: Option<T>) ->
 /// change, else in the new one, each with its own width. A column that the user showed or hid stays
 /// so: if its declaration changes, it is the same. It keeps its filter.
 fn merge_tables(user: TableSession, before: &TableSession, after: &TableSession) -> TableSession {
-    fn column<'a>(table: &'a TableSession, path: &str) -> Option<&'a ColumnSession> {
-        table.columns.iter().find(|column| column.path == path)
+    fn column<'a>(table: &'a TableSession, name: &ColumnName) -> Option<&'a ColumnSession> {
+        table.columns.iter().find(|column| column.name == *name)
     }
-    let width = |table: &TableSession, path: &str| column(table, path)?.width;
-    let paths = |table: &TableSession| -> Vec<String> {
-        table.columns.iter().map(|c| c.path.clone()).collect()
+    let width = |table: &TableSession, name: &ColumnName| column(table, name)?.width;
+    let names = |table: &TableSession| -> Vec<ColumnName> {
+        (table.columns.iter())
+            .map(|column| column.name.clone())
+            .collect()
     };
-    let order = kept(paths(&user), &paths(before), &paths(after));
+    let order = kept(names(&user), &names(before), &names(after));
     let columns = (order.into_iter())
-        .map(|path| ColumnSession {
+        .map(|name| ColumnSession {
             width: merged(
-                width(&user, &path),
-                width(before, &path),
-                width(after, &path),
+                width(&user, &name),
+                width(before, &name),
+                width(after, &name),
             ),
-            hidden: column(&user, &path).and_then(|column| column.hidden),
-            filter: column(&user, &path).and_then(|column| column.filter.clone()),
-            path,
+            hidden: column(&user, &name).and_then(|column| column.hidden),
+            filter: column(&user, &name).and_then(|column| column.filter.clone()),
+            name,
         })
         .collect();
     TableSession {

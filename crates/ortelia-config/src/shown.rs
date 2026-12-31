@@ -52,6 +52,52 @@ impl Shown {
     }
 }
 
+/// What a column of a table shows, and what tells it from the others: two columns may show the
+/// same name, one of the object of the row, the other of its container.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ColumnShown {
+    /// A property of the object of the row.
+    Own(Shown),
+    /// The nearest container of the object of the row that is of the class `class`: one of its
+    /// properties, or its label.
+    Container {
+        class: ClassId,
+        shown: Option<Shown>,
+    },
+}
+
+impl ColumnShown {
+    /// The property shown, of the row or of its container; `None` for a label.
+    pub fn property(self) -> Option<Shown> {
+        match self {
+            ColumnShown::Own(shown) => Some(shown),
+            ColumnShown::Container { shown, .. } => shown,
+        }
+    }
+
+    /// The property of the object of the row; `None` for what a container shows.
+    pub fn own(self) -> Option<Shown> {
+        match self {
+            ColumnShown::Own(shown) => Some(shown),
+            ColumnShown::Container { .. } => None,
+        }
+    }
+
+    /// The class of the container; `None` for the object of the row.
+    pub fn container(self) -> Option<ClassId> {
+        match self {
+            ColumnShown::Own(_) => None,
+            ColumnShown::Container { class, .. } => Some(class),
+        }
+    }
+}
+
+impl From<Shown> for ColumnShown {
+    fn from(shown: Shown) -> ColumnShown {
+        ColumnShown::Own(shown)
+    }
+}
+
 /// The attribute `path` of `class`, else its non-containment reference `path`; `None` if the
 /// class has neither (a containment reference is not shown).
 pub(crate) fn resolve_shown(model: &Model, class: ClassId, path: &str) -> Option<Shown> {

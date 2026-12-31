@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 
 use crate::check::{
-    CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedTableView, ShownData,
+    CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedTableView, ShownData, crosses_list,
     repeated_shortcuts, resolve_target, tree_shows, widget_accepts,
 };
 use crate::sets::SetId;
@@ -25,7 +25,7 @@ pub struct ViewData {
     pub from: Option<ClassId>,
     /// As in `app.json`: `/`, or `/r1/…/rn`.
     pub path: String,
-    /// All single but the last.
+    /// All single but the last, unless the lists crossed are gathered (see [`ViewData::gathered`]).
     pub refs: Vec<RefId>,
     /// The class of the root, or the type of the last reference.
     pub class: ClassId,
@@ -57,6 +57,40 @@ impl ViewData {
         found.truncate(MAX_PATHS);
         found.sort_by(|(a, _), (b, _)| a.cmp(b));
         found.into_iter().map(|(_, data)| data).collect()
+    }
+
+    /// The lists that a table can gather from the root, across others: each one that none of
+    /// `from_root` reaches, once, by its shortest path, in the order of these paths. A path for
+    /// each way to reach a list would be too many, in a model whose classes contain each other.
+    pub fn gathered(model: &Model, from_root: &[ViewData]) -> Vec<ViewData> {
+        // Level after level: the first path that reaches a list is the shortest. What is inside a
+        // single reference is read again only if a list was crossed: `from_root` has the rest.
+        let mut found: Vec<ViewData> = (from_root.iter())
+            .filter(|data| data.is_list)
+            .cloned()
+            .collect();
+        let mut reached: HashSet<RefId> = (from_root.iter())
+            .filter_map(|data| data.refs.last().copied())
+            .collect();
+        let direct = found.len();
+        let mut next = 0;
+        while next < found.len() {
+            let data = found[next].clone();
+            for inner in contents(model, &data) {
+                if inner.refs.last().is_some_and(|&last| reached.insert(last)) {
+                    found.push(inner);
+                }
+            }
+            next += 1;
+        }
+        (found.into_iter().skip(direct))
+            .filter(|data| data.is_list)
+            .collect()
+    }
+
+    /// `true` if its path crosses a list: its objects are those of several lists.
+    pub fn is_gathered(&self, model: &Model) -> bool {
+        crosses_list(&self.refs, model)
     }
 
     /// The lists that a table can show of an object that it receives, in the order of the model:
@@ -92,20 +126,24 @@ fn inside(model: &Model, (rank, data): &(Vec<usize>, ViewData)) -> Vec<(Vec<usiz
     if data.is_list {
         return Vec::new();
     }
-    let parent = if data.refs.is_empty() { "" } else { &data.path };
-    (model.class(data.class).references().iter().enumerate())
-        .filter(|(_, r)| r.is_containment() && !data.refs.contains(&r.id()))
-        .map(|(place, reference)| {
-            let inner = ViewData {
-                from: None,
-                path: format!("{parent}/{}", reference.name()),
-                refs: [data.refs.as_slice(), &[reference.id()]].concat(),
-                class: reference.target(),
-                is_list: reference.is_many(),
-            };
-            ([rank.as_slice(), &[place]].concat(), inner)
-        })
+    (contents(model, data).enumerate())
+        .map(|(place, inner)| ([rank.as_slice(), &[place]].concat(), inner))
         .collect()
+}
+
+/// What the objects of `data`, or each object of its list, contain; not by a reference that its
+/// path already takes.
+fn contents<'a>(model: &'a Model, data: &'a ViewData) -> impl Iterator<Item = ViewData> + 'a {
+    let parent = if data.refs.is_empty() { "" } else { &data.path };
+    (model.class(data.class).references().iter())
+        .filter(|r| r.is_containment() && !data.refs.contains(&r.id()))
+        .map(move |reference| ViewData {
+            from: data.from,
+            path: format!("{parent}/{}", reference.name()),
+            refs: [data.refs.as_slice(), &[reference.id()]].concat(),
+            class: reference.target(),
+            is_list: reference.is_many(),
+        })
 }
 
 /// What fills the data of a view.

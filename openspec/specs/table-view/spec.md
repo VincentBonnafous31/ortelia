@@ -7,7 +7,7 @@ Afficher les objets d'une liste de l'application dans une table : colonnes confi
 ## Requirements
 
 ### Requirement: Lignes de la table
-Une vue table SHALL afficher une ligne par objet de la liste désignée par son chemin de données, depuis la racine ou depuis l'objet reçu (voir « Liste de l'objet reçu »), dans l'ordre de la liste tant qu'aucun tri ni filtre ne s'applique.
+Une vue table SHALL afficher une ligne par objet de la liste désignée par son chemin de données, depuis la racine ou depuis l'objet reçu (voir « Liste de l'objet reçu »), ou de celles que ce chemin rassemble (voir « Listes rassemblées »), dans l'ordre de la liste tant qu'aucun tri ni filtre ne s'applique.
 
 #### Scenario: Personnes de l'annuaire
 - **WHEN** la table de `test-data/annuaire` est calculée, sans tri ni filtre
@@ -56,7 +56,7 @@ Si ni une classe concrète de la liste ni aucune de ses classes mères ne décla
 - **THEN** la table a les neuf colonnes déduites du modèle
 
 ### Requirement: Texte des en-têtes
-L'en-tête d'une colonne SHALL être le libellé de son attribut, cherché pour la classe affichée si elle a cet attribut, sinon pour la première classe qui l'a. Si l'attribut déclare une unité, elle SHALL suivre le libellé entre parenthèses ; dans une colonne partagée, seulement si toutes les classes ont la même.
+L'en-tête d'une colonne SHALL être le libellé de son attribut, cherché pour la classe affichée si elle a cet attribut, sinon pour la première classe qui l'a. Si l'attribut déclare une unité, elle SHALL suivre le libellé entre parenthèses ; dans une colonne partagée, seulement si toutes les classes ont la même. L'en-tête d'une colonne lue sur un conteneur SHALL commencer par le libellé de la classe que déclare `of`, suivi de deux-points et de celui de la propriété ; sans `path`, c'est le libellé de la classe seul.
 
 #### Scenario: En-tête avec unité
 - **WHEN** la colonne `taille`, d'unité `m`, a pour libellé `Taille`
@@ -65,6 +65,10 @@ L'en-tête d'une colonne SHALL être le libellé de son attribut, cherché pour 
 #### Scenario: Unités différentes
 - **WHEN** deux sous-classes ont chacune un attribut `valeur`, l'un en `mm`, l'autre en `degC`, qui partagent une colonne
 - **THEN** son en-tête n'a pas d'unité
+
+#### Scenario: En-tête d'une colonne de conteneur
+- **WHEN** la table des interventions a les colonnes `{ "of": "Station" }` et `{ "of": "Station", "path": "altitude" }`, d'unité `m`
+- **THEN** leurs en-têtes sont `Station` et `Station : Altitude (m)` ; en anglais, le deux-points n'a pas d'espace devant lui
 
 ### Requirement: Tri initial
 Au démarrage, la table SHALL être triée selon le tri de l'état de session de sa vue, s'il est restauré (voir `session-state`), même vide ; sinon selon le `sort` de la table de la classe affichée, s'il y en a un ; sinon selon celui de la première classe concrète de la liste dont la table en a un ; sinon dans l'ordre de la liste. Un critère sur un attribut sans colonne SHALL être ignoré. Une table qui ne se trie pas (`sortable` faux, ou sans en-tête) MUST NOT reprendre le tri de l'état de session.
@@ -498,7 +502,7 @@ Une table dont le widget déclare `followSelection` SHALL avoir, à droite de so
 - **THEN** `b` garde son filtre et ses lignes, et a `Martin` pour sélection
 
 ### Requirement: Liste de l'objet reçu
-Une table qui déclare `from` SHALL montrer la liste que son chemin atteint depuis un objet de départ, donné par chaque événement `Select` qu'elle reçoit. Un objet reçu de la classe `from`, ou d'une sous-classe, est son propre objet de départ ; un objet reçu qui est dans une liste atteinte par ce chemin a pour objet de départ celui de cette liste. Quand les objets reçus ont tous le même objet de départ, la table SHALL montrer sa liste, et sélectionner ceux des objets reçus qui y sont. Sinon, quand aucun objet n'est reçu, avant le premier événement, et quand l'objet de départ n'est plus dans le document, elle SHALL être vide. Les colonnes, le tri, le filtre et les largeurs restent quand la liste change. Changer de liste MUST NOT envoyer d'événement.
+Une table qui déclare `from` SHALL montrer la liste, ou les listes rassemblées, que son chemin atteint depuis un objet de départ, donné par chaque événement `Select` qu'elle reçoit. Un objet reçu de la classe `from`, ou d'une sous-classe, est son propre objet de départ ; un objet reçu qui est dans une liste atteinte par ce chemin a pour objet de départ celui de cette liste. Quand les objets reçus ont tous le même objet de départ, la table SHALL montrer sa liste, et sélectionner ceux des objets reçus qui y sont. Sinon, quand aucun objet n'est reçu, avant le premier événement, et quand l'objet de départ n'est plus dans le document, elle SHALL être vide. Les colonnes, le tri, le filtre et les largeurs restent quand la liste change. Changer de liste MUST NOT envoyer d'événement.
 
 #### Scenario: Capteur sélectionné
 - **WHEN** l'arbre envoie sur un canal que reçoit la table `mesures`, qui part de `Capteur`, et qu'on y sélectionne le capteur `T1`, puis `T2`
@@ -527,6 +531,10 @@ Une table qui déclare `from` SHALL montrer la liste que son chemin atteint depu
 #### Scenario: Capteur supprimé
 - **WHEN** la table montre les mesures de `T1`, et qu'on supprime `T1`
 - **THEN** la table est vide, puis montre la liste de l'objet que l'arbre sélectionne, s'il est un capteur
+
+#### Scenario: Listes rassemblées de l'objet reçu
+- **WHEN** une table déclare `from` `Reseau` et les données `/stations/interventions`, et reçoit une intervention
+- **THEN** elle montre les interventions de toutes les stations de son réseau, et cette intervention est sélectionnée
 
 ### Requirement: Lignes de la table dans la hauteur de la vue
 Les lignes d'une table SHALL défiler dans la hauteur de sa vue, si basse soit-elle : toute ligne peut être montrée entière, dès que la vue a la place d'une ligne sous ses en-têtes.
@@ -923,3 +931,49 @@ Une table dont les options déclarent `striped` SHALL avoir une teinte de fond u
 #### Scenario: Table sans fond alterné
 - **WHEN** dans un test sans écran, la section table de `Personne` déclare `"striped": false`
 - **THEN** aucune ligne n'a la teinte
+
+### Requirement: Listes rassemblées
+Une table dont le chemin de données traverse des listes SHALL montrer les objets de toutes les listes qu'il atteint : ceux du premier objet de la première liste, puis ceux du suivant, et ainsi de suite, chacun dans l'ordre de sa liste. Le tri, les filtres, le compteur, la sélection, l'envoi et la réception SHALL porter sur l'ensemble, comme sur une seule liste.
+
+#### Scenario: Interventions de toutes les stations
+- **WHEN** une table a pour données `/stations/interventions`, que la première station a deux interventions, la deuxième aucune et la troisième une
+- **THEN** elle a trois lignes : les deux de la première station, puis celle de la troisième, et son compteur indique `3`
+
+#### Scenario: Station supprimée
+- **WHEN** l'on supprime la première station, une de ses interventions étant sélectionnée dans la table
+- **THEN** la table n'a plus que l'intervention de la troisième, et sa sélection est vide
+
+#### Scenario: Station déplacée
+- **WHEN** la troisième station passe avant la première
+- **THEN** son intervention est la première ligne
+
+#### Scenario: Intervention reçue
+- **WHEN** la table reçoit la sélection de l'intervention de la troisième station
+- **THEN** cette ligne est sélectionnée ; la sélection d'une station, elle, ne change pas les lignes
+
+### Requirement: Colonne lue sur un conteneur
+Une colonne qui déclare `of` SHALL montrer, pour chaque ligne, le plus proche conteneur de cette classe, ou d'une de ses sous-classes, à une hauteur quelconque : la valeur de sa propriété `path`, ou, sans `path`, le libellé de cet objet dans le jeu de présentations de la vue. Elle SHALL avoir l'alignement, le format et la comparaison que la même propriété a dans la table de cette classe ; un libellé est comparé et filtré comme un texte ; changer de langue SHALL retirer le filtre d'une colonne de libellés, dont les textes changent. Une ligne sans tel conteneur SHALL avoir une cellule vide. L'icône et le style de la colonne sont ceux de l'objet de la ligne, comme dans toute colonne. Deux classes d'une même liste SHALL partager la colonne de même `of` et de même `path` ; elle MUST NOT être partagée avec une colonne des objets de la liste, même de même nom.
+
+#### Scenario: Nom de la station
+- **WHEN** la table des interventions de toutes les stations a les colonnes `{ "of": "Station", "path": "nom" }` et `date`
+- **THEN** chaque ligne montre le nom de la station qui contient l'intervention
+
+#### Scenario: Libellé de la station
+- **WHEN** elle a la colonne `{ "of": "Station" }`, et que le libellé de `Station` est le gabarit `{code} {nom}`
+- **THEN** chaque ligne montre le code et le nom de la station
+
+#### Scenario: Tri et filtre
+- **WHEN** l'on trie par la colonne de la station, puis ne garde que `Aigoual` dans l'entonnoir de cette colonne
+- **THEN** les interventions sont groupées par station, dans l'ordre des textes, puis seules celles de l'Aigoual restent ; le filtre de texte global trouve aussi le nom d'une station
+
+#### Scenario: Filtre d'un libellé et langue
+- **WHEN** l'on ne garde qu'une station dans l'entonnoir de la colonne des libellés, puis change de langue
+- **THEN** cette colonne n'a plus de filtre, et toutes les interventions sont montrées ; le filtre d'une autre colonne reste
+
+#### Scenario: Station renommée
+- **WHEN** l'on change le nom d'une station dans son formulaire, puis applique
+- **THEN** les lignes de ses interventions montrent le nouveau nom
+
+#### Scenario: Même nom de propriété
+- **WHEN** la table a les colonnes `{ "of": "Station", "path": "code" }` et `code`, un attribut de la classe des lignes
+- **THEN** elle a deux colonnes, triées et filtrées chacune pour elle

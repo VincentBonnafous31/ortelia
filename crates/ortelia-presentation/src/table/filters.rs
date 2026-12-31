@@ -9,17 +9,17 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use ortelia_config::{Shown, SortOrder};
+use ortelia_config::{ColumnShown, SortOrder};
 use ortelia_model::metamodel::{AttrType, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::{OwnedValue, Value, canonical_text, is_ordered, order, parse_storable};
 
+use super::columns::Held;
 use super::{Column, TableRef, TableView, column_of};
 use crate::fold::{FilterWords, fold, push_cell};
 use crate::form::next_number;
 use crate::format::{Cell, Read, ValueFormat};
 use crate::session::FilterSession;
-use crate::shown::link_text;
 use crate::sort_key::SortKey;
 
 /// Up to this number of values, they are all in sight: no text to search them.
@@ -64,8 +64,9 @@ pub(super) enum ColumnFilter {
     Bounds(KeptBounds),
 }
 
-/// The values kept, in their canonical form (a literal by its name): they depend neither on the language nor on the
-/// format of the column.
+/// The values kept, in their canonical form (a literal by its name): they depend neither on the
+/// language nor on the format of the column. Only the labels of containers depend on the language,
+/// whose change removes their filter ([`TableView::relabel`]).
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct KeptValues {
     /// `true`: only `values` are kept; `false`: all but them. It matters for a value that the
@@ -173,11 +174,11 @@ impl Column {
     /// text or a class that does not have the property.
     fn written<'s>(&self, store: &'s Store, obj: ObjectId) -> Option<Cow<'s, str>> {
         let source = self.source(store.class_of(obj))?;
-        let attr = match source.shown {
-            Shown::Attribute(attr) => attr,
-            Shown::Link(reference) => return link_text(store, obj, reference).map(Cow::Owned),
+        let value = match source.held(store, obj)? {
+            Held::Value(value) => value,
+            Held::Text(text) => return Some(Cow::Owned(text)),
         };
-        match (store.get(obj, attr), source.attr_type) {
+        match (value, source.attr_type) {
             (Value::Str(text), _) => (!text.is_empty()).then_some(Cow::Borrowed(text)),
             (Value::Enum(literal), Some(AttrType::Enum(id))) => {
                 let literals = store.model().enum_type(id).literals();
@@ -190,8 +191,10 @@ impl Column {
     /// The value of the row of `obj`; absent for a class that does not have the property.
     fn value<'s>(&self, store: &'s Store, obj: ObjectId) -> Value<'s> {
         let source = self.source(store.class_of(obj));
-        let attr = source.and_then(|source| source.shown.attribute());
-        attr.map_or(Value::Unset, |attr| store.get(obj, attr))
+        match source.and_then(|source| source.held(store, obj)) {
+            Some(Held::Value(value)) => value,
+            _ => Value::Unset,
+        }
     }
 
     /// Its filter, for the session state.
@@ -259,7 +262,7 @@ impl Column {
 /// The filter open: that of one column.
 #[derive(Debug)]
 pub(super) struct OpenFilter {
-    column: Shown,
+    column: ColumnShown,
     /// See [`OpenFilterRef::opening`].
     opening: u64,
     /// The text that searches the values.
@@ -504,21 +507,21 @@ impl TableView {
     }
 
     /// The columns that have a filter, but for the column `but`.
-    fn filtered_columns(&self, but: Option<Shown>) -> impl Iterator<Item = &Column> {
+    fn filtered_columns(&self, but: Option<ColumnShown>) -> impl Iterator<Item = &Column> {
         let filtered = move |c: &&Column| c.filter.is_some() && Some(c.shown) != but;
         self.columns.iter().filter(filtered)
     }
 
     /// `true` if a filter is active, that of the text and the prepared one included, but for that
     /// of the column `but`.
-    fn is_filtered_but(&self, but: Option<Shown>) -> bool {
+    fn is_filtered_but(&self, but: Option<ColumnShown>) -> bool {
         !FilterWords::new(&self.filter).is_empty()
             || self.prepared.chosen().is_some()
             || self.filtered_columns(but).next().is_some()
     }
 
     /// The rows sorted that the filters keep, but for that of the column `but`.
-    pub(super) fn kept_rows(&mut self, store: &Store, but: Option<Shown>) -> Vec<u32> {
+    pub(super) fn kept_rows(&mut self, store: &Store, but: Option<ColumnShown>) -> Vec<u32> {
         if !self.is_filtered_but(but) {
             return self.sorted.clone();
         }

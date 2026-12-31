@@ -10,7 +10,7 @@ use super::checked::{
     CheckedActionKind, CheckedChannel, CheckedContent, CheckedSplit, CheckedTabStack,
     CheckedTableView, CheckedTitle, CheckedTreeView, CheckedView, CheckedWindow, TableDocument,
 };
-use super::paths::{PathError, find_class, follow, holder_of};
+use super::paths::{Crossing, PathError, find_class, follow, holder_of};
 use super::sources::check_widget_channels;
 use super::tree_shows;
 use crate::app::{
@@ -441,7 +441,7 @@ fn check_tree_data(
     if data_path == "/" {
         return Ok((Vec::new(), root));
     }
-    let data = follow_data(view, data_path, model, root)?;
+    let data = follow_data(view, data_path, model, root, Crossing::Single)?;
     let last = model.reference(*data.last().expect("at least one segment"));
     if last.is_many() {
         return Err(ConfigError::TreeDataList {
@@ -458,11 +458,12 @@ fn follow_data(
     data_path: &str,
     model: &Model,
     start: ClassId,
+    crossing: Crossing,
 ) -> Result<Vec<RefId>, ConfigError> {
     let view = view.to_owned();
     // The objects shown are not created by the view: an abstract type can be traversed, its
     // object having a concrete class.
-    follow(model, start, data_path, true).map_err(|error| match error {
+    follow(model, start, data_path, crossing).map_err(|error| match error {
         PathError::Invalid => ConfigError::InvalidData {
             view,
             data: data_path.to_owned(),
@@ -485,8 +486,8 @@ fn follow_data(
     })
 }
 
-/// Checks the data of a table view, from the class `start`: a path like a target, whose last
-/// reference is a list.
+/// Checks the data of a table view, from the class `start`: a path whose last reference is a list,
+/// and which may cross others: their objects are gathered.
 fn check_table_data(
     view: &str,
     data_path: &str,
@@ -494,7 +495,7 @@ fn check_table_data(
     start: ClassId,
 ) -> Result<CheckedTableView, ConfigError> {
     let id = view.to_owned();
-    let data = follow_data(view, data_path, model, start)?;
+    let data = follow_data(view, data_path, model, start, Crossing::Lists)?;
     let last = model.reference(*data.last().expect("at least one segment"));
     if !last.is_many() {
         return Err(ConfigError::DataNotList {
@@ -580,7 +581,7 @@ fn table_accepts(
         | CheckedActionKind::ImportModel => true,
         CheckedActionKind::Delete { class: Some(class) } => {
             let shown = model.reference(list).target();
-            model.is_subclass_of(class, shown) || model.is_subclass_of(shown, class)
+            model.are_related(class, shown)
         }
     }
 }

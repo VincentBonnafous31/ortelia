@@ -56,6 +56,15 @@ impl Conventions {
         &PATTERNS[index + usize::from(with_time)]
     }
 
+    /// `label`, that of a property of an object whose class has the label `class`:
+    /// `Station : Nom`, `Station: Name`.
+    pub(crate) fn of_class(self, class: &str, label: &str) -> String {
+        match self {
+            Conventions::French => format!("{class} : {label}"),
+            Conventions::English => format!("{class}: {label}"),
+        }
+    }
+
     /// The full names of the months, January first.
     pub fn months(self) -> &'static [&'static str; 12] {
         match self {

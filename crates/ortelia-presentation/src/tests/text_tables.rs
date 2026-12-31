@@ -63,7 +63,7 @@ fn application(columns: Json, edit: impl FnOnce(&mut Json)) -> (TempDir, AppStat
 /// The same application, on another model and other data.
 fn opened(model: &str, data: &Json, edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     let view = |id: &str, widget: Json| json!({ "_type_": "View", "id": id, "widget": widget });
-    let mut app = json!({ "formatVersion": "0.63", "id": "t", "name": "T", "styles": {},
+    let mut app = json!({ "formatVersion": "0.64", "id": "t", "name": "T", "styles": {},
         "icons": { "items": [ { "id": "alerte", "file": "alerte.svg" } ] }, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "t.model.json", "root": "Root" },

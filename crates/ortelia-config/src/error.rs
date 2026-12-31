@@ -280,6 +280,18 @@ pub enum ConfigError {
     },
     /// A column names no attribute of the class.
     UnknownColumn { class: String, path: String },
+    /// A column, or a criterion of the sort, has neither `path` nor `of`.
+    EmptyColumn { class: String },
+    /// The class `of` of a column is not a class of the model.
+    UnknownColumnClass { class: String, of: String },
+    /// No object of the class `of` of a column can contain one of `class`.
+    ColumnClassNotContainer { class: String, of: String },
+    /// A column names no property of its class `of`.
+    UnknownContainerColumn {
+        class: String,
+        of: String,
+        path: String,
+    },
     /// Two columns name the same attribute.
     DuplicateColumn { class: String, path: String },
     /// The width of a column is out of its range.

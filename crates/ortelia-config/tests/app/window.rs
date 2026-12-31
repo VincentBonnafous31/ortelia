@@ -287,14 +287,38 @@ fn data_of_a_view() {
             "{data}"
         );
     }
-    let network = network_model();
-    assert!(matches!(
-        &check_errors(&app_with("Reseau", "/stations/equipements", &[]), &network)[..],
-        [ConfigError::DataListTraversed { segment, .. }] if segment == "stations"
-    ));
     // An abstract single reference can be traversed by a view.
     let checked = app_with("Racine", "/forme/sommets", &[])
         .check(&compile(SMALL_MODEL))
         .expect("abstract traversed");
     assert_eq!(checked.window.table_views()[0].data.len(), 2);
+}
+
+/// Scenarios "Liste à travers une autre" and "Référence d'une sous-classe"; a tree starts from one
+/// object: its data do not cross a list.
+#[test]
+fn table_data_across_lists() {
+    let network = network_model();
+    let checked = app_with("Reseau", "/stations/interventions", &[])
+        .check(&network)
+        .expect("a list crossed");
+    let table = checked.window.table_views()[0];
+    assert_eq!(network.class(table.class).name(), "Intervention");
+    assert_eq!(table.data.len(), 2);
+
+    let measures = app_with("Reseau", "/stations/equipements/mesures", &[]);
+    assert_eq!(
+        check_errors(&measures, &network),
+        [ConfigError::UnknownDataSegment {
+            view: "v".into(),
+            segment: "mesures".into(),
+            class: "Equipement".into()
+        }]
+    );
+
+    let tree = with_content(&tree_content(r#", "data": "/annuaire/personnes/x""#));
+    assert!(matches!(
+        &check_errors(&tree, &directory_model())[..],
+        [ConfigError::DataListTraversed { segment, .. }] if segment == "personnes"
+    ));
 }

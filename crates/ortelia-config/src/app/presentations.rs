@@ -298,8 +298,14 @@ pub struct PreparedFilterDef {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ColumnDef {
-    /// The name of an attribute of the class, inherited ones included.
-    pub path: String,
+    /// The name of an attribute of the class, inherited ones included; of the class `of` for a
+    /// column that declares one. Without `path`, such a column shows the label of its object.
+    #[serde(default)]
+    pub path: Option<String>,
+    /// The class of an object that contains the one of the row, directly or not: the column shows
+    /// this object, the nearest one, instead of that of the row. Not shown in the table of a form.
+    #[serde(default)]
+    pub of: Option<String>,
     /// The width of the column, in points (20 to 2000). By default, a width for its type.
     #[serde(default)]
     pub width: Option<u32>,
@@ -343,7 +349,11 @@ pub enum Align {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SortDef {
     /// The path of a column of the table.
-    pub path: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    /// The class `of` of this column, if it declares one.
+    #[serde(default)]
+    pub of: Option<String>,
     #[serde(default)]
     pub order: SortOrder,
 }

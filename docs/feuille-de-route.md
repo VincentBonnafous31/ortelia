@@ -114,11 +114,7 @@ Bien plus tard :
 
 ## Table
 
-Étape 4 de l'application en cours, un changement par ligne, dans cet ordre :
-
-1. **Export** en CSV, XML et JSON, par une action.
-2. **Listes rassemblées** : les interventions de toutes les stations dans une table, avec une colonne lue sur le parent, le nom de la station.
-3. **Regroupement des lignes**.
+Étape 4 de l'application en cours, dernier changement : **export** en CSV, XML et JSON, par une action.
 
 ## Formulaire
 
@@ -133,6 +129,8 @@ Bien plus tard :
 ## Arbre à colonnes
 
 Un arbre avec des colonnes, construit sur l'arbre actuel, déjà dessiné comme une table d'une colonne. À décider : colonnes cherchées par nom d'attribut dans chaque classe, ou déclarées par classe ; tri entre frères.
+
+Le **regroupement des lignes** d'une table se fera en même temps, avec le même composant.
 
 ## Autres widgets
 

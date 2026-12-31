@@ -953,6 +953,13 @@ fn table_of_a_presentation() {
     assert_eq!(filter["additionalProperties"], false);
     let hidden = &schema["definitions"]["ColumnDef"]["properties"]["hidden"];
     assert_eq!(hidden["type"], "boolean");
+    // Scenario "Colonne et tri".
+    for name in ["ColumnDef", "SortDef"] {
+        let definition = &schema["definitions"][name];
+        assert!(definition["required"].is_null(), "{name}");
+        let of = &definition["properties"]["of"];
+        assert_eq!(of["type"], serde_json::json!(["string", "null"]), "{name}");
+    }
 }
 
 /// Scenario "Style dans le schéma".
