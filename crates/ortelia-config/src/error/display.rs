@@ -181,6 +181,27 @@ impl fmt::Display for ConfigError {
                 f,
                 "view `{view}`: `{key}` needs a channel received by the view"
             ),
+            ConfigError::ChartSeriesCount { view, count } => write!(
+                f,
+                "view `{view}`: `series` must have one series, not {count}"
+            ),
+            ConfigError::ChartClass { view, class, list } => write!(
+                f,
+                "view `{view}`: `{class}` is neither `{list}`, the class of the list, nor one of its subclasses"
+            ),
+            ConfigError::UnknownChartAttribute {
+                view,
+                class,
+                attribute,
+            } => write!(f, "view `{view}`: `{class}` has no attribute `{attribute}`"),
+            ConfigError::ChartTime { view, attribute } => write!(
+                f,
+                "view `{view}`: `{attribute}` is neither a `Date` nor a `DateTime`"
+            ),
+            ConfigError::ChartNumber { view, attribute } => write!(
+                f,
+                "view `{view}`: `{attribute}` is neither an `Int` nor a `Float`"
+            ),
             ConfigError::DuplicateChannel { channel } => {
                 write!(f, "channels: `{channel}` is declared twice")
             }

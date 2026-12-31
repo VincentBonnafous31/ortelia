@@ -24,7 +24,7 @@ Sommaire :
 ```
 5  ortelia                exécutable : ligne de commande, journal, langues du système
 4  ortelia-ui-egui        dessin : montre les view-models, traduit clics et touches en intentions
-3  ortelia-presentation   ce qu'il faut montrer : tables, arbres, formulaires, menus, sélection,
+3  ortelia-presentation   ce qu'il faut montrer : tables, arbres, courbes, formulaires, menus, sélection,
                           textes, état de session, mode design
 2  ortelia-service        ouverture d'une application, sources, lecture et écriture des fichiers, images
 1  ortelia-config         format de app.json et sa vérification
@@ -235,7 +235,7 @@ Une présentation a six sections : libellé, icône, style, enfants d'arbre, tab
 
 ### Fenêtre
 
-`window.content` est un arbre de `Split`, de `TabStack` et de `View`. Une vue n'est que le conteneur de son widget (`Table`, `Tree`, `Form`, `Empty`) : c'est le widget qui porte ses données, ses canaux et ses menus. Le poids et le titre appartiennent à l'enfant, non à son conteneur : déplacer une vue ne demande ni objet intermédiaire, ni liste parallèle.
+`window.content` est un arbre de `Split`, de `TabStack` et de `View`. Une vue n'est que le conteneur de son widget (`Table`, `Tree`, `Chart`, `Form`, `Empty`) : c'est le widget qui porte ses données, ses canaux et ses menus. Le poids et le titre appartiennent à l'enfant, non à son conteneur : déplacer une vue ne demande ni objet intermédiaire, ni liste parallèle.
 
 ### Une application incomplète
 
@@ -264,6 +264,14 @@ Les deux partagent la sélection (`selection` : clic, Ctrl, Maj, flèches), et l
 - **Libellé et icône d'un objet** (`object_label`, `object_icon`) : préparés en une règle par classe, à l'ouverture et au changement de langue, et utilisés partout : arbre, listes, bandeaux, boîtes. Un libellé est un texte et ses intervalles en italique, que seuls les arbres dessinent.
 - **Style d'une cellule** (`cell_style`) : celui de sa ligne, donné par la section `style` de la classe, complété par celui de sa colonne. La présentation rend un aspect résolu (`CellStyle`) : sans couleur sur une ligne sélectionnée, et avec un texte lisible sur le fond. Une section qui choisit par des conditions, icône ou style, suit le même mécanisme (`sections`) : elle n'est évaluée que pour les lignes dessinées, sauf si elle compare un objet à ses voisins ; elle l'est alors pour toutes, une fois par révision. Dans un formulaire, les conditions lisent la copie de travail (`form/looks.rs`).
 - **Couleur d'une cellule** : une valeur texte est une couleur si le formulaire de sa classe la montre par un `ColorField`. La cellule porte alors la couleur et le texte ; le tri et le filtre lisent le texte. La palette (`palette`) se calcule depuis les couleurs de la bibliothèque d'icônes.
+
+### Courbe
+
+Une vue `Chart` montre dans le temps les valeurs des objets d'une liste. Son widget dit tout ce qu'elle lit : la classe et les attributs de sa série (`series`), et la classe des objets qui déclarent une lacune (`gaps`). La présentation des classes ne lui donne que ses textes : libellé de la valeur, format des dates, unité.
+
+- **Points** (module `chart`) : lus dans la liste une fois par révision, et seulement si la courbe est montrée. Ils sont rangés par instant, en suites que des lignes relient ; un objet sans valeur ou une lacune déclarée ouvre une suite nouvelle. Une mesure absente que rien ne déclare n'interrompt pas la ligne : Ortelia ne devine pas la fréquence d'un capteur.
+- **Dessin** : `ChartRef::plot` donne, pour la place de la vue, les bornes des axes, les graduations, les lignes de la période montrée et les bandes des lacunes. L'interface les trace telles quelles. L'axe des valeurs s'ajuste à ce qui est visible ; seule la période se choisit.
+- **Liste de l'objet reçu** (module `list_path`) : le chemin d'une liste, et l'objet reçu dont il part, sont les mêmes pour une table et pour une courbe.
 
 ### Exporter une table
 

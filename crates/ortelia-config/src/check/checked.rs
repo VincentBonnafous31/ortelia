@@ -5,7 +5,7 @@ use std::sync::Arc;
 use ortelia_model::builder::{DataPath, PathSegment};
 use ortelia_model::condition::CheckedCondition;
 use ortelia_model::fragment::Shape;
-use ortelia_model::metamodel::{ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 
 use super::paths::crosses_list;
 use crate::app::{
@@ -531,6 +531,7 @@ pub enum CheckedView {
         set: SetId,
     },
     Tree(CheckedTreeView),
+    Chart(CheckedChartView),
 }
 
 /// A view that shows the tree of the objects from a start object.
@@ -557,6 +558,38 @@ pub struct CheckedTreeView {
     pub context_menu: Vec<CheckedMenuEntry>,
     /// The set of presentations of its children, labels and icons.
     pub set: SetId,
+}
+
+/// A view that draws the objects of a list over time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedChartView {
+    pub id: String,
+    /// The class of the object received from which `data` starts; `None` for the root.
+    pub from: Option<ClassId>,
+    /// The containment references from there: all single but the last one, a list.
+    pub data: Vec<RefId>,
+    /// The lines: one for now.
+    pub series: Vec<CheckedSeries>,
+    pub gaps: Vec<CheckedGap>,
+}
+
+/// A line of a chart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CheckedSeries {
+    /// The class of its objects, or a super class of theirs.
+    pub class: ClassId,
+    /// The date, with a time or not, that places a point.
+    pub x: AttrId,
+    /// The number shown.
+    pub y: AttrId,
+}
+
+/// The objects that interrupt a chart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CheckedGap {
+    pub class: ClassId,
+    pub start: AttrId,
+    pub end: Option<AttrId>,
 }
 
 /// The document that a table shows.
@@ -616,7 +649,7 @@ impl CheckedWindow {
             .into_iter()
             .filter_map(|view| match view {
                 CheckedView::Table(table) => Some(table),
-                CheckedView::Empty { .. } | CheckedView::Form { .. } | CheckedView::Tree(_) => None,
+                _ => None,
             })
             .collect()
     }
@@ -627,9 +660,7 @@ impl CheckedWindow {
             .into_iter()
             .filter_map(|view| match view {
                 CheckedView::Tree(tree) => Some(tree),
-                CheckedView::Table(_) | CheckedView::Empty { .. } | CheckedView::Form { .. } => {
-                    None
-                }
+                _ => None,
             })
             .collect()
     }
@@ -653,6 +684,7 @@ impl CheckedView {
         match self {
             CheckedView::Table(table) => &table.id,
             CheckedView::Tree(tree) => &tree.id,
+            CheckedView::Chart(chart) => &chart.id,
             CheckedView::Empty { id } | CheckedView::Form { id, .. } => id,
         }
     }

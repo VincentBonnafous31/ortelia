@@ -27,6 +27,14 @@ filter-from = From
 filter-to = To
 columns-reset = Reset columns
 
+## Chart
+
+# For a screen reader: the label of the value, the period shown and the number of values there.
+chart-name = { $value }, { $period }, { $count ->
+    [one] { $count } value
+   *[other] { $count } values
+}
+
 ## Form
 
 button-apply = Apply
@@ -373,6 +381,7 @@ view-config-kind = Kind
 view-config-table = Table
 view-config-tree = Tree
 view-config-form = Form
+view-config-chart = Chart
 view-config-empty = Empty
 view-config-data = Data
 view-config-file = File
@@ -423,6 +432,7 @@ view-config-same-shortcut = Two actions of this view would have the same shortcu
 # Why a setting is refused.
 view-config-no-root = First choose the root class in the design window
 view-config-no-list = No list can be reached from the root class
+view-config-no-chart = No list has both a date and a number to show
 view-config-data-gone = These data no longer exist
 view-config-data-not-received = These data are those of the selection: share that of this view with a view that sends its own
 view-config-file-name-empty = Give the file a name
@@ -445,6 +455,7 @@ view-config-lost-follow = following of the selection
 view-config-lost-buttons = buttons and filter of the band
 view-config-lost-class = class of the form
 view-config-lost-banner = hidden banner
+view-config-lost-series = series and gaps of the chart
 view-config-lost-actions = Applying will remove these actions, which no longer suit: { $actions }
 view-config-lost-objects = Applying will erase the objects already entered in these data, which are in no file
 

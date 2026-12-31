@@ -388,7 +388,8 @@ fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32
                 }),
                 ViewContent::Form(_) => form_session(view, model),
                 // Nothing of the objects of a tree: their identifiers last only for the session.
-                ViewContent::Tree(_) | ViewContent::Empty => None,
+                // Nor the period of a chart: it is that of the measurements of one of them.
+                ViewContent::Tree(_) | ViewContent::Chart(_) | ViewContent::Empty => None,
             })
             .collect(),
         containers: (layout.splits().into_iter())

@@ -17,6 +17,7 @@ use ortelia_model::metamodel::builtin::problems_model;
 use ortelia_model::store::Store;
 
 use crate::broker::Event;
+use crate::chart::ChartView;
 use crate::form::FormView;
 use crate::labels::LabelLookup;
 use crate::table::TableView;
@@ -210,6 +211,7 @@ impl WindowLayout {
                 },
                 ViewContent::Form(form) => form.relabel(app, model, store, lookup),
                 ViewContent::Tree(tree) => tree.relabel(app, model, lookup),
+                ViewContent::Chart(chart) => chart.relabel(app, model, lookup),
                 ViewContent::Empty => {}
             }
         }
@@ -270,6 +272,8 @@ pub(crate) enum ViewContent {
     Form(Box<FormView>),
     /// Boxed, like the table.
     Tree(Box<TreeView>),
+    /// Boxed, like the table.
+    Chart(Box<ChartView>),
     Empty,
 }
 
@@ -321,6 +325,10 @@ impl LayoutNode {
             CheckedContent::View(CheckedView::Tree(view)) => LayoutNode::View(ViewNode::new(
                 &view.id,
                 ViewContent::Tree(Box::new(TreeView::new(app, view, model, lookup))),
+            )),
+            CheckedContent::View(CheckedView::Chart(view)) => LayoutNode::View(ViewNode::new(
+                &view.id,
+                ViewContent::Chart(Box::new(ChartView::new(app, view, model, lookup))),
             )),
             CheckedContent::Split(split) => LayoutNode::Split(SplitNode {
                 id: split.id.clone(),
@@ -665,8 +673,8 @@ impl ViewNode {
     }
 
     /// Brings the widget of the view up to date with its document, at each frame: `document`, or
-    /// `problems` for a table of the document of the problems. A table that is not on the screen
-    /// (`is_shown`) computes its rows once it is. Returns the event the widget
+    /// `problems` for a table of the document of the problems. A table or a chart that is not on the
+    /// screen (`is_shown`) computes its rows or its points once it is. Returns the event the widget
     /// sends, if this changed its selection: only a table or a tree has one, and never a table
     /// of the problems, whose selection changes only by a rebuild then.
     pub(crate) fn prepare(
@@ -687,6 +695,10 @@ impl ViewNode {
                 event.filter(|_| is_app)
             }
             ViewContent::Tree(tree) => tree.prepare(document),
+            ViewContent::Chart(chart) => {
+                chart.prepare(document, is_shown);
+                None
+            }
             ViewContent::Form(_) | ViewContent::Empty => None,
         }
     }
@@ -703,6 +715,7 @@ impl ViewNode {
             ViewContent::Table(table) => table.receive(event, store),
             ViewContent::Form(form) => form.receive(event, store),
             ViewContent::Tree(tree) => tree.receive(event, store),
+            ViewContent::Chart(chart) => chart.receive(event, store),
             ViewContent::Empty => false,
         }
     }
@@ -713,7 +726,16 @@ impl ViewNode {
         match &self.content {
             ViewContent::Table(table) => Some(table.selection_event()),
             ViewContent::Tree(tree) => Some(tree.selection_event(store)),
-            ViewContent::Form(_) | ViewContent::Empty => None,
+            ViewContent::Form(_) | ViewContent::Chart(_) | ViewContent::Empty => None,
+        }
+    }
+
+    /// `true` if the widget shows the list of an object received, and none gave one.
+    pub(crate) fn waits_for_start(&self) -> bool {
+        match &self.content {
+            ViewContent::Table(table) => table.waits_for_start(),
+            ViewContent::Chart(chart) => chart.waits_for_start(),
+            ViewContent::Form(_) | ViewContent::Tree(_) | ViewContent::Empty => false,
         }
     }
 
@@ -722,7 +744,7 @@ impl ViewNode {
         match &mut self.content {
             ViewContent::Table(table) => table.reveal_current(),
             ViewContent::Tree(tree) => tree.reveal_current(),
-            ViewContent::Form(_) | ViewContent::Empty => {}
+            ViewContent::Form(_) | ViewContent::Chart(_) | ViewContent::Empty => {}
         }
     }
 }

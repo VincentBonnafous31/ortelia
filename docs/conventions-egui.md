@@ -40,6 +40,14 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - **Arbre.** C'est une table d'une colonne dans une `ScrollArea::horizontal` : un long libellé fait défiler au lieu d'être coupé. `draw_node_rows` est partagée par l'arbre d'une vue, la boîte de choix et un contenu en arbre. Le triangle est un bouton : la ligne ne voit pas son clic.
 - **Cellule à icône.** Une colonne à icône garde `CELL_ICON_ROOM` points à gauche, icône ou non, pour que les textes restent alignés.
 
+## Courbe (module `chart`)
+
+- **Bornes et gestes.** `egui_plot` garde les siens dans la mémoire d'egui, et agit sur les deux axes : ils sont tous désactivés, et les bornes de la présentation données à chaque image par `set_plot_bounds_x` et `_y`.
+- **Graduations.** `x_grid_spacer` reçoit celles de la présentation. `egui_plot` pâlit une graduation, texte compris, selon son `step_size` : leur en donner un grand, le même pour toutes. Il ne coupe ni n'écarte un texte trop près du bord : le module le retire.
+- **Trou.** Une `Line` relie tous ses points : une ligne par suite.
+- **Survol.** `allow_hover(false)` sur chaque ligne : sinon, le point le plus proche se cherche parmi tous, à chaque image. Celui que l'on montre vient de la présentation.
+- **Accessibilité.** `egui_plot` ne crée pas de nœud nommé : `widget_info` sur sa réponse, avec le rôle `GraphicsDocument`.
+
 ## Icônes et images (module `icon`)
 
 - Les octets des SVG sont donnés à egui par `ctx.include_bytes("bytes://…")` : le chargeur est alors synchrone, l'image paraît dès la première image et les captures restent déterministes. Ne pas utiliser `file://`, lu en tâche de fond.

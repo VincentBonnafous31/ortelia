@@ -477,15 +477,11 @@ fn column(
             labels: None,
             attr_type,
             format: ValueFormat {
-                conventions: Conventions::English,
                 // `None`: the default pattern of the language, chosen by the format.
                 pattern: spec.format,
-                literals: Vec::new(),
-                texts: Vec::new(),
                 is_color: field.is_some_and(|(field, _)| field.widget == CheckedWidget::Color),
-                conversion: None,
-                coordinate: None,
                 decimals,
+                ..ValueFormat::plain(Conventions::English)
             },
             imposed: imposed.clone(),
             symbols: Symbols::default(),

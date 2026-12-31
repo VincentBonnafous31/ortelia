@@ -225,7 +225,7 @@ impl Scope<'_> {
         let places = match kind {
             ViewKind::Table => vec![toolbar, menu],
             ViewKind::Tree => vec![menu],
-            ViewKind::Form | ViewKind::Empty => return ActionsAnswer::default(),
+            ViewKind::Form | ViewKind::Chart | ViewKind::Empty => return ActionsAnswer::default(),
         };
         let mut cited = if is_new_kind {
             Cited::default()

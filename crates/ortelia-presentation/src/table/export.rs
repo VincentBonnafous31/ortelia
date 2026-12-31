@@ -41,7 +41,7 @@ impl TableView {
         let rows = (0..self.rows.len()).filter_map(|row| shown.object_at(row));
         let model = store.model();
         // The data of a table end by a list.
-        let Some(&list) = self.data.last() else {
+        let Some(list) = self.path.list() else {
             return Ok(());
         };
         let names: Vec<String> = (columns.iter())

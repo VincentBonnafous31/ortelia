@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.69",
+  "formatVersion": "0.70",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1754,6 +1754,48 @@
       { "_type_": "ElementLabel", "element": "Tree.presentations", "texts": [
           { "lang": "fr", "text": "Jeu de présentations" },
           { "lang": "en", "text": "Presentation set" } ] },
+      { "_type_": "ElementLabel", "element": "Chart", "texts": [
+          { "lang": "fr", "text": "Widget courbe" },
+          { "lang": "en", "text": "Chart widget" } ] },
+      { "_type_": "ElementLabel", "element": "Chart.from", "texts": [
+          { "lang": "fr", "text": "Classe de l'objet reçu" },
+          { "lang": "en", "text": "Class of the object received" } ] },
+      { "_type_": "ElementLabel", "element": "Chart.data", "texts": [
+          { "lang": "fr", "text": "Données" },
+          { "lang": "en", "text": "Data" } ] },
+      { "_type_": "ElementLabel", "element": "Chart.series", "texts": [
+          { "lang": "fr", "text": "Séries" },
+          { "lang": "en", "text": "Series" } ] },
+      { "_type_": "ElementLabel", "element": "Chart.gaps", "texts": [
+          { "lang": "fr", "text": "Lacunes" },
+          { "lang": "en", "text": "Gaps" } ] },
+      { "_type_": "ElementLabel", "element": "Chart.receive", "texts": [
+          { "lang": "fr", "text": "Canaux reçus" },
+          { "lang": "en", "text": "Channels received" } ] },
+      { "_type_": "ElementLabel", "element": "Series", "texts": [
+          { "lang": "fr", "text": "Série" },
+          { "lang": "en", "text": "Series" } ] },
+      { "_type_": "ElementLabel", "element": "Series.class", "texts": [
+          { "lang": "fr", "text": "Classe" },
+          { "lang": "en", "text": "Class" } ] },
+      { "_type_": "ElementLabel", "element": "Series.x", "texts": [
+          { "lang": "fr", "text": "Instant" },
+          { "lang": "en", "text": "Time" } ] },
+      { "_type_": "ElementLabel", "element": "Series.y", "texts": [
+          { "lang": "fr", "text": "Valeur" },
+          { "lang": "en", "text": "Value" } ] },
+      { "_type_": "ElementLabel", "element": "Gap", "texts": [
+          { "lang": "fr", "text": "Lacune" },
+          { "lang": "en", "text": "Gap" } ] },
+      { "_type_": "ElementLabel", "element": "Gap.class", "texts": [
+          { "lang": "fr", "text": "Classe" },
+          { "lang": "en", "text": "Class" } ] },
+      { "_type_": "ElementLabel", "element": "Gap.start", "texts": [
+          { "lang": "fr", "text": "Début" },
+          { "lang": "en", "text": "Start" } ] },
+      { "_type_": "ElementLabel", "element": "Gap.end", "texts": [
+          { "lang": "fr", "text": "Fin" },
+          { "lang": "en", "text": "End" } ] },
       { "_type_": "ElementLabel", "element": "SourceFormat.json", "texts": [
           { "lang": "fr", "text": "JSON" },
           { "lang": "en", "text": "JSON" } ] },
@@ -1916,6 +1958,9 @@
       { "_type_": "TextLabel", "key": "onglet-bandeau", "texts": [
           { "lang": "fr", "text": "Bandeau" },
           { "lang": "en", "text": "Toolbar" } ] },
+      { "_type_": "TextLabel", "key": "onglet-series", "texts": [
+          { "lang": "fr", "text": "Séries" },
+          { "lang": "en", "text": "Series" } ] },
       { "_type_": "TextLabel", "key": "onglet-menu-contextuel", "texts": [
           { "lang": "fr", "text": "Menu contextuel" },
           { "lang": "en", "text": "Context menu" } ] },
@@ -2995,6 +3040,43 @@
       }
     },
     {
+      "class": "Chart",
+      "features": [ { "path": "data", "chooser": "liste" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Tabs", "tabs": [
+              { "label": "onglet-donnees", "elements": [
+                  { "_type_": "Field", "path": "from" },
+                  { "_type_": "Field", "path": "data" },
+                  { "_type_": "Field", "path": "receive" }
+                ] },
+              { "label": "onglet-series", "elements": [
+                  { "_type_": "Field", "path": "series",
+                    "widget": { "_type_": "ContentTable", "buttons": "left" } },
+                  { "_type_": "Field", "path": "gaps",
+                    "widget": { "_type_": "ContentTable", "buttons": "left" } }
+                ] }
+            ] }
+        ]
+      }
+    },
+    {
+      "class": "Series",
+      "features": [
+        { "path": "class", "chooser": "classe" },
+        { "path": "x", "chooser": "attribut-direct" },
+        { "path": "y", "chooser": "attribut-direct" }
+      ]
+    },
+    {
+      "class": "Gap",
+      "features": [
+        { "path": "class", "chooser": "classe" },
+        { "path": "start", "chooser": "attribut-direct" },
+        { "path": "end", "chooser": "attribut-direct" }
+      ]
+    },
+    {
       "class": "Presentations",
       "icon": { "default": "presentation" },
       "tree": { "children": [ { "path": "items" } ] },
@@ -3668,7 +3750,8 @@
       "result": "Path" },
     { "_type_": "TreeChooser", "id": "attribut-direct", "presentations": "choix-propriete-directe", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
-        { "class": "Presentation", "path": "class" }, { "class": "ImageChooser", "path": "class" }
+        { "class": "Presentation", "path": "class" }, { "class": "ImageChooser", "path": "class" },
+        { "class": "Series", "path": "class" }, { "class": "Gap", "path": "class" }
       ],
       "selectable": [ { "class": "Attribute" } ], "result": "Path" },
     { "_type_": "TreeChooser", "id": "attribut-unite", "presentations": "choix-propriete-directe",
@@ -3716,8 +3799,7 @@
       "result": "Path" },
     { "_type_": "TreeChooser", "id": "donnees-table", "presentations": "choix-liste",
       "origins": [
-        { "class": "Table", "path": "from" },
-        { "class": "Application", "path": "model.root" }
+        { "class": "Table", "path": "from" }, { "class": "Application", "path": "model.root" }
       ],
       "selectable": [
         { "class": "Reference",
@@ -3729,7 +3811,9 @@
       ],
       "result": "DataPath" },
     { "_type_": "TreeChooser", "id": "liste", "presentations": "choix-branche",
-      "origins": [ { "class": "Application", "path": "model.root" } ],
+      "origins": [
+        { "class": "Chart", "path": "from" }, { "class": "Application", "path": "model.root" }
+      ],
       "selectable": [
         { "class": "Reference",
           "when": { "_type_": "And", "conditions": [

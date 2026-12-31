@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use ortelia_model::validation::Feature;
 use ortelia_service::images::ImageError;
 
+use crate::chart::ChartIntent;
 use crate::chooser::ChooserIntent;
 use crate::creator::CreatorIntent;
 use crate::form::{FormIntent, Owner};
@@ -25,6 +26,8 @@ pub enum Intent {
     Form { view: String, intent: FormIntent },
     /// An intent of the tree of the view `view`, applied to that tree only.
     Tree { view: String, intent: TreeIntent },
+    /// An intent of the chart of the view `view`, applied to that chart only.
+    Chart { view: String, intent: ChartIntent },
     /// Opens the list of the warnings.
     ShowWarnings,
     /// Opens the list of the validation problems.
@@ -180,6 +183,14 @@ impl Intent {
     /// An intent of the band or of the configuration of the view `view`.
     pub fn view_config(view: &str, intent: ViewConfigIntent) -> Intent {
         Intent::ViewConfig {
+            view: view.to_owned(),
+            intent,
+        }
+    }
+
+    /// An intent of the chart of the view `view`.
+    pub fn chart(view: &str, intent: ChartIntent) -> Intent {
+        Intent::Chart {
             view: view.to_owned(),
             intent,
         }

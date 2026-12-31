@@ -87,7 +87,10 @@ impl AppState {
         if self.own_dialog_open()
             && matches!(
                 intent,
-                Intent::Form { .. } | Intent::Table { .. } | Intent::Tree { .. }
+                Intent::Form { .. }
+                    | Intent::Table { .. }
+                    | Intent::Tree { .. }
+                    | Intent::Chart { .. }
             )
         {
             return;
@@ -218,6 +221,14 @@ impl AppState {
                 };
                 if let Some(event) = event {
                     broker::publish(layout, broker, store, &view, &event);
+                }
+            }
+            Intent::Chart { view, intent } => {
+                if let Some(app) = &mut self.app
+                    && let Some(node) = app.layout.view_mut(&view)
+                    && let ViewContent::Chart(chart) = &mut node.content
+                {
+                    chart.apply(intent);
                 }
             }
             Intent::SplitResized { split, shares } => {

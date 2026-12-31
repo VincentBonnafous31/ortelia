@@ -409,7 +409,7 @@ fn polymorphic_content_of_the_window() {
         .collect();
     assert_eq!(
         consts,
-        serde_json::json!(["Table", "Empty", "Form", "Tree"])
+        serde_json::json!(["Table", "Empty", "Form", "Tree", "Chart"])
             .as_array()
             .expect("array")[..]
     );
@@ -424,14 +424,15 @@ fn keys_of_a_view_and_its_widgets() {
     let view = &definitions["Content"]["oneOf"][0];
     assert_eq!(keys(view), ["_type_", "id", "weight", "title", "widget"]);
     let widgets = definitions["Widget"]["oneOf"].as_array().expect("Widget");
-    let [table, empty, form, tree] = &widgets[..] else {
-        panic!("four variants of Widget")
+    let [table, empty, form, tree, chart] = &widgets[..] else {
+        panic!("five variants of Widget")
     };
     for (widget, name) in [
         (table, "Table"),
         (empty, "Empty"),
         (form, "Form"),
         (tree, "Tree"),
+        (chart, "Chart"),
     ] {
         assert_eq!(widget["properties"]["_type_"]["const"], name);
         assert_eq!(widget["additionalProperties"], false, "{name}");
@@ -520,6 +521,37 @@ fn keys_of_a_view_and_its_widgets() {
     assert_eq!(form["required"], serde_json::json!(["_type_"]));
     assert_eq!(keys(empty), ["_type_"]);
     assert_eq!(empty["required"], serde_json::json!(["_type_"]));
+
+    // Scenario "Clés d'une courbe": its series and its gaps, whose end alone is optional.
+    assert_eq!(
+        keys(chart),
+        ["_type_", "from", "data", "series", "gaps", "receive"]
+    );
+    assert_eq!(
+        chart["required"],
+        serde_json::json!(["_type_", "data", "series"])
+    );
+    for (key, definition, names, required) in [
+        (
+            "series",
+            "SeriesDef",
+            ["class", "x", "y"],
+            &["class", "x", "y"][..],
+        ),
+        (
+            "gaps",
+            "GapDef",
+            ["class", "start", "end"],
+            &["class", "start"],
+        ),
+    ] {
+        let items = &chart["properties"][key]["items"]["$ref"];
+        assert_eq!(*items, format!("#/definitions/{definition}"));
+        let definition = &definitions[definition];
+        assert_eq!(keys(definition), names);
+        assert_eq!(definition["required"], serde_json::json!(required));
+        assert_eq!(definition["additionalProperties"], false);
+    }
 }
 
 /// Scenario "Éléments polymorphes d'un formulaire": the elements of a form and of a group

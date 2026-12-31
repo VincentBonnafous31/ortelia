@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use ortelia_config::CheckedChannel;
 use ortelia_model::store::{ObjectId, Store};
 
-use crate::layout::{ViewContent, WindowLayout};
+use crate::layout::{ViewNode, WindowLayout};
 
 /// What an event says. Only `Select` for now; `CenterOn` and `ZoomTo` will come with the map.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,17 +155,13 @@ pub(crate) fn deliver_to_all(
     }
 }
 
-/// Gives the selection of its channel to each table that shows the list of an object received and
-/// has none: a table just added, or whose data changed. No event is kept: the selection is that of
-/// the first widget that has one, among those that send on the channel.
+/// Gives the selection of its channel to each table or chart that shows the list of an object
+/// received and has none: a view just added, or whose data changed. No event is kept: the selection
+/// is that of the first widget that has one, among those that send on the channel.
 pub(crate) fn deliver_starts(layout: &mut WindowLayout, broker: &Broker, store: &Store) {
     for channel in &broker.channels {
         for receiver in &channel.receivers {
-            let waits = (layout.view(receiver)).is_some_and(|view| match &view.content {
-                ViewContent::Table(table) => table.waits_for_start(),
-                _ => false,
-            });
-            if !waits {
+            if !(layout.view(receiver)).is_some_and(ViewNode::waits_for_start) {
                 continue;
             }
             let event = (channel.senders.iter().filter(|sender| *sender != receiver))

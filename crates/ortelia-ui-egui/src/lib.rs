@@ -7,6 +7,7 @@
 mod actions;
 mod calendar;
 mod cell_style;
+mod chart;
 mod chooser;
 mod color_field;
 mod column_filter;

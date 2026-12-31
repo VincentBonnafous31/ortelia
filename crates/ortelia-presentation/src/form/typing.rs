@@ -630,16 +630,10 @@ fn value_field(
         },
         kind,
         align: default_align(attr_type),
+        // The pattern of the language: the attribute `String` has no date pattern.
         format: ValueFormat {
-            conventions: field.format.conventions,
-            // The pattern of the language: the attribute `String` has no date pattern.
-            pattern: None,
             literals,
-            texts: Vec::new(),
-            is_color: false,
-            conversion: None,
-            coordinate: None,
-            decimals: None,
+            ..ValueFormat::plain(field.format.conventions)
         },
         typed: Some(typed),
         ..field.clone()

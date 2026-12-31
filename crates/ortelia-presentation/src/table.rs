@@ -28,11 +28,9 @@ use ortelia_config::{
     Align, CheckedApp, CheckedTableView, ColumnShown, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
     RowHeight, SetId, SortOrder, TableDocument, TableOptions,
 };
-use ortelia_model::condition::reach;
 use ortelia_model::document::Document;
-use ortelia_model::metamodel::{ClassId, Model, RefId};
+use ortelia_model::metamodel::Model;
 use ortelia_model::store::{ObjectId, Store};
-use ortelia_model::validation::Edits;
 
 use crate::actions::TableList;
 use crate::broker::Event;
@@ -41,6 +39,7 @@ use crate::format::Cell;
 use crate::images::Images;
 use crate::kept_lists::KeptLists;
 use crate::labels::LabelLookup;
+use crate::list_path::ListPath;
 use crate::object_icon::{CellIcons, ObjectIcon};
 use crate::selection::{RowSelection, Selected, VisibleRows};
 use crate::session::{ColumnSession, SortSession, TableSession};
@@ -189,14 +188,8 @@ pub struct TableView {
     set: Option<SetId>,
     /// The lists whose objects are not deleted one by one, for the action `Delete`.
     kept_lists: KeptLists,
-    /// The class of the object received from which `data` starts; `None` for the root.
-    from: Option<ClassId>,
-    /// The object from which `data` starts, given by the last event received; always `None`
-    /// without `from`.
-    start: Option<ObjectId>,
-    /// The containment references from there to the list. Each list crossed before the last one
-    /// gathers those of its objects.
-    data: Vec<RefId>,
+    /// The list whose objects are its rows, from the root or from an object received.
+    path: ListPath,
     /// The state of the button "Follow selection"; `None` without the button.
     follow: Option<bool>,
     /// What it has around its rows.
@@ -229,12 +222,8 @@ pub struct TableView {
     // --- Indexes ---
     revision: Option<u64>,
     base: Vec<ObjectId>,
-    /// The object from which `data` starts, for `revision`: the root, or `start` while it is of
-    /// the right class. An object is in the list if `data` goes from this one to it: checked
-    /// without going through the list.
-    origin: Option<ObjectId>,
     /// The list where its actions create objects: the only one, for `revision`, or that of the
-    /// selection if `data` gathers several.
+    /// selection if `path` gathers several.
     list: TableList,
     /// The folded texts of the columns of the sort that have texts, by position in `base`; `None`
     /// for a text absent, or a row that shows none. For `revision`.
@@ -297,9 +286,7 @@ impl TableView {
             kept_lists: set
                 .map(|set| KeptLists::new(app, model, set))
                 .unwrap_or_default(),
-            from: view.from,
-            start: None,
-            data: view.data.clone(),
+            path: ListPath::new(view.from, &view.data),
             follow: view.follow_selection,
             options,
             row_icons,
@@ -316,7 +303,6 @@ impl TableView {
             context_menu: view.context_menu.clone(),
             revision: None,
             base: Vec::new(),
-            origin: None,
             list: match view.is_gathered(model) {
                 true => TableList::OfSelection,
                 false => TableList::Only(None),
@@ -388,9 +374,7 @@ impl TableView {
             return None;
         }
         self.locate(store);
-        self.base = (self.origin)
-            .map(|origin| gather(store, origin, &self.data))
-            .unwrap_or_default();
+        self.base = self.path.gather(store);
         self.revision = Some(revision);
         self.text_keys.clear();
         self.filter_texts = None;
@@ -451,10 +435,8 @@ impl TableView {
     /// Keeps in the selection, the anchor and the cursor only the objects still in the list:
     /// in O(k) for k objects selected. The event of the new selection, if it changed.
     fn forget_removed(&mut self, store: &Store) -> Option<Event> {
-        let (origin, data) = (self.origin, &self.data);
-        let changed = self
-            .selection
-            .retain_alive(&|obj| in_list(store, origin, data, obj));
+        let path = &self.path;
+        let changed = (self.selection).retain_alive(&|obj| path.holds(store, obj));
         changed.then(|| self.selection_event())
     }
 
@@ -630,16 +612,21 @@ impl TableView {
     /// current row, to which the interface scrolls if the table follows the selection. Nothing is
     /// sent back. `true` if the table shows one of the objects received, or its list.
     pub(crate) fn receive(&mut self, event: &Event, store: &Store) -> bool {
-        if self.from.is_some() {
-            self.start_from(self.common_start(event, store), store);
+        if self.path.receive(event, store) {
+            // The indexes, positions in the former list, are computed again by the next `prepare`.
+            self.locate(store);
+            self.base.clear();
+            self.sorted.clear();
+            self.rows.clear();
+            self.revision = None;
         }
         let objects: Vec<ObjectId> = event
             .objects
             .iter()
             .copied()
-            .filter(|&obj| in_list(store, self.origin, &self.data, obj))
+            .filter(|&obj| self.path.holds(store, obj))
             .collect();
-        let shows = !objects.is_empty() || (self.from.is_some() && self.shows_list());
+        let shows = !objects.is_empty() || (self.path.is_received() && self.shows_list());
         if self.follow == Some(true) {
             self.selection.replace_and_reveal(objects);
         } else {
@@ -648,58 +635,11 @@ impl TableView {
         shows
     }
 
-    /// The object from which the lists of all the objects of `event` start; `None` if one has no
-    /// such object, or if they differ.
-    fn common_start(&self, event: &Event, store: &Store) -> Option<ObjectId> {
-        let mut starts = event.objects.iter().map(|&obj| self.start_of(store, obj));
-        let first = starts.next()??;
-        starts.all(|start| start == Some(first)).then_some(first)
-    }
-
-    /// The object from which starts the list to show for `obj`: itself if it is of the class
-    /// `from`, else the one whose list holds it, up the path of the table.
-    fn start_of(&self, store: &Store, obj: ObjectId) -> Option<ObjectId> {
-        if self.is_start(store, obj) {
-            return Some(obj);
-        }
-        origin_of(store, &self.data, obj).filter(|&start| self.is_start(store, start))
-    }
-
-    /// `true` if `data` can start from `obj`: alive, and of the class `from`.
-    fn is_start(&self, store: &Store, obj: ObjectId) -> bool {
-        self.from.is_some_and(|from| {
-            store.is_alive(obj) && store.model().is_subclass_of(store.class_of(obj), from)
-        })
-    }
-
-    /// Shows the list of `start`. The indexes, positions in the former list, are emptied at once,
-    /// and computed again by the next `prepare`.
-    fn start_from(&mut self, start: Option<ObjectId>, store: &Store) {
-        if start == self.start {
-            return;
-        }
-        self.start = start;
-        self.locate(store);
-        self.base.clear();
-        self.sorted.clear();
-        self.rows.clear();
-        self.revision = None;
-    }
-
-    /// Finds the object from which `data` starts, and the one that holds the list if there is
-    /// only one.
+    /// Finds the object from which the list starts, and the one that holds it if there is only one.
     fn locate(&mut self, store: &Store) {
-        self.origin = match self.from {
-            None => store.root(),
-            // The configuration may have changed since the event: the class is checked again.
-            Some(_) => self.start.filter(|&obj| self.is_start(store, obj)),
-        };
+        self.path.locate(store);
         if let TableList::Only(only) = &mut self.list {
-            let (origin, data) = (self.origin, &self.data);
-            *only = data.split_last().and_then(|(&list, intermediates)| {
-                let holder = reach(store, origin?, intermediates, &Edits::default())?;
-                Some((holder, list))
-            });
+            *only = self.path.holder(store);
         }
     }
 
@@ -707,13 +647,13 @@ impl TableView {
     fn shows_list(&self) -> bool {
         match self.list {
             TableList::Only(list) => list.is_some(),
-            TableList::OfSelection => self.origin.is_some(),
+            TableList::OfSelection => self.path.has_origin(),
         }
     }
 
     /// `true` if the list is that of an object received, and none gave one.
     pub(crate) fn waits_for_start(&self) -> bool {
-        self.from.is_some() && self.start.is_none()
+        self.path.waits_for_start()
     }
 
     /// The interface scrolls to the current row, once: the table was hidden when it received it.
@@ -873,11 +813,16 @@ impl TableView {
     /// Takes the selection of `old`, the same table before the model or the configuration of the
     /// application changed, and the object from which its list starts, by the `image` of their
     /// objects.
-    pub(crate) fn carry(&mut self, old: &TableView, image: &dyn Fn(ObjectId) -> Option<ObjectId>) {
+    pub(crate) fn carry(
+        &mut self,
+        old: &TableView,
+        store: &Store,
+        image: &dyn Fn(ObjectId) -> Option<ObjectId>,
+    ) {
         // The problems are those of another model: none of them stays selected.
         if self.document == TableDocument::App {
             self.selection = old.selection.carried(image);
-            self.start = (self.from.and(old.start)).and_then(image);
+            self.path.carry(&old.path, store, image);
         }
     }
 
@@ -1077,32 +1022,6 @@ pub(crate) fn counter(filtered: bool, shown: usize, total: usize) -> String {
 /// written there.
 fn bounded_width(width: f32) -> f32 {
     width.clamp(MIN_COLUMN_WIDTH as f32, MAX_COLUMN_WIDTH as f32)
-}
-
-/// The objects at the end of the path `data` from `origin`: those of the first object of a list
-/// crossed, then those of the next one.
-fn gather(store: &Store, origin: ObjectId, data: &[RefId]) -> Vec<ObjectId> {
-    data.iter().fold(vec![origin], |level, &reference| {
-        let contents = level.iter().flat_map(|&obj| store.children(obj, reference));
-        contents.copied().collect()
-    })
-}
-
-/// The object from which the path `data` reaches `obj`, alive; `None` if none does. A step per
-/// reference, even for a list of 100 000 objects.
-fn origin_of(store: &Store, data: &[RefId], obj: ObjectId) -> Option<ObjectId> {
-    let mut origin = Some(obj).filter(|&obj| store.is_alive(obj))?;
-    for &reference in data.iter().rev() {
-        let (container, held_by) = store.container(origin)?;
-        origin = (held_by == reference).then_some(container)?;
-    }
-    Some(origin)
-}
-
-/// `true` if `obj` is at the end of the path `data` from `origin`. An identifier is never reused:
-/// a removed object cannot be mistaken for another one.
-fn in_list(store: &Store, origin: Option<ObjectId>, data: &[RefId], obj: ObjectId) -> bool {
-    origin.is_some() && origin_of(store, data, obj) == origin
 }
 
 /// The column of the property `shown`, as the sort names it.

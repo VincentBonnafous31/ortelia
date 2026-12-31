@@ -115,8 +115,8 @@ impl<'a> ViewActions<'a> {
     }
 
     /// In design mode, the context menu of the whole view, `container`, whichever widget was
-    /// right-clicked, but the headers that have the menu of their columns; to call after the widgets of the view. Gives
-    /// the view or the split to outline.
+    /// right-clicked, but the headers that have the menu of their columns; to call after the widgets
+    /// of the view. Gives the view or the split to outline.
     pub(crate) fn view_menu(&mut self, container: &egui::Response) -> Option<&'a str> {
         if !self.state.arranges() || self.column_menu {
             return None;

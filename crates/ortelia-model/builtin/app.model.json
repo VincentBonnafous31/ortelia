@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.69" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.70" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -931,6 +931,39 @@
                 { "name": "receive", "type": "Channel", "upperBound": -1, "containment": false },
                 { "name": "contextMenu", "type": "MenuEntry", "upperBound": -1 },
                 { "name": "presentations", "type": "PresentationSet", "containment": false }
+              ]
+            },
+            {
+              "name": "Chart",
+              "superClass": "Widget",
+              "attributes": [
+                { "name": "data", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "from", "type": "Class", "containment": false },
+                { "name": "series", "type": "Series", "lowerBound": 1, "upperBound": -1 },
+                { "name": "gaps", "type": "Gap", "upperBound": -1 },
+                { "name": "receive", "type": "Channel", "upperBound": -1, "containment": false }
+              ]
+            },
+            {
+              "name": "Series",
+              "attributes": [
+                { "name": "x", "type": "String", "lowerBound": 1 },
+                { "name": "y", "type": "String", "lowerBound": 1 }
+              ],
+              "references": [
+                { "name": "class", "type": "Class", "lowerBound": 1, "containment": false }
+              ]
+            },
+            {
+              "name": "Gap",
+              "attributes": [
+                { "name": "start", "type": "String", "lowerBound": 1 },
+                { "name": "end", "type": "String" }
+              ],
+              "references": [
+                { "name": "class", "type": "Class", "lowerBound": 1, "containment": false }
               ]
             }
           ],

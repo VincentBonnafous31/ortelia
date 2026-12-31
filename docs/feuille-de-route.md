@@ -36,7 +36,10 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-6. **Courbe** : axe du temps, seuils, sélection partagée.
+6. **Courbe** :
+   - **sélection partagée** : un clic sur un point sélectionne sa mesure, et une mesure sélectionnée ailleurs se montre sur la courbe ;
+   - **seuils** : des lignes de niveau, et la couleur d'un point selon la qualité de sa mesure ;
+   - **plusieurs courbes** de la même grandeur, avec une légende.
 7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
 8. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
 

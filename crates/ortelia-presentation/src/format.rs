@@ -58,6 +58,11 @@ impl Conventions {
         }
     }
 
+    /// The text of `number` with `decimals` decimals, zeros included.
+    pub(crate) fn fixed_text(self, number: f64, decimals: usize) -> String {
+        self.of_number(rounded_text(number, decimals))
+    }
+
     /// The pattern of a date (`with_time` false) or of a date-time in a file, in every language:
     /// `2026-12-31`, `2026-12-31 08:30:00`.
     pub(crate) fn file_pattern(with_time: bool) -> &'static DatePattern {
@@ -271,6 +276,20 @@ pub(crate) struct CsvTexts<'a> {
 }
 
 impl ValueFormat {
+    /// The format of values without option, in the language of `conventions`.
+    pub(crate) fn plain(conventions: Conventions) -> ValueFormat {
+        ValueFormat {
+            conventions,
+            pattern: None,
+            literals: Vec::new(),
+            texts: Vec::new(),
+            is_color: false,
+            conversion: None,
+            coordinate: None,
+            decimals: None,
+        }
+    }
+
     /// The text of `value` for a spreadsheet, its lines kept: a date in the only form that all of
     /// them read, `2026-12-31` or `2026-12-31 08:30:00`, in UTC.
     /// `conversion`: that of the unit of this value, if it is read in the data.
@@ -423,6 +442,13 @@ impl ValueFormat {
             (Cell::Text(text), Some(symbol)) => Cell::Text(format!("{text} {symbol}")),
             (cell, _) => cell,
         }
+    }
+
+    /// The text of a value whose unit is that of the model, followed by `symbol`, that of the unit
+    /// shown.
+    pub(crate) fn text_in_unit(&self, value: Value<'_>, symbol: Option<&str>) -> String {
+        let symbol = symbol.filter(|_| self.described_text(value).is_none());
+        with_unit(self.text(value, false), symbol)
     }
 
     /// [`ValueFormat::cell`], a date being written in `pattern`, if there is one.

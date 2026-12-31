@@ -264,7 +264,7 @@ fn view_added() {
     assert_eq!(title(&state, "vue-1"), "vue-1");
     assert_eq!(
         kinds(&state, "vue-1"),
-        ["[Table]", "Arbre", "Formulaire", "Vide"]
+        ["[Table]", "Arbre", "Formulaire", "Courbe", "Vide"]
     );
     assert_eq!(data(&state, "vue-1").1, "/annuaire/personnes");
     assert_eq!(
@@ -307,6 +307,7 @@ fn first_view() {
             format!("Table ({reason})"),
             format!("Arbre ({reason})"),
             "Formulaire".into(),
+            format!("Courbe ({reason})"),
             "[Vide]".into()
         ]
     );
@@ -337,6 +338,7 @@ fn no_list() {
             "Table (Aucune liste n'est accessible depuis la classe racine)",
             "Arbre",
             "Formulaire",
+            "Courbe (Aucune liste n'a à la fois une date et un nombre à montrer)",
             "[Vide]"
         ]
     );
@@ -373,7 +375,7 @@ fn table_of_the_directory() {
     flip(&mut state, "personnes");
     assert_eq!(
         kinds(&state, "personnes"),
-        ["[Table]", "Arbre", "Formulaire", "Vide"]
+        ["[Table]", "Arbre", "Formulaire", "Courbe", "Vide"]
     );
     let persons = "/annuaire/personnes";
     assert_eq!(
@@ -1098,7 +1100,7 @@ fn in_english() {
     set_language(&mut state, "en");
     assert_eq!(
         kinds(&state, "personnes"),
-        ["[Table]", "Tree", "Form", "Empty"]
+        ["[Table]", "Tree", "Form", "Chart", "Empty"]
     );
     assert_eq!(state.texts().view_config.configure_all, "Configure all…");
     choose(&mut state, "personnes", ViewKind::Form);

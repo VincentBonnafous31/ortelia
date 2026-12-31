@@ -476,7 +476,7 @@ fn view_actions<'a>(
             toolbar: &[],
             context_menu: tree.context_menu(),
         }),
-        ViewContent::Form(_) | ViewContent::Empty => None,
+        ViewContent::Form(_) | ViewContent::Chart(_) | ViewContent::Empty => None,
     }
 }
 
@@ -684,7 +684,7 @@ impl AppState {
                 let event = match &mut node.content {
                     ViewContent::Table(table) => table.created(obj),
                     ViewContent::Tree(tree) => tree.created(context.document().store(), obj),
-                    ViewContent::Form(_) | ViewContent::Empty => return,
+                    ViewContent::Form(_) | ViewContent::Chart(_) | ViewContent::Empty => return,
                 };
                 broker::publish(layout, broker, context.document().store(), view, &event);
                 for view in layout.views_mut() {
@@ -744,7 +744,7 @@ impl AppState {
         let replacement = match &mut node.content {
             ViewContent::Table(table) => table.replacement(&deleted, store),
             ViewContent::Tree(tree) => tree.replacement(&deleted, store),
-            ViewContent::Form(_) | ViewContent::Empty => None,
+            ViewContent::Form(_) | ViewContent::Chart(_) | ViewContent::Empty => None,
         };
         let alive: Vec<ObjectId> = objects
             .into_iter()
@@ -778,7 +778,7 @@ impl AppState {
         let event = match &mut node.content {
             ViewContent::Table(table) => table.select_after_deletion(replacement),
             ViewContent::Tree(tree) => tree.select_after_deletion(replacement),
-            ViewContent::Form(_) | ViewContent::Empty => return,
+            ViewContent::Form(_) | ViewContent::Chart(_) | ViewContent::Empty => return,
         };
         broker::publish(layout, broker, context.document().store(), &view, &event);
     }

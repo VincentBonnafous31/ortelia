@@ -29,7 +29,7 @@ Une application est un dossier :
 
 **Une présentation** dit comment une classe se montre partout : son libellé, son icône, ses colonnes, son formulaire, ses enfants dans un arbre, l'aspect de ses lignes. Une classe hérite des présentations de ses super-classes, section par section. Sans présentation, Ortelia déduit une table et un formulaire du modèle.
 
-**Une vue** est une place dans la fenêtre : une table, un arbre ou un formulaire.
+**Une vue** est une place dans la fenêtre : une table, un arbre, une courbe ou un formulaire.
 
 **La sélection** se partage entre des vues : cliquer dans l'une montre l'objet dans les autres.
 
@@ -151,6 +151,15 @@ Chacun a un style par défaut et des règles, avec les mêmes conditions que les
 Le même champ sert à toute application : pour un attribut texte, choisir le widget **Couleur** dans le formulaire de la classe. Ses tables montrent alors la pastille devant le code.
 
 Les styles valent dans les tables des vues et dans celles des formulaires. Une ligne sélectionnée garde les couleurs de la sélection.
+
+### Montrer une courbe
+
+Le genre **Courbe** montre dans le temps les valeurs d'une liste, comme les mesures d'un capteur. Ses **Données** ne proposent que les listes dont une classe a une date et un nombre. Appliquer remplit le reste : la classe, l'instant et la valeur de la **série**, et la **lacune**, s'il y a une classe à deux dates et sans nombre. Pour en changer, nœud de la vue dans la fenêtre de design, onglet **Séries**.
+
+- **Molette** : agrandir ou réduire la période autour du pointeur. **Glisser** : la déplacer. **Double-clic** : tout remontrer. L'axe des valeurs s'ajuste à ce que l'on voit.
+- **Pointeur** : la mesure la plus proche, sa valeur et son instant, ou les bornes d'une lacune.
+- La ligne s'interrompt à une lacune, marquée d'une bande, et à une mesure sans valeur. Si des mesures manquent sans lacune déclarée, la ligne passe d'une mesure à la suivante.
+- Une courbe a une seule grandeur, dans l'unité choisie au menu. Pour en comparer deux, mettre deux vues l'une au-dessous de l'autre.
 
 ### Unités
 
@@ -471,16 +480,17 @@ Fenêtre principale.
 3. Clic droit dans la table, **Vue : stations > Ajouter une vue > à droite** : identifiant `fiche`, genre **Formulaire**, sélection partagée. Appliquer.
 4. **Vue : stations > Ajouter une vue > dans un onglet** : identifiant `alertes`, genre **Table**, données `/zones`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Zone d'alerte` et `Supprimer`. Appliquer.
 5. **Vue : alertes > Ajouter une vue > dans un onglet** : identifiant `mesures`, genre **Table**, données `Capteur de la sélection : /mesures (Mesure)`, sélection partagée. Appliquer. La table reste vide jusqu'au choix d'un capteur. Elle réunit les colonnes des relevés (`valeur`, `qualite`) et des lacunes (`fin`, `cause`).
-6. **Vue : mesures > Ajouter une vue > dans un onglet** : identifiant `interventions`, genre **Table**, données `/stations/interventions (Intervention)`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Maintenance`, `Ajouter : Panne`, `Ajouter : Étalonnage` et `Supprimer`. Appliquer. La table a les interventions de toutes les stations ; il lui manque le nom de la station, que l'étape suivante ajoute.
-7. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
-8. Tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
+6. **Vue : mesures > Ajouter une vue > dans un onglet** : identifiant `courbe`, genre **Courbe**, sélection partagée. Les données proposées, `Capteur de la sélection : /mesures (Mesure)`, sont les bonnes. Appliquer. La courbe reste vide jusqu'au choix d'un capteur.
+7. **Vue : courbe > Ajouter une vue > dans un onglet** : identifiant `interventions`, genre **Table**, données `/stations/interventions (Intervention)`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Maintenance`, `Ajouter : Panne`, `Ajouter : Étalonnage` et `Supprimer`. Appliquer. La table a les interventions de toutes les stations ; il lui manque le nom de la station, que l'étape suivante ajoute.
+8. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
+9. Tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
 
 ### 7. Finir la fenêtre
 
 1. Nœud **Application** : nom `Réseau de stations météo`. Appliquer.
 2. Nœud **Fenêtre** : bouton `+` du titre, clé `titre`, texte `Réseau de stations météo` ; largeur `1300`, hauteur `800`. Bouton **Barre par défaut**, puis, sous le menu Affichage, ajouter un **Menu**, dont le libellé est un nouveau texte de clé `menu-unites`, `Unités`, et sous lui **Choix des unités**. Appliquer. **Affichage > Unités** propose alors chaque grandeur du modèle : avec `km` pour les distances, l'altitude de Brest-Guipavas, 94 m, se montre `0,094` ; avec `km/h` pour les vitesses, seules les mesures des anémomètres changent.
-3. Nœuds **Vue : stations**, **Vue : alertes**, **Vue : mesures** et **Vue : interventions** : bouton `+` de **Titre de l'onglet**, clés `onglet-stations`, `onglet-alertes`, `onglet-mesures` et `onglet-interventions`, textes `Stations`, `Alertes`, `Mesures` et `Interventions`. Appliquer après chacun.
-4. Nœud **Onglets : onglets-1** : cocher **Montrer l'onglet de l'objet sélectionné**. Appliquer. Un clic sur une zone d'alerte dans l'arbre fait passer devant l'onglet `Alertes`, un clic sur un capteur l'onglet `Mesures`, qui montre les siennes.
+3. Nœuds **Vue : stations**, **Vue : alertes**, **Vue : mesures**, **Vue : courbe** et **Vue : interventions** : bouton `+` de **Titre de l'onglet**, clés `onglet-stations`, `onglet-alertes`, `onglet-mesures`, `onglet-courbe` et `onglet-interventions`, textes `Stations`, `Alertes`, `Mesures`, `Courbe` et `Interventions`. Appliquer après chacun.
+4. Nœud **Onglets : onglets-1** : cocher **Montrer l'onglet de l'objet sélectionné**. Appliquer. Un clic sur une zone d'alerte dans l'arbre fait passer devant l'onglet `Alertes`, un clic sur un capteur l'onglet `Mesures`, qui montre les siennes. Si l'onglet `Courbe` est devant, il y reste, et montre la courbe du capteur.
 5. Clic droit sur **Application**, **Nouveau jeu de présentations** : nom `toutes-interventions`. Sur la ligne `Intervention` de sa table, cocher **Table**. Appliquer, puis ouvrir cette présentation par un double-clic, onglet **Table**. Dans **Options**, cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes**. Dans **Colonnes**, ne garder que `date` et `technicien`, puis ajouter une colonne, de **Conteneur** `Station` et sans chemin, et la monter en tête. Dans **Tri**, un critère : `date`, **Décroissant**. Appliquer.
 6. Nœud **Vue : interventions** : **Jeu de présentations** `toutes-interventions`. Appliquer. Chaque ligne commence par sa station. Le formulaire d'une station garde, lui, les réglages de la présentation par défaut.
 

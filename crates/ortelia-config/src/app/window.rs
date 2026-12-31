@@ -4,6 +4,7 @@
 use serde::Deserialize;
 
 use super::actions::{MenuEntryDef, Need};
+use super::chart::ChartWidget;
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -187,16 +188,19 @@ pub enum Widget {
     Form(FormWidget),
     /// The tree of the objects, from a start object, along the containment.
     Tree(TreeWidget),
+    /// A chart of the objects of a list over time.
+    Chart(ChartWidget),
 }
 
 impl Widget {
-    /// The channel on which the widget sends its events, if any: none for an empty view.
+    /// The channel on which the widget sends its events, if any: none for a chart, nor for an empty
+    /// view.
     pub fn send(&self) -> Option<&str> {
         match self {
             Widget::Table(table) => table.send.as_deref(),
             Widget::Tree(tree) => tree.send.as_deref(),
             Widget::Form(form) => form.send.as_deref(),
-            Widget::Empty(_) => None,
+            Widget::Chart(_) | Widget::Empty(_) => None,
         }
     }
 
@@ -206,6 +210,7 @@ impl Widget {
             Widget::Table(table) => &table.receive,
             Widget::Tree(tree) => &tree.receive,
             Widget::Form(form) => &form.receive,
+            Widget::Chart(chart) => &chart.receive,
             Widget::Empty(_) => &[],
         }
     }
@@ -214,7 +219,7 @@ impl Widget {
     pub fn toolbar(&self) -> &[MenuEntryDef] {
         match self {
             Widget::Table(table) => &table.toolbar,
-            Widget::Tree(_) | Widget::Empty(_) | Widget::Form(_) => &[],
+            Widget::Tree(_) | Widget::Empty(_) | Widget::Form(_) | Widget::Chart(_) => &[],
         }
     }
 
@@ -223,29 +228,29 @@ impl Widget {
         match self {
             Widget::Table(table) => &table.context_menu,
             Widget::Tree(tree) => &tree.context_menu,
-            Widget::Empty(_) | Widget::Form(_) => &[],
+            Widget::Empty(_) | Widget::Form(_) | Widget::Chart(_) => &[],
         }
     }
 
-    /// The root, if the widget shows the data of the application from it (a tree, a table but
-    /// that of a document of Ortelia); the model, if it names a class.
+    /// The root, if the widget shows the data of the application from it (a tree, a chart, a table
+    /// but that of a document of Ortelia); the model, if it names a class.
     pub(crate) fn need(&self) -> Need {
         match self {
             Widget::Table(table) if table.document.is_some() => Need::Nothing,
-            Widget::Table(_) | Widget::Tree(_) => Need::Root,
+            Widget::Table(_) | Widget::Tree(_) | Widget::Chart(_) => Need::Root,
             Widget::Form(form) if form.class.is_some() => Need::Model,
             Widget::Form(_) | Widget::Empty(_) => Need::Nothing,
         }
     }
 
-    /// The name of the set of presentations of the widget, if it names one: none for an empty
-    /// view.
+    /// The name of the set of presentations of the widget, if it names one: none for a chart, nor
+    /// for an empty view.
     pub fn presentations(&self) -> Option<&str> {
         match self {
             Widget::Table(table) => table.presentations.as_deref(),
             Widget::Tree(tree) => tree.presentations.as_deref(),
             Widget::Form(form) => form.presentations.as_deref(),
-            Widget::Empty(_) => None,
+            Widget::Chart(_) | Widget::Empty(_) => None,
         }
     }
 }
