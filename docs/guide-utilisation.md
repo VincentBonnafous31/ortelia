@@ -156,6 +156,12 @@ Les styles valent dans les tables des vues et dans celles des formulaires. Une l
 
 Le champ **Unité** d'un attribut numérique, ou d'un type de donnée, dit dans quelle unité sont les valeurs des fichiers. Son bouton `…` montre les grandeurs qu'Ortelia connaît (angle, distance, température, durée, surface, vitesse) et leurs unités. Une unité absente de la liste se saisit : elle suit le libellé, comme `Pression (hPa)`, mais ne se convertit pas.
 
+Une latitude et une longitude sont des angles à part. Créer pour chacune un **type de donnée** de type de base `Float`, d'unité `deg` ou `rad`, et choisir sa **Coordonnée** : **Latitude** ou **Longitude**. Les attributs de ces types s'affichent alors, au choix, en degrés décimaux, en radians ou en degrés, minutes et secondes : `48°26'39,12" N`. Changer leur écriture ne change pas celle des autres angles, comme un azimut. En degrés, minutes et secondes :
+
+- on saisit `48°26'39,12" N`, `48 26 39,12 N`, `48°26'` ou simplement `48,4442` ; le sens se donne par une lettre (`N`, `S`, `E`, `W` ou `O`) ou par un signe ;
+- les secondes ont deux décimales au plus, ou trois de moins que les **Décimales** du champ ou de la colonne ;
+- un export CSV garde les degrés décimaux.
+
 L'unité peut aussi changer d'un objet à l'autre : les relevés d'un thermomètre sont en °C, ceux d'un anémomètre en m/s. Cocher alors **Unité lue sur un conteneur** dans l'attribut des relevés, puis choisir la classe du conteneur, `Capteur`, et son attribut de type `String` qui nomme l'unité, `unite`. Une table écrit cette unité dans chaque cellule (`10,1 °C`), un formulaire la garde dans le libellé. Trier une telle colonne groupe les lignes par grandeur ; un filtre par bornes demande de n'en garder d'abord qu'une. Pour l'attribut qui nomme l'unité, le widget **Unité** donne la liste des unités connues, rangées par grandeur. Changer l'unité d'un capteur ne convertit pas ses relevés : cela dit autrement ce que signifient les nombres enregistrés.
 
 Pour laisser l'utilisateur choisir, ajouter l'entrée **Choix des unités** à un menu de la fenêtre. Elle donne un sous-menu par grandeur du modèle, ou un pour chaque grandeur connue si une unité se lit sur un conteneur. Champs, tables, filtres et export CSV montrent alors l'unité choisie, et ce que l'on saisit se lit dans cette unité. Les données ne changent pas : les fichiers restent dans l'unité du modèle. Le choix est gardé d'une session à l'autre.
@@ -164,7 +170,7 @@ Un champ et une colonne ont aussi leurs propres réglages. Ce sont ceux du widge
 
 - **Unité** : une unité de la même grandeur, que le menu ne change pas. Une altitude peut ainsi rester en mètres quand les distances sont en milles. Elle ne se choisit pas pour une valeur qui lit son unité sur un conteneur ;
 - **Décimales** : le nombre exact de décimales, de 0 à 10, zéros compris. Un champ montre la valeur complète tant que l'on y saisit. Tri, conditions et fichiers gardent la valeur réelle ; un export CSV aussi, dans l'unité de la colonne ;
-- **Place de l'unité**, pour un champ : dans le libellé, après le champ, ou dans une liste. Cette liste change l'unité de ce champ seul, dans cette vue ; **Unité par défaut** revient à celle du réglage ou du menu. Le choix est gardé d'une session à l'autre.
+- **Place de l'unité**, pour un champ : dans le libellé, après le champ, ou dans une liste. Cette liste change l'unité de ce champ seul, dans cette vue ; pour une latitude ou une longitude, elle change toutes les coordonnées de la vue ; **Unité par défaut** revient à celle du réglage ou du menu. Le choix est gardé d'une session à l'autre.
 
 Au survol, une valeur convertie ou arrondie montre sa valeur complète et celle du modèle : `1,234 km (1234 m)`.
 
@@ -173,7 +179,7 @@ Sans **Décimales**, une valeur convertie s'affiche avec six chiffres significat
 Clic droit sur **Application**, **Unités de l'application** ajoute un nœud **Unités**, à deux onglets :
 
 - **Grandeurs** : une grandeur nouvelle, comme `débit`, ou une unité de plus pour une grandeur d'Ortelia, dont on reprend le nom. **Facteur** et **Décalage** convertissent vers l'unité de référence de la grandeur, celle de facteur 1 et de décalage 0 : `référence = valeur × facteur + décalage`. Un pied (`ft`) a pour facteur `0,3048`.
-- **Unités affichées** : celles de l'ouverture, tant que l'utilisateur n'a rien choisi.
+- **Unités affichées** : celles de l'ouverture, tant que l'utilisateur n'a rien choisi. Celle des latitudes et des longitudes a son champ, **Coordonnées**.
 
 ### Choisir un fichier
 
@@ -364,7 +370,7 @@ Un schéma ne dit ni les identifiants ni les unités. Appliquer après chaque é
 
 | Classe | Attribut et unité |
 |---|---|
-| `Station` | `latitude` et `longitude` : `deg` ; `altitude` : `m` |
+| `Station` | `altitude` : `m` |
 | `Capteur` | `frequence_s` : `s` |
 | `Thermometre` | `plage_min` et `plage_max` : `degC` |
 | `Anemometre` | `hauteur_mat` : `m` |
@@ -372,10 +378,10 @@ Un schéma ne dit ni les identifiants ni les unités. Appliquer après chaque é
 | `Camera` | `orientation_deg` : `deg` |
 | `Maintenance` | `duree_h` : `h` |
 | `Cercle` | `rayon_km` : `km` |
-| `Point` | `lat` et `lon` : `deg` |
 
-3. Classe `Releve`, attribut `valeur` : cocher **Unité lue sur un conteneur** ; classe du conteneur `Capteur`, attribut de l'unité `unite`. Chaque relevé prend ainsi l'unité de son capteur.
-4. Clic droit sur la classe, **Nouvelle contrainte**, pour chacune de ces cinq règles. La condition dit ce qui doit être vrai, le message ce qui ne va pas quand elle ne l'est pas. Le message se crée par le bouton `+` de son champ, ou se choisit parmi les textes existants par son bouton `…` ; les chemins se choisissent aussi par `…`.
+3. Types de donnée `Latitude` et `Longitude` : **Unité** `deg`, et **Coordonnée** du même nom. Les attributs de ces types, dans `Station` et dans `Point`, pourront se montrer en degrés, minutes et secondes.
+4. Classe `Releve`, attribut `valeur` : cocher **Unité lue sur un conteneur** ; classe du conteneur `Capteur`, attribut de l'unité `unite`. Chaque relevé prend ainsi l'unité de son capteur.
+5. Clic droit sur la classe, **Nouvelle contrainte**, pour chacune de ces cinq règles. La condition dit ce qui doit être vrai, le message ce qui ne va pas quand elle ne l'est pas. Le message se crée par le bouton `+` de son champ, ou se choisit parmi les textes existants par son bouton `…` ; les chemins se choisissent aussi par `…`.
 
 | Classe | Nom | Condition | Message |
 |---|---|---|---|
@@ -414,7 +420,7 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
    - **Arbre** : supprimer `interventions` des enfants.
 2. Onglet **Formulaire**.
    - Sélectionner `Champ : latitude`, ajouter un **Groupe** ; bouton `+` de son libellé : clé `groupe-position`, texte `Position`. Y glisser `latitude`, `longitude` et `altitude`, dans cet ordre.
-   - `Champ : altitude` : widget **Nombre**, **Place de l'unité** : **Dans une liste**.
+   - `Champ : latitude`, `Champ : longitude` et `Champ : altitude` : widget **Nombre**, **Place de l'unité** : **Dans une liste**. Choisir `DMS` dans la liste de la latitude changera aussi la longitude.
    - Sélectionner `Champ : description`, ajouter un **Champ** de chemin `interventions`. Widget **Contenu et fiche**, **Liste** : **Table du contenu**. **Place de la fiche** : **En dessous**, ou **À droite** pour essayer. La séparation entre la table et la fiche se tire à la souris, et un double-clic lui rend sa place de départ ; elle est la même pour toutes les stations, et retrouvée à l'ouverture suivante. Les colonnes viennent de la présentation d'`Intervention`, ci-dessous ; une intervention se modifie dans sa fiche.
    - `Champ : description` : widget **Zone de texte** de `3` lignes.
 3. Onglet **Table**, puis **Options** : cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes** ; le filtre et le nombre d'éléments le sont déjà. Onglet **Colonnes** : cocher **Masquée** pour `latitude` et `longitude`, de largeur `100`, et supprimer `description` : un clic droit sur un en-tête les proposera toutes les trois. Colonne `code` : cocher **Style**, de style par défaut `code`. Onglet **Tri** : ajouter un critère, `code`. Onglet **Filtres préparés**, en ajouter trois ; le libellé se crée par son bouton `+` :

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.68",
+  "formatVersion": "0.69",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -152,6 +152,15 @@
       { "_type_": "ElementLabel", "element": "DataType.unit", "texts": [
           { "lang": "fr", "text": "Unité" },
           { "lang": "en", "text": "Unit" } ] },
+      { "_type_": "ElementLabel", "element": "DataType.coordinate", "texts": [
+          { "lang": "fr", "text": "Coordonnée" },
+          { "lang": "en", "text": "Coordinate" } ] },
+      { "_type_": "ElementLabel", "element": "Coordinate.latitude", "texts": [
+          { "lang": "fr", "text": "Latitude" },
+          { "lang": "en", "text": "Latitude" } ] },
+      { "_type_": "ElementLabel", "element": "Coordinate.longitude", "texts": [
+          { "lang": "fr", "text": "Longitude" },
+          { "lang": "en", "text": "Longitude" } ] },
       { "_type_": "ElementLabel", "element": "DataType.pattern", "texts": [
           { "lang": "fr", "text": "Motif" },
           { "lang": "en", "text": "Pattern" } ] },
@@ -674,6 +683,18 @@
       { "_type_": "ElementLabel", "element": "Units.shown", "texts": [
           { "lang": "fr", "text": "Unités affichées" },
           { "lang": "en", "text": "Units shown" } ] },
+      { "_type_": "ElementLabel", "element": "Units.coordinates", "texts": [
+          { "lang": "fr", "text": "Coordonnées" },
+          { "lang": "en", "text": "Coordinates" } ] },
+      { "_type_": "ElementLabel", "element": "CoordinateUnit.deg", "texts": [
+          { "lang": "fr", "text": "Degrés décimaux" },
+          { "lang": "en", "text": "Decimal degrees" } ] },
+      { "_type_": "ElementLabel", "element": "CoordinateUnit.rad", "texts": [
+          { "lang": "fr", "text": "Radians" },
+          { "lang": "en", "text": "Radians" } ] },
+      { "_type_": "ElementLabel", "element": "CoordinateUnit.dms", "texts": [
+          { "lang": "fr", "text": "Degrés, minutes, secondes" },
+          { "lang": "en", "text": "Degrees, minutes, seconds" } ] },
       { "_type_": "ElementLabel", "element": "Quantity", "texts": [
           { "lang": "fr", "text": "Grandeur" },
           { "lang": "en", "text": "Quantity" } ] },
@@ -734,6 +755,9 @@
       { "_type_": "ElementLabel", "element": "QuantityName.speed", "texts": [
           { "lang": "fr", "text": "Vitesse" },
           { "lang": "en", "text": "Speed" } ] },
+      { "_type_": "ElementLabel", "element": "QuantityName.coordinate", "texts": [
+          { "lang": "fr", "text": "Coordonnées" },
+          { "lang": "en", "text": "Coordinates" } ] },
       { "_type_": "ElementLabel", "element": "ModelSection", "texts": [
           { "lang": "fr", "text": "Modèle de données" },
           { "lang": "en", "text": "Data model" } ] },
@@ -2236,11 +2260,13 @@
               { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Int" },
               { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Float" },
               { "_type_": "IsSet", "path": "unit" },
+              { "_type_": "IsSet", "path": "coordinate" },
               { "_type_": "IsSet", "path": "min" },
               { "_type_": "IsSet", "path": "max" }
             ] },
             "elements": [
               { "_type_": "Field", "path": "unit" },
+              { "_type_": "Field", "path": "coordinate" },
               { "_type_": "Field", "path": "min" },
               { "_type_": "Field", "path": "max" }
             ]
@@ -2601,7 +2627,8 @@
             ] },
             { "label": "onglet-unites-affichees", "elements": [
               { "_type_": "Field", "path": "shown",
-                "widget": { "_type_": "ContentTable", "buttons": "left" } }
+                "widget": { "_type_": "ContentTable", "buttons": "left" } },
+              { "_type_": "Field", "path": "coordinates" }
             ] }
           ] }
         ]

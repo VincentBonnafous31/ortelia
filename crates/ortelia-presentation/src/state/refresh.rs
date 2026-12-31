@@ -10,6 +10,7 @@ use super::{AppState, OpenedApp};
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
 use crate::texts::Message;
+use crate::units::UnitsInForce;
 use crate::{UiTexts, actions, creator, form, object_label, problems, sources, validation};
 
 /// The number of problems the dialog of the validation errors shows at most.
@@ -199,11 +200,23 @@ impl AppState {
             creators,
             creator,
             chooser_trees,
+            language,
+            units,
             ..
         }) = &mut self.app
         else {
             return;
         };
+        let created = creator.iter_mut().map(|state| &mut state.form);
+        let forms = layout.forms_mut().chain(created);
+        for form in forms.filter(|form| form.has_stale_texts()) {
+            let (app, store) = (context.app(), context.document().store());
+            // Quiet: a missing label was reported at the opening.
+            let mut lookup = LabelLookup::quiet(&app.labels, store.model(), language)
+                .with_units(UnitsInForce::new(app, units))
+                .with_texts((&self.catalog, self.text_language));
+            form.relabel(app, store.model(), store, &mut lookup);
+        }
         creator::refresh_entries(creators, context);
         let document = context.document();
         let typing = form::TypingContext {
@@ -216,11 +229,9 @@ impl AppState {
             },
         };
         let mut reset = false;
-        for view in layout.views_mut() {
-            if let ViewContent::Form(form) = &mut view.content {
-                form.refresh_if_stale(document, &typing);
-                reset |= form.take_content_reset();
-            }
+        for form in layout.forms_mut() {
+            form.refresh_if_stale(document, &typing);
+            reset |= form.take_content_reset();
         }
         if let Some(state) = creator {
             state.form.refresh_if_stale(document, &typing);

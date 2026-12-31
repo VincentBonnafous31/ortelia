@@ -19,6 +19,7 @@ fn properties_of_a_data_type() {
         [
             "name",
             "unit",
+            "coordinate",
             "pattern",
             "min",
             "max",

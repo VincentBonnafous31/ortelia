@@ -10,7 +10,7 @@ use super::content::type_at;
 use super::row_form::opened_on;
 use crate::tests::Recorder;
 
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
     { "name": "Root",
       "attributes": [ { "name": "unit", "type": "String" } ],
       "references": [ { "name": "main", "type": "Main" },
@@ -177,6 +177,61 @@ fn number_of_the_model_under_the_pointer() {
     (harness.get_by_role_and_label(Role::TextInput, "#Root.altitude# (km)")).hover();
     harness.run_steps(60);
     harness.get_by_label("1,234 km (1234 m)");
+}
+
+/// Scenario "Latitude et longitude" (`form-view`): both fields and both lists change, and Ctrl+Z
+/// does not give back a number in degrees in the field that was typed before.
+#[test]
+fn coordinates_changed_together() {
+    let model = MODEL.replace(
+        r#""classes": [
+    { "name": "Root",
+      "attributes": [ "#,
+        r#""dataTypes": [
+        { "name": "Lat", "baseType": "Float", "unit": "deg", "coordinate": "latitude" },
+        { "name": "Lon", "baseType": "Float", "unit": "deg", "coordinate": "longitude" } ],
+    "classes": [
+    { "name": "Root",
+      "attributes": [ { "name": "lat", "type": "Lat" }, { "name": "lon", "type": "Lon" }, "#,
+    );
+    assert_ne!(model, MODEL);
+    let data = json!({ "lat": 48.4442, "lon": -4.4122 });
+    let mut harness = opened_on(&model, &data, |app| {
+        let field = |path: &str| {
+            json!({ "_type_": "Field", "path": path,
+                "widget": { "_type_": "NumberField", "unitPlace": "list" } })
+        };
+        app["presentations"]["items"][0]["form"]["elements"] = json!([field("lat"), field("lon")]);
+    });
+    let text = |harness: &Harness<'_, Recorder>, label: &str| {
+        let field = harness.get_by_role_and_label(Role::TextInput, label);
+        field.value().unwrap_or_default()
+    };
+    let lists = |harness: &Harness<'_, Recorder>| -> Vec<String> {
+        let lists = harness.query_all_by_role_and_label(Role::ComboBox, "Unité");
+        lists.filter_map(|list| list.value()).collect()
+    };
+    assert_eq!(lists(&harness), ["°", "°"]);
+    let place = (harness.get_by_role_and_label(Role::TextInput, "#Root.lat#")).rect();
+    type_at(&mut harness, place, "");
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.run();
+    type_at_cursor(&mut harness, "45,5");
+    let longitude = harness
+        .query_all_by_role_and_label(Role::ComboBox, "Unité")
+        .last();
+    longitude.expect("a list").click();
+    harness.run();
+    harness.run();
+    click(&mut harness, Role::Button, "DMS");
+    assert_eq!(lists(&harness), ["DMS", "DMS"]);
+    assert_eq!(text(&harness, "#Root.lat#"), "45°30'00\" N");
+    assert_eq!(text(&harness, "#Root.lon#"), "4°24'43,92\" W");
+    let place = (harness.get_by_role_and_label(Role::TextInput, "#Root.lat#")).rect();
+    type_at(&mut harness, place, "");
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    harness.run();
+    assert_eq!(text(&harness, "#Root.lat#"), "45°30'00\" N");
 }
 
 fn type_at_cursor(harness: &mut Harness<'_, Recorder>, text: &str) {

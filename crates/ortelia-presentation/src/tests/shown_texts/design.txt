@@ -22,7 +22,7 @@ view problemes
     menu ["Nouvel import", "Nouveau package", "Nouveau package depuis un fichier JSON ou JSON Schema…"]
     banner Some("Modèle")
       label Version du format
-      Text("0.12") []
+      Text("0.13") []
   row 2 Package : p
     menu ["Nouveau package", "Nouvelle classe", "Nouvel énuméré", "Nouveau type de donnée", "---", "Supprimer"]
     banner Some("Package : p")
@@ -161,6 +161,8 @@ view problemes
       group Some("Nombre")
       label Unité
       Text("") []
+      label Coordonnée
+      Choice { selected: None, text: "" } ["Latitude", "Longitude"]
       label Minimum
       Text("") []
       label Maximum
@@ -169,7 +171,7 @@ view problemes
     menu ["Unités de l'application", "Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau sélecteur de fichier", "Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.68") []
+      Text("0.69") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -304,7 +306,7 @@ view problemes
     menu ["New import", "New package", "New package from a JSON or JSON Schema file…"]
     banner Some("Model")
       label Format version
-      Text("0.12") []
+      Text("0.13") []
   row 2 Package: p
     menu ["New package", "New class", "New enum", "New data type", "---", "Delete"]
     banner Some("Package: p")
@@ -443,6 +445,8 @@ view problemes
       group Some("Number")
       label Unit
       Text("") []
+      label Coordinate
+      Choice { selected: None, text: "" } ["Latitude", "Longitude"]
       label Minimum
       Text("") []
       label Maximum
@@ -451,7 +455,7 @@ view problemes
     menu ["Units of the application", "New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New file chooser", "New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.68") []
+      Text("0.69") []
       label Identifier
       Text("essai") []
       label Name

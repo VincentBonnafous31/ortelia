@@ -165,6 +165,9 @@ pub struct FormSession {
     /// Missing in the files written before these lists: a new and optional key.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<FieldUnitSession>,
+    /// The name of the unit of all its coordinates. A new and optional key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coordinates: Option<String>,
 }
 
 /// The unit chosen in the list of a field, for the attribute that it shows; at most one for each

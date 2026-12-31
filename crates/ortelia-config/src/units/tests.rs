@@ -28,11 +28,40 @@ fn quantities_of_ortelia() {
             ("duration", "ms s min h d".to_owned()),
             ("area", "mm2 cm2 m2 ha km2".to_owned()),
             ("speed", "m/s km/h kn".to_owned()),
+            ("coordinate", "deg rad dms".to_owned()),
         ]
     );
     let celsius = catalog.unit(catalog.find("degC").expect("degC"));
     assert_eq!(celsius.symbol, "°C");
     assert_eq!(catalog.find("hPa"), None);
+}
+
+/// Requirement "Grandeur des coordonnées": outside coordinates, the names of its units are those of
+/// angles, or of none.
+#[test]
+fn units_of_the_coordinates() {
+    let catalog = UnitCatalog::default();
+    let angle = catalog.find_quantity("angle").expect("angle");
+    let quantity = catalog.find_quantity("coordinate").expect("coordinate");
+    assert!(catalog.quantities[quantity].is_coordinates());
+    assert_eq!(catalog.find("deg").map(|id| id.quantity), Some(angle));
+    assert_eq!(catalog.find("dms"), None);
+    assert_eq!(catalog.unit_of(angle, "dms"), None);
+    let id = |name| UnitId {
+        quantity,
+        unit: catalog.unit_of(quantity, name).expect(name),
+    };
+    assert_eq!(catalog.unit(id("deg")).symbol, "°");
+    assert_eq!(catalog.unit(id("dms")).symbol, "DMS");
+    let written = catalog.conversion(id("rad"), id("dms")).expect("two units");
+    assert!(written.is_dms() && !written.inverse().is_dms());
+    assert_eq!(written.convert(1.0), 57.2957795131);
+    // The same values, but not written in the same way.
+    let written = catalog.conversion(id("deg"), id("dms")).expect("two units");
+    assert_eq!(written.convert(48.4442), 48.4442);
+    let from_radians = catalog.conversion(id("rad"), id("deg"));
+    let own = Conversion::between(Some(written), from_radians);
+    assert!(own.is_some_and(|own| !own.is_dms()));
 }
 
 /// Scenarios "Degrés Celsius en kelvins", "Mille marin" and "Nœud"; the noise of the computation goes.
@@ -65,7 +94,8 @@ fn exact_conversions() {
 #[test]
 fn there_and_back() {
     let catalog = UnitCatalog::default();
-    for quantity in &catalog.quantities {
+    // Those of the coordinates are not looked up by their name.
+    for quantity in catalog.quantities.iter().filter(|q| !q.is_coordinates()) {
         for from in &quantity.units {
             for to in &quantity.units {
                 for value in [0.0, 12.5, -7.0, 44.123_456] {

@@ -109,3 +109,10 @@ L'export CSV SHALL écrire les nombres d'une colonne qui déclare `unit` dans ce
 #### Scenario: Colonne en kilomètres
 - **WHEN** la colonne `altitude`, en `m` dans le modèle, déclare `"unit": "km"` et `"decimals": 1`, et que l'on exporte l'altitude 1234 avec la virgule comme séparateur décimal
 - **THEN** le champ du fichier est `1,234`
+
+### Requirement: Coordonnées dans un export CSV
+Une coordonnée affichée en `dms` SHALL être exportée en CSV en degrés décimaux, avec toutes ses décimales.
+
+#### Scenario: Colonne en DMS
+- **WHEN** on exporte en CSV, avec le point pour les décimales, une table dont la latitude 48,4442 s'affiche `48°26'39,12" N`
+- **THEN** le fichier contient `48.4442`

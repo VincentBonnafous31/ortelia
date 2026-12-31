@@ -113,6 +113,7 @@ pub(super) fn imported(classes: &Classes<'_>, root: Root, used: &[usize]) -> Imp
                 name,
                 base_type: (*base).to_owned(),
                 unit: None,
+                coordinate: None,
                 pattern: facets.pattern.as_ref().map(|p| p.as_str().to_owned()),
                 min: facets.min,
                 max: facets.max,

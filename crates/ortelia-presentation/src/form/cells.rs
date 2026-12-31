@@ -470,7 +470,7 @@ impl Builder<'_, '_> {
     /// The label of a field: the text of its key, or the label of its attribute, then the unit.
     pub(super) fn label(&mut self, field: &CheckedField) -> String {
         let label = self.bare_label(field);
-        with_unit(label, self.unit(field).symbol)
+        with_unit(label, self.unit(field).suffix())
     }
 
     /// The unit in which the value of a field is shown: the one that it declares, if it does.
@@ -526,7 +526,8 @@ impl Builder<'_, '_> {
             None => (self.lookup.literals(attr_type), None, Vec::new()),
         };
         let unit = self.unit(field);
-        let (conversion, symbols) = (unit.conversion, unit.symbols());
+        let (conversion, coordinate) = (unit.conversion, unit.coordinate);
+        let symbols = unit.symbols();
         let place = unit_place(field);
         let source = self.lookup.unit_source(Feature::Attribute(attr));
         FieldCell {
@@ -542,6 +543,7 @@ impl Builder<'_, '_> {
                 texts: self.lookup.value_texts(feature),
                 is_color: kind == FieldKind::ColorField,
                 conversion,
+                coordinate,
                 decimals: number_look(field).and_then(|look| look.decimals),
             },
             editable: feature.is_none_or(|f| f.editable),

@@ -10,6 +10,7 @@ fn format(conventions: Conventions, pattern: Option<&str>, with_time: bool) -> V
         texts: Vec::new(),
         is_color: false,
         conversion: None,
+        coordinate: None,
         decimals: None,
     }
 }

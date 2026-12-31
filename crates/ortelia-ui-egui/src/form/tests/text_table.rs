@@ -15,7 +15,7 @@ use crate::cell_style::tests::painted;
 use crate::tests::selection::press;
 use crate::tests::{Recorder, assert_near, type_text};
 
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
     "enums": [ { "name": "State", "literals": [ { "name": "NEW" }, { "name": "OLD" } ] } ],
     "classes": [
     { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 } ] },

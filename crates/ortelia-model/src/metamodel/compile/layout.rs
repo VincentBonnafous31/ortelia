@@ -7,7 +7,8 @@ use super::names::{Declarations, Lookup, Names, TypeEntry};
 use super::{CompileError, FeatureList, Site, class_id, report};
 use crate::metamodel::file::ClassDef;
 use crate::metamodel::{
-    AttrId, AttrType, Attribute, BASE_TYPES, ClassId, Facets, ModelError, RefId, Reference,
+    AttrId, AttrType, Attribute, BASE_TYPES, ClassId, Coordinate, Facets, ModelError, RefId,
+    Reference,
 };
 
 /// The name of a base type.
@@ -40,6 +41,7 @@ pub(super) struct ResolvedType {
     /// `None` if the data type declares no facet.
     pub(super) facets: Option<Arc<Facets>>,
     pub(super) unit: Option<String>,
+    pub(super) coordinate: Option<Coordinate>,
 }
 
 impl ResolvedType {
@@ -49,8 +51,14 @@ impl ResolvedType {
             attr_type,
             facets: None,
             unit: None,
+            coordinate: None,
         }
     }
+}
+
+/// `true` for the units that a coordinate can have.
+pub(super) fn is_angle(unit: &str) -> bool {
+    matches!(unit, "deg" | "rad")
 }
 
 /// A type name looked up.
@@ -194,17 +202,25 @@ impl Context<'_, '_> {
                 owner: id,
                 index: position_in_layout,
             };
+            let unit = match attr.unit_from {
+                None => attr.unit.clone().or(resolved.unit),
+                Some(_) => None,
+            };
+            let mut coordinate = resolved.coordinate;
+            if coordinate.is_some() && !unit.as_deref().is_some_and(is_angle) {
+                let name = format!("{}.{}", def.name, attr.name);
+                report(errors, &site, "unit", ModelError::CoordinateUnit { name });
+                coordinate = None;
+            }
             attributes.push(Attribute {
                 name: attr.name.clone(),
                 id: attr_id,
                 attr_type: resolved.attr_type,
                 required,
-                unit: match attr.unit_from {
-                    None => attr.unit.clone().or(resolved.unit),
-                    Some(_) => None,
-                },
+                unit,
                 // Resolved once every class is laid out.
                 unit_from: None,
+                coordinate,
                 identifier,
                 facets: resolved.facets,
             });

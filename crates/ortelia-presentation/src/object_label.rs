@@ -224,6 +224,7 @@ impl ObjectLabels {
                     is_color: false,
                     // A label may hold the unit in full: it keeps that of the model.
                     conversion: None,
+                    coordinate: None,
                     decimals: None,
                 },
             },

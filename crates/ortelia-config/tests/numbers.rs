@@ -10,7 +10,7 @@ use ortelia_config::{
 use serde_json::{Value, json};
 
 /// A station holds sensors, which give their unit to their measurements.
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
     { "name": "Station", "attributes": [
         { "name": "nom", "type": "String" },
         { "name": "altitude", "type": "Int", "unit": "m" },
@@ -23,7 +23,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "
 
 /// The application with the presentation `presentation`.
 fn app(presentation: &Value) -> Value {
-    json!({ "formatVersion": "0.68", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
+    json!({ "formatVersion": "0.69", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Station" },
         "presentations": { "items": [ presentation ] },

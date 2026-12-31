@@ -5,6 +5,7 @@ use crate::metamodel::{Attribute, NameError};
 use crate::validation::Feature;
 mod classes;
 mod constraints;
+mod coordinates;
 mod defaults;
 mod links;
 mod test_data;
@@ -21,7 +22,7 @@ fn test_file(path: &str) -> ModelFile {
 /// Builds a model file from the JSON text of its single package.
 fn package(json: &str) -> ModelFile {
     ModelFile::parse(&format!(
-        r#"{{ "formatVersion": "0.12", "packages": [ {json} ] }}"#
+        r#"{{ "formatVersion": "0.13", "packages": [ {json} ] }}"#
     ))
     .expect("parse")
 }

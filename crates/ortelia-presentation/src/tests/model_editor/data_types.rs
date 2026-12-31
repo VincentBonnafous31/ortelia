@@ -16,11 +16,12 @@ const STRING_FORM: [&str; 6] = [
     "Longueur maximale",
 ];
 
-const NUMBER_FORM: [&str; 6] = [
+const NUMBER_FORM: [&str; 7] = [
     "Nom",
     "Type de base",
     "[Nombre]",
     "Unité",
+    "Coordonnée",
     "Minimum",
     "Maximum",
 ];
@@ -61,6 +62,7 @@ fn facet_without_object_stays_shown() {
             "Longueur maximale",
             "[Nombre]",
             "Unité",
+            "Coordonnée",
             "Minimum",
             "Maximum"
         ]

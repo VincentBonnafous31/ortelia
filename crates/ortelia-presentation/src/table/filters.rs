@@ -516,9 +516,9 @@ fn content(
     }
     // Rounded as in the cells: typed as such, they keep their rows.
     let typed = |value: Option<Value<'_>>| {
-        value.map(|value| match format.decimals {
-            Some(_) => format.text(value, false),
-            None => format.typed_text(value),
+        value.map(|value| match format.is_rounded() {
+            true => format.text(value, false),
+            false => format.typed_text(value),
         })
     };
     Content::Bounds {

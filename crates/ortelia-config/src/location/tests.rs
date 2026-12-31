@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::AppFile;
 
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [
     { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "annuaire", "type": "Annuaire" },
@@ -48,7 +48,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.68", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.69", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -394,7 +394,8 @@ fn cases() -> Vec<Case> {
         (vec![("/units", json!({
             "quantities": [
                 { "name": "vitesse", "units": [ { "name": "m" }, { "name": "", "factor": 0 } ] },
-                { "name": "vitesse", "units": [] }
+                { "name": "vitesse", "units": [] },
+                { "name": "coordinate", "units": [] }
             ],
             "shown": [ { "unit": "km" }, { "unit": "m" }, { "unit": "x" } ] }))],
          &["units.quantities[0].units[0].name config-duplicate-unit",
@@ -402,6 +403,7 @@ fn cases() -> Vec<Case> {
            "units.quantities[0].units[1].factor config-unit-factor",
            "units.quantities[1].name config-duplicate-quantity",
            "units.quantities[1].units config-empty-quantity",
+           "units.quantities[2].name config-reserved-quantity",
            "units.shown[1].unit config-two-shown-units",
            "units.shown[2].unit config-unknown-unit"]),
         // The styles.

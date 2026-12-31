@@ -638,6 +638,7 @@ fn value_field(
             texts: Vec::new(),
             is_color: false,
             conversion: None,
+            coordinate: None,
             decimals: None,
         },
         typed: Some(typed),

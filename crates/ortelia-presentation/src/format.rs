@@ -17,10 +17,13 @@ use ortelia_config::{
     round_like,
 };
 use ortelia_model::document::{OwnedValue, same_value};
-use ortelia_model::metamodel::AttrType;
+use ortelia_model::metamodel::{AttrType, Coordinate};
 use ortelia_model::value::Value;
 
 use crate::units::{DataUnit, ShownUnit};
+use dms::Precision;
+
+mod dms;
 
 /// The conventions of a language for numbers and dates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +40,13 @@ impl Conventions {
             Conventions::French
         } else {
             Conventions::English
+        }
+    }
+
+    fn decimal_separator(self) -> char {
+        match self {
+            Conventions::French => ',',
+            Conventions::English => '.',
         }
     }
 
@@ -204,6 +214,10 @@ pub fn default_align(attr_type: AttrType) -> Align {
     }
 }
 
+/// The default width of a column of geographic coordinates, in points: that of degrees, minutes and
+/// seconds.
+pub(crate) const COORDINATE_WIDTH: f32 = 120.0;
+
 /// The default width of a column of a type, in points.
 pub fn default_width(attr_type: AttrType) -> f32 {
     match attr_type {
@@ -235,6 +249,9 @@ pub struct ValueFormat {
     /// For numbers shown in another unit than that of the model: how to convert them. The values
     /// described by `texts` are not converted.
     pub conversion: Option<Conversion>,
+    /// What the numbers tell if they are geographic coordinates: `conversion` tells whether they are
+    /// written in degrees, minutes and seconds.
+    pub coordinate: Option<Coordinate>,
     /// The number of decimals of the numbers, zeros included; `None`: those that they need. A
     /// number typed, or written in a file, keeps them all.
     pub decimals: Option<usize>,
@@ -283,13 +300,24 @@ impl ValueFormat {
         }
     }
 
+    /// The coordinate of the values that `conversion` gives in degrees, minutes and seconds.
+    fn dms(&self, conversion: Option<Conversion>) -> Option<Coordinate> {
+        let is_dms = conversion.is_some_and(Conversion::is_dms);
+        self.coordinate.filter(|_| is_dms)
+    }
+
+    /// `true` if a cell shows fewer decimals than a number being typed.
+    pub(crate) fn is_rounded(&self) -> bool {
+        self.decimals.is_some() || self.dms(self.conversion).is_some()
+    }
+
     /// The number of `value` converted by `conversion`, without the rounding of the decimals: with
-    /// as many digits as a cell shows, unless the format declares its decimals. `None` for another
-    /// value.
+    /// as many digits as a cell shows, unless the format declares its decimals, or for degrees,
+    /// minutes and seconds, whose number is that of the degrees. `None` for another value.
     pub(crate) fn complete(&self, conversion: Option<Conversion>, value: Value<'_>) -> Option<f64> {
         let number = converted_number(value, conversion)?;
         Some(match (conversion, self.decimals) {
-            (Some(_), None) => shown_number(number),
+            (Some(_), None) if self.dms(conversion).is_none() => shown_number(number),
             _ => number,
         })
     }
@@ -297,6 +325,11 @@ impl ValueFormat {
     /// The text of the number of `value`, converted by `conversion` and rounded to the decimals of
     /// the format; `None` for another value.
     fn number_text(&self, conversion: Option<Conversion>, value: Value<'_>) -> Option<String> {
+        if let Some(coordinate) = self.dms(conversion) {
+            let precision = Precision::shown(self.decimals);
+            let degrees = converted_number(value, conversion)?;
+            return dms::text(degrees, coordinate, self.conventions, precision);
+        }
         let Some(decimals) = self.decimals else {
             return self.complete_text(conversion, value);
         };
@@ -311,6 +344,10 @@ impl ValueFormat {
 
     /// [`ValueFormat::number_text`] with all its decimals.
     fn complete_text(&self, conversion: Option<Conversion>, value: Value<'_>) -> Option<String> {
+        if let Some(coordinate) = self.dms(conversion) {
+            let degrees = converted_number(value, conversion)?;
+            return dms::text(degrees, coordinate, self.conventions, Precision::COMPLETE);
+        }
         match (value, conversion) {
             (Value::Int(number), None) => Some(number.to_string()),
             _ => {
@@ -333,11 +370,11 @@ impl ValueFormat {
         if conversion.is_none() && !is_rounded {
             return None;
         }
-        let with_unit = |text: String, symbol: Option<&str>| match symbol {
-            Some(symbol) => format!("{text} {symbol}"),
-            None => text,
+        let complete = match self.dms(conversion) {
+            Some(_) => self.complete_text(conversion, value)?,
+            None => format_float(number, self.conventions),
         };
-        let complete = with_unit(format_float(number, self.conventions), unit.symbol);
+        let complete = with_unit(complete, unit.suffix());
         if conversion.is_none() {
             return Some(complete);
         }
@@ -405,7 +442,7 @@ impl ValueFormat {
         let with_time = matches!(value, Value::DateTime(_));
         let default = || self.conventions.default_pattern(with_time);
         let pattern = self.pattern.as_ref().unwrap_or_else(default);
-        if self.decimals.is_some()
+        if self.is_rounded()
             && self.described_text(value).is_none()
             && let Some(text) = self.number_text(self.conversion, value)
         {
@@ -461,12 +498,18 @@ impl ValueFormat {
         attr_type: AttrType,
         text: &str,
     ) -> Option<OwnedValue> {
-        let number = conversion
-            .inverse()
-            .convert(read_float(text, self.conventions)?);
+        let number = conversion.inverse().convert(self.read_number(text)?);
         match attr_type {
             AttrType::Int => nearest_int(number.round()).map(OwnedValue::Int),
             _ => number.is_finite().then_some(OwnedValue::Float(number)),
+        }
+    }
+
+    /// The number of `text`, in the unit shown: that of the degrees of a coordinate.
+    fn read_number(&self, text: &str) -> Option<f64> {
+        match self.dms(self.conversion) {
+            Some(coordinate) => Some(dms::read(text, coordinate, self.conventions)?.degrees),
+            None => read_float(text, self.conventions),
         }
     }
 
@@ -569,7 +612,7 @@ impl ValueFormat {
             (AttrType::Int | AttrType::Float, conversion)
                 if conversion.is_some() || self.decimals.is_some() =>
             {
-                let bound = read_float(typed, self.conventions).and_then(|number| {
+                let bound = self.read_number(typed).and_then(|number| {
                     let half = self.half_step(typed, number);
                     let bound = number + if to { half } else { -half };
                     model_bound(conversion, attr_type, bound, to)
@@ -601,6 +644,17 @@ impl ValueFormat {
     /// How far from `number`, a bound typed as `typed`, the values shown as it may be. A bound that
     /// is not written as they are is exact.
     fn half_step(&self, typed: &str, number: f64) -> f64 {
+        if let Some(coordinate) = self.dms(self.conversion) {
+            let typed = dms::read(typed, coordinate, self.conventions);
+            let precision = Precision::shown(self.decimals);
+            let is_shown = (typed.and_then(|typed| typed.second_decimals))
+                .is_some_and(|decimals| decimals <= precision.decimals());
+            return if is_shown {
+                0.500_001 * precision.step()
+            } else {
+                0.0
+            };
+        }
         let Some(decimals) = self.decimals else {
             // A number with as many digits as those shown may be a value rounded.
             let shorter = round_like(number, number, SHOWN_DIGITS - 1);
@@ -626,15 +680,23 @@ impl ValueFormat {
     /// decimals of the format if it is then read as the same bound.
     pub(crate) fn bound_text(&self, attr_type: AttrType, bound: Value<'_>, to: bool) -> String {
         let complete = self.typed_text(bound);
-        let (Some(decimals), Some(number)) =
-            (self.decimals, converted_number(bound, self.conversion))
-        else {
+        let Some(number) = converted_number(bound, self.conversion) else {
             return complete;
         };
         // The bound is half a step away from the number typed.
-        let half = 0.5 * decimal_step(decimals);
-        let number = rounded_to(number + if to { -half } else { half }, decimals);
-        let rounded = self.conventions.of_number(rounded_text(number, decimals));
+        let typed = |step: f64| number + if to { -0.5 * step } else { 0.5 * step };
+        let rounded = match (self.dms(self.conversion), self.decimals) {
+            (Some(coordinate), decimals) => {
+                let precision = Precision::shown(decimals);
+                let degrees = typed(precision.step());
+                dms::text(degrees, coordinate, self.conventions, precision).unwrap_or_default()
+            }
+            (None, Some(decimals)) => {
+                let number = rounded_to(typed(decimal_step(decimals)), decimals);
+                self.conventions.of_number(rounded_text(number, decimals))
+            }
+            (None, None) => return complete,
+        };
         match self.read_bound(attr_type, &rounded, to) {
             Read::Value(read) if read.as_value() == bound => rounded,
             _ => complete,
@@ -704,19 +766,48 @@ fn decimal_step(decimals: usize) -> f64 {
     10_f64.powi(-i32::try_from(decimals).unwrap_or(0))
 }
 
-/// The bound `bound` of the model, the greatest value if `is_max`, else the least one, as a message
-/// quotes it in the unit shown: rounded to the side that is accepted when it is typed.
-pub(crate) fn quoted_bound(conversion: Conversion, bound: f64, is_max: bool) -> f64 {
-    let quoted = shown_number(conversion.convert(bound));
-    let typed = conversion.inverse().convert(quoted);
-    let step = shown_step(quoted);
-    if is_max && typed > bound {
-        shown_number(quoted - step)
-    } else if !is_max && typed < bound {
-        shown_number(quoted + step)
-    } else {
-        quoted
+/// `text`, a number, followed by the symbol of its unit, if it has one.
+fn with_unit(text: String, symbol: Option<&str>) -> String {
+    match symbol {
+        Some(symbol) => format!("{text} {symbol}"),
+        None => text,
     }
+}
+
+/// The bound `bound` of the model, the greatest value if `is_max`, else the least one, as a message
+/// quotes it in `unit`: rounded to the side that is accepted when it is typed.
+pub(crate) fn quoted_bound(
+    unit: ShownUnit<'_>,
+    bound: f64,
+    is_max: bool,
+    conventions: Conventions,
+) -> String {
+    let Some(conversion) = unit.conversion else {
+        return with_unit(format_float(bound, conventions), unit.suffix());
+    };
+    // The next number written, one `step` away, if it is out of the bound once it is typed.
+    let accepted = |quoted: f64, step: f64| {
+        let typed = conversion.inverse().convert(quoted);
+        if is_max && typed > bound {
+            quoted - step
+        } else if !is_max && typed < bound {
+            quoted + step
+        } else {
+            quoted
+        }
+    };
+    let converted = conversion.convert(bound);
+    if let Some(coordinate) = unit.coordinate.filter(|_| conversion.is_dms()) {
+        let precision = Precision::shown(None);
+        let step = precision.step();
+        let quoted = accepted((converted / step).round() * step, step);
+        if let Some(text) = dms::text(quoted, coordinate, conventions, precision) {
+            return text;
+        }
+    }
+    let quoted = shown_number(converted);
+    let quoted = shown_number(accepted(quoted, shown_step(quoted)));
+    with_unit(format_float(quoted, conventions), unit.suffix())
 }
 
 /// An integer held by an `f64`; `None` beyond the integers that it holds exactly.

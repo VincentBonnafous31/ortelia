@@ -10,7 +10,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::{Value, json};
 
 /// The directory, and a `Noeud` that contains another one.
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
         { "name": "annuaire", "type": "Annuaire" },
         { "name": "noeud", "type": "Noeud" },
@@ -26,7 +26,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "
 
 /// An application whose only presentation is the form of `class`, of elements `elements`.
 fn app(class: &str, elements: Value) -> Value {
-    json!({ "formatVersion": "0.68", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
+    json!({ "formatVersion": "0.69", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "un", "texts": [ { "lang": "fr", "text": "Un" } ] } ] },
         "model": { "file": "m.model.json", "root": "Racine" },

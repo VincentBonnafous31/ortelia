@@ -6,6 +6,9 @@
 //! [`crate::labels::LabelLookup`] when they are built and at each change; the values of the
 //! document, the conditions and the constraints stay in the unit of the model.
 //!
+//! The latitudes and the longitudes have a quantity of their own, whose choice may also be that of a
+//! form view.
+//!
 //! An attribute may also read its unit in the data, on a container (`unitFrom`): the measurements
 //! of a sensor have that of the sensor. Its [`UnitSource`] then shows each value in its own unit.
 
@@ -14,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ortelia_config::{CheckedApp, Conversion, UnitCatalog, UnitId};
-use ortelia_model::metamodel::{Attribute, Model, UnitFrom};
+use ortelia_model::metamodel::{Attribute, Coordinate, Model, UnitFrom};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 
@@ -93,21 +96,30 @@ pub(crate) fn kept(
 /// The unit in which the values of an attribute are shown.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) struct ShownUnit<'a> {
-    /// What follows its label; `None` without unit.
+    /// Its symbol; `None` without unit.
     pub(crate) symbol: Option<&'a str>,
     /// The symbol of the unit of the model.
     pub(crate) own: Option<&'a str>,
     /// From the unit of the model; `None` if it is the one shown.
     pub(crate) conversion: Option<Conversion>,
+    /// What the values tell if they are geographic coordinates.
+    pub(crate) coordinate: Option<Coordinate>,
 }
 
 impl<'a> ShownUnit<'a> {
+    /// What follows a label or a value: its symbol, but for degrees, minutes and seconds, which are
+    /// written with theirs.
+    pub(crate) fn suffix(self) -> Option<&'a str> {
+        let is_dms = self.conversion.is_some_and(Conversion::is_dms);
+        self.symbol.filter(|_| !is_dms)
+    }
+
     /// The unit `unit` of the model or of the data, as it is written.
     pub(crate) fn as_written(unit: Option<&'a str>) -> ShownUnit<'a> {
         ShownUnit {
             symbol: unit,
             own: unit,
-            conversion: None,
+            ..ShownUnit::default()
         }
     }
 
@@ -133,6 +145,7 @@ impl Symbols {
             symbol: self.shown.as_deref(),
             own: self.own.as_deref(),
             conversion,
+            coordinate: None,
         }
     }
 }
@@ -142,6 +155,9 @@ impl Symbols {
 pub(crate) struct UnitsInForce<'a> {
     catalog: &'a UnitCatalog,
     choices: &'a UnitChoices,
+    /// The index of the unit of the coordinates among theirs, that the user chose for a form view:
+    /// before that of a field.
+    coordinates: Option<usize>,
 }
 
 impl<'a> UnitsInForce<'a> {
@@ -149,6 +165,16 @@ impl<'a> UnitsInForce<'a> {
         UnitsInForce {
             catalog: &app.units,
             choices,
+            coordinates: None,
+        }
+    }
+
+    /// The same units, but for the coordinates: in that of name `name`, if it is one of theirs.
+    pub(crate) fn with_coordinates(self, name: Option<&str>) -> UnitsInForce<'a> {
+        let unit = name.and_then(|name| self.catalog.coordinate_unit(name));
+        UnitsInForce {
+            coordinates: unit.map(|id| id.unit),
+            ..self
         }
     }
 
@@ -176,12 +202,17 @@ impl<'a> UnitsInForce<'a> {
     /// if there is one; that of the model, as it is written, if the catalogue does not know it or
     /// if they are not numbers.
     pub(crate) fn of(self, attribute: &'a Attribute, imposed: Option<&str>) -> ShownUnit<'a> {
-        let Some(id) = known_unit(self.catalog, attribute) else {
+        let Some(id) = self.catalog.of_attribute(attribute) else {
             return ShownUnit::as_written(attribute.unit());
         };
-        let imposed = imposed.and_then(|name| self.catalog.unit_of(id.quantity, name));
+        let coordinate = attribute.coordinate();
+        let imposed = (self.coordinates.filter(|_| coordinate.is_some()))
+            .or_else(|| self.catalog.unit_of(id.quantity, imposed?));
         let shown = imposed.map_or_else(|| self.shown_for(id), |unit| UnitId { unit, ..id });
-        self.converted(id, shown)
+        ShownUnit {
+            coordinate,
+            ..self.converted(id, shown)
+        }
     }
 
     /// The unit `shown`, for the values of the unit `id`.
@@ -190,6 +221,7 @@ impl<'a> UnitsInForce<'a> {
             symbol: Some(&self.catalog.unit(shown).symbol),
             own: Some(&self.catalog.unit(id).symbol),
             conversion: self.catalog.conversion(id, shown),
+            coordinate: None,
         }
     }
 
@@ -206,10 +238,12 @@ impl<'a> UnitsInForce<'a> {
         self.catalog
     }
 
-    /// How the values of each unit of the catalogue are shown.
-    pub(crate) fn known_units(self) -> KnownUnits {
+    /// How the values of each unit of the catalogue are shown: those of the coordinates alone, or
+    /// those of the other values, for they share names.
+    pub(crate) fn known_units(self, coordinates: bool) -> KnownUnits {
         let mut units = Vec::new();
-        for (quantity, declared) in self.catalog.quantities.iter().enumerate() {
+        let quantities = self.catalog.quantities.iter().enumerate();
+        for (quantity, declared) in quantities.filter(|(_, q)| q.is_coordinates() == coordinates) {
             for (unit, own) in declared.units.iter().enumerate() {
                 let id = UnitId { quantity, unit };
                 let shown = self.shown_for(id);
@@ -445,6 +479,7 @@ impl<'a> DataUnit<'a> {
             symbol: self.symbol(),
             own: self.known.map_or(self.name, |known| Some(&known.own)),
             conversion: self.conversion(),
+            coordinate: None,
         }
     }
 
@@ -474,14 +509,6 @@ impl<'a> DataUnit<'a> {
     }
 }
 
-/// The unit of the numbers of `attribute`, if `catalog` knows it.
-fn known_unit(catalog: &UnitCatalog, attribute: &Attribute) -> Option<UnitId> {
-    if !attribute.attr_type().is_number() {
-        return None;
-    }
-    catalog.find(attribute.unit()?)
-}
-
 /// The menu of a quantity, with its texts in the current language.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct UnitMenu {
@@ -502,7 +529,8 @@ pub(crate) struct UnitEntry {
 }
 
 /// The menus of the quantities that the attributes of `model` use, in the order of the catalogue:
-/// all of them if one reads its unit in the data, for the model does not tell which.
+/// all of them if one reads its unit in the data, for the model does not tell which, but that of the
+/// coordinates.
 pub(crate) fn unit_menus(
     app: &CheckedApp,
     choices: &UnitChoices,
@@ -513,11 +541,11 @@ pub(crate) fn unit_menus(
     let attributes = || model.classes().iter().flat_map(|class| class.attributes());
     let in_data = attributes().any(|a| a.attr_type().is_number() && a.unit_from().is_some());
     let used: HashSet<usize> = attributes()
-        .filter_map(|attribute| Some(known_unit(&app.units, attribute)?.quantity))
+        .filter_map(|attribute| Some(app.units.of_attribute(attribute)?.quantity))
         .collect();
     let units = UnitsInForce::new(app, choices);
     (app.units.quantities.iter().enumerate())
-        .filter(|(index, _)| in_data || used.contains(index))
+        .filter(|(index, q)| (in_data && !q.is_coordinates()) || used.contains(index))
         .map(|(index, quantity)| {
             let shown = units.shown(index);
             let of_model = UnitEntry {
@@ -540,7 +568,8 @@ pub(crate) fn unit_menus(
         .collect()
 }
 
-/// The units that a field proposes, those of the catalogue, in its order.
+/// The units that a field proposes, those of the catalogue, in its order: not those of the
+/// coordinates, which no other value has.
 #[derive(Debug, Default)]
 pub(crate) struct UnitList {
     pub(crate) names: Vec<String>,
@@ -553,7 +582,7 @@ impl UnitList {
     pub(crate) fn new(catalog: &UnitCatalog, lookup: &mut LabelLookup<'_>) -> UnitList {
         let mut list = UnitList::default();
         let quantities = catalog.quantities.iter();
-        for quantity in quantities.filter(|quantity| !quantity.units.is_empty()) {
+        for quantity in quantities.filter(|q| !q.units.is_empty() && !q.is_coordinates()) {
             (list.groups).push((list.names.len(), lookup.quantity(quantity)));
             for unit in &quantity.units {
                 list.names.push(unit.name.clone());
@@ -564,6 +593,8 @@ impl UnitList {
     }
 }
 
+#[cfg(test)]
+mod coordinate_tests;
 #[cfg(test)]
 mod data_tests;
 #[cfg(test)]

@@ -16,7 +16,7 @@ const TABLE: &str = "table";
 const TINT: &str = "Teinte";
 const GREEN: Color = Color([0x2f, 0x9a, 0x57]);
 
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [ { "name": "layers", "type": "Layer", "upperBound": -1 } ] },
     { "name": "Layer", "attributes": [
         { "name": "name", "type": "String" }, { "name": "tint", "type": "String" } ] } ] } ] }"#;
@@ -35,7 +35,7 @@ fn layers(form: Option<Json>) -> (TempDir, AppState) {
     if let Some(elements) = form {
         layer["form"] = json!({ "elements": elements });
     }
-    let app = json!({ "formatVersion": "0.68", "id": "t", "name": "T", "styles": {}, "icons": {},
+    let app = json!({ "formatVersion": "0.69", "id": "t", "name": "T", "styles": {}, "icons": {},
         "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             label("Layer.name", "Nom"), label("Layer.tint", TINT), label("Root.layers", "Couches") ] },

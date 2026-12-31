@@ -99,7 +99,7 @@ fn directory_without_model() {
 /// Scenario "Classe homonyme d'une application".
 #[test]
 fn homonym_class_of_an_application() {
-    let text = r#"{ "formatVersion": "0.12", "packages": [ { "name": "donnees", "classes": [
+    let text = r#"{ "formatVersion": "0.13", "packages": [ { "name": "donnees", "classes": [
         { "name": "Model" } ] } ] }"#;
     let model = Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("model"));
     let root = model.class_id("Model").expect("Model");

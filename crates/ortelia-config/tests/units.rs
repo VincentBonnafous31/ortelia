@@ -51,6 +51,17 @@ fn unit_added_to_a_quantity() {
     assert_eq!(distance.shown, Some(5));
 }
 
+/// Scenario "Écriture par défaut": the coordinates alone.
+#[test]
+fn coordinates_by_default() {
+    let app = checked(&json!({ "coordinates": "dms" }));
+    let shown = (app.units.quantities.iter())
+        .filter_map(|q| Some((q.name.as_str(), q.units[q.shown?].name.as_str())));
+    assert_eq!(shown.collect::<Vec<_>>(), [("coordinate", "dms")]);
+    let unknown = directory(&json!({ "coordinates": "utm" })).to_string();
+    assert!(AppFile::parse(&unknown).is_err());
+}
+
 /// Without section, and with an empty one: the units of Ortelia, none declared as shown.
 #[test]
 fn units_of_ortelia_alone() {
@@ -93,6 +104,13 @@ fn faults() {
                 quantity: s("vitesse"),
             },
             "units.quantities[1].name",
+        ),
+        (
+            quantities(json!([ { "name": "coordinate", "units": one("grad") } ])),
+            ConfigError::ReservedQuantity {
+                quantity: s("coordinate"),
+            },
+            "units.quantities[0].name",
         ),
         (
             quantities(json!([ { "name": "", "units": one("mach") } ])),

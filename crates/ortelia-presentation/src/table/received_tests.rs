@@ -15,7 +15,7 @@ use crate::tests::links::confirm;
 use crate::tree::selection_tests::click_tree;
 use crate::{AppState, Intent, MenuNode, TableIntent, TableView};
 
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "r", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "r", "classes": [
     { "name": "Reseau", "references": [
         { "name": "stations", "type": "Station", "upperBound": -1 } ] },
     { "name": "Station", "attributes": [ { "name": "nom", "type": "String" } ],
@@ -36,7 +36,7 @@ fn open(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     };
     let by_name = |class: &str| json!({ "class": class, "label": { "path": "nom" } });
     let action = |id: &str| json!([ { "_type_": "Item", "action": id } ]);
-    let mut app = json!({ "formatVersion": "0.68", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.69", "id": "r", "name": "R",
         "styles": {}, "icons": { "items": [] }, "channels": [ { "id": "c" } ],
         "actions": { "items": [
             { "_type_": "Create", "id": "creer", "owner": "Capteur", "reference": "mesures", "label": "a" },

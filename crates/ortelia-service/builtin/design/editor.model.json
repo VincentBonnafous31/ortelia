@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.12",
+  "formatVersion": "0.13",
   "imports": [
     {
       "model": "ortelia:metamodel"
@@ -59,7 +59,8 @@
             { "name": "temperature" },
             { "name": "duration" },
             { "name": "area" },
-            { "name": "speed" }
+            { "name": "speed" },
+            { "name": "coordinate" }
           ]
         }
       ]

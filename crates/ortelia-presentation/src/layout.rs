@@ -54,6 +54,14 @@ impl WindowLayout {
         self.root.iter().flat_map(LayoutNode::forms)
     }
 
+    /// The forms of the views, to change them.
+    pub(crate) fn forms_mut(&mut self) -> impl Iterator<Item = &mut FormView> {
+        (self.views_mut().into_iter()).filter_map(|view| match &mut view.content {
+            ViewContent::Form(form) => Some(&mut **form),
+            _ => None,
+        })
+    }
+
     pub(crate) fn views_mut(&mut self) -> Vec<&mut ViewNode> {
         (self.root.as_mut()).map_or_else(Vec::new, LayoutNode::views_mut)
     }

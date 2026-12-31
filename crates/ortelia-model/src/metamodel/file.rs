@@ -1,4 +1,4 @@
-//! The model file format (`*.model.json`, format 0.12), as read by serde.
+//! The model file format (`*.model.json`, format 0.13), as read by serde.
 //!
 //! These structs mirror the file one to one; `compile.rs` turns them into a [`Model`].
 //! `deny_unknown_fields` rejects a misspelt key (serde_json's error then names the key, with its
@@ -193,6 +193,10 @@ pub struct DataTypeDef {
     /// The unit of the attributes of this type which do not declare their own.
     #[serde(default)]
     pub unit: Option<String>,
+    /// The values are latitudes or longitudes: decimal numbers (`baseType` `Float`) in `deg` or in
+    /// `rad`. They may be shown in degrees, minutes and seconds, and change of unit together.
+    #[serde(default)]
+    pub coordinate: Option<Coordinate>,
     #[serde(default)]
     pub pattern: Option<String>,
     #[serde(default)]
@@ -203,6 +207,17 @@ pub struct DataTypeDef {
     pub min_length: Option<i64>,
     #[serde(default)]
     pub max_length: Option<i64>,
+}
+
+/// What a geographic coordinate tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum Coordinate {
+    /// From the equator, positive to the north.
+    Latitude,
+    /// From the reference meridian, positive to the east.
+    Longitude,
 }
 
 /// A rule that the objects of the class, and of its subclasses, must respect.

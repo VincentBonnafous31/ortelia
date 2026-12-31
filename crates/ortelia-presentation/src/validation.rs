@@ -26,7 +26,7 @@ use ortelia_model::validation::{
 use ortelia_service::app::AppContext;
 
 use crate::configuration::{self, ConfigurationState};
-use crate::format;
+use crate::format::{self, Conventions};
 use crate::images::ImageFiles;
 use crate::label_sync;
 use crate::labels::LabelLookup;
@@ -392,11 +392,9 @@ pub(crate) fn user_message<'n>(
         let name = lookup.unit_from(feature).and_then(unit);
         lookup.bound_unit(feature, name)
     });
-    let shown = shown.unwrap_or_default();
-    let bound = (shown.conversion).map_or(bound, |conversion| {
-        format::quoted_bound(conversion, bound, is_max)
-    });
-    bound_message(bound, is_max, shown.symbol)
+    let conventions = Conventions::of(lookup.lang());
+    let bound = format::quoted_bound(shown.unwrap_or_default(), bound, is_max, conventions);
+    bound_message(&bound, is_max)
 }
 
 /// The line of `problem` in the banner of a form: the label of its property, if it has one,

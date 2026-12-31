@@ -18,7 +18,7 @@ use crate::{Align, AppState, CellView, TreeDetail};
 const FORM: &str = "fiche";
 const TABLE: &str = "table";
 
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
   "enums": [ { "name": "State", "literals": [ { "name": "NEW" }, { "name": "OLD" } ] } ],
   "classes": [
     { "name": "Root", "references": [
@@ -63,7 +63,7 @@ fn application(columns: Json, edit: impl FnOnce(&mut Json)) -> (TempDir, AppStat
 /// The same application, on another model and other data.
 fn opened(model: &str, data: &Json, edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     let view = |id: &str, widget: Json| json!({ "_type_": "View", "id": id, "widget": widget });
-    let mut app = json!({ "formatVersion": "0.68", "id": "t", "name": "T", "styles": {},
+    let mut app = json!({ "formatVersion": "0.69", "id": "t", "name": "T", "styles": {},
         "icons": { "items": [ { "id": "alerte", "file": "alerte.svg" } ] }, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "t.model.json", "root": "Root" },
@@ -274,7 +274,7 @@ fn date_in_the_format_of_the_form() {
 /// as in a view. A content in columns has the alignment of its values.
 #[test]
 fn columns_of_several_classes() {
-    let model = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 },
             { "name": "people", "type": "Person", "upperBound": -1 } ] },
         { "name": "Item", "abstract": true, "attributes": [
