@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.70",
+  "formatVersion": "0.71",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1769,6 +1769,12 @@
       { "_type_": "ElementLabel", "element": "Chart.gaps", "texts": [
           { "lang": "fr", "text": "Lacunes" },
           { "lang": "en", "text": "Gaps" } ] },
+      { "_type_": "ElementLabel", "element": "Chart.followSelection", "texts": [
+          { "lang": "fr", "text": "Suivre la sélection" },
+          { "lang": "en", "text": "Follow the selection" } ] },
+      { "_type_": "ElementLabel", "element": "Chart.send", "texts": [
+          { "lang": "fr", "text": "Canal envoyé" },
+          { "lang": "en", "text": "Channel sent" } ] },
       { "_type_": "ElementLabel", "element": "Chart.receive", "texts": [
           { "lang": "fr", "text": "Canaux reçus" },
           { "lang": "en", "text": "Channels received" } ] },
@@ -3048,6 +3054,8 @@
               { "label": "onglet-donnees", "elements": [
                   { "_type_": "Field", "path": "from" },
                   { "_type_": "Field", "path": "data" },
+                  { "_type_": "Field", "path": "followSelection" },
+                  { "_type_": "Field", "path": "send" },
                   { "_type_": "Field", "path": "receive" }
                 ] },
               { "label": "onglet-series", "elements": [

@@ -571,6 +571,8 @@ pub struct CheckedChartView {
     /// The lines: one for now.
     pub series: Vec<CheckedSeries>,
     pub gaps: Vec<CheckedGap>,
+    /// The button "Follow selection", if it has one: `true` if it is active at first.
+    pub follow_selection: Option<bool>,
 }
 
 /// A line of a chart.

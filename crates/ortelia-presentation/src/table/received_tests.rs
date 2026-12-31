@@ -36,7 +36,7 @@ fn open(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     };
     let by_name = |class: &str| json!({ "class": class, "label": { "path": "nom" } });
     let action = |id: &str| json!([ { "_type_": "Item", "action": id } ]);
-    let mut app = json!({ "formatVersion": "0.70", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.71", "id": "r", "name": "R",
         "styles": {}, "icons": { "items": [] }, "channels": [ { "id": "c" } ],
         "actions": { "items": [
             { "_type_": "Create", "id": "creer", "owner": "Capteur", "reference": "mesures", "label": "a" },
@@ -143,6 +143,67 @@ fn objects_of_two_lists() {
     click_tree(&mut state, "a1", true, false);
     assert_eq!(rows(&state, "mesures"), ["a1", "a2", "a3"]);
     assert_eq!(selected_names(&state, "mesures"), ["a1"]);
+}
+
+/// Scenario "Sélection vidée": the list stays, and no tab comes to the front.
+#[test]
+fn selection_emptied() {
+    let (_dir, mut state) = open(|app| {
+        let views = app["window"]["content"]["children"].as_array_mut();
+        let views = views.expect("the views");
+        let others = views.pop();
+        let stations = json!({ "_type_": "View", "id": "stations", "widget": {
+            "_type_": "Table", "data": "/stations" } });
+        views.push(
+            json!({ "_type_": "TabStack", "id": "pile", "followSelection": true,
+            "children": [ stations, others ] }),
+        );
+    });
+    let show = |state: &mut AppState, tab: &str| {
+        let (stack, tab) = ("pile".into(), tab.into());
+        state.dispatch(Intent::ShowTab { stack, tab });
+        state.prepare();
+    };
+    choose(&mut state, "T1");
+    click(&mut state, "mesures", "a2");
+    show(&mut state, "stations");
+    click_with(&mut state, "mesures", "a2", true, false);
+    let stack = layout(&state).tab_stack("pile").expect("the stack");
+    assert_eq!(stack.current(), 0);
+    show(&mut state, "autres");
+    for id in ["mesures", "autres"] {
+        assert_eq!(rows(&state, id), ["a1", "a2", "a3"]);
+        assert!(selected_names(&state, id).is_empty());
+    }
+}
+
+/// Scenario "Sélection vidée ailleurs": the tree shows no list of a sensor.
+#[test]
+fn selection_emptied_in_the_tree() {
+    let (_dir, mut state) = open(|_| ());
+    choose(&mut state, "T1");
+    click_tree(&mut state, "T1", true, false);
+    assert!(rows(&state, "mesures").is_empty());
+}
+
+/// Scenario "Sélection vidée dans une liste rassemblée": the table of the station gathers the list
+/// of the sensor; not the contrary.
+#[test]
+fn selection_emptied_in_a_part() {
+    let (_dir, mut state) = open(|app| {
+        let others = widget_of(app, "autres");
+        (others["from"], others["data"]) = (json!("Station"), json!("/capteurs/mesures"));
+        others["send"] = json!("c");
+    });
+    choose(&mut state, "T1");
+    for (sender, kept) in [("mesures", 3), ("autres", 0)] {
+        click(&mut state, sender, "a2");
+        state.prepare();
+        click_with(&mut state, sender, "a2", true, false);
+        state.prepare();
+        let other = ["autres", "mesures"][usize::from(sender == "autres")];
+        assert_eq!(rows(&state, other).len(), kept, "{sender}");
+    }
 }
 
 /// Scenario "Tri gardé".

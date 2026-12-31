@@ -31,10 +31,10 @@ const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "r", "
     { "name": "Lacune", "superClass": "Mesure", "attributes": [
         { "name": "fin", "type": "DateTime" } ] } ] } ] }"#;
 
-const HOUR: f64 = 3600.0;
+pub(crate) const HOUR: f64 = 3600.0;
 
 /// The instant `time` (`08:30`) of the day of the tests.
-fn at(time: &str) -> f64 {
+pub(crate) fn at(time: &str) -> f64 {
     let text = format!("2026-12-31T{time}:00Z");
     let instant: jiff::Timestamp = text.parse().expect("an instant");
     instant.as_second() as f64
@@ -69,7 +69,7 @@ pub(crate) fn open_with(sensors: &[Json], edit: impl FnOnce(&mut Json)) -> (Temp
         json!({ "_type_": "ElementLabel", "element": element,
                 "texts": [ { "lang": "fr", "text": text } ] })
     };
-    let mut app = json!({ "formatVersion": "0.70", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.71", "id": "r", "name": "R",
         "styles": {}, "icons": {}, "actions": {}, "channels": [ { "id": "c" } ],
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             label("Releve.valeur", "Valeur"), label("Releve.altitude", "Altitude") ] },
@@ -122,7 +122,7 @@ pub(crate) fn chart(state: &AppState) -> ChartRef<'_> {
 }
 
 /// The widget of the chart.
-fn widget(state: &AppState) -> &ChartView {
+pub(crate) fn widget(state: &AppState) -> &ChartView {
     let app = state.app.as_ref().expect("the application");
     match &app.layout.view("courbe").expect("the view").content {
         ViewContent::Chart(chart) => chart,
@@ -135,7 +135,7 @@ pub(crate) fn plot(state: &AppState) -> Plot {
     chart(state).plot(800.0, 400.0).expect("measurements")
 }
 
-fn send(state: &mut AppState, intent: ChartIntent) {
+pub(crate) fn send(state: &mut AppState, intent: ChartIntent) {
     state.dispatch(Intent::chart("courbe", intent));
     state.prepare();
 }
@@ -153,7 +153,7 @@ pub(crate) fn runs(state: &AppState) -> Vec<Vec<(f64, f64)>> {
 }
 
 /// The bounds of the period shown, in hours of the day, without the margins of the axis.
-fn period(state: &AppState) -> (f64, f64) {
+pub(crate) fn period(state: &AppState) -> (f64, f64) {
     let chart = widget(state);
     let shown = chart.shown().expect("measurements");
     let hour = |time| (time - at("00:00")) / HOUR;
@@ -161,7 +161,7 @@ fn period(state: &AppState) -> (f64, f64) {
 }
 
 /// Sets the attribute `name` of the measurement `measurement`, called by its name.
-fn set(state: &mut AppState, measurement: &str, name: &str, value: Value<'_>) {
+pub(crate) fn set(state: &mut AppState, measurement: &str, name: &str, value: Value<'_>) {
     let row = row_of(state, "mesures", measurement);
     let obj = table_view(state, "mesures")
         .object(row)

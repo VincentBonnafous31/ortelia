@@ -437,13 +437,13 @@ impl TableView {
     fn forget_removed(&mut self, store: &Store) -> Option<Event> {
         let path = &self.path;
         let changed = (self.selection).retain_alive(&|obj| path.holds(store, obj));
-        changed.then(|| self.selection_event())
+        changed.then(|| self.selection_event(store))
     }
 
     /// Applies an intent of the user interface; nothing for a change that the options of the table
     /// do not allow. The indexes follow at the next `prepare`. The event of the new selection, if
     /// the intent changed it.
-    pub fn apply(&mut self, intent: TableIntent) -> Option<Event> {
+    pub(crate) fn apply(&mut self, intent: TableIntent, store: &Store) -> Option<Event> {
         // The rows shown, borrowed apart from the selection, which changes.
         let rows = TableRows {
             base: &self.base,
@@ -516,7 +516,7 @@ impl TableView {
                 false
             }
         };
-        changed.then(|| self.selection_event())
+        changed.then(|| self.selection_event(store))
     }
 
     /// The columns shown, in their order.
@@ -591,19 +591,8 @@ impl TableView {
 
     /// The event of the selection: its objects in the order of the list of the document, which
     /// depends neither on the sort nor on the filter. In O(n), once per change.
-    pub(crate) fn selection_event(&self) -> Event {
-        let selected = self.selection.selected();
-        // One object or none, the common case (click, arrow): no walk of the list to order them.
-        if selected.len() <= 1 {
-            return Event::select(selected.iter().copied().collect());
-        }
-        Event::select(
-            self.base
-                .iter()
-                .copied()
-                .filter(|obj| selected.contains(obj))
-                .collect(),
-        )
+    pub(crate) fn selection_event(&self, store: &Store) -> Event {
+        self.selection.event(|| self.path.gather(store))
     }
 
     /// Applies an event received from another widget: a table whose list is that of an object
@@ -626,7 +615,7 @@ impl TableView {
             .copied()
             .filter(|&obj| self.path.holds(store, obj))
             .collect();
-        let shows = !objects.is_empty() || (self.path.is_received() && self.shows_list());
+        let shows = !objects.is_empty() || (self.path.is_given_by(event) && self.shows_list());
         if self.follow == Some(true) {
             self.selection.replace_and_reveal(objects);
         } else {
@@ -649,6 +638,11 @@ impl TableView {
             TableList::Only(list) => list.is_some(),
             TableList::OfSelection => self.path.has_origin(),
         }
+    }
+
+    /// The object received whose list the table shows, if it shows one.
+    pub(crate) fn list_of(&self) -> Option<ObjectId> {
+        self.path.start()
     }
 
     /// `true` if the list is that of an object received, and none gave one.

@@ -418,7 +418,7 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
                     self.intents.extend(form::draw_form_view(ui, form, texts));
                 }
                 Some(ViewRef::Chart(chart)) => {
-                    let drawn = chart::draw_chart_view(ui, view, chart);
+                    let drawn = chart::draw_chart_view(ui, view, chart, texts);
                     let addressed = drawn.into_iter().map(|i| Intent::chart(view, i));
                     self.intents.extend(addressed);
                 }

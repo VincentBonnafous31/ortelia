@@ -11,6 +11,7 @@ fn state(order: SortOrder) -> SessionFile {
     SessionFile {
         sources: Vec::new(),
         trees: Vec::new(),
+        charts: Vec::new(),
         units: Vec::new(),
         design: None,
         format_version: FORMAT_VERSION.to_owned(),

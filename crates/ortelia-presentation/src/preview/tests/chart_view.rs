@@ -11,12 +11,12 @@ use super::*;
 use crate::chart::tests::{chart, choose as select, gap, open_with, plot, reading, runs, sensor};
 use crate::chooser::ChooserIntent;
 use crate::chooser::tests::{apply_intent, row_at, rows};
-use crate::test_support::{show_tab, widget_of};
+use crate::test_support::{click_with, selected_names, show_tab, widget_of};
 use crate::tests::config_paths::{
     At, add as add_row, applied, choose_row, design, link, no_problem, open, text, texts,
 };
 use crate::tests::model_editor::{FORM, rename, select as select_node, unfold};
-use crate::{ChartIntent, ViewConfigIntent, ViewKind};
+use crate::{ChartIntent, ViewButton, ViewConfigIntent, ViewKind};
 
 const VIEW: &str = "courbe";
 
@@ -56,10 +56,11 @@ fn written() -> Json {
     json!({ "_type_": "Chart", "from": "Capteur", "data": "/mesures",
         "series": [ { "class": "Releve", "x": "instant", "y": "valeur" } ],
         "gaps": [ { "class": "Lacune", "start": "instant", "end": "fin" } ],
-        "receive": ["c"] })
+        "send": "c", "receive": ["c"] })
 }
 
-/// Scenarios "Réseau de stations météo", "Courbe des mesures" and "Lacunes des mesures".
+/// Scenarios "Réseau de stations météo", "Courbe des mesures", "Lacunes des mesures" and "Courbe
+/// partagée".
 #[test]
 fn chart_of_the_measurements() {
     let (_dir, mut state) = network_without_chart();
@@ -71,7 +72,9 @@ fn chart_of_the_measurements() {
     let labels: Vec<&str> = data.choices.iter().map(|c| c.label.as_str()).collect();
     assert_eq!(labels, ["Capteur de la sélection : /mesures (Mesure)"]);
     assert_eq!(data.selected, data.choices[0].value);
-    assert!(shown.buttons.is_empty() && shown.actions.is_empty());
+    let buttons: Vec<ViewButton> = shown.buttons.iter().map(|b| b.button).collect();
+    assert_eq!(buttons, [ViewButton::Follow]);
+    assert!(shown.actions.is_empty());
     assert!(shown.file.is_none() && shown.lost.is_empty());
     apply(&mut state, VIEW);
     assert_eq!(widget(&state, VIEW), written());
@@ -84,6 +87,28 @@ fn chart_of_the_measurements() {
     flip(&mut state, VIEW);
     assert!(!state.view_config(VIEW).expect("turned over").can_apply);
     assert!(settings(&state, VIEW).lost.is_empty());
+}
+
+/// Scenario "Suivi coché"; then the chart made a table loses its button.
+#[test]
+fn chart_that_follows() {
+    let (_dir, mut state) = network(|_| ());
+    select(&mut state, "T1");
+    assert_eq!(chart(&state).follow(), None);
+    flip(&mut state, VIEW);
+    let follow = ViewConfigIntent::Button {
+        button: ViewButton::Follow,
+        is_checked: true,
+    };
+    send(&mut state, VIEW, follow);
+    apply(&mut state, VIEW);
+    assert_eq!(widget(&state, VIEW)["followSelection"], json!(true));
+    assert_eq!(chart(&state).follow(), Some(true));
+
+    flip(&mut state, VIEW);
+    choose(&mut state, VIEW, ViewKind::Table);
+    let lost = &settings(&state, VIEW).lost;
+    assert!(lost[0].contains("suivi de la sélection"), "{lost:?}");
 }
 
 /// Without selection to follow, the chart has no list.
@@ -170,6 +195,85 @@ fn chart_carried() {
     state.prepare();
     assert_eq!(chart(&state).period(), period);
     assert_eq!(runs(&state).len(), 2);
+}
+
+/// The measurements selected stay so when the configuration changes, and the period does not move.
+#[test]
+fn selection_carried() {
+    let (_dir, mut state) = network(|app| {
+        let chart = widget_of(app, VIEW);
+        chart["send"] = json!("c");
+        chart["followSelection"] = json!(true);
+    });
+    select(&mut state, "T1");
+    let from = plot(&state).lines[0][0][0];
+    let (toggle, range) = (false, false);
+    let click = ChartIntent::Click {
+        at: from,
+        toggle,
+        range,
+    };
+    state.dispatch(Intent::chart(VIEW, click));
+    state.prepare();
+    let selected = plot(&state).selected;
+    assert_eq!(selected.points, [[from, 1.0]]);
+    // Another period than the one that shows the selection.
+    let end = Intent::chart(VIEW, ChartIntent::Move { by: 1e6 });
+    let zoom = ChartIntent::Zoom {
+        around: from,
+        factor: 4.0,
+    };
+    state.dispatch(Intent::chart(VIEW, zoom));
+    state.dispatch(end);
+    state.prepare();
+    let period = chart(&state).period();
+    configure(&mut state, |json| json["name"] = json!("Autre"));
+    state.prepare();
+    assert_eq!(chart(&state).period(), period);
+    state.dispatch(Intent::chart(VIEW, ChartIntent::ShowAll));
+    state.prepare();
+    assert_eq!(plot(&state).selected, selected);
+}
+
+/// A view just added shows the list of the sensor whose measurements, several, are selected in the
+/// only view that has a selection: a chart, or a table.
+#[test]
+fn view_added_beside_a_selection() {
+    let table = json!({ "_type_": "Table", "from": "Capteur", "data": "/mesures", "send": "c",
+        "receive": ["c"] });
+    let empty = json!({ "_type_": "Empty" });
+    for (sender, added) in [(VIEW, "mesures"), ("mesures", VIEW)] {
+        let widget_for = |id: &str| if id == VIEW { written() } else { table.clone() };
+        let (_dir, mut state) = network(|app| {
+            *widget_of(app, sender) = widget_for(sender);
+            *widget_of(app, added) = empty.clone();
+        });
+        select(&mut state, "T1");
+        if sender == VIEW {
+            for (at, toggle) in [("08:00", false), ("09:00", true)] {
+                let (at, range) = (crate::chart::tests::at(at), false);
+                let click = ChartIntent::Click { at, toggle, range };
+                state.dispatch(Intent::chart(VIEW, click));
+            }
+        } else {
+            click_with(&mut state, sender, "08:00", false, false);
+            click_with(&mut state, sender, "09:00", true, false);
+        }
+        state.prepare();
+        // The tree, whose sensor is no longer what is selected, is not asked.
+        configure(&mut state, |json| {
+            *widget_of(json, "arbre") = json!({ "_type_": "Empty" });
+            *widget_of(json, added) = widget_for(added);
+        });
+        assert_eq!(reasons(&mut state), [""; 0]);
+        state.prepare();
+        if added == VIEW {
+            assert_eq!(runs(&state).len(), 2);
+            assert_eq!(plot(&state).selected.points.len(), 2);
+        } else {
+            assert_eq!(selected_names(&state, added), ["08:00", "09:00"]);
+        }
+    }
 }
 
 /// The points placed by another date: all of them, and not the period chosen among the instants.

@@ -31,6 +31,9 @@ pub enum EventKind {
 pub struct Event {
     pub kind: EventKind,
     pub objects: Vec<ObjectId>,
+    /// The object received whose list the sender shows, if it shows one: without object selected,
+    /// the views of the same list keep it. Set when the event is delivered.
+    pub(crate) list_of: Option<ObjectId>,
 }
 
 impl Event {
@@ -39,6 +42,7 @@ impl Event {
         Event {
             kind: EventKind::Select,
             objects,
+            list_of: None,
         }
     }
 }
@@ -123,6 +127,11 @@ pub(crate) fn deliver<'a>(
         objects = event.objects.len(),
         "event sent"
     );
+    let sender = source.and_then(|source| layout.view(source));
+    let event = &Event {
+        list_of: sender.and_then(ViewNode::list_of),
+        ..event.clone()
+    };
     let mut showing = Vec::new();
     for receiver in &channel.receivers {
         if Some(receiver.as_str()) == source {

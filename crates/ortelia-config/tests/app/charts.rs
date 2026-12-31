@@ -15,7 +15,7 @@ fn chart_errors(widget: &str) -> Vec<(String, String)> {
 
 fn chart_app(widget: &str) -> AppFile {
     let text = format!(
-        r#"{{ "formatVersion": "0.70", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}},
+        r#"{{ "formatVersion": "0.71", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}},
              "styles": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "channels": [ {{ "id": "c" }} ], "model": {{ "file": "m.model.json", "root": "Reseau" }},
              "window": {{ "content": {{ "_type_": "View", "id": "courbe", "widget": {widget} }} }} }}"#
@@ -81,7 +81,40 @@ fn chart_of_the_measurements() {
     assert_eq!(chart_errors(&without_gaps), []);
 }
 
-/// Scenarios "Courbe sans données" and "Courbe qui envoie", and a series without value.
+/// Scenarios "Courbe qui envoie", "Canal inconnu", "Courbe qui suit la sélection" and "Courbe qui
+/// suit sans canal reçu".
+#[test]
+fn channels_of_a_chart() {
+    let whole = chart(SERIES, GAP);
+    let with = |keys: &str| whole.replace(r#""data""#, &format!(r#"{keys}, "data""#));
+    let both = with(r#""send": "c", "followSelection": true"#);
+    let checked = chart_app(&both).check(&network_model()).expect("check");
+    let [CheckedView::Chart(view)] = &checked.window.views()[..] else {
+        panic!("a chart");
+    };
+    assert_eq!(view.follow_selection, Some(true));
+    let [channel] = &checked.channels[..] else {
+        panic!("a channel");
+    };
+    assert_eq!(channel.senders, ["courbe"]);
+    assert_eq!(channel.receivers, ["courbe"]);
+
+    let errors = chart_errors(&with(r#""send": "autre""#));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let message = &errors[0].1;
+    assert!(message.contains("courbe") && message.contains("autre"));
+    // From the root: `followSelection` alone needs a channel.
+    let deaf = with(r#""followSelection": false"#)
+        .replace(r#""receive": ["c"],"#, "")
+        .replace(r#""from": "Capteur", "#, "")
+        .replace("/mesures", "/stations");
+    let errors = chart_errors(&deaf);
+    let follow = (errors.iter()).find(|(at, _)| at.ends_with(".followSelection"));
+    let (_, message) = follow.expect("an error of the button");
+    assert!(message.contains("courbe") && message.contains("followSelection"));
+}
+
+/// Scenario "Courbe sans données", and a series without value.
 #[test]
 fn keys_of_a_chart() {
     let refused = |widget: &str, key: &str| {
@@ -92,10 +125,6 @@ fn keys_of_a_chart() {
     };
     let whole = chart(SERIES, GAP);
     refused(&whole.replace(r#""data": "/mesures", "#, ""), "data");
-    refused(
-        &whole.replace(r#""receive""#, r#""send": "c", "receive""#),
-        "send",
-    );
     refused(&whole.replace(r#", "y": "valeur""#, ""), "y");
 }
 

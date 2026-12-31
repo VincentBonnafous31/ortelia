@@ -79,7 +79,7 @@ pub(super) fn apply(
     context: &AppContext,
     intent: TableIntent,
 ) -> Option<Event> {
-    let event = table.apply(intent);
+    let event = table.apply(intent, context.document().store());
     table.prepare(context.document());
     event
 }
@@ -202,7 +202,7 @@ fn inherited_app(presentations: &str, labels: &str) -> (Model, CheckedApp) {
     let model =
         Model::compile(&[ModelFile::parse(INHERITED_MODEL).expect("parse")]).expect("compile");
     let text = format!(
-        r#"{{ "formatVersion": "0.70", "id": "a", "name": "A", "icons": {{}}, "styles": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.71", "id": "a", "name": "A", "icons": {{}}, "styles": {{}}, "actions": {{}},
              "labels": {{ "languages": [{{ "code": "fr" }}], "items": {labels} }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {{ "items": {presentations} }},

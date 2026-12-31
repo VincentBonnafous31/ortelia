@@ -6,9 +6,11 @@
 //! graduations and the bounds of the axes for the place that the chart has, and
 //! [`ChartRef::reading`] the measurement under the pointer. The interface only draws them.
 //!
+//! The selection (module `selection`) is that of a table whose rows would be the measurements and
+//! the gaps, in the order of time.
+//!
 //! The instants are numbers of seconds since 1970, in UTC, exact to a microsecond.
 
-use std::collections::HashSet;
 use std::ops::Range;
 
 use jiff::Timestamp;
@@ -24,6 +26,7 @@ use crate::broker::Event;
 use crate::format::{Conventions, ValueFormat, converted_number};
 use crate::labels::{LabelLookup, with_unit};
 use crate::list_path::ListPath;
+use crate::selection::{RowSelection, VisibleRows};
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::units::{Symbols, UnitSource};
 
@@ -38,6 +41,17 @@ const VALUE_ROOM: f32 = 36.0;
 
 /// The room of a marker, in points: below it, the measurements are a line without markers.
 const MARKER_ROOM: f32 = 14.0;
+
+/// The room of the ring of a measurement selected, in points: one ring for all those of the same
+/// square of this side.
+const RING_ROOM: f32 = 8.0;
+
+/// The most rings drawn: beyond, they overlap and hide the line; thousands of them would take more
+/// time to draw than all the rest.
+const MAX_RINGS: usize = 30;
+
+/// The room of a measurement that no line joins, in points, as for a ring.
+const SPOT_ROOM: f32 = 2.0;
 
 /// The shortest period shown, in seconds.
 const SHORTEST: f64 = 1.0;
@@ -56,6 +70,12 @@ pub enum ChartIntent {
     Move { by: f64 },
     /// Shows every measurement: a double click.
     ShowAll,
+    /// A click at the instant `at`, on what [`ChartRef::reading`] tells there; `toggle` for
+    /// Ctrl+click, which adds or removes it, `range` for Shift+click, which selects all that is
+    /// between the last click and this one. With both, `range` wins.
+    Click { at: f64, toggle: bool, range: bool },
+    /// A click on the button "Follow selection".
+    ToggleFollow,
 }
 
 /// An interval of an axis.
@@ -77,6 +97,11 @@ impl Interval {
     /// The least one that contains both.
     fn with(self, other: Interval) -> Interval {
         Interval::new(self.from.min(other.from), self.to.max(other.to))
+    }
+
+    /// The same length, `by` later.
+    fn moved(self, by: f64) -> Interval {
+        Interval::new(self.from + by, self.to + by)
     }
 
     /// Longer by `margin` on each side.
@@ -106,6 +131,23 @@ struct Point {
     object: ObjectId,
 }
 
+/// An object that has an instant and no value, where the line stops: a measurement without value,
+/// or a gap.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Blank {
+    time: f64,
+    /// The end of a gap, if it is known.
+    end: Option<f64>,
+    object: ObjectId,
+}
+
+impl Blank {
+    /// The band of a gap whose end is known.
+    fn band(&self) -> Option<Interval> {
+        Some(Interval::new(self.time, self.end?))
+    }
+}
+
 /// What a chart draws of its list.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Curve {
@@ -113,13 +155,48 @@ struct Curve {
     points: Vec<Point>,
     /// The points that lines join, in order: each one belongs to a run, alone or not.
     runs: Vec<Range<usize>>,
-    /// The gaps whose end is known, in the order of their beginnings.
-    gaps: Vec<Interval>,
-    /// From the first measurement or gap to the last one; `None` without measurement.
+    /// In the order of time.
+    blanks: Vec<Blank>,
+    /// From the first point or blank to the last one; `None` without point.
     extent: Option<Interval>,
     /// The symbol of the unit of the axis, and the conversion of the values to it.
     unit: Option<String>,
     conversion: Option<Conversion>,
+}
+
+impl Curve {
+    /// The objects with their instants: the points, then the blanks.
+    fn dated(&self) -> impl Iterator<Item = (f64, ObjectId)> + '_ {
+        let points = self.points.iter().map(|point| (point.time, point.object));
+        points.chain((self.blanks.iter()).map(|blank| (blank.time, blank.object)))
+    }
+}
+
+/// What the pointer shows of a chart.
+enum Pointed {
+    Point(Point),
+    /// A gap, with its band.
+    Gap(Interval, ObjectId),
+}
+
+/// The objects of a chart in the order of time: its rows, for the selection.
+struct TimeRows(Vec<ObjectId>);
+
+impl VisibleRows for TimeRows {
+    fn object_at(&self, row: usize) -> Option<ObjectId> {
+        self.0.get(row).copied()
+    }
+
+    fn row_of(&self, obj: ObjectId) -> Option<usize> {
+        self.0.iter().position(|&other| other == obj)
+    }
+}
+
+/// What is selected of a curve: the ranks of its points and of its blanks, in order.
+#[derive(Debug)]
+struct Marked {
+    points: Vec<usize>,
+    blanks: Vec<usize>,
 }
 
 /// The state of a chart view.
@@ -146,6 +223,16 @@ pub struct ChartView {
 
     /// The period that the user chose; `None`: all of them.
     period: Option<Interval>,
+
+    selection: RowSelection,
+    /// The revision for which the selection was last freed from the objects removed.
+    checked: Option<u64>,
+    /// The button "Follow selection"; `None` without the button.
+    follow: Option<bool>,
+    /// The moves of the current row of the selection that the period followed.
+    revealed: u64,
+    /// What is selected of `curve`; `None` once one of them changed.
+    marked: Option<Marked>,
 
     /// The one of `curve`.
     revision: Option<u64>,
@@ -185,6 +272,11 @@ impl ChartView {
             symbols: Symbols::default(),
             units: None,
             period: None,
+            selection: RowSelection::default(),
+            checked: None,
+            follow: view.follow_selection,
+            revealed: 0,
+            marked: None,
             revision: None,
             curve: Curve::default(),
             #[cfg(test)]
@@ -220,28 +312,76 @@ impl ChartView {
     }
 
     /// Brings the chart up to date with the document; hidden by a tab, only the object that it
-    /// starts from.
-    pub(crate) fn prepare(&mut self, document: &Document, is_shown: bool) {
-        self.path.locate(document.store());
+    /// starts from and its selection. The event of the new selection, if objects removed left it.
+    pub(crate) fn prepare(&mut self, document: &Document, is_shown: bool) -> Option<Event> {
+        let store = document.store();
+        self.path.locate(store);
         let revision = Some(document.revision());
-        if is_shown && self.revision != revision {
-            self.curve = self.computed(document.store());
+        let mut event = None;
+        if self.checked != revision {
+            self.checked = revision;
+            let path = &self.path;
+            if (self.selection).retain_alive(&|obj| path.holds(store, obj)) {
+                event = Some(self.selection_event(store));
+            }
+        }
+        if !is_shown {
+            return event;
+        }
+        if self.revision != revision {
+            self.curve = self.computed(store);
             self.revision = revision;
+            self.marked = None;
             #[cfg(test)]
             {
                 self.computations += 1;
             }
         }
+        if self.marked.is_none() {
+            self.marked = Some(self.marks());
+        }
+        self.follow_current();
+        event
     }
 
-    /// The points of the list, the runs that they make and the gaps.
+    /// Finds what is selected of the curve.
+    fn marks(&self) -> Marked {
+        let Curve { points, blanks, .. } = &self.curve;
+        Marked {
+            points: (0..points.len())
+                .filter(|&rank| self.selection.contains(points[rank].object))
+                .collect(),
+            blanks: (0..blanks.len())
+                .filter(|&rank| self.selection.contains(blanks[rank].object))
+                .collect(),
+        }
+    }
+
+    /// Moves the period just enough to show the instant of the current row of the selection, once
+    /// for each time that the selection asks to show it.
+    fn follow_current(&mut self) {
+        let moves = self.selection.cursor_moves();
+        if moves == self.revealed {
+            return;
+        }
+        self.revealed = moves;
+        let Some(cursor) = self.selection.cursor() else {
+            return;
+        };
+        let time = (self.curve.dated()).find_map(|(time, obj)| (obj == cursor).then_some(time));
+        if let Some(time) = time {
+            self.show(|shown| {
+                shown.moved((time - shown.from).min(0.0) + (time - shown.to).max(0.0))
+            });
+        }
+    }
+
+    /// The points of the list, the runs that they make and what interrupts them.
     fn computed(&self, store: &Store) -> Curve {
         let model = store.model();
         let CheckedSeries { class, x, y } = self.series;
         let mut measured: Vec<(f64, ObjectId)> = Vec::new();
-        // The instants after which the line stops.
-        let mut breaks: Vec<f64> = Vec::new();
-        let mut gaps: Vec<Interval> = Vec::new();
+        let mut blanks: Vec<Blank> = Vec::new();
         for obj in self.path.gather(store) {
             let of = store.class_of(obj);
             if model.is_subclass_of(of, class)
@@ -256,12 +396,12 @@ impl ChartView {
             if let Some(gap) = declared
                 && let Some(start) = seconds(store.get(obj, gap.start))
             {
-                breaks.push(start);
                 let end = gap.end.and_then(|end| seconds(store.get(obj, end)));
-                gaps.extend(
-                    end.filter(|&end| end > start)
-                        .map(|end| Interval::new(start, end)),
-                );
+                blanks.push(Blank {
+                    time: start,
+                    end: end.filter(|&end| end > start),
+                    object: obj,
+                });
             }
         }
         // Stable: two measurements of an instant keep the order of the list.
@@ -282,32 +422,99 @@ impl ChartView {
                     value,
                     object,
                 }),
-                None => breaks.push(time),
+                None => blanks.push(Blank {
+                    time,
+                    end: None,
+                    object,
+                }),
             }
         }
-        breaks.sort_by(f64::total_cmp);
-        gaps.sort_by(|a, b| a.from.total_cmp(&b.from));
+        blanks.sort_by(|a, b| a.time.total_cmp(&b.time));
         Curve {
-            runs: runs(&points, &breaks),
-            extent: extent(&points, &gaps),
+            runs: runs(&points, &blanks),
+            extent: extent(&points, &blanks),
             points,
-            gaps,
+            blanks,
             unit: unit.suffix().map(str::to_owned),
             conversion: unit.conversion,
         }
     }
 
     /// Applies an event received from another widget: a chart whose list is that of an object
-    /// received shows that of the objects of the event, all its period again. `true` if the chart
-    /// shows the list of one of them.
+    /// received shows that of the objects of the event, all its period again; the selection becomes
+    /// those that are in the list, and the period follows the first of them if the chart follows
+    /// the selection. `true` if the chart shows one of them, or the list of one of them.
     pub(crate) fn receive(&mut self, event: &Event, store: &Store) -> bool {
         if self.path.receive(event, store) {
             self.period = None;
             self.revision = None;
             self.curve = Curve::default();
         }
-        (self.path.is_received() && self.path.holder(store).is_some())
-            || (event.objects.iter()).any(|&obj| self.path.holds(store, obj))
+        let objects: Vec<ObjectId> = (event.objects.iter().copied())
+            .filter(|&obj| self.path.holds(store, obj))
+            .collect();
+        let shows = !objects.is_empty()
+            || (self.path.is_given_by(event) && self.path.holder(store).is_some());
+        if self.follow == Some(true) {
+            self.selection.replace_and_reveal(objects);
+        } else {
+            self.selection.replace(objects);
+        }
+        self.marked = None;
+        shows
+    }
+
+    /// The period follows the current row of the selection, once: the chart was hidden when it
+    /// received it.
+    pub(crate) fn reveal_current(&mut self) {
+        self.selection.reveal_cursor();
+    }
+
+    /// The event of the selection: its objects in the order of the list of the document.
+    pub(crate) fn selection_event(&self, store: &Store) -> Event {
+        self.selection.event(|| self.path.gather(store))
+    }
+
+    /// What the pointer shows at the instant `time` of the period.
+    fn pointed(&self, time: f64) -> Option<Pointed> {
+        let Curve { points, blanks, .. } = &self.curve;
+        let gap = blanks.iter().find_map(|blank| {
+            let band = blank.band()?;
+            (band.from < time && time < band.to).then_some(Pointed::Gap(band, blank.object))
+        });
+        if gap.is_some() {
+            return gap;
+        }
+        let points = &points[points_in(points, self.axis()?)];
+        let after = points.partition_point(|point| point.time < time);
+        let near = &points[after.saturating_sub(1)..(after + 1).min(points.len())];
+        // The first one if both are as near.
+        let nearest =
+            (near.iter()).min_by(|a, b| (a.time - time).abs().total_cmp(&(b.time - time).abs()))?;
+        Some(Pointed::Point(*nearest))
+    }
+
+    /// The objects of the curve, in the order of time.
+    fn rows(&self) -> TimeRows {
+        let mut rows: Vec<(f64, ObjectId)> = self.curve.dated().collect();
+        // Two lists already in order: a merge.
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        TimeRows(rows.into_iter().map(|(_, object)| object).collect())
+    }
+
+    pub(crate) fn follow(&self) -> Option<bool> {
+        self.follow
+    }
+
+    /// Restores the state of the button "Follow selection" saved in the session state: only for a
+    /// chart that has the button.
+    pub(crate) fn restore_follow(&mut self, follow: bool) {
+        self.follow = self.follow.map(|_| follow);
+    }
+
+    /// The object received whose list the chart shows, if it shows one.
+    pub(crate) fn list_of(&self) -> Option<ObjectId> {
+        self.path.start()
     }
 
     /// `true` if the list is that of an object received, and none gave one.
@@ -315,25 +522,45 @@ impl ChartView {
         self.path.waits_for_start()
     }
 
-    pub(crate) fn apply(&mut self, intent: ChartIntent) {
-        let (Some(extent), Some(shown)) = (self.extent(), self.shown()) else {
-            return;
-        };
-        let asked = match intent {
-            ChartIntent::ShowAll => extent,
-            ChartIntent::Move { by } => Interval::new(shown.from + by, shown.to + by),
-            ChartIntent::Zoom { around, factor } => {
+    /// Applies an intent of the user interface. The event of the new selection, if the intent
+    /// changed it.
+    pub(crate) fn apply(&mut self, intent: ChartIntent, store: &Store) -> Option<Event> {
+        match intent {
+            ChartIntent::ShowAll => self.period = None,
+            ChartIntent::Move { by } => self.show(|shown| shown.moved(by)),
+            ChartIntent::Zoom { around, factor } => self.show(|shown| {
                 let length = (shown.length() / factor).max(SHORTEST);
                 let before = (around - shown.from) / shown.length() * length;
                 Interval::new(around - before, around - before + length)
+            }),
+            ChartIntent::Click { at, toggle, range } => {
+                let object = match self.pointed(at)? {
+                    Pointed::Point(point) => point.object,
+                    Pointed::Gap(_, object) => object,
+                };
+                let rows = self.rows();
+                let row = rows.row_of(object)?;
+                if self.selection.click(&rows, row, toggle, range) {
+                    self.marked = None;
+                    return Some(self.selection_event(store));
+                }
             }
-        };
-        // Neither a wrong factor nor an endless move.
-        if !(asked.from.is_finite() && asked.length() > 0.0) {
-            return;
+            ChartIntent::ToggleFollow => self.follow = self.follow.map(|active| !active),
         }
-        let asked = asked.within(extent);
-        self.period = (asked.length() < extent.length()).then_some(asked);
+        None
+    }
+
+    /// Shows the period that `asked` gives from that shown, within that of all the measurements.
+    fn show(&mut self, asked: impl FnOnce(Interval) -> Interval) {
+        let (Some(extent), Some(shown)) = (self.extent(), self.shown()) else {
+            return;
+        };
+        let asked = asked(shown);
+        // Neither a wrong factor nor an endless move.
+        if asked.from.is_finite() && asked.length() > 0.0 {
+            let asked = asked.within(extent);
+            self.period = (asked.length() < extent.length()).then_some(asked);
+        }
     }
 
     /// The period of all the measurements; `None` without measurement.
@@ -355,14 +582,16 @@ impl ChartView {
     }
 
     /// Takes the object from which the list of `old`, the chart of the view before the model or the
-    /// configuration of the application changed, starts, by the `image` of their objects in
-    /// `store`; and its period, that of the same instants of the same object.
+    /// configuration of the application changed, starts, and its selection, by the `image` of their
+    /// objects in `store`; and its period, that of the same instants of the same object.
     pub(crate) fn carry(
         &mut self,
         old: &ChartView,
         store: &Store,
         image: &dyn Fn(ObjectId) -> Option<ObjectId>,
     ) {
+        self.selection = old.selection.carried(image);
+        self.revealed = old.revealed;
         let is_same = self.path.carry(&old.path, store, image);
         self.period = (old.period).filter(|_| is_same && self.axis_names == old.axis_names);
     }
@@ -383,17 +612,18 @@ impl ChartView {
     }
 }
 
-/// From the first of `points` or of `gaps` to the last one; `None` without point.
-fn extent(points: &[Point], gaps: &[Interval]) -> Option<Interval> {
+/// From the first of `points` or of `blanks` to the last one; `None` without point.
+fn extent(points: &[Point], blanks: &[Blank]) -> Option<Interval> {
     let points = Interval::new(points.first()?.time, points.last()?.time);
-    Some(gaps.iter().fold(points, |all, &gap| all.with(gap)))
+    let blanks = (blanks.iter()).map(|b| Interval::new(b.time, b.end.unwrap_or(b.time)));
+    Some(blanks.fold(points, Interval::with))
 }
 
-/// The runs of `points` that lines join: the line stops between two points if one of `breaks`, in
+/// The runs of `points` that lines join: the line stops between two points if one of `blanks`, in
 /// order, is at the first one or after it, and before the second one.
-fn runs(points: &[Point], breaks: &[f64]) -> Vec<Range<usize>> {
+fn runs(points: &[Point], blanks: &[Blank]) -> Vec<Range<usize>> {
     let mut runs = Vec::new();
-    let mut breaks = breaks.iter().copied().peekable();
+    let mut breaks = blanks.iter().map(|blank| blank.time).peekable();
     let mut start = 0;
     for next in 1..points.len() {
         let (before, after) = (points[next - 1].time, points[next].time);
@@ -432,8 +662,22 @@ pub struct Plot {
     pub markers: Vec<[f64; 2]>,
     /// The gaps of the period.
     pub gaps: Vec<Interval>,
+    pub selected: SelectedMarks,
     pub time_ticks: Vec<Tick>,
     pub value_ticks: Vec<Tick>,
+}
+
+/// What is selected in the period shown.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SelectedMarks {
+    /// The measurements, one for each place that a ring needs.
+    pub points: Vec<[f64; 2]>,
+    /// `true` for a dot on each of them: too many for a ring.
+    pub is_crowded: bool,
+    /// The gaps whose end is known.
+    pub gaps: Vec<Interval>,
+    /// The instants of what has neither value nor end.
+    pub instants: Vec<f64>,
 }
 
 /// What a chart tells at an instant.
@@ -521,7 +765,10 @@ impl ChartRef<'_> {
     /// What to draw in `width` by `height` points; `None` without measurement.
     pub fn plot(&self, width: f32, height: f32) -> Option<Plot> {
         let Curve {
-            points, runs, gaps, ..
+            points,
+            runs,
+            blanks,
+            ..
         } = &self.chart.curve;
         let time = self.chart.axis()?;
         let visible = points_in(points, time);
@@ -545,21 +792,36 @@ impl ChartRef<'_> {
         let conventions = self.chart.values.conventions;
         let room = |size: f32, room: f32| (size / room).max(2.0) as usize;
         let place = |point: &Point| [point.time, point.value];
-        let markers = if visible.len() as f32 * MARKER_ROOM <= width {
-            points[visible].iter().map(place).collect()
-        } else {
-            let cell = |[at, value]: [f64; 2]| {
-                let share = |range: Interval, at: f64, size: f32| {
-                    ((at - range.from) / range.length() * f64::from(size) / 2.0) as i32
-                };
-                (share(time, at, width), share(values, value, height))
-            };
-            // Once for each spot of the screen, however many they are.
-            let mut spots = HashSet::new();
-            (alone.map(|at| place(&points[at])))
-                .filter(|&marker| spots.insert(cell(marker)))
-                .collect()
+        let screen = Screen {
+            time,
+            values,
+            width,
+            height,
         };
+        let markers = if visible.len() as f32 * MARKER_ROOM <= width {
+            points[visible.clone()].iter().map(place).collect()
+        } else {
+            screen.spread(alone.map(|rank| &points[rank]), SPOT_ROOM)
+        };
+        let is_shown = |band: &Interval| band.from < time.to && time.from < band.to;
+        let mut selected = SelectedMarks::default();
+        if let Some(marked) = &self.chart.marked {
+            let ranks = marked.points.iter().filter(|rank| visible.contains(rank));
+            selected.points = screen.spread(ranks.map(|&rank| &points[rank]), RING_ROOM);
+            selected.is_crowded = selected.points.len() > MAX_RINGS;
+            for blank in marked.blanks.iter().map(|&rank| &blanks[rank]) {
+                match blank.band() {
+                    Some(band) if is_shown(&band) => selected.gaps.push(band),
+                    None if time.from <= blank.time && blank.time <= time.to => {
+                        selected.instants.push(blank.time);
+                    }
+                    _ => {}
+                }
+            }
+            // Those of the same place of the screen are drawn once.
+            let least = time.length() / f64::from(width.max(1.0));
+            selected.instants.dedup_by(|b, a| *b - *a < least);
+        }
         Some(Plot {
             time,
             values,
@@ -567,9 +829,10 @@ impl ChartRef<'_> {
                 .map(|line| line.iter().map(place).collect())
                 .collect(),
             markers,
-            gaps: (gaps.iter().copied())
-                .filter(|gap| gap.from < time.to && time.from < gap.to)
+            gaps: (blanks.iter().filter_map(Blank::band))
+                .filter(is_shown)
                 .collect(),
+            selected,
             time_ticks: ticks::time_ticks(
                 time,
                 room(width, TIME_ROOM),
@@ -583,26 +846,23 @@ impl ChartRef<'_> {
     /// What the chart tells at the instant `time` of the period: the gap there, else the nearest
     /// measurement of the period; `None` if the period has none.
     pub fn reading(&self, time: f64) -> Option<Reading> {
-        let curve = &self.chart.curve;
-        let gap = (curve.gaps.iter()).find(|gap| gap.from < time && time < gap.to);
-        if let Some(&gap) = gap {
-            return Some(Reading {
+        Some(match self.chart.pointed(time)? {
+            Pointed::Gap(band, _) => Reading {
                 at: None,
                 value: self.no_value(),
-                time: self.period_text(gap),
-            });
-        }
-        let points = &curve.points[points_in(&curve.points, self.chart.axis()?)];
-        let after = points.partition_point(|point| point.time < time);
-        let near = &points[after.saturating_sub(1)..(after + 1).min(points.len())];
-        // The first one if both are as near.
-        let nearest =
-            (near.iter()).min_by(|a, b| (a.time - time).abs().total_cmp(&(b.time - time).abs()))?;
-        Some(Reading {
-            at: Some([nearest.time, nearest.value]),
-            value: self.value_text(nearest.object),
-            time: self.time_text(nearest.time),
+                time: self.period_text(band),
+            },
+            Pointed::Point(point) => Reading {
+                at: Some([point.time, point.value]),
+                value: self.value_text(point.object),
+                time: self.time_text(point.time),
+            },
         })
+    }
+
+    /// The state of the button "Follow selection", for a chart that has it.
+    pub fn follow(&self) -> Option<bool> {
+        self.chart.follow
     }
 
     /// The value of `obj` as a cell of a table writes it, always with its unit.
@@ -616,6 +876,40 @@ impl ChartRef<'_> {
         let value = self.store.get(obj, series.y);
         let values = values.converted_by(curve.conversion);
         values.text_in_unit(value, curve.unit.as_deref())
+    }
+}
+
+/// The plot on the screen: its axes, and its size in points.
+struct Screen {
+    time: Interval,
+    values: Interval,
+    width: f32,
+    height: f32,
+}
+
+impl Screen {
+    /// The places of `points`, in the order of time: one for each square of side `room`, however
+    /// many they are.
+    fn spread<'a>(&self, points: impl Iterator<Item = &'a Point>, room: f32) -> Vec<[f64; 2]> {
+        let share = |range: Interval, at: f64, size: f32| {
+            ((at - range.from) / range.length() * f64::from(size / room)) as usize
+        };
+        // The squares taken in the column of the last point: time never comes back to another one.
+        let mut column = 0;
+        let mut taken = vec![false; (self.height / room) as usize + 1];
+        let mut places = Vec::new();
+        for point in points {
+            let at = share(self.time, point.time, self.width);
+            if at != column {
+                column = at;
+                taken.fill(false);
+            }
+            let row = share(self.values, point.value, self.height).min(taken.len() - 1);
+            if !std::mem::replace(&mut taken[row], true) {
+                places.push([point.time, point.value]);
+            }
+        }
+        places
     }
 }
 
@@ -669,5 +963,7 @@ fn range_of(values: impl Iterator<Item = f64>) -> Option<Interval> {
         .reduce(Interval::with)
 }
 
+#[cfg(test)]
+mod selection_tests;
 #[cfg(test)]
 pub(crate) mod tests;

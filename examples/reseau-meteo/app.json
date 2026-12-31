@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.70",
+  "formatVersion": "0.71",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -241,7 +241,6 @@
       { "_type_": "TextLabel", "key": "onglet-stations", "texts": [{ "lang": "fr", "text": "Stations" }] },
       { "_type_": "TextLabel", "key": "onglet-alertes", "texts": [{ "lang": "fr", "text": "Alertes" }] },
       { "_type_": "TextLabel", "key": "onglet-mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] },
-      { "_type_": "TextLabel", "key": "onglet-courbe", "texts": [{ "lang": "fr", "text": "Courbe" }] },
       { "_type_": "TextLabel", "key": "onglet-interventions", "texts": [{ "lang": "fr", "text": "Interventions" }] }
     ]
   },
@@ -803,40 +802,51 @@
                       }
                     },
                     {
-                      "_type_": "View",
-                      "id": "mesures",
+                      "_type_": "Split",
+                      "id": "split-4",
                       "title": "onglet-mesures",
-                      "widget": {
-                        "_type_": "Table",
-                        "from": "Capteur",
-                        "data": "/mesures",
-                        "send": "selection",
-                        "receive": ["selection"],
-                        "toolbar": [
-                          {
-                            "_type_": "Menu",
-                            "label": "menu-exporter",
-                            "entries": [
-                              { "_type_": "Item", "action": "exporter-csv" },
-                              { "_type_": "Item", "action": "exporter-json" },
-                              { "_type_": "Item", "action": "exporter-xml" }
+                      "direction": "vertical",
+                      "children": [
+                        {
+                          "_type_": "View",
+                          "id": "mesures",
+                          "weight": 50,
+                          "widget": {
+                            "_type_": "Table",
+                            "from": "Capteur",
+                            "data": "/mesures",
+                            "send": "selection",
+                            "receive": ["selection"],
+                            "followSelection": true,
+                            "toolbar": [
+                              {
+                                "_type_": "Menu",
+                                "label": "menu-exporter",
+                                "entries": [
+                                  { "_type_": "Item", "action": "exporter-csv" },
+                                  { "_type_": "Item", "action": "exporter-json" },
+                                  { "_type_": "Item", "action": "exporter-xml" }
+                                ]
+                              }
                             ]
                           }
-                        ]
-                      }
-                    },
-                    {
-                      "_type_": "View",
-                      "id": "courbe",
-                      "title": "onglet-courbe",
-                      "widget": {
-                        "_type_": "Chart",
-                        "from": "Capteur",
-                        "data": "/mesures",
-                        "receive": ["selection"],
-                        "series": [{ "class": "Releve", "x": "instant", "y": "valeur" }],
-                        "gaps": [{ "class": "Lacune", "start": "instant", "end": "fin" }]
-                      }
+                        },
+                        {
+                          "_type_": "View",
+                          "id": "courbe",
+                          "weight": 50,
+                          "widget": {
+                            "_type_": "Chart",
+                            "from": "Capteur",
+                            "data": "/mesures",
+                            "send": "selection",
+                            "receive": ["selection"],
+                            "followSelection": true,
+                            "series": [{ "class": "Releve", "x": "instant", "y": "valeur" }],
+                            "gaps": [{ "class": "Lacune", "start": "instant", "end": "fin" }]
+                          }
+                        }
+                      ]
                     },
                     {
                       "_type_": "View",

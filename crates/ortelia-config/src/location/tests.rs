@@ -48,7 +48,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.70", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.71", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",

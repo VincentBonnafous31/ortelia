@@ -189,9 +189,9 @@ pub(crate) fn band_room(ui: &mut egui::Ui, least: f32) -> f32 {
     ui.available_size_before_wrap().x
 }
 
-/// Draws what a table has after its buttons, on the same line if there is room: its filter, then
-/// on the right the counter of its rows, and after it the button "Follow selection", in its state
-/// `follow`. `ui` wraps.
+/// Draws what a table has after its buttons, or a chart after its title, on the same line if there
+/// is room: its filter, then on the right the counter of its rows, and after it the button "Follow
+/// selection", in its state `follow`. `ui` wraps.
 pub(crate) fn draw_filter_bar(
     ui: &mut egui::Ui,
     filter: Option<&str>,
@@ -227,8 +227,8 @@ pub(crate) fn draw_filter_bar(
     bar
 }
 
-/// Draws the button "Follow selection" of a tree or of a table, pressed while it is `active`:
-/// `true` if the user clicked on it.
+/// Draws the button "Follow selection" of a table, of a tree or of a chart, pressed while it is
+/// `active`: `true` if the user clicked on it.
 pub(crate) fn draw_follow_button(ui: &mut egui::Ui, active: bool, texts: &UiTexts) -> bool {
     let button = egui::Button::selectable(active, icon::builtin(icon::FOLLOW_URI));
     ui.add(button)

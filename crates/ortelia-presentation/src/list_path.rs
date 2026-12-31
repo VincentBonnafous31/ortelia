@@ -7,6 +7,7 @@ use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Edits;
 
 use crate::broker::Event;
+use crate::tree::ancestors;
 
 /// The path of a list. Each list crossed before the last one gathers those of its objects.
 #[derive(Debug)]
@@ -80,7 +81,10 @@ impl ListPath {
         if self.from.is_none() {
             return false;
         }
-        let start = self.common_start(event, store);
+        let start = match event.objects.is_empty() {
+            true => self.start.filter(|&start| is_around(store, start, event)),
+            false => self.common_start(event, store),
+        };
         if start == self.start {
             return false;
         }
@@ -125,9 +129,14 @@ impl ListPath {
         Some(origin)
     }
 
-    /// `true` if the list is that of an object received.
-    pub(crate) fn is_received(&self) -> bool {
-        self.from.is_some()
+    /// The object received from which it starts, if it is the path of one.
+    pub(crate) fn start(&self) -> Option<ObjectId> {
+        self.start
+    }
+
+    /// `true` if the list is that of an object received, that `event` gives.
+    pub(crate) fn is_given_by(&self, event: &Event) -> bool {
+        self.from.is_some() && !event.objects.is_empty()
     }
 
     /// `true` if the list is that of an object received, and none gave one.
@@ -145,6 +154,13 @@ impl ListPath {
         image: &dyn Fn(ObjectId) -> Option<ObjectId>,
     ) -> bool {
         self.start = (old.start.and_then(image)).filter(|&obj| self.is_start(store, obj));
+        self.locate(store);
         self.start.is_some() == old.start.is_some()
     }
+}
+
+/// `true` if the list that the sender of `event` shows is that of `start`, or of an object in it.
+fn is_around(store: &Store, start: ObjectId, event: &Event) -> bool {
+    let list_of = event.list_of.filter(|&obj| store.is_alive(obj));
+    list_of.is_some_and(|obj| ancestors(store, obj).any(|around| around == start))
 }

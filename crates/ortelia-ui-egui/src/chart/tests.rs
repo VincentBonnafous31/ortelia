@@ -3,7 +3,7 @@
 
 use egui::epaint::ColorMode;
 use egui::{Color32, Pos2, Rect, Role, Shape, vec2};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, HarnessBuilder};
 use ortelia_presentation::{AppState, ChartIntent, Intent};
 use serde_json::{Value as Json, json};
@@ -28,7 +28,21 @@ const SIZE: egui::Vec2 = vec2(700.0, 360.0);
 
 /// An application whose window is the chart of `measurements`, the list of its root.
 fn opened(measurements: &[Json]) -> AppState {
-    let app = json!({ "formatVersion": "0.70", "id": "r", "name": "R",
+    opened_with(measurements, |_| ())
+}
+
+/// The same one, whose chart has the button "Follow selection", active.
+fn followed(measurements: &[Json]) -> AppState {
+    opened_with(measurements, |app| {
+        app["channels"] = json!([ { "id": "c" } ]);
+        let widget = &mut app["window"]["content"]["widget"];
+        widget["receive"] = json!(["c"]);
+        widget["followSelection"] = json!(true);
+    })
+}
+
+fn opened_with(measurements: &[Json], edit: impl FnOnce(&mut Json)) -> AppState {
+    let mut app = json!({ "formatVersion": "0.71", "id": "r", "name": "R",
         "styles": {}, "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "ElementLabel", "element": "Releve.valeur",
@@ -41,6 +55,7 @@ fn opened(measurements: &[Json]) -> AppState {
             "_type_": "Chart", "data": "/mesures",
             "series": [ { "class": "Releve", "x": "instant", "y": "valeur" } ],
             "gaps": [ { "class": "Lacune", "start": "instant", "end": "fin" } ] } } } });
+    edit(&mut app);
     let dir = tempfile::tempdir().expect("temporary folder");
     for (name, content) in [
         ("app.json", app.to_string()),
@@ -69,6 +84,29 @@ fn gap(from: u32, to: u32) -> Json {
 
 /// A day of measurements, one every `step` minutes, without those from 9:00 to 11:30.
 pub(crate) fn day(step: usize) -> AppState {
+    opened(&measurements(step))
+}
+
+/// The day of [`day`], one measurement every hour, and one without value at 13:30: those from 7:00
+/// to 14:00 selected, with the button "Follow selection".
+pub(crate) fn selected_day() -> AppState {
+    let mut measurements = measurements(60);
+    measurements.push(json!({ "_type_": "Releve", "instant": instant(13 * 60 + 30) }));
+    let mut state = followed(&measurements);
+    state.prepare();
+    for (hour, range) in [(7.0, false), (14.0, true)] {
+        let click = ChartIntent::Click {
+            at: MIDDLE + (hour - 13.0) * 3600.0,
+            toggle: false,
+            range,
+        };
+        state.dispatch(Intent::chart("courbe", click));
+        state.prepare();
+    }
+    state
+}
+
+fn measurements(step: usize) -> Vec<Json> {
     let hour = |minute: u32| f64::from(minute) / 60.0;
     let mut measurements: Vec<Json> = (0..24 * 60)
         .step_by(step)
@@ -83,7 +121,7 @@ pub(crate) fn day(step: usize) -> AppState {
         })
         .collect();
     measurements.push(gap(9 * 60, 11 * 60 + 30));
-    opened(&measurements)
+    measurements
 }
 
 /// Two measurements, 10 °C at 8:00 and 12.3 °C at 18:00.
@@ -230,7 +268,113 @@ fn wheel_zooms() {
     }
 }
 
-/// A drag to the left shows what comes later; a double click shows everything.
+/// Scenarios "Clic près d'une mesure" and "Ctrl+clic": the instant under the pointer, and the keys.
+#[test]
+fn click_selects() {
+    let mut harness = recorder_of(builder(), two());
+    harness.run();
+    let place = frame(&harness).center();
+    harness.hover_at(place);
+    harness.run();
+    let ctrl = egui::Modifiers::COMMAND | egui::Modifiers::CTRL;
+    for (modifiers, keys) in [
+        (egui::Modifiers::NONE, (false, false)),
+        (ctrl, (true, false)),
+        (egui::Modifiers::SHIFT, (false, true)),
+    ] {
+        // Far enough from the last one for another click, not a double one.
+        harness.run_steps(10);
+        harness.event(egui::Event::ModifiersChanged(modifiers));
+        for pressed in [true, false] {
+            harness.event_modifiers(
+                egui::Event::PointerButton {
+                    pos: place,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers,
+                },
+                modifiers,
+            );
+        }
+        harness.run();
+        let intents = asked(&mut harness);
+        let [ChartIntent::Click { at, toggle, range }] = intents[..] else {
+            panic!("{intents:?}")
+        };
+        assert_eq!((toggle, range), keys);
+        assert!((at - MIDDLE).abs() < 120.0, "{at}");
+    }
+}
+
+/// Scenario "Trois marques": two rings of measurements on each side of the gap selected, whose band
+/// is stronger, and the line of the measurement without value.
+#[test]
+fn selection_marked() {
+    let mut harness = recorder_of(builder(), selected_day());
+    harness.run();
+    let color = harness.ctx.global_style().visuals.text_color();
+    let rings = (harness.output().shapes.iter())
+        .filter(|clipped| {
+            matches!(&clipped.shape, Shape::Circle(circle)
+                if circle.stroke.color == color && circle.fill == Color32::TRANSPARENT)
+        })
+        .count();
+    // 7:00, 8:00, 12:00, 13:00 and 14:00.
+    assert_eq!(rings, 5);
+    assert_eq!(lines(&harness, color), [2]);
+}
+
+/// Scenario "Tout sélectionné": a dot for each mark, where rings would hide the line.
+#[test]
+fn crowded_selection_marked() {
+    let mut state = followed(&measurements(2));
+    state.prepare();
+    for (hour, range) in [(0.0, false), (24.0, true)] {
+        let at = MIDDLE + (hour - 13.0) * 3600.0;
+        let toggle = false;
+        let click = ChartIntent::Click { at, toggle, range };
+        state.dispatch(Intent::chart("courbe", click));
+        state.prepare();
+    }
+    let mut harness = recorder_of(builder(), state);
+    harness.run();
+    let color = harness.ctx.global_style().visuals.text_color();
+    let circles = |is_dot: bool| {
+        let shapes = harness.output().shapes.iter();
+        let circles = shapes.filter(|clipped| match &clipped.shape {
+            Shape::Circle(circle) if is_dot => circle.fill == color,
+            Shape::Circle(circle) => circle.stroke.color == color,
+            _ => false,
+        });
+        circles.count()
+    };
+    assert!(circles(true) > 30, "{}", circles(true));
+    assert_eq!(circles(false), 0);
+}
+
+/// Scenario "Bouton dessiné", for a chart that has measurements and for one that has none; a chart
+/// that does not declare it has no button.
+#[test]
+fn follow_button() {
+    for state in [followed(&measurements(60)), followed(&[])] {
+        let mut harness = dispatcher_of(builder(), state);
+        harness.run();
+        for active in [true, false] {
+            let button = harness.get_by_role_and_label(Role::Button, "Suivre la sélection");
+            let toggled = button.accesskit_node().toggled();
+            assert_eq!(toggled == Some(egui::accesskit::Toggled::True), active);
+            button.click();
+            harness.run();
+        }
+    }
+    let mut harness = recorder_of(builder(), day(60));
+    harness.run();
+    let button = harness.query_by_role_and_label(Role::Button, "Suivre la sélection");
+    assert!(button.is_none());
+}
+
+/// Scenarios "Glissement" and "Double-clic": a drag to the left shows what comes later, and selects
+/// nothing; a double click selects, then shows everything.
 #[test]
 fn drag_and_double_click() {
     let mut harness = recorder_of(builder(), two());
@@ -256,7 +400,14 @@ fn drag_and_double_click() {
     );
 
     double_click(&mut harness, place);
-    assert_eq!(asked(&mut harness), [ChartIntent::ShowAll]);
+    let intents = asked(&mut harness);
+    assert!(
+        matches!(
+            intents[..],
+            [ChartIntent::Click { .. }, ChartIntent::ShowAll]
+        ),
+        "{intents:?}"
+    );
 }
 
 /// The whole loop: the period shown follows the wheel, then the double click.
@@ -278,7 +429,9 @@ fn period_that_follows() {
 #[test]
 fn small_place() {
     for size in [vec2(60.0, 40.0), vec2(200.0, 30.0), vec2(20.0, 400.0)] {
-        let mut harness = recorder_of(Harness::builder().with_size(size), day(5));
-        harness.run();
+        for state in [day(5), selected_day()] {
+            let mut harness = recorder_of(Harness::builder().with_size(size), state);
+            harness.run();
+        }
     }
 }

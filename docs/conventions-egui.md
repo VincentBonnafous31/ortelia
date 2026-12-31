@@ -46,6 +46,8 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - **Graduations.** `x_grid_spacer` reçoit celles de la présentation. `egui_plot` pâlit une graduation, texte compris, selon son `step_size` : leur en donner un grand, le même pour toutes. Il ne coupe ni n'écarte un texte trop près du bord : le module le retire.
 - **Trou.** Une `Line` relie tous ses points : une ligne par suite.
 - **Survol.** `allow_hover(false)` sur chaque ligne : sinon, le point le plus proche se cherche parmi tous, à chaque image. Celui que l'on montre vient de la présentation.
+- **Marques de la sélection.** Dessinées par le peintre après le tracé, avec sa transformation : `Points` ne règle pas l'épaisseur d'un anneau. Une bande passe par `Span`, pour rester sous la ligne.
+- **Clics.** `clicked()` est vrai aussi au second clic d'un double-clic, et au troisième d'un triple.
 - **Accessibilité.** `egui_plot` ne crée pas de nœud nommé : `widget_info` sur sa réponse, avec le rôle `GraphicsDocument`.
 
 ## Icônes et images (module `icon`)

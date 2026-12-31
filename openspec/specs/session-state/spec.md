@@ -327,7 +327,7 @@ Si le fichier enregistré pour une source n'existe plus, la source SHALL être l
 - **THEN** la source `modele` est lue depuis `../annuaire/annuaire.model.json`, et un avertissement cite `modele` et le fichier disparu
 
 ### Requirement: Suivi de la sélection enregistré
-L'état de session SHALL contenir, pour chaque arbre et chaque table dont le widget déclare `followSelection`, désigné par l'identifiant de sa vue, l'état de son bouton de suivi. À l'ouverture, cet état SHALL remplacer la valeur de la clé. Un état enregistré pour une vue qui n'existe plus, qui n'est ni un arbre ni une table, ou dont le widget ne déclare plus `followSelection` SHALL être ignoré, sans erreur ni avertissement. Un widget sans la clé n'a pas de suivi dans l'état de session. L'objet de départ d'une table qui déclare `from` n'y est pas non plus : les identifiants internes des objets ne durent que le temps d'une session.
+L'état de session SHALL contenir, pour chaque arbre, chaque table et chaque courbe dont le widget déclare `followSelection`, désigné par l'identifiant de sa vue, l'état de son bouton de suivi. À l'ouverture, cet état SHALL remplacer la valeur de la clé. Un état enregistré pour une vue qui n'existe plus, qui n'a plus de tel widget, ou dont le widget ne déclare plus `followSelection` SHALL être ignoré, sans erreur ni avertissement. Un widget sans la clé n'a pas de suivi dans l'état de session. L'objet de départ d'une vue qui déclare `from` n'y est pas non plus : les identifiants internes ne durent que le temps d'une session.
 
 #### Scenario: Suivi désactivé puis rouvert
 - **WHEN** dans une copie de l'éditeur, on rend inactif le bouton de suivi de l'arbre, que l'état de session est enregistré, et l'application rouverte avec lui
@@ -344,6 +344,10 @@ L'état de session SHALL contenir, pour chaque arbre et chaque table dont le wid
 #### Scenario: Annuaire sans suivi
 - **WHEN** l'état de session de l'annuaire, dont l'arbre ne déclare pas `followSelection`, est calculé
 - **THEN** il ne contient rien pour la vue `arbre`
+
+#### Scenario: Suivi d'une courbe rouvert
+- **WHEN** on rend inactif le bouton de suivi d'une courbe, que l'état de session est enregistré, et l'application rouverte avec lui
+- **THEN** le bouton de suivi de la courbe est inactif
 
 ### Requirement: Fenêtre de design enregistrée
 L'état de session SHALL garder, sous la clé `design`, la taille de la fenêtre de design, en points, et sa position quand le système la donne, telles qu'elles étaient à sa dernière fermeture ou à la fermeture de l'application. À l'entrée suivante en mode design, la fenêtre de design SHALL s'ouvrir à cette taille et, si elle est connue, à cette position. Le mode design lui-même SHALL NOT être enregistré : l'application se rouvre hors du mode design, sauf avec `--design`. Une taille qui n'est pas un nombre positif MUST être ignorée, comme celle de la fenêtre principale.

@@ -43,7 +43,7 @@ fn application_of(open_rows: bool, send: bool, class: Option<&str>) -> (TempDir,
     }
     let label = |path: &str| json!({ "path": path });
     let children = |path: &str| json!({ "children": [ { "path": path } ] });
-    let app = json!({ "formatVersion": "0.70", "id": "t", "name": "T", "icons": {}, "styles": {},
+    let app = json!({ "formatVersion": "0.71", "id": "t", "name": "T", "icons": {}, "styles": {},
         "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Network" },

@@ -193,14 +193,14 @@ pub enum Widget {
 }
 
 impl Widget {
-    /// The channel on which the widget sends its events, if any: none for a chart, nor for an empty
-    /// view.
+    /// The channel on which the widget sends its events, if any: none for an empty view.
     pub fn send(&self) -> Option<&str> {
         match self {
             Widget::Table(table) => table.send.as_deref(),
             Widget::Tree(tree) => tree.send.as_deref(),
             Widget::Form(form) => form.send.as_deref(),
-            Widget::Chart(_) | Widget::Empty(_) => None,
+            Widget::Chart(chart) => chart.send.as_deref(),
+            Widget::Empty(_) => None,
         }
     }
 

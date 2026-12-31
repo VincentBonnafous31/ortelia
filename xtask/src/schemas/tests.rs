@@ -525,7 +525,16 @@ fn keys_of_a_view_and_its_widgets() {
     // Scenario "Clés d'une courbe": its series and its gaps, whose end alone is optional.
     assert_eq!(
         keys(chart),
-        ["_type_", "from", "data", "series", "gaps", "receive"]
+        [
+            "_type_",
+            "from",
+            "data",
+            "series",
+            "gaps",
+            "send",
+            "receive",
+            "followSelection"
+        ]
     );
     assert_eq!(
         chart["required"],

@@ -1,6 +1,7 @@
 //! The intents of the interface, applied one by one, and what follows each of them.
 
 use ortelia_config::TableDocument;
+use ortelia_model::store::Store;
 use ortelia_service::builtin::DESIGN_MODEL_SOURCE;
 
 use super::dialogs::DialogKind;
@@ -17,6 +18,30 @@ use crate::units::{self, UnitsInForce};
 use crate::{Intent, actions, broker, chooser, configuration, creator, menu, problems, renames};
 
 impl AppState {
+    /// Applies an intent to the content of `view` by `apply`, which gives the event to send, if
+    /// any.
+    fn apply_to(
+        &mut self,
+        view: &str,
+        apply: impl FnOnce(&mut ViewContent, &Store) -> Option<Event>,
+    ) {
+        let Some(OpenedApp {
+            context,
+            layout,
+            broker,
+            ..
+        }) = &mut self.app
+        else {
+            return;
+        };
+        let store = context.document().store();
+        // As for a table: the borrow of the view ends before the event is delivered.
+        let event = (layout.view_mut(view)).and_then(|node| apply(&mut node.content, store));
+        if let Some(event) = event {
+            broker::publish(layout, broker, store, view, &event);
+        }
+    }
+
     /// Delivers `event` on the channel `channel`, as if a widget outside the window had sent
     /// it: for the tests, which send events no widget produces (the object `Annuaire`).
     #[cfg(test)]
@@ -182,12 +207,12 @@ impl AppState {
                 let event = if let Some(node) = layout.view_mut(&view)
                     && let ViewContent::Table(table) = &mut node.content
                 {
-                    let event = table.apply(intent);
                     match (table.document(), problems.as_ref()) {
-                        (TableDocument::App, _) => event,
+                        (TableDocument::App, _) => table.apply(intent, context.document().store()),
                         // The problems selected are replaced by their faulty objects: an object
                         // of the document of the problems never reaches the broker.
                         (TableDocument::Problems, Some(problems)) => {
+                            let event = table.apply(intent, problems.document().store());
                             event.map(|event| Event::select(problems.targets(&event.objects)))
                         }
                         (TableDocument::Problems, None) => None,
@@ -200,36 +225,15 @@ impl AppState {
                     broker::publish(layout, broker, context.document().store(), &view, &event);
                 }
             }
-            Intent::Tree { view, intent } => {
-                let Some(OpenedApp {
-                    context,
-                    layout,
-                    broker,
-                    ..
-                }) = &mut self.app
-                else {
-                    return;
-                };
-                let store = context.document().store();
-                // As for a table: the borrow of the tree ends before the event is delivered.
-                let event = if let Some(node) = layout.view_mut(&view)
-                    && let ViewContent::Tree(tree) = &mut node.content
-                {
-                    tree.apply(intent, store)
-                } else {
-                    None
-                };
-                if let Some(event) = event {
-                    broker::publish(layout, broker, store, &view, &event);
-                }
-            }
+            Intent::Tree { view, intent } => self.apply_to(&view, |content, store| match content {
+                ViewContent::Tree(tree) => tree.apply(intent, store),
+                _ => None,
+            }),
             Intent::Chart { view, intent } => {
-                if let Some(app) = &mut self.app
-                    && let Some(node) = app.layout.view_mut(&view)
-                    && let ViewContent::Chart(chart) = &mut node.content
-                {
-                    chart.apply(intent);
-                }
+                self.apply_to(&view, |content, store| match content {
+                    ViewContent::Chart(chart) => chart.apply(intent, store),
+                    _ => None,
+                })
             }
             Intent::SplitResized { split, shares } => {
                 if let Some(split) = self.app.as_mut().and_then(|a| a.layout.split_mut(&split)) {

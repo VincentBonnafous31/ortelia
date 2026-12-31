@@ -52,7 +52,10 @@ pub struct SessionFile {
     /// The state of the button "Follow selection" of each tree that has it. A new and optional
     /// key, as `containers`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub trees: Vec<TreeSession>,
+    pub trees: Vec<FollowSession>,
+    /// The same of each chart that has it. A new and optional key, as `containers`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub charts: Vec<FollowSession>,
     /// The units that the user chose, one for each quantity at most. A new and optional key.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<UnitSession>,
@@ -78,10 +81,11 @@ pub struct DesignWindowSession {
     pub views: Vec<ViewSession>,
 }
 
-/// A tree, named by the identifier of its view: the state of its button "Follow selection".
+/// A tree or a chart, named by the identifier of its view: the state of its button "Follow
+/// selection".
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub struct TreeSession {
+pub struct FollowSession {
     pub view: String,
     pub follow_selection: bool,
 }
@@ -332,28 +336,46 @@ pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> Se
             }
         })
         .collect();
-    let follow = |file: &SessionFile, view: &str| {
-        let tree = file.trees.iter().find(|tree| tree.view == view)?;
-        Some(tree.follow_selection)
-    };
-    let trees = (after.trees.iter())
-        .map(|tree| {
-            let (view, after) = (&tree.view, tree.follow_selection);
-            let followed = merged(follow(&user, view), follow(before, view), Some(after));
-            TreeSession {
-                view: view.clone(),
-                follow_selection: followed.unwrap_or(after),
-            }
-        })
-        .collect();
+    let trees = merged_follow(&user.trees, &before.trees, &after.trees);
+    let charts = merged_follow(&user.charts, &before.charts, &after.charts);
     SessionFile {
         window,
         views,
         containers,
         trees,
+        charts,
         units: units::kept(user.units, &before.units, &after.units),
         ..user
     }
+}
+
+/// The state saved of the button of `view`: the first entry of the identifier counts.
+pub(crate) fn saved_follow(saved: &[FollowSession], view: &str) -> Option<bool> {
+    let entry = saved.iter().find(|entry| entry.view == view)?;
+    Some(entry.follow_selection)
+}
+
+/// The buttons of the views of `after`, each in the state that the user left, unless its
+/// declaration changed.
+fn merged_follow(
+    user: &[FollowSession],
+    before: &[FollowSession],
+    after: &[FollowSession],
+) -> Vec<FollowSession> {
+    (after.iter())
+        .map(|declared| {
+            let (view, after) = (&declared.view, declared.follow_selection);
+            let followed = merged(
+                saved_follow(user, view),
+                saved_follow(before, view),
+                Some(after),
+            );
+            FollowSession {
+                view: view.clone(),
+                follow_selection: followed.unwrap_or(after),
+            }
+        })
+        .collect()
 }
 
 /// The value of the user, unless its declaration changed.

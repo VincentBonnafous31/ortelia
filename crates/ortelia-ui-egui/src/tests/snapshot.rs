@@ -118,9 +118,8 @@ fn form_table_styles() {
 }
 
 /// Draws a day of measurements with a gap, the pointer near one of them.
-fn chart_snapshot(theme: egui::Theme, step: usize, name: &str) {
+fn chart_snapshot(theme: egui::Theme, state: AppState, name: &str) {
     let _lock = lock_app_tests();
-    let state = crate::chart::tests::day(step);
     let builder = snapshot_harness().with_theme(theme);
     let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
     harness.run();
@@ -136,7 +135,7 @@ fn chart_snapshot(theme: egui::Theme, step: usize, name: &str) {
     ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn chart() {
-    chart_snapshot(egui::Theme::Dark, 5, "chart");
+    chart_snapshot(egui::Theme::Dark, crate::chart::tests::day(5), "chart");
 }
 
 /// A measurement every hour: a line and its markers, in the light theme.
@@ -146,7 +145,22 @@ fn chart() {
     ignore = "snapshots are compared on Linux only, with lavapipe"
 )]
 fn chart_light() {
-    chart_snapshot(egui::Theme::Light, 60, "chart_light");
+    chart_snapshot(
+        egui::Theme::Light,
+        crate::chart::tests::day(60),
+        "chart_light",
+    );
+}
+
+/// Measurements selected, one of them without value, and a gap; the button "Suivre la sélection".
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn chart_selected() {
+    let state = crate::chart::tests::selected_day();
+    chart_snapshot(egui::Theme::Light, state, "chart_selected");
 }
 
 /// The annuaire passed to English by the intent of the menu, as the snapshot `form` (Dupont
