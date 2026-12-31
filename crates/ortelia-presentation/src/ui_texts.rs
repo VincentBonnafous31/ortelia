@@ -108,6 +108,10 @@ pub struct UiTexts {
     pub color_none: String,
     /// The name of the empty entry of a list, which removes the value.
     pub no_value: String,
+    /// The entry of the list of the units of a field that follows the menu, and the name of this
+    /// list.
+    pub unit_default: String,
+    pub unit_list: String,
     /// The entries of the list of a boolean value of a condition: `vrai`, `faux`.
     pub value_true: String,
     pub value_false: String,
@@ -238,6 +242,8 @@ impl UiTexts {
             color_other: text(Message::ColorOther),
             color_none: text(Message::ColorNone),
             no_value: text(Message::NoValue),
+            unit_default: text(Message::UnitDefault),
+            unit_list: text(Message::UnitList),
             value_true: text(Message::ValueTrue),
             value_false: text(Message::ValueFalse),
             operator_among: text(Message::OperatorAmong),

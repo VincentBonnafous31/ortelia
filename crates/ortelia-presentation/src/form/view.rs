@@ -13,8 +13,9 @@ use super::content::{
     AddLine, ContentCell, ContentLine, Owner, RowForm, RowLine, Slot, owned_intent,
 };
 use super::layout::FormLayout;
-use super::{Banner, FormIntent, FormRef, content};
+use super::{Banner, FormIntent, FormRef, Typing, content};
 use crate::Intent;
+use crate::format::ValueFormat;
 use crate::images::Images;
 use crate::menu::NodeBuilder;
 use crate::texts::{Catalog, TextLanguage};
@@ -117,10 +118,11 @@ impl<'a> FormRef<'a> {
             return true;
         }
         match &self.view.typing {
-            Some((owner, attr, text)) => {
-                let form = self.owned(*owner);
-                form.field(*attr).is_some_and(|field| {
-                    *text != form.format(field).text(form.copy_value(*attr), false)
+            Some(typing) => {
+                let form = self.owned(typing.owner);
+                form.field(typing.attr).is_some_and(|field| {
+                    let format = form.typing_format(typing, field);
+                    typing.text != format.typed_text(form.copy_value(typing.attr))
                 })
             }
             None => false,
@@ -229,11 +231,28 @@ impl<'a> FormRef<'a> {
         }
     }
 
+    /// The format that reads the text of `typing`, typed in `field` or in another field of the same
+    /// attribute.
+    pub(super) fn typing_format<'f>(
+        &self,
+        typing: &'f Typing,
+        field: &'f FieldCell,
+    ) -> Cow<'f, ValueFormat>
+    where
+        'a: 'f,
+    {
+        (typing.format.as_deref()).map_or_else(|| self.format(field), Cow::Borrowed)
+    }
+
     /// The text being typed in `field`, which is not read yet.
     pub(super) fn text_typed(&self, field: &FieldCell) -> Option<&'a str> {
-        let (owner, attr, text) = self.view.typing.as_ref()?;
-        let typed = *owner == self.owner && *attr == field.attr && field.reads_on_commit();
-        typed.then_some(text.as_str())
+        let typing = self.view.typing.as_ref()?;
+        let is_typed = typing.owner == self.owner
+            && typing.attr == field.attr
+            && field.reads_on_commit()
+            // Not in another field of the same attribute, in another unit.
+            && (typing.format.as_deref()).is_none_or(|format| *format == *self.format(field));
+        is_typed.then_some(typing.text.as_str())
     }
 
     /// The label of the operator of `field` that its list does not propose for the property of its
@@ -272,6 +291,15 @@ impl<'a> FormRef<'a> {
             },
             FieldKind::TextArea { .. } => FieldValue::Text(format.text(value, true)),
             _ => FieldValue::Text(format.text(value, false)),
+        }
+    }
+
+    /// The text of `field` while it has the focus: a number with all its decimals.
+    pub fn entered_text(&self, field: &FieldCell) -> String {
+        let field = self.shown_field(field);
+        match self.text_typed(field) {
+            Some(text) => text.to_owned(),
+            None => self.format(field).typed_text(self.field_value(field)),
         }
     }
 
@@ -421,6 +449,7 @@ impl<'a> FormRef<'a> {
         self.intent(FormIntent::Type {
             attr: field.attr,
             text,
+            format: Some(Box::new(self.format(field).into_owned())),
         })
     }
 

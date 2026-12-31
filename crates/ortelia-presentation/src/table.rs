@@ -1270,6 +1270,15 @@ impl<'a> TableRef<'a> {
         })
     }
 
+    /// The tooltip of the cell of `row` in the column at `column` (display position): the value
+    /// that it hides, or, for a number converted or rounded, its complete value and that of the
+    /// model. Computed for the cell under the pointer alone.
+    pub fn cell_hint(&self, row: usize, column: usize) -> Option<String> {
+        let (obj, _) = self.placed(row)?;
+        let source = (self.table.shown_columns().nth(column)?).source(self.store.class_of(obj))?;
+        (source.hint(self.store, obj)).or_else(|| self.cell(row, column).hidden)
+    }
+
     /// The text of the value `cell`; `None` without value.
     fn text(&self, cell: Cell) -> Option<String> {
         cell.described(|checked| self.boolean(checked))

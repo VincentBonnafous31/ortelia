@@ -64,6 +64,7 @@ pub(crate) fn check_features(
         labels,
         choosers,
         creators,
+        ..
     } = scope;
     let class_name = || model.class(class).name().to_owned();
     let mut features = Vec::new();

@@ -10,6 +10,7 @@ fn format(conventions: Conventions, pattern: Option<&str>, with_time: bool) -> V
         texts: Vec::new(),
         is_color: false,
         conversion: None,
+        decimals: None,
     }
 }
 
@@ -514,4 +515,36 @@ fn converted_bounds() {
     );
     let [from, to] = read(&converted("km", "m"), AttrType::Float, "123457");
     assert!(from < 123.456_6 && 123.457_4 < to, "{from} {to}");
+}
+
+/// A half is rounded away from zero, whatever its binary value; the integers and the large numbers
+/// keep their digits.
+#[test]
+fn rounded_texts() {
+    for (number, decimals, expected) in [
+        (1.25, 1, "1.3"),
+        (-1.25, 1, "-1.3"),
+        (1.005, 2, "1.01"),
+        (1.015, 2, "1.02"),
+        (2.5, 0, "3"),
+        (1.249, 1, "1.2"),
+        (-0.04, 1, "0.0"),
+        (-0.0, 2, "0.00"),
+        (1.2, 3, "1.200"),
+        (1e15, 1, "1000000000000000.0"),
+    ] {
+        assert_eq!(rounded_text(number, decimals), expected, "{number}");
+    }
+}
+
+/// Every integer keeps its digits, beyond those that a decimal holds.
+#[test]
+fn decimals_of_a_large_integer() {
+    let format = ValueFormat {
+        decimals: Some(2),
+        ..french()
+    };
+    let value = Value::Int(9_007_199_254_740_993);
+    assert_eq!(format.text(value, false), "9007199254740993,00");
+    assert_eq!(format.typed_text(value), "9007199254740993");
 }

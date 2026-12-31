@@ -257,7 +257,12 @@ impl Drawer<'_> {
                                 }
                             });
                             if let Some(text) = text {
-                                text.show_notes(&painter, &visuals, response);
+                                let hint = (response.contains_pointer())
+                                    .then(|| {
+                                        form.table_cell(cell, line, column)?.hint(text.hidden())
+                                    })
+                                    .flatten();
+                                text.show_notes((&painter, &visuals), response, hint);
                             }
                         }
                         if state.awaited == Some(line.key) {
@@ -598,7 +603,7 @@ impl Table<'_> {
         (columns.iter())
             .map(|column| {
                 let mut least = (form.column_widgets(column).into_iter())
-                    .map(|widget| min_width(ui, widget))
+                    .map(|widget| min_width(ui, form, widget))
                     .fold(0.0, f32::max);
                 let header = self.header_width(ui, column);
                 let mut widest = 0.0_f32;
@@ -609,7 +614,7 @@ impl Table<'_> {
                     let style = styles.cell(row, column, row_style);
                     let (min, width) = cell_style::measured(ui, &style, |ui| {
                         let width = row_field_width(ui, shown.form, shown.cell);
-                        (min_width(ui, shown.cell), width)
+                        (min_width(ui, shown.form, shown.cell), width)
                     });
                     least = least.max(min);
                     widest = widest.max(width);

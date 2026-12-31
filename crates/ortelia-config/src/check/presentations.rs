@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrType, Attribute, ClassId, Model, RefId};
 
 use super::actions::{ActionScope, MenuPlace, check_entries};
 use super::checked::{
@@ -30,11 +30,13 @@ use crate::form::{
 use crate::icon::{CheckedColumnIcon, ColumnIconDef, IconTable, check_condition_at};
 use crate::labels::Labels;
 use crate::location::Errors;
+use crate::number::{NumberLook, check_look};
 use crate::pattern::DatePattern;
 use crate::sets::{CheckedSet, SetId};
 use crate::shown::{ColumnShown, Shown, resolve_shown};
 use crate::style::StyleTable;
 use crate::template::check_template;
+use crate::units::UnitCatalog;
 
 /// The place of the presentation `index` of the set `set` (0: the default set).
 pub(super) fn presentation_place(set: usize, index: usize) -> String {
@@ -52,6 +54,7 @@ pub(crate) struct PresentationScope<'a> {
     pub(crate) labels: &'a Labels,
     pub(crate) choosers: &'a Choosers,
     pub(crate) creators: &'a Declared<CheckedCreator>,
+    pub(crate) units: &'a UnitCatalog,
 }
 
 /// The icons and the styles that the presentations cite: each citation is noted.
@@ -366,6 +369,7 @@ pub(super) fn check_presentations(
         languages,
         labels,
         choosers,
+        units,
         ..
     } = scope;
     let mut presentations = HashMap::new();
@@ -380,11 +384,11 @@ pub(super) fn check_presentations(
         let table = def
             .table
             .as_ref()
-            .and_then(|table| check_table(model, class, table, looks, errors));
+            .and_then(|table| check_table((model, units), class, table, looks, errors));
         let form = def
             .form
             .as_ref()
-            .and_then(|form| check_form(model, class, form, choosers, errors));
+            .and_then(|form| check_form(model, class, form, (choosers, units), errors));
         let label = def.label.as_ref().and_then(|label| {
             let errors = &mut errors.at("label");
             check_label(model, class, label, languages, labels, errors)
@@ -629,7 +633,7 @@ fn tree_child_links(
 /// Checks the columns, the sort and the prepared filters of the table of `class`. `None` if an
 /// error was found.
 fn check_table(
-    model: &Model,
+    (model, units): (&Model, &UnitCatalog),
     class: ClassId,
     def: &TableDef,
     looks: &mut Looks,
@@ -666,10 +670,9 @@ fn check_table(
             let (class, path) = named();
             errors.push("width", ConfigError::ColumnWidth { class, path, width });
         }
+        let attribute = (shown.property().and_then(Shown::attribute)).map(|a| model.attribute(a));
+        let attr_type = attribute.map(Attribute::attr_type);
         let format = column.format.as_ref().and_then(|pattern| {
-            let attr_type = (shown.property())
-                .and_then(Shown::attribute)
-                .map(|attr| model.attribute(attr).attr_type());
             let with_time = match attr_type {
                 Some(AttrType::Date) => false,
                 Some(AttrType::DateTime) => true,
@@ -694,6 +697,28 @@ fn check_table(
                 })
                 .ok()
         });
+        let look = match attribute {
+            Some(attribute) if attribute.attr_type().is_number() => {
+                let look = (column.unit.as_deref(), column.decimals);
+                check_look(attribute, look, units, named, errors)
+            }
+            _ => {
+                let options = [
+                    ("unit", column.unit.is_some()),
+                    ("decimals", column.decimals.is_some()),
+                ];
+                for (option, _) in options.into_iter().filter(|(_, is_declared)| *is_declared) {
+                    let (class, path) = named();
+                    let error = ConfigError::NotNumber {
+                        class,
+                        path,
+                        option: option.to_owned(),
+                    };
+                    errors.push(option, error);
+                }
+                NumberLook::default()
+            }
+        };
         if column.hide_value && column.icon.is_none() {
             let (class, path) = named();
             errors.push("hideValue", ConfigError::HiddenColumn { class, path });
@@ -703,6 +728,7 @@ fn check_table(
             width: column.width,
             align: column.align,
             format,
+            look,
             icon,
             style,
             hide_value: column.hide_value,

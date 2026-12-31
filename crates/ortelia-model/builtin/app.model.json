@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.67" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.68" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -400,6 +400,8 @@
                 { "name": "width", "type": "Int" },
                 { "name": "align", "type": "Align" },
                 { "name": "format", "type": "String" },
+                { "name": "unit", "type": "String" },
+                { "name": "decimals", "type": "Int" },
                 { "name": "hideValue", "type": "Boolean", "defaultValue": "false" },
                 { "name": "hidden", "type": "Boolean", "defaultValue": "false" }
               ],
@@ -531,7 +533,12 @@
             },
             {
               "name": "NumberField",
-              "superClass": "FieldWidget"
+              "superClass": "FieldWidget",
+              "attributes": [
+                { "name": "unit", "type": "String" },
+                { "name": "decimals", "type": "Int" },
+                { "name": "unitPlace", "type": "UnitPlace", "defaultValue": "label" }
+              ]
             },
             {
               "name": "CheckBox",
@@ -936,6 +943,10 @@
             {
               "name": "FormSide",
               "literals": [{ "name": "below" }, { "name": "right" }]
+            },
+            {
+              "name": "UnitPlace",
+              "literals": [{ "name": "label" }, { "name": "after" }, { "name": "list" }]
             },
             {
               "name": "RowHeight",

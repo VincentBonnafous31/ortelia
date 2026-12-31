@@ -33,11 +33,20 @@ impl TextCell {
         }
     }
 
-    /// Shows, on its cell of response `response`, the value that its icon replaces, then its
-    /// problems, which frame it inside its edges: the background of the next cell would cover the
-    /// frame.
-    pub(super) fn show_notes(self, painter: &Painter, visuals: &Visuals, response: Response) {
-        let response = match self.view.and_then(|view| view.hidden) {
+    /// The value that its icon replaces.
+    pub(super) fn hidden(&self) -> Option<String> {
+        self.view.as_ref()?.hidden.clone()
+    }
+
+    /// Shows, on its cell of response `response`, the tooltip `hint`, then its problems, which
+    /// frame it inside its edges: the background of the next cell would cover the frame.
+    pub(super) fn show_notes(
+        self,
+        (painter, visuals): (&Painter, &Visuals),
+        response: Response,
+        hint: Option<String>,
+    ) {
+        let response = match hint {
             Some(text) => response.on_hover_text(text),
             None => response,
         };

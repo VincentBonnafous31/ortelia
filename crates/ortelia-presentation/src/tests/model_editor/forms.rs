@@ -217,6 +217,7 @@ fn base_types_in_read_only_mode() {
         FormIntent::Type {
             attr: name,
             text: "Texte".into(),
+            format: None,
         },
     );
     assert_eq!(value(&state, "Nom"), text("String"));

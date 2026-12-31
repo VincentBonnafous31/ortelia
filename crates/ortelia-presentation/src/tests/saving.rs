@@ -44,6 +44,7 @@ fn type_first_name(state: &mut AppState) {
         FormIntent::Type {
             attr: prenom,
             text: "Anne".to_owned(),
+            format: None,
         },
     );
     form_intent(state, FormIntent::Commit { attr: prenom });

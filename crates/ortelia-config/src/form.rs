@@ -16,8 +16,10 @@ use crate::chooser::{ChooserId, Choosers};
 use crate::error::ConfigError;
 use crate::icon::check_condition_at;
 use crate::location::Errors;
+use crate::number::{NumberFieldDef, NumberLook, UnitPlace, check_look};
 use crate::pattern::DatePattern;
 use crate::shown::{Shown, resolve_shown};
+use crate::units::UnitCatalog;
 
 /// The range of the number of lines of a text area.
 pub const TEXT_AREA_ROWS: std::ops::RangeInclusive<u32> = 1..=50;
@@ -222,7 +224,7 @@ pub enum FieldWidget {
     /// A text on several lines, for a text.
     TextArea(TextAreaDef),
     /// A number, for an integer or a decimal.
-    NumberField(NoOptions),
+    NumberField(NumberFieldDef),
     /// A check box, for a boolean.
     CheckBox(NoOptions),
     /// A drop-down list of the literals, for an enum.
@@ -687,7 +689,10 @@ pub enum CheckedWidget {
     TextArea {
         rows: u32,
     },
-    NumberField,
+    NumberField {
+        look: NumberLook,
+        place: UnitPlace,
+    },
     CheckBox,
     ComboBox,
     RadioGroup,
@@ -717,7 +722,10 @@ impl CheckedField {
 pub fn default_widget(attr_type: AttrType) -> CheckedWidget {
     match attr_type {
         AttrType::String => CheckedWidget::TextField,
-        AttrType::Int | AttrType::Float => CheckedWidget::NumberField,
+        AttrType::Int | AttrType::Float => CheckedWidget::NumberField {
+            look: NumberLook::default(),
+            place: UnitPlace::default(),
+        },
         AttrType::Boolean => CheckedWidget::CheckBox,
         AttrType::Enum(_) => CheckedWidget::ComboBox,
         AttrType::Date => CheckedWidget::Date(None),
@@ -758,7 +766,7 @@ pub fn accepts(widget: &CheckedWidget, attr_type: AttrType) -> bool {
         | CheckedWidget::TextArea { .. }
         | CheckedWidget::Color
         | CheckedWidget::Unit => attr_type == AttrType::String,
-        CheckedWidget::NumberField => matches!(attr_type, AttrType::Int | AttrType::Float),
+        CheckedWidget::NumberField { .. } => attr_type.is_number(),
         CheckedWidget::CheckBox => attr_type == AttrType::Boolean,
         CheckedWidget::ComboBox | CheckedWidget::RadioGroup => {
             matches!(attr_type, AttrType::Enum(_))
@@ -1013,7 +1021,7 @@ pub(crate) fn check_form(
     model: &Model,
     class: ClassId,
     form: &FormDef,
-    choosers: &Choosers,
+    (choosers, units): (&Choosers, &UnitCatalog),
     errors: &mut Errors<'_>,
 ) -> Option<CheckedGrid> {
     let error_count = errors.len();
@@ -1021,6 +1029,7 @@ pub(crate) fn check_form(
         model,
         class,
         choosers,
+        units,
         errors,
     };
     let grid = checker.grid(&form.columns, &form.elements, "form");
@@ -1066,6 +1075,7 @@ struct FormChecker<'a, 'e> {
     model: &'a Model,
     class: ClassId,
     choosers: &'a Choosers,
+    units: &'a UnitCatalog,
     errors: &'a mut Errors<'e>,
 }
 
@@ -1308,7 +1318,7 @@ impl FormChecker<'_, '_> {
                     self.report_mismatch(shown, def, &field.path, location);
                     return None;
                 }
-                let widget = self.widget(def, &field.path, location)?;
+                let widget = self.widget(def, shown, &field.path, location)?;
                 // A reference is shown in a list of its targets or as a text of their
                 // identifiers.
                 let accepted = match shown {
@@ -1636,9 +1646,16 @@ impl FormChecker<'_, '_> {
         );
     }
 
-    /// Checks the options of a widget: the number of lines of a text area, the pattern of a
-    /// date. Its compatibility with the attribute is checked apart. `None` after an error.
-    fn widget(&mut self, def: &FieldWidget, path: &str, location: &str) -> Option<CheckedWidget> {
+    /// Checks the options of a widget of `shown`: the number of lines of a text area, the pattern
+    /// of a date, the unit of a number. Its compatibility with the attribute is checked apart.
+    /// `None` after an error.
+    fn widget(
+        &mut self,
+        def: &FieldWidget,
+        shown: Shown,
+        path: &str,
+        location: &str,
+    ) -> Option<CheckedWidget> {
         let pattern = |checker: &mut Self, format: &Option<String>, with_time: bool| {
             let Some(pattern) = format else {
                 return Some(None);
@@ -1679,7 +1696,25 @@ impl FormChecker<'_, '_> {
                 }
                 CheckedWidget::TextArea { rows }
             }
-            FieldWidget::NumberField(_) => CheckedWidget::NumberField,
+            FieldWidget::NumberField(def) => {
+                let attribute = shown.attribute().map(|attr| self.model.attribute(attr));
+                // Another property does not accept this widget: one error is enough.
+                let number = attribute.filter(|attribute| attribute.attr_type().is_number());
+                let class = self.class_name();
+                let look = number.map(|attribute| {
+                    check_look(
+                        attribute,
+                        (def.unit.as_deref(), def.decimals),
+                        self.units,
+                        || (class.clone(), path.to_owned()),
+                        &mut self.errors.at(&format!("{location}.widget")),
+                    )
+                });
+                CheckedWidget::NumberField {
+                    look: look.unwrap_or_default(),
+                    place: def.unit_place,
+                }
+            }
             FieldWidget::CheckBox(_) => CheckedWidget::CheckBox,
             FieldWidget::ComboBox(_) => CheckedWidget::ComboBox,
             FieldWidget::RadioGroup(_) => CheckedWidget::RadioGroup,

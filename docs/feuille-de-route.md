@@ -36,9 +36,7 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-5. **Unités**, encore deux sujets :
-   - les réglages d'un champ et d'une colonne : unité imposée, nombre de décimales, place de l'unité (dans le libellé, après la valeur, dans une liste qui ne change que ce champ), valeur d'origine au survol ;
-   - les coordonnées : latitude et longitude en degrés décimaux, en radians ou en degrés, minutes et secondes, changées ensemble.
+5. **Unités**, encore un sujet : les coordonnées, latitude et longitude en degrés décimaux, en radians ou en degrés, minutes et secondes, changées ensemble.
 6. **Courbe** : axe du temps, seuils, sélection partagée.
 7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
 8. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.

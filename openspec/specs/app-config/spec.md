@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.67`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.68`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.66"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.66` et `0.67`
+- **WHEN** `app.json` déclare `"formatVersion": "0.67"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.67` et `0.68`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -237,7 +237,7 @@ Chaque présentation SHALL désigner par `class` une classe du modèle, et une c
 - **THEN** la vérification réussit
 
 ### Requirement: Colonnes vérifiées contre le modèle
-Une colonne SHALL désigner par `path` un attribut monovalué de la classe de la présentation, hérité compris, ou, si elle déclare `of`, une propriété d'un conteneur (voir « Colonne d'un conteneur vérifiée »), et peut donner une largeur en points (`width`, entre 20 et 2 000), un alignement (`align` : `left`, `center` ou `right`), un format (`format`), une icône (`icon`), le masquage de sa valeur (`hideValue`, voir « Icône d'une colonne vérifiée »), un style (`style`, voir `styles`) et son masquage au départ (`hidden`, faux par défaut). Une liste de colonnes MUST NOT être toute masquée. Une liste de colonnes MUST NOT désigner deux fois le même attribut, ni deux fois le même `path` du même `of`. Absente ou vide, les colonnes sont celles d'une classe sans section `table` (voir `table-view` et `form-contents`). Une erreur cite la classe et la colonne.
+Une colonne SHALL désigner par `path` un attribut monovalué de la classe de la présentation, hérité compris, ou, si elle déclare `of`, une propriété d'un conteneur (voir « Colonne d'un conteneur vérifiée »), et peut donner une largeur en points (`width`, entre 20 et 2 000), un alignement (`align` : `left`, `center` ou `right`), un format (`format`), une unité et un nombre de décimales (`unit`, `decimals`, voir « Réglages d'un nombre vérifiés »), une icône (`icon`), le masquage de sa valeur (`hideValue`, voir « Icône d'une colonne vérifiée »), un style (`style`, voir `styles`) et son masquage au départ (`hidden`, faux par défaut). Une liste de colonnes MUST NOT être toute masquée. Une liste de colonnes MUST NOT désigner deux fois le même attribut, ni deux fois le même `path` du même `of`. Absente ou vide, les colonnes sont celles d'une classe sans section `table` (voir `table-view` et `form-contents`). Une erreur cite la classe et la colonne.
 
 #### Scenario: Attribut inconnu
 - **WHEN** une colonne de la présentation de `Personne` a pour chemin `prenon`
@@ -402,7 +402,7 @@ Le `path` d'un champ SHALL désigner, dans la classe de la présentation, hérit
 - **THEN** la vérification réussit, et le champ montre le contenu de la référence de contenance `personnes`
 
 ### Requirement: Widgets d'un champ
-Le widget d'un champ SHALL être un objet polymorphe dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField`, `DateTimeField`, `ColorField`, `UnitField`, ou, pour un contenu, `ContentTable` ou `ContentColumns`. `TextArea` accepte un nombre de lignes (`rows`, de 1 à 50, 4 par défaut), `DateField` et `DateTimeField` un motif de date (`format`), vérifié comme celui d'une colonne de même type (voir `value-formats`). Un `_type_` inconnu MUST être refusé.
+Le widget d'un champ SHALL être un objet polymorphe dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField`, `DateTimeField`, `ColorField`, `UnitField`, ou, pour un contenu, `ContentTable` ou `ContentColumns`. `TextArea` accepte un nombre de lignes (`rows`, de 1 à 50, 4 par défaut), `DateField` et `DateTimeField` un motif de date (`format`), vérifié comme celui d'une colonne de même type (voir `value-formats`). `NumberField` accepte une unité (`unit`), un nombre de décimales (`decimals`) et la place de l'unité (`unitPlace` : `label`, par défaut, `after` ou `list`) (voir « Réglages d'un nombre vérifiés »). Un `_type_` inconnu MUST être refusé.
 
 #### Scenario: Zone de texte
 - **WHEN** le champ `notes` a pour widget `{ "_type_": "TextArea", "rows": 6 }`
@@ -2141,3 +2141,26 @@ Une grandeur qui a le nom d'une grandeur d'Ortelia SHALL lui ajouter ses unités
 #### Scenario: Unité affichée inconnue
 - **WHEN** `shown` contient `parsec`
 - **THEN** la vérification échoue avec une erreur qui cite `parsec`
+
+### Requirement: Réglages d'un nombre vérifiés
+L'unité (`unit`) d'un champ ou d'une colonne MUST être une unité du catalogue, de la même grandeur que celle que le modèle donne à l'attribut. Elle MUST NOT être déclarée pour un attribut dont l'unité est lue sur un conteneur (`unitFrom`). Le nombre de décimales (`decimals`) MUST être compris entre 0 et 10. `unit` et `decimals` d'une colonne MUST NOT être déclarés pour autre chose qu'un attribut entier ou décimal. Sinon, la vérification échoue avec une erreur qui cite la classe, le chemin et la valeur refusée.
+
+#### Scenario: Unité d'une autre grandeur
+- **WHEN** le champ `altitude`, en `m`, déclare `"unit": "K"`
+- **THEN** la vérification échoue avec une erreur qui cite `altitude` et `K`
+
+#### Scenario: Attribut sans unité connue
+- **WHEN** la colonne `pression`, en `hPa`, absente du catalogue, déclare `"unit": "m"`
+- **THEN** la vérification échoue avec une erreur qui cite `pression` et `m`
+
+#### Scenario: Unité lue sur un conteneur
+- **WHEN** la colonne `valeur`, qui déclare `unitFrom` dans le modèle, déclare `"unit": "K"`
+- **THEN** la vérification échoue avec une erreur qui cite `valeur` ; avec `"decimals": 1` seul, elle réussit
+
+#### Scenario: Trop de décimales
+- **WHEN** un widget `NumberField` déclare `"decimals": 11`
+- **THEN** la vérification échoue avec une erreur qui cite 11
+
+#### Scenario: Décimales d'un texte
+- **WHEN** la colonne `nom`, de type `String`, déclare `"decimals": 2`
+- **THEN** la vérification échoue avec une erreur qui cite `nom` et `decimals`

@@ -17,10 +17,10 @@ use crate::test_support::{
 use crate::tests::content::run;
 use crate::{AppState, FilterIntent, Intent, TableIntent};
 
-const FORM: &str = "fiche";
-const TABLE: &str = "table";
+pub(super) const FORM: &str = "fiche";
+pub(super) const TABLE: &str = "table";
 
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p",
+pub(super) const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p",
     "dataTypes": [ { "name": "Temperature", "baseType": "Float", "unit": "degC", "min": -50 } ],
     "classes": [
     { "name": "Root", "references": [ { "name": "stations", "type": "Station", "upperBound": -1 } ] },
@@ -34,12 +34,12 @@ const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p",
         { "name": "note", "type": "String", "unit": "m" } ] } ] } ] }"#;
 
 /// The columns of the table, after the name.
-const ALTITUDE: usize = 1;
-const RANGE: usize = 2;
-const TEMPERATURE: usize = 3;
+pub(super) const ALTITUDE: usize = 1;
+pub(super) const RANGE: usize = 2;
+pub(super) const TEMPERATURE: usize = 3;
 
 /// The files of the application, whose `app.json` is changed by `edit`: three stations.
-fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
+pub(super) fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
     let view = |id: &str, widget: Json| json!({ "_type_": "View", "id": id, "widget": widget });
     let names = [
         "nom",
@@ -61,7 +61,7 @@ fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
             "texts": [ { "lang": "fr", "text": text }, { "lang": "en", "text": text } ] }));
     }
     let columns: Vec<Json> = names.iter().map(|name| json!({ "path": name })).collect();
-    let mut app = json!({ "formatVersion": "0.67", "id": "t", "name": "T", "styles": {},
+    let mut app = json!({ "formatVersion": "0.68", "id": "t", "name": "T", "styles": {},
         "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
@@ -93,14 +93,14 @@ fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
 }
 
 /// The application, with its first station selected.
-fn stations(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
+pub(super) fn stations(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     let dir = files(edit);
     let mut state = open_dir(&dir);
     select(&mut state, 0);
     (dir, state)
 }
 
-fn select(state: &mut AppState, row: usize) {
+pub(super) fn select(state: &mut AppState, row: usize) {
     let click = TableIntent::ClickRow {
         row,
         toggle: false,
@@ -109,7 +109,7 @@ fn select(state: &mut AppState, row: usize) {
     run(state, Intent::table(TABLE, click));
 }
 
-fn choose(state: &mut AppState, quantity: &str, unit: Option<&str>) {
+pub(super) fn choose(state: &mut AppState, quantity: &str, unit: Option<&str>) {
     let intent = Intent::SetUnit {
         quantity: quantity.to_owned(),
         unit: unit.map(str::to_owned),
@@ -118,7 +118,7 @@ fn choose(state: &mut AppState, quantity: &str, unit: Option<&str>) {
 }
 
 /// The texts of the column `column` of the table; empty without value.
-fn column(state: &AppState, column: usize) -> Vec<String> {
+pub(super) fn column(state: &AppState, column: usize) -> Vec<String> {
     let table = table_view(state, TABLE);
     (0..table.row_count())
         .map(|row| match table.cell(row, column).value {
@@ -130,14 +130,14 @@ fn column(state: &AppState, column: usize) -> Vec<String> {
 }
 
 /// The field that follows the label `label`, with its form.
-fn field<'a>(state: &'a AppState, label: &str) -> (FormRef<'a>, &'a FieldCell) {
+pub(super) fn field<'a>(state: &'a AppState, label: &str) -> (FormRef<'a>, &'a FieldCell) {
     match cell_labelled(state, FORM, label) {
         (form, FormCell::Widget(field)) => (form, field),
         (_, cell) => panic!("{cell:?}"),
     }
 }
 
-fn text_of(state: &AppState, label: &str) -> String {
+pub(super) fn text_of(state: &AppState, label: &str) -> String {
     let (form, field) = field(state, label);
     match form.value(field) {
         FieldValue::Text(text) => text,
@@ -146,21 +146,21 @@ fn text_of(state: &AppState, label: &str) -> String {
 }
 
 /// Types `text` in the field `label`, without leaving it.
-fn type_text(state: &mut AppState, label: &str, text: &str) {
+pub(super) fn type_text(state: &mut AppState, label: &str, text: &str) {
     let (form, field) = field(state, label);
     let intent = form.type_intent(field, text.to_owned());
     run(state, intent);
 }
 
 /// Leaves the field `label`: what is typed is read.
-fn leave(state: &mut AppState, label: &str) {
+pub(super) fn leave(state: &mut AppState, label: &str) {
     let (form, field) = field(state, label);
     let intent = form.commit_intent(field);
     run(state, intent);
 }
 
 /// The value of the attribute `name` of the first station of the document.
-fn stored(state: &AppState, name: &str) -> Value<'static> {
+pub(super) fn stored(state: &AppState, name: &str) -> Value<'static> {
     let store = state.app.as_ref().expect("open").context.document().store();
     let model = store.model();
     let station = store.descendants(store.root().expect("root"));
@@ -185,7 +185,7 @@ fn problem(state: &AppState) -> String {
     texts.join(" ")
 }
 
-fn applied(state: &mut AppState) {
+pub(super) fn applied(state: &mut AppState) {
     run(state, Intent::form(FORM, FormIntent::Apply));
 }
 
@@ -302,18 +302,18 @@ fn unit_changed_while_typing() {
     assert_eq!(stored(&state, "altitude"), Value::Int(1500));
 }
 
-fn bound(state: &mut AppState, bound: Bound, text: &str) {
+pub(super) fn bound(state: &mut AppState, bound: Bound, text: &str) {
     let text = text.to_owned();
     let intent = TableIntent::Filter(FilterIntent::SetBound { bound, text });
     run(state, Intent::table(TABLE, intent));
 }
 
-fn open_filter(state: &mut AppState, column: usize) {
+pub(super) fn open_filter(state: &mut AppState, column: usize) {
     let intent = TableIntent::Filter(FilterIntent::Toggle { column });
     run(state, Intent::table(TABLE, intent));
 }
 
-fn bounds(state: &AppState) -> [BoundView<'_>; 2] {
+pub(super) fn bounds(state: &AppState) -> [BoundView<'_>; 2] {
     match table_view(state, TABLE)
         .open_filter()
         .expect("open")
@@ -354,7 +354,7 @@ fn bound_copied_from_the_values() {
 
 /// The application with two kinds of stations, one after the other in the table: `a` and `b` in
 /// metres, `c` and `d` in kilometres, whose reach is of type `far`.
-fn two_kinds(far: &str) -> (TempDir, AppState) {
+pub(super) fn two_kinds(far: &str) -> (TempDir, AppState) {
     let dir = files(|app| {
         app["labels"]["items"] = json!([ { "_type_": "TextLabel", "key": "menu",
             "texts": [ { "lang": "fr", "text": "Unités" }, { "lang": "en", "text": "Units" } ] } ]);
@@ -561,7 +561,7 @@ fn bound_quoted_then_typed() {
 }
 
 /// The application of `dir` opened with its session state.
-fn reopened(dir: &TempDir) -> AppState {
+pub(super) fn reopened(dir: &TempDir) -> AppState {
     let mut state = AppState::open_with_session(&dir.path().join("app.json"), &[]);
     state.prepare();
     state

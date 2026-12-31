@@ -12,6 +12,7 @@ use crate::app::{
 };
 use crate::form::{ContentRefusal, FillFault, Prefill, RowPerFault, TEXT_AREA_ROWS, ToolbarFault};
 use crate::image_chooser::ImageLibrary;
+use crate::number::DECIMALS;
 
 impl fmt::Display for ConfigWarning {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -430,6 +431,34 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: column `{path}`: a format applies only to a date or \
                  a date-time"
+            ),
+            ConfigError::NotNumber {
+                class,
+                path,
+                option,
+            } => write!(
+                f,
+                "presentation of `{class}`: column `{path}`: `{option}` applies only to a number"
+            ),
+            ConfigError::OtherQuantity { class, path, unit } => write!(
+                f,
+                "presentation of `{class}`: `{path}`: `{unit}` is not a unit of the quantity of \
+                 this attribute"
+            ),
+            ConfigError::UnitOfData { class, path, unit } => write!(
+                f,
+                "presentation of `{class}`: `{path}`: the unit `{unit}` cannot be imposed, for \
+                 this attribute reads its own in the data (`unitFrom`)"
+            ),
+            ConfigError::Decimals {
+                class,
+                path,
+                decimals,
+            } => write!(
+                f,
+                "presentation of `{class}`: `{path}`: {decimals} decimals is out of range ({} to {})",
+                DECIMALS.start(),
+                DECIMALS.end()
             ),
             ConfigError::InvalidPattern {
                 class,

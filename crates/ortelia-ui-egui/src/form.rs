@@ -30,6 +30,7 @@ mod content;
 mod split;
 mod table;
 mod tree;
+mod unit;
 
 /// The width of the frame of a field that has problems, in points.
 const PROBLEM_STROKE: f32 = 1.5;
@@ -385,12 +386,12 @@ impl Drawer<'_> {
     fn draw_text_edit(
         &mut self,
         ui: &mut egui::Ui,
+        id: egui::Id,
         text: &mut String,
         width: f32,
         rows: Option<usize>,
         align: Align2,
     ) -> egui::Response {
-        let id = ui.make_persistent_id("text");
         let mut layouter = cell_style::layouter(self.style, align.x(), rows.is_some());
         let mut edit = match rows {
             Some(rows) => egui::TextEdit::multiline(text).desired_rows(rows),
@@ -578,9 +579,19 @@ impl Drawer<'_> {
                 let editable = self.form.field_editable(field);
                 let buttons = (self.form.chooser(field), self.form.creator(field));
                 let response = self.with_buttons(ui, buttons, editable, |drawer, ui| {
-                    ui.add_enabled_ui(editable, |ui| drawer.draw_field(ui, field))
-                        .inner
+                    drawer.with_unit(ui, field, |drawer, ui| {
+                        ui.add_enabled_ui(editable, |ui| drawer.draw_field(ui, field))
+                            .inner
+                    })
                 });
+                // A number converted or rounded: computed for the field under the pointer alone.
+                let hint = (response.contains_pointer())
+                    .then(|| self.form.hint(field))
+                    .flatten();
+                let response = match hint {
+                    Some(hint) => response.on_hover_text(&hint).on_disabled_hover_text(&hint),
+                    None => response,
+                };
                 let response = mark_problems(ui, response, self.problems.field(field));
                 self.end_widget(response, label);
             }
@@ -602,7 +613,9 @@ impl Drawer<'_> {
                 let response = self.with_buttons(ui, buttons, false, |drawer, ui| {
                     ui.add_enabled_ui(false, |ui| {
                         let width = ui.available_width();
-                        drawer.draw_text_edit(ui, &mut text, width, None, Align2::LEFT_CENTER)
+                        let id = ui.make_persistent_id("text");
+                        let align = Align2::LEFT_CENTER;
+                        drawer.draw_text_edit(ui, id, &mut text, width, None, align)
                     })
                     .inner
                 });
@@ -643,28 +656,43 @@ impl Drawer<'_> {
         if count == 0 {
             return draw(self, ui);
         }
-        let width = ui.available_width();
-        let height = ui.spacing().interact_size.y;
-        let layout = Layout::left_to_right(Align::Center);
-        ui.allocate_ui_with_layout(egui::vec2(width, height), layout, |ui| {
-            let widget = egui::vec2(width - count as f32 * side_button_room(ui), height);
-            let response = ui
-                .allocate_ui_with_layout(widget, Layout::top_down(Align::Min), |ui| draw(self, ui))
-                .inner;
+        let room = count as f32 * side_button_room(ui);
+        self.with_side(ui, room, draw, |drawer, ui| {
             if let Some(button) = chooser {
-                let name = &self.texts.chooser_open;
-                let sense = self.side_button_sense(editable);
-                if self.draw_side_button(ui, ("…", name), button.enabled, sense) {
-                    self.intents.push(self.form.chooser_intent(&button));
+                let name = &drawer.texts.chooser_open;
+                let sense = drawer.side_button_sense(editable);
+                if drawer.draw_side_button(ui, ("…", name), button.enabled, sense) {
+                    let intent = drawer.form.chooser_intent(&button);
+                    drawer.intents.push(intent);
                 }
             }
             if let Some(button) = creator {
                 // In a cell, Tab stops on the widget, or on the button of its chooser.
-                let sense = self.side_button_sense(editable || chooser.is_some());
-                if self.draw_side_button(ui, ("+", button.name), button.enabled, sense) {
-                    self.intents.push(self.form.creator_intent(&button));
+                let sense = drawer.side_button_sense(editable || chooser.is_some());
+                if drawer.draw_side_button(ui, ("+", button.name), button.enabled, sense) {
+                    let intent = drawer.form.creator_intent(&button);
+                    drawer.intents.push(intent);
                 }
             }
+        })
+    }
+
+    /// Draws a widget by `draw` and, in `room` on its right, what `side` draws. Gives the response
+    /// of the widget.
+    fn with_side(
+        &mut self,
+        ui: &mut egui::Ui,
+        room: f32,
+        draw: impl FnOnce(&mut Self, &mut egui::Ui) -> egui::Response,
+        side: impl FnOnce(&mut Self, &mut egui::Ui),
+    ) -> egui::Response {
+        let size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+            let widget = egui::vec2(size.x - room, size.y);
+            let response = ui
+                .allocate_ui_with_layout(widget, Layout::top_down(Align::Min), |ui| draw(self, ui))
+                .inner;
+            side(self, ui);
             response
         })
         .inner
@@ -805,7 +833,9 @@ impl Drawer<'_> {
             (FieldKind::TextArea { rows }, FieldValue::Text(text)) => {
                 let mut text = text;
                 let rows = Some(rows as usize);
-                let response = self.draw_text_edit(ui, &mut text, width, rows, Align2::LEFT_TOP);
+                let id = ui.make_persistent_id("text");
+                let align = Align2::LEFT_TOP;
+                let response = self.draw_text_edit(ui, id, &mut text, width, rows, align);
                 if response.changed() {
                     self.intents.push(form.type_intent(field, text));
                 }
@@ -855,10 +885,17 @@ impl Drawer<'_> {
         text: String,
         width: f32,
     ) -> egui::Response {
-        let mut text = text;
+        // egui keeps the texts to undo by identifier: those typed in another unit are not given
+        // back.
+        let id = ui.make_persistent_id(("text", self.form.unit_symbol(field)));
+        // A number is shown rounded, and typed with all its decimals.
+        let mut text = match ui.memory(|memory| memory.has_focus(id)) {
+            true => self.form.entered_text(field),
+            false => text,
+        };
         // The alignment of the presentation: numbers on the right, as in the table.
         let align = align2(field.align());
-        let response = self.draw_text_edit(ui, &mut text, width, None, align);
+        let response = self.draw_text_edit(ui, id, &mut text, width, None, align);
         if response.changed() {
             self.intents.push(self.form.type_intent(field, text));
         }
@@ -959,15 +996,20 @@ fn min_widths(ui: &egui::Ui, form: FormRef<'_>, grid: &FormGrid, layout: &FormLa
             }
             cell => match form.label_text(cell) {
                 Some(text) => text_width(ui, &*text),
-                None => min_width(ui, cell),
+                None => min_width(ui, form, cell),
             },
         })
         .collect()
 }
 
-/// The minimum width of a cell shown that holds no grid, the buttons on its right included.
-fn min_width(ui: &egui::Ui, cell: &FormCell) -> f32 {
-    widget_min_width(ui, cell) + buttons_extra(ui, cell)
+/// The minimum width of a cell shown of `form` that holds no grid, its unit and the buttons on its
+/// right included.
+fn min_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell) -> f32 {
+    let unit = match cell {
+        FormCell::Widget(field) => unit::unit_extra(ui, form, field),
+        _ => 0.0,
+    };
+    widget_min_width(ui, cell) + unit + buttons_extra(ui, cell)
 }
 
 /// The room a button takes on the right of a widget (that of a chooser, of a creator, or of

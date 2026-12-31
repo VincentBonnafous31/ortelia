@@ -508,6 +508,7 @@ impl AppFile {
             labels: &labels,
             choosers: &choosers,
             creators: &creators,
+            units: &units,
         };
         let before_sets = errors.len();
         let sets: Vec<CheckedSet> = set_names

@@ -484,7 +484,13 @@ fn widget_suits_its_attribute() {
         .collect();
     assert_eq!(
         widgets,
-        [&CheckedWidget::NumberField, &CheckedWidget::ComboBox]
+        [
+            &CheckedWidget::NumberField {
+                look: NumberLook::default(),
+                place: UnitPlace::Label
+            },
+            &CheckedWidget::ComboBox
+        ]
     );
 }
 

@@ -98,7 +98,14 @@ fn attr(state: &AppState, name: &str) -> AttrId {
 fn type_in(state: &mut AppState, name: &str, text: &str) {
     let attr = attr(state, name);
     let text = text.to_owned();
-    state.dispatch(Intent::form(VIEW, FormIntent::Type { attr, text }));
+    state.dispatch(Intent::form(
+        VIEW,
+        FormIntent::Type {
+            attr,
+            text,
+            format: None,
+        },
+    ));
     state.prepare();
 }
 

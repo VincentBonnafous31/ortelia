@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use ortelia_config::{CheckedApp, Conversion, UnitCatalog, UnitId};
-use ortelia_model::metamodel::{AttrType, Attribute, Model, UnitFrom};
+use ortelia_model::metamodel::{Attribute, Model, UnitFrom};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::Value;
 
@@ -95,16 +95,44 @@ pub(crate) fn kept(
 pub(crate) struct ShownUnit<'a> {
     /// What follows its label; `None` without unit.
     pub(crate) symbol: Option<&'a str>,
+    /// The symbol of the unit of the model.
+    pub(crate) own: Option<&'a str>,
     /// From the unit of the model; `None` if it is the one shown.
     pub(crate) conversion: Option<Conversion>,
 }
 
 impl<'a> ShownUnit<'a> {
-    /// That of the model, as it is written.
-    pub(crate) fn of_model(attribute: &'a Attribute) -> ShownUnit<'a> {
+    /// The unit `unit` of the model or of the data, as it is written.
+    pub(crate) fn as_written(unit: Option<&'a str>) -> ShownUnit<'a> {
         ShownUnit {
-            symbol: attribute.unit(),
+            symbol: unit,
+            own: unit,
             conversion: None,
+        }
+    }
+
+    pub(crate) fn symbols(self) -> Symbols {
+        Symbols {
+            shown: self.symbol.map(str::to_owned),
+            own: self.own.map(str::to_owned),
+        }
+    }
+}
+
+/// The symbols of the unit in which the values of an attribute are shown, and of that of the model.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Symbols {
+    pub(crate) shown: Option<String>,
+    pub(crate) own: Option<String>,
+}
+
+impl Symbols {
+    /// The unit of these symbols, whose values are converted by `conversion`.
+    pub(crate) fn with(&self, conversion: Option<Conversion>) -> ShownUnit<'_> {
+        ShownUnit {
+            symbol: self.shown.as_deref(),
+            own: self.own.as_deref(),
+            conversion,
         }
     }
 }
@@ -144,24 +172,34 @@ impl<'a> UnitsInForce<'a> {
         UnitId { unit, ..id }
     }
 
-    /// The unit shown for the values of `attribute`: that of the model, as it is written, if the
-    /// catalogue does not know it or if they are not numbers.
-    pub(crate) fn of(self, attribute: &'a Attribute) -> ShownUnit<'a> {
+    /// The unit shown for the values of `attribute`: `imposed`, the name of a unit of its quantity,
+    /// if there is one; that of the model, as it is written, if the catalogue does not know it or
+    /// if they are not numbers.
+    pub(crate) fn of(self, attribute: &'a Attribute, imposed: Option<&str>) -> ShownUnit<'a> {
         let Some(id) = known_unit(self.catalog, attribute) else {
-            return ShownUnit::of_model(attribute);
+            return ShownUnit::as_written(attribute.unit());
         };
-        let shown = self.shown_for(id);
+        let imposed = imposed.and_then(|name| self.catalog.unit_of(id.quantity, name));
+        let shown = imposed.map_or_else(|| self.shown_for(id), |unit| UnitId { unit, ..id });
+        self.converted(id, shown)
+    }
+
+    /// The unit `shown`, for the values of the unit `id`.
+    fn converted(self, id: UnitId, shown: UnitId) -> ShownUnit<'a> {
         ShownUnit {
             symbol: Some(&self.catalog.unit(shown).symbol),
+            own: Some(&self.catalog.unit(id).symbol),
             conversion: self.catalog.conversion(id, shown),
         }
     }
 
-    /// How the values of an attribute that reads its unit in the data are converted, for the unit
-    /// of name `name`.
-    pub(crate) fn conversion_of(self, name: &str) -> Option<Conversion> {
-        let id = self.catalog.find(name)?;
-        self.catalog.conversion(id, self.shown_for(id))
+    /// The unit shown for the values of an attribute that reads its unit in the data, for the unit
+    /// of name `name`: as it is written if the catalogue does not know it.
+    pub(crate) fn named(self, name: &'a str) -> ShownUnit<'a> {
+        match self.catalog.find(name) {
+            Some(id) => self.converted(id, self.shown_for(id)),
+            None => ShownUnit::as_written(Some(name)),
+        }
     }
 
     pub(crate) fn catalog(self) -> &'a UnitCatalog {
@@ -170,22 +208,27 @@ impl<'a> UnitsInForce<'a> {
 
     /// How the values of each unit of the catalogue are shown.
     pub(crate) fn known_units(self) -> KnownUnits {
-        let mut known = HashMap::new();
+        let mut units = Vec::new();
         for (quantity, declared) in self.catalog.quantities.iter().enumerate() {
             for (unit, own) in declared.units.iter().enumerate() {
                 let id = UnitId { quantity, unit };
                 let shown = self.shown_for(id);
-                let known_unit = KnownUnit {
+                units.push(KnownUnit {
                     quantity,
+                    name: own.name.clone(),
+                    own: own.symbol.clone(),
                     shown: self.catalog.unit(shown).name.clone(),
                     symbol: self.catalog.unit(shown).symbol.clone(),
                     conversion: self.catalog.conversion(id, shown),
                     to_first: self.catalog.conversion(id, UnitId { unit: 0, ..id }),
-                };
-                known.insert(own.name.clone(), known_unit);
+                });
             }
         }
-        KnownUnits(known)
+        let names = units.iter().enumerate();
+        KnownUnits {
+            places: names.map(|(at, unit)| (unit.name.clone(), at)).collect(),
+            units,
+        }
     }
 }
 
@@ -199,19 +242,59 @@ pub(crate) struct UnitSource {
     known: Option<Arc<KnownUnits>>,
 }
 
+/// The units that the list of a field proposes, for an attribute whose unit is that of the model.
+#[derive(Debug, Clone)]
+pub(crate) struct UnitPick {
+    /// The name of the unit of the model.
+    pub(crate) own: String,
+    pub(crate) known: Arc<KnownUnits>,
+}
+
 /// The units of the catalogue that data may name, by their name. It holds copies, shared by all the
 /// attributes that read their unit in the data.
 #[derive(Debug, PartialEq)]
-pub(crate) struct KnownUnits(HashMap<String, KnownUnit>);
+pub(crate) struct KnownUnits {
+    /// Quantity by quantity, in the order of the catalogue.
+    units: Vec<KnownUnit>,
+    /// The place in `units` of the unit of each name.
+    places: HashMap<String, usize>,
+}
+
+impl KnownUnits {
+    fn get(&self, name: &str) -> Option<&KnownUnit> {
+        Some(&self.units[*self.places.get(name)?])
+    }
+
+    /// The unit of name `name`, as the data or the model write it; `None`: no unit.
+    pub(crate) fn unit<'s>(&'s self, name: Option<&'s str>) -> DataUnit<'s> {
+        DataUnit {
+            name,
+            known: name.and_then(|name| self.get(name)),
+            chosen: None,
+        }
+    }
+
+    /// The units of the quantity of `unit`: the name and the symbol of each one; none for a unit
+    /// that the catalogue does not know.
+    pub(crate) fn alternatives(&self, unit: DataUnit<'_>) -> impl Iterator<Item = (&str, &str)> {
+        let quantity = unit.known.map(|known| known.quantity);
+        (self.units.iter())
+            .filter(move |unit| Some(unit.quantity) == quantity)
+            .map(|unit| (unit.name.as_str(), unit.own.as_str()))
+    }
+}
 
 /// A unit of the catalogue that data may name.
 #[derive(Debug, PartialEq)]
 struct KnownUnit {
     /// The index of its quantity.
     quantity: usize,
+    name: String,
+    /// Its symbol.
+    own: String,
     /// The name of the unit in which its values are shown.
     shown: String,
-    /// The symbol of this unit.
+    /// The symbol of this one.
     symbol: String,
     /// From this unit to the one shown; `None` if it is the same.
     conversion: Option<Conversion>,
@@ -229,7 +312,7 @@ impl UnitSource {
     ) -> Option<UnitSource> {
         Some(UnitSource {
             from: attribute.unit_from()?,
-            known: is_number(attribute).then(known),
+            known: attribute.attr_type().is_number().then(known),
         })
     }
 
@@ -245,10 +328,18 @@ impl UnitSource {
 
     /// The unit of name `name`, as the data write it; `None`: no unit.
     pub(crate) fn unit<'s>(&'s self, name: Option<&'s str>) -> DataUnit<'s> {
-        DataUnit {
-            name,
-            known: (name.zip(self.known.as_ref())).and_then(|(name, known)| known.0.get(name)),
+        match &self.known {
+            Some(known) => known.unit(name),
+            None => DataUnit {
+                name,
+                ..DataUnit::default()
+            },
         }
+    }
+
+    /// The units of the catalogue; `None` for another value than a number.
+    pub(crate) fn known(&self) -> Option<&KnownUnits> {
+        self.known.as_deref()
     }
 }
 
@@ -272,6 +363,8 @@ pub(crate) struct DataUnit<'a> {
     name: Option<&'a str>,
     /// `None` for a unit that the catalogue does not know.
     known: Option<&'a KnownUnit>,
+    /// The one that the user chose for a field alone, of the same quantity.
+    chosen: Option<&'a KnownUnit>,
 }
 
 /// What tells the values that compare with one another from the others, in the order of a sort: the
@@ -305,6 +398,28 @@ impl PartialOrd for UnitGroup<'_> {
 }
 
 impl<'a> DataUnit<'a> {
+    /// The same unit, whose values are shown in the one of `known` that `choices` names, if one is
+    /// of its quantity.
+    pub(crate) fn shown_among<'n>(
+        self,
+        known: &'a KnownUnits,
+        choices: impl IntoIterator<Item = &'n str>,
+    ) -> DataUnit<'a> {
+        let is_alike = |unit: &&KnownUnit| Some(unit.quantity) == self.known.map(|k| k.quantity);
+        let chosen = (choices.into_iter()).find_map(|name| known.get(name).filter(is_alike));
+        DataUnit { chosen, ..self }
+    }
+
+    /// The name of the unit chosen for a field alone.
+    pub(crate) fn chosen_name(self) -> Option<&'a str> {
+        self.chosen.map(|chosen| chosen.name.as_str())
+    }
+
+    /// `true` if the catalogue knows it.
+    pub(crate) fn is_known(self) -> bool {
+        self.known.is_some()
+    }
+
     /// Its name in the data.
     pub(crate) fn name(self) -> Option<&'a str> {
         self.name
@@ -318,12 +433,27 @@ impl<'a> DataUnit<'a> {
     /// The symbol of the unit in which its values are shown: the unit as it is written if the
     /// catalogue does not know it.
     pub(crate) fn symbol(self) -> Option<&'a str> {
-        self.known.map_or(self.name, |known| Some(&known.symbol))
+        match self.chosen {
+            Some(chosen) => Some(&chosen.own),
+            None => self.known.map_or(self.name, |known| Some(&known.symbol)),
+        }
+    }
+
+    /// The unit in which its values are shown.
+    pub(crate) fn shown(self) -> ShownUnit<'a> {
+        ShownUnit {
+            symbol: self.symbol(),
+            own: self.known.map_or(self.name, |known| Some(&known.own)),
+            conversion: self.conversion(),
+        }
     }
 
     /// How its values are converted to be shown; `None`: they are not.
     pub(crate) fn conversion(self) -> Option<Conversion> {
-        self.known?.conversion
+        match self.chosen {
+            Some(chosen) => Conversion::between(self.to_first(), chosen.to_first),
+            None => self.known?.conversion,
+        }
     }
 
     pub(crate) fn group(self) -> UnitGroup<'a> {
@@ -344,14 +474,9 @@ impl<'a> DataUnit<'a> {
     }
 }
 
-/// `true` if the values of `attribute` are numbers: only they are converted.
-fn is_number(attribute: &Attribute) -> bool {
-    matches!(attribute.attr_type(), AttrType::Int | AttrType::Float)
-}
-
 /// The unit of the numbers of `attribute`, if `catalog` knows it.
 fn known_unit(catalog: &UnitCatalog, attribute: &Attribute) -> Option<UnitId> {
-    if !is_number(attribute) {
+    if !attribute.attr_type().is_number() {
         return None;
     }
     catalog.find(attribute.unit()?)
@@ -386,7 +511,7 @@ pub(crate) fn unit_menus(
     (catalog, language): (&Catalog, TextLanguage),
 ) -> Vec<UnitMenu> {
     let attributes = || model.classes().iter().flat_map(|class| class.attributes());
-    let in_data = attributes().any(|a| is_number(a) && a.unit_from().is_some());
+    let in_data = attributes().any(|a| a.attr_type().is_number() && a.unit_from().is_some());
     let used: HashSet<usize> = attributes()
         .filter_map(|attribute| Some(known_unit(&app.units, attribute)?.quantity))
         .collect();
@@ -441,5 +566,7 @@ impl UnitList {
 
 #[cfg(test)]
 mod data_tests;
+#[cfg(test)]
+mod number_tests;
 #[cfg(test)]
 mod tests;

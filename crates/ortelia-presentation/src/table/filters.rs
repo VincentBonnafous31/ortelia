@@ -18,10 +18,10 @@ use super::columns::{Held, Source};
 use super::{Column, TableRef, TableView, column_of};
 use crate::fold::{FilterWords, fold, push_cell};
 use crate::form::next_number;
-use crate::format::{Cell, Read, ValueFormat, shown_in};
+use crate::format::{Cell, Read, ValueFormat};
 use crate::session::FilterSession;
 use crate::sort_key::SortKey;
-use crate::units::{DataUnit, UnitSource};
+use crate::units::DataUnit;
 
 /// Up to this number of values, they are all in sight: no text to search them.
 const VALUES_WITHOUT_SEARCH: usize = 8;
@@ -153,11 +153,17 @@ impl KeptBounds {
                 .is_none_or(|to| order(to).is_some_and(Ordering::is_le))
     }
 
-    /// Brings its bounds into the unit of name `unit`, as they are shown in it.
-    fn convert(&mut self, units: &UnitSource, unit: Option<&str>) {
+    /// Brings its bounds, those of the column of `source`, into the unit of name `unit`: as they
+    /// are shown in it, or exact as the values of [`Column::value_in`].
+    fn convert(&mut self, source: &Source, unit: Option<&str>) {
+        let Some(units) = &source.units else {
+            return;
+        };
         let conversion = (units.unit(self.unit.as_deref())).to(units.unit(unit));
         for bound in self.bounds.iter_mut().flatten() {
-            if let Some(number) = shown_in(conversion, bound.as_value()) {
+            if conversion.is_some()
+                && let Some(number) = source.format.complete(conversion, bound.as_value())
+            {
                 *bound = OwnedValue::Float(number);
             }
         }
@@ -207,8 +213,9 @@ impl Column {
     }
 
     /// The value of the row of `obj`, as [`Column::value`], converted into the unit of name `unit`
-    /// if the units are read in the data, with the digits of a cell that shows this unit: a bound
-    /// typed as the cell keeps its row. `None` for a value of another quantity.
+    /// if the units are read in the data, with the digits of a cell that shows this unit, unless
+    /// the column declares its decimals: a bound typed as the cell keeps its row. `None` for a
+    /// value of another quantity.
     fn value_in<'s>(
         &self,
         store: &'s Store,
@@ -226,7 +233,9 @@ impl Column {
         if own.group() != unit.group() {
             return None;
         }
-        Some(shown_in(own.to(unit), value).map_or(value, Value::Float))
+        // The bounds take in the values rounded to the same number.
+        let number = source.format.complete(own.to(unit), value);
+        Some(number.map_or(value, Value::Float))
     }
 
     /// The name of the unit that shows the first value of the rows of `objects`, `None` without unit
@@ -416,14 +425,17 @@ impl OpenFilter {
     fn new(column: &Column) -> OpenFilter {
         let kept = column.kept_bounds();
         let format = column.bound_format(kept.unit.as_deref());
-        let typed = |bound: Option<OwnedValue>| {
-            bound.map_or_else(String::new, |bound| format.typed_text(bound.as_value()))
+        let typed = |bound: Option<OwnedValue>, to: bool| {
+            (bound.zip(column.bounded())).map_or_else(String::new, |(bound, attr_type)| {
+                format.bound_text(attr_type, bound.as_value(), to)
+            })
         };
+        let [from, to] = kept.bounds;
         OpenFilter {
             column: column.shown,
             opening: next_number(),
             search: String::new(),
-            typed: kept.bounds.map(typed),
+            typed: [typed(from, false), typed(to, true)],
             content: None,
             all: None,
         }
@@ -502,7 +514,13 @@ fn content(
             }
         }
     }
-    let typed = |value: Option<Value<'_>>| value.map(|value| format.typed_text(value));
+    // Rounded as in the cells: typed as such, they keep their rows.
+    let typed = |value: Option<Value<'_>>| {
+        value.map(|value| match format.decimals {
+            Some(_) => format.text(value, false),
+            None => format.typed_text(value),
+        })
+    };
     Content::Bounds {
         extremes: extremes.map(|value| typed(value).unwrap_or_default()),
         absent,
@@ -621,9 +639,7 @@ impl TableView {
                 let format = column.bound_format(unit.as_deref());
                 let read = format.read_bound(attr_type, &text, bound == Bound::To);
                 let mut kept = column.kept_bounds();
-                if let Some(units) = &column.sources[0].units {
-                    kept.convert(units, unit.as_deref());
-                }
+                kept.convert(&column.sources[0], unit.as_deref());
                 kept.bounds[bound as usize] = match read {
                     Read::Value(value) => Some(value),
                     Read::Empty | Read::Unreadable => None,

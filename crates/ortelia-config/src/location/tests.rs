@@ -16,7 +16,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [
         { "name": "Racine", "references": [
             { "name": "annuaire", "type": "Annuaire" },
             { "name": "forme", "type": "Forme" } ] },
-        { "name": "Annuaire", "references": [
+        { "name": "Annuaire", "attributes": [ { "name": "unite", "type": "String" } ], "references": [
             { "name": "personnes", "type": "Personne", "upperBound": -1 },
             { "name": "chef", "type": "Personne" },
             { "name": "doyen", "type": "Personne", "containment": false },
@@ -32,7 +32,8 @@ const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [
         { "name": "Cercle", "superClass": "Figure" },
         { "name": "Carre", "superClass": "Figure" },
         { "name": "Note", "superClass": "Etiquette" },
-        { "name": "Point", "attributes": [ { "name": "x", "type": "Int" } ] },
+        { "name": "Point", "attributes": [ { "name": "x", "type": "Int", "unit": "m" },
+            { "name": "y", "type": "Float", "unitFrom": { "of": "Annuaire", "path": "unite" } } ] },
         { "name": "Personne",
           "attributes": [
             { "name": "nom", "type": "String", "identifier": true },
@@ -47,7 +48,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.67", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.68", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -127,6 +128,7 @@ type Case = (Vec<(&'static str, Value)>, &'static [&'static str]);
 #[rustfmt::skip]
 fn cases() -> Vec<Case> {
     let field = |path: &str| json!({ "_type_": "Field", "path": path });
+    let point = |columns: Value| json!({ "class": "Point", "table": { "columns": columns } });
     let widget = |path: &str, widget: Value| json!({ "_type_": "Field", "path": path, "widget": widget });
     let item = |action: &str| json!({ "_type_": "Item", "action": action });
     let toolbar = |entries: Value| json!({ "elements": [ widget("personnes", json!({ "_type_": "ContentTable", "toolbar": entries })) ] });
@@ -217,6 +219,18 @@ fn cases() -> Vec<Case> {
          &["window.content.children[1].weight config-weight"]),
         (vec![("/window/content/children/2/id", json!("table"))],
          &["window.content.children[2].id config-duplicate-content-id"]),
+        // The numbers.
+        (vec![("/presentations/items/-", point(json!([ { "path": "x", "unit": "K" } ])))],
+         &["presentations.items[2].table.columns[0].unit config-other-quantity"]),
+        (vec![("/presentations/items/-", point(json!([ { "path": "x" }, { "path": "y", "unit": "m" } ])))],
+         &["presentations.items[2].table.columns[1].unit config-unit-of-data"]),
+        (vec![("/presentations/items/-", point(json!([ { "path": "x", "decimals": 11 } ])))],
+         &["presentations.items[2].table.columns[0].decimals config-decimals"]),
+        (vec![("/presentations/items/1/table/columns/0/decimals", json!(1))],
+         &["presentations.items[1].table.columns[0].decimals config-not-number"]),
+        (vec![("/presentations/items/1/form/elements/1/elements/0/widget",
+               json!({ "_type_": "NumberField", "decimals": 11 }))],
+         &["presentations.items[1].form.elements[1].elements[0].widget.decimals config-decimals"]),
         // The widgets.
         (vec![("/window/content/children/0/widget/data", json!("x"))],
          &["window.content.children[0].widget.data config-invalid-data"]),

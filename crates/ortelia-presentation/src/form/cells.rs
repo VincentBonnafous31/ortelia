@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ortelia_config::{
     Align, CheckedApp, CheckedCell, CheckedElement, CheckedField, CheckedGrid, CheckedWidget,
-    CitedChooser, CreatorId, SetId, Shown, deduced_form,
+    CitedChooser, CreatorId, NumberLook, SetId, Shown, UnitPlace, deduced_form,
 };
 use ortelia_model::condition::CheckedCondition;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
@@ -19,7 +19,7 @@ use crate::chooser::FieldChooser;
 use crate::format::{Conventions, ValueFormat, default_align, is_reversible};
 use crate::grid::CellSpec;
 use crate::labels::{LabelLookup, with_unit};
-use crate::units::UnitSource;
+use crate::units::{ShownUnit, Symbols, UnitPick, UnitSource};
 
 /// A grid of a form: what each cell holds, and what it asks of the grid; the cells shown for
 /// an object are placed by its [`FormLayout`](super::FormLayout).
@@ -157,13 +157,44 @@ pub struct FieldCell {
     /// For a field of a condition of the metamodel typed by its path, and for a list of units: how
     /// its value is kept in its attribute (see `typing`); else `None`.
     pub(super) typed: Option<typing::Typed>,
-    /// The units of its value, if they are read in the data (see `units`).
-    pub(super) units: Option<UnitSource>,
+    /// Its unit; `None` for a value that is not a number and whose unit is not read in the data.
+    pub(super) unit: Option<Box<FieldUnit>>,
     /// The titles of its list, each with the index of the entry that it precedes.
     pub(super) titles: Vec<(usize, String)>,
 }
 
+/// The unit of a field, and how it is shown.
+#[derive(Debug, Clone)]
+pub(super) struct FieldUnit {
+    /// The units of its value, if they are read in the data (see `units`).
+    pub(super) source: Option<UnitSource>,
+    /// Its symbols, if it is not read in the data.
+    pub(super) symbols: Symbols,
+    pub(super) place: UnitPlace,
+    /// The units that its list proposes, if it is not read in the data.
+    pub(super) pick: Option<UnitPick>,
+}
+
 impl FieldCell {
+    /// This field, in a row or in a table: its unit is in the label or in the header.
+    pub(super) fn in_row(mut self) -> FieldCell {
+        if let Some(unit) = &mut self.unit {
+            unit.place = UnitPlace::Label;
+            unit.pick = None;
+        }
+        self
+    }
+
+    /// The units of its value, if they are read in the data.
+    pub(super) fn units(&self) -> Option<&UnitSource> {
+        self.unit.as_ref()?.source.as_ref()
+    }
+
+    /// Where its unit is shown.
+    pub(super) fn unit_place(&self) -> UnitPlace {
+        (self.unit.as_ref()).map_or(UnitPlace::Label, |unit| unit.place)
+    }
+
     pub fn kind(&self) -> FieldKind {
         self.kind
     }
@@ -350,7 +381,11 @@ impl Builder<'_, '_> {
                 CheckedElement::Field(field) if self.left_out.contains(&field.shown.feature()) => {}
                 CheckedElement::Field(field) => {
                     let label_cell = cells.len();
-                    cells.push(match self.lookup.unit_source(field.shown.feature()) {
+                    let units = self.lookup.unit_source(field.shown.feature());
+                    cells.push(match units {
+                        _ if unit_place(field) != UnitPlace::Label => {
+                            FormCell::Label(self.bare_label(field))
+                        }
                         Some(units) => FormCell::UnitLabel(UnitLabel {
                             text: self.bare_label(field),
                             units,
@@ -435,7 +470,13 @@ impl Builder<'_, '_> {
     /// The label of a field: the text of its key, or the label of its attribute, then the unit.
     pub(super) fn label(&mut self, field: &CheckedField) -> String {
         let label = self.bare_label(field);
-        with_unit(label, self.lookup.unit(field.shown.feature()).symbol)
+        with_unit(label, self.unit(field).symbol)
+    }
+
+    /// The unit in which the value of a field is shown: the one that it declares, if it does.
+    pub(super) fn unit(&self, field: &CheckedField) -> ShownUnit<'_> {
+        let imposed = number_look(field).and_then(|look| look.unit.as_deref());
+        self.lookup.unit(field.shown.feature(), imposed)
     }
 
     /// The label of a field without its unit.
@@ -457,7 +498,7 @@ impl Builder<'_, '_> {
         let (kind, pattern) = match &field.widget {
             CheckedWidget::TextField => (FieldKind::TextField, None),
             CheckedWidget::TextArea { rows } => (FieldKind::TextArea { rows: *rows }, None),
-            CheckedWidget::NumberField => (FieldKind::NumberField, None),
+            CheckedWidget::NumberField { .. } => (FieldKind::NumberField, None),
             CheckedWidget::CheckBox => (FieldKind::CheckBox, None),
             CheckedWidget::ComboBox => (FieldKind::ComboBox, None),
             CheckedWidget::RadioGroup => (FieldKind::RadioGroup, None),
@@ -484,6 +525,10 @@ impl Builder<'_, '_> {
             ),
             None => (self.lookup.literals(attr_type), None, Vec::new()),
         };
+        let unit = self.unit(field);
+        let (conversion, symbols) = (unit.conversion, unit.symbols());
+        let place = unit_place(field);
+        let source = self.lookup.unit_source(Feature::Attribute(attr));
         FieldCell {
             attr,
             attr_type,
@@ -496,13 +541,23 @@ impl Builder<'_, '_> {
                 literals,
                 texts: self.lookup.value_texts(feature),
                 is_color: kind == FieldKind::ColorField,
-                conversion: self.lookup.unit(Feature::Attribute(attr)).conversion,
+                conversion,
+                decimals: number_look(field).and_then(|look| look.decimals),
             },
             editable: feature.is_none_or(|f| f.editable),
             chooser: feature.and_then(|f| self.chooser(f.chooser)),
             creator: feature.and_then(|f| f.creator),
             typed,
-            units: self.lookup.unit_source(Feature::Attribute(attr)),
+            unit: (attr_type.is_number() || source.is_some()).then(|| {
+                Box::new(FieldUnit {
+                    source,
+                    symbols,
+                    place,
+                    pick: (place == UnitPlace::List)
+                        .then(|| self.lookup.unit_pick(attr))
+                        .flatten(),
+                })
+            }),
             titles,
         }
     }
@@ -539,6 +594,22 @@ impl Builder<'_, '_> {
             CitedChooser::Image(id) => FieldChooser::Image(id),
             CitedChooser::File(id) => FieldChooser::File(id),
         })
+    }
+}
+
+/// How `field` shows its numbers; `None` for another widget.
+fn number_look(field: &CheckedField) -> Option<&NumberLook> {
+    match &field.widget {
+        CheckedWidget::NumberField { look, .. } => Some(look),
+        _ => None,
+    }
+}
+
+/// Where `field` shows its unit.
+fn unit_place(field: &CheckedField) -> UnitPlace {
+    match field.widget {
+        CheckedWidget::NumberField { place, .. } => place,
+        _ => UnitPlace::Label,
     }
 }
 

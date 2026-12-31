@@ -206,7 +206,7 @@ fn inherited(presentations: &str) -> TempDir {
         { "name": "Employe", "superClass": "Personne",
           "attributes": [ { "name": "matricule", "type": "Int" } ] } ] } ] }"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.67", "id": "e", "name": "E", "icons": {{}}, "styles": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.68", "id": "e", "name": "E", "icons": {{}}, "styles": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "Racine" }},
              "presentations": {{ "items": {presentations} }},
              "window": {{ "content": {{ "_type_": "View", "id": "proprietes",
@@ -831,6 +831,7 @@ fn banner_of_the_document() {
     state.dispatch(intent(FormIntent::Type {
         attr: nom,
         text: "Durand".to_owned(),
+        format: None,
     }));
     state.prepare();
     let label = |state: &AppState| banner(state).and_then(|(_, label)| label);
