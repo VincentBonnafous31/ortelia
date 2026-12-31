@@ -23,5 +23,9 @@
     { "name": "cm2", "symbol": "cm²", "factor": 0.0001, "offset": 0 },
     { "name": "m2", "symbol": "m²", "factor": 1, "offset": 0 },
     { "name": "ha", "symbol": "ha", "factor": 10000, "offset": 0 },
-    { "name": "km2", "symbol": "km²", "factor": 1000000, "offset": 0 } ] }
+    { "name": "km2", "symbol": "km²", "factor": 1000000, "offset": 0 } ] },
+  { "name": "speed", "units": [
+    { "name": "m/s", "symbol": "m/s", "factor": 1, "offset": 0 },
+    { "name": "km/h", "symbol": "km/h", "factor": 0.2777777777777778, "offset": 0 },
+    { "name": "kn", "symbol": "kn", "factor": 0.5144444444444445, "offset": 0 } ] }
 ]

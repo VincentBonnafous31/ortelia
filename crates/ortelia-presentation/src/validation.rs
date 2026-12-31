@@ -17,7 +17,7 @@ use std::time::Instant;
 use ortelia_config::Shown;
 use ortelia_model::analysis::{Analysis, EditedModel, VisibleModels, analyze_with};
 use ortelia_model::message::{ToUserMessage, UserMessage};
-use ortelia_model::metamodel::{ClassId, Model, RefId};
+use ortelia_model::metamodel::{ClassId, Model, RefId, UnitFrom};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate_with};
 
@@ -32,6 +32,7 @@ use crate::prefill::EditedClasses;
 use crate::shown::LINK_SEPARATOR;
 use crate::texts::{Catalog, Message, TextLanguage};
 use crate::tree::ancestors;
+use crate::units;
 
 /// The number of problems of each severity.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -357,25 +358,31 @@ pub(crate) fn feature_label(
 
 /// The message of `problem` in `language`: the label of the message of its constraint if the
 /// model gives one (`#key#` if the application lacks it), else the text of Ortelia.
-pub(crate) fn message(
+/// `unit` gives the name of the unit of its object, if it is read in the data.
+pub(crate) fn message<'n>(
     catalog: &Catalog,
     language: TextLanguage,
     lookup: &mut LabelLookup<'_>,
     problem: &Problem,
+    unit: impl FnOnce(UnitFrom) -> Option<&'n str>,
 ) -> String {
     match &problem.kind {
         ProblemKind::Constraint {
             message: Some(key), ..
         } => lookup.key(key),
-        _ => catalog.user_text(language, &user_message(lookup, problem)),
+        _ => catalog.user_text(language, &user_message(lookup, problem, unit)),
     }
 }
 
 /// The message of Ortelia for `problem`: a bound is given in the unit shown by `lookup`, as the
-/// value that breaks it, and accepted when it is typed.
-pub(crate) fn user_message(lookup: &LabelLookup<'_>, problem: &Problem) -> UserMessage {
-    let conversion = || lookup.unit(problem.feature?).conversion;
-    let shown = |bound, is_max| Some(format::quoted_bound(conversion()?, bound, is_max));
+/// value that breaks it, and accepted when it is typed. `unit`: see [`message`].
+pub(crate) fn user_message<'n>(
+    lookup: &LabelLookup<'_>,
+    problem: &Problem,
+    unit: impl FnOnce(UnitFrom) -> Option<&'n str>,
+) -> UserMessage {
+    let conversion = || lookup.bound_conversion(problem.feature?, unit);
+    let shown = |bound: f64, is_max| Some(format::quoted_bound(conversion()?, bound, is_max));
     let kind = match problem.kind {
         ProblemKind::Min { min } => shown(min, false).map(|min| ProblemKind::Min { min }),
         ProblemKind::Max { max } => shown(max, true).map(|max| ProblemKind::Max { max }),
@@ -392,15 +399,16 @@ pub(crate) fn user_message(lookup: &LabelLookup<'_>, problem: &Problem) -> UserM
 }
 
 /// The line of `problem` in the banner of a form: the label of its property, if it has one,
-/// and its message.
-pub(crate) fn banner_line(
+/// and its message. `unit`: see [`message`].
+pub(crate) fn banner_line<'n>(
     catalog: &Catalog,
     language: TextLanguage,
     lookup: &mut LabelLookup<'_>,
     store: &Store,
     problem: &Problem,
+    unit: impl FnOnce(UnitFrom) -> Option<&'n str>,
 ) -> String {
-    let message = message(catalog, language, lookup, problem);
+    let message = message(catalog, language, lookup, problem, unit);
     match feature_label(lookup, store, problem) {
         Some(feature) => catalog.text(
             language,
@@ -424,7 +432,8 @@ pub(crate) fn dialog_line(
     object: &str,
     problem: &Problem,
 ) -> String {
-    let message = message(catalog, language, lookup, problem);
+    let unit = |from| units::name_in(store, problem.object, from);
+    let message = message(catalog, language, lookup, problem, unit);
     let severity = severity_name(problem.severity);
     match feature_label(lookup, store, problem) {
         Some(feature) => catalog.text(

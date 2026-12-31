@@ -5,6 +5,7 @@
 //! English for any other language for now. The names of the months and of the days come from
 //! CLDR.
 
+use std::borrow::Cow;
 use std::fmt::Write;
 use std::sync::LazyLock;
 
@@ -18,6 +19,8 @@ use ortelia_config::{
 use ortelia_model::document::{OwnedValue, same_value};
 use ortelia_model::metamodel::AttrType;
 use ortelia_model::value::Value;
+
+use crate::units::DataUnit;
 
 /// The conventions of a language for numbers and dates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -242,12 +245,18 @@ pub(crate) struct CsvTexts<'a> {
 impl ValueFormat {
     /// The text of `value` for a spreadsheet, its lines kept: a date in the only form that all of
     /// them read, `2026-12-31` or `2026-12-31 08:30:00`, in UTC.
-    pub(crate) fn csv_text(&self, value: Value<'_>, texts: &CsvTexts<'_>) -> String {
+    /// `conversion`: that of the unit of this value, if it is read in the data.
+    pub(crate) fn csv_text(
+        &self,
+        value: Value<'_>,
+        conversion: Option<Conversion>,
+        texts: &CsvTexts<'_>,
+    ) -> String {
         if let Some(text) = self.described_text(value) {
             return text.to_owned();
         }
         let of_number = |number: f64| number.to_string().replace('.', &texts.decimal.to_string());
-        if let Some(number) = self.converted(value) {
+        if let Some(number) = shown_in(conversion.or(self.conversion), value) {
             return of_number(number);
         }
         match value {
@@ -274,6 +283,33 @@ impl ValueFormat {
                 }
             }
             other => Cell::Text(self.text(other, false)),
+        }
+    }
+
+    /// This format, for values that `conversion` converts to be shown.
+    pub(crate) fn converted_by(&self, conversion: Option<Conversion>) -> Cow<'_, ValueFormat> {
+        match conversion == self.conversion {
+            true => Cow::Borrowed(self),
+            false => Cow::Owned(ValueFormat {
+                conversion,
+                ..self.clone()
+            }),
+        }
+    }
+
+    /// The cell of a value whose unit `unit` is read in the data: converted, and followed by the
+    /// symbol of the unit shown.
+    pub(crate) fn cell_with(&self, value: Value<'_>, unit: DataUnit<'_>) -> Cell {
+        if self.described_text(value).is_some() {
+            return self.cell(value);
+        }
+        let cell = match shown_in(unit.conversion(), value) {
+            Some(number) => Cell::Text(format_float(number, self.conventions)),
+            None => self.cell(value),
+        };
+        match (cell, unit.symbol()) {
+            (Cell::Text(text), Some(symbol)) => Cell::Text(format!("{text} {symbol}")),
+            (cell, _) => cell,
         }
     }
 
@@ -313,7 +349,7 @@ impl ValueFormat {
                 one_line(text)
             };
         }
-        if let Some(number) = self.converted(value) {
+        if let Some(number) = shown_in(self.conversion, value) {
             return format_float(number, self.conventions);
         }
         match value {
@@ -334,12 +370,6 @@ impl ValueFormat {
                 render(pattern, self.conventions, civil.date(), Some(civil))
             }
         }
-    }
-
-    /// The number shown for `value` in another unit than that of the model; `None` if it is not
-    /// converted.
-    fn converted(&self, value: Value<'_>) -> Option<f64> {
-        converted_number(value, Some(self.conversion?)).map(shown_number)
     }
 
     /// Reads `text`, a number in the unit shown, as a value of type `attr_type` in the unit of the
@@ -476,6 +506,11 @@ impl ValueFormat {
             _ => self.conventions.default_pattern(with_time),
         }
     }
+}
+
+/// The number shown for `value` converted by `conversion`; `None` if it is not converted.
+pub(crate) fn shown_in(conversion: Option<Conversion>, value: Value<'_>) -> Option<f64> {
+    converted_number(value, Some(conversion?)).map(shown_number)
 }
 
 /// The number `value` converted by `conversion`, not rounded, whatever its type; `None` for a value

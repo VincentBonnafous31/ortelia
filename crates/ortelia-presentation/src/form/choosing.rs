@@ -120,7 +120,7 @@ impl<'a> FormRef<'a> {
 
     /// The place of the object of a field, or, for the object of a cell, which does not exist
     /// before its first value, that of the row that would hold it.
-    fn field_place(&self) -> Option<Place> {
+    pub(super) fn field_place(&self) -> Option<Place> {
         self.place().or_else(|| match self.owner {
             Owner::Cell { field, row, .. } => {
                 let object = row;
@@ -173,18 +173,20 @@ impl<'a> FormRef<'a> {
     }
 
     /// The container of `place`: above a draft, the object shown.
-    fn container(&self, place: Place) -> Option<Place> {
+    pub(super) fn container(&self, place: Place) -> Option<Place> {
         let (store, obj) = self.at(place);
         let (parent, _) = store.container(obj)?;
-        Some(match place {
-            Place::Document(_) => Place::Document(parent),
-            Place::Draft(field, _) => {
-                if self.view.draft(field)?.holder() == parent {
-                    Place::Document(self.object?)
-                } else {
-                    Place::Draft(field, parent)
-                }
-            }
+        match place {
+            Place::Document(_) => Some(Place::Document(parent)),
+            Place::Draft(field, _) => self.in_draft(field, parent),
+        }
+    }
+
+    /// The place of `obj`, an object of the draft of `field`: the object shown for its stand-in.
+    pub(super) fn in_draft(&self, field: RefId, obj: ObjectId) -> Option<Place> {
+        Some(match self.view.draft(field)?.holder() == obj {
+            true => Place::Document(self.object?),
+            false => Place::Draft(field, obj),
         })
     }
 

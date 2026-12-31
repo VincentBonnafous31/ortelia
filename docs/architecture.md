@@ -296,6 +296,7 @@ Un attribut, ou son type de donnée, dit l'unité de ses valeurs. Si elle est da
 
 - **Une unité affichée par grandeur** (module `units`) : le choix de l'utilisateur, sinon l'unité que déclare `app.json`, sinon celle du modèle, propre à chaque attribut. En changer refait les libellés et les formats, comme un changement de langue.
 - **La conversion est dans `ValueFormat`** : une cellule, un champ, une borne de filtre et un export CSV passent par lui. Tout le reste (tri, conditions, contraintes, fichiers, exports JSON et XML) lit les valeurs du document, qui ne changent pas. Un facteur est toujours positif : l'ordre des valeurs est le même dans toutes les unités.
+- **Une unité lue dans les données** (`unitFrom` : un attribut du plus proche conteneur d'une classe) ne peut pas être dans un format, commun à toute une colonne. `UnitSource` la lit pour chaque objet : la cellule la montre après le nombre, le tri compare d'abord les grandeurs, puis les valeurs converties, et une borne de filtre garde l'unité dans laquelle elle est saisie. Dans un formulaire, elle se lit dans la copie de travail, et le libellé la porte.
 - **Arrondis** : six chiffres significatifs à l'affichage, douze à la saisie. Un champ que l'on quitte sans l'avoir changé n'est pas relu : son arrondi ne va jamais dans les données.
 - Les libellés d'objets ne sont pas convertis : un gabarit peut contenir l'unité en toutes lettres.
 

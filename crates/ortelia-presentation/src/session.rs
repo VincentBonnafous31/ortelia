@@ -238,6 +238,9 @@ pub struct FilterSession {
     pub from: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
+    /// The name of the unit of the bounds, if the column reads its units in the data.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
     /// Whether the rows without value are kept; without it, as long as nothing else is asked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub absent: Option<bool>,

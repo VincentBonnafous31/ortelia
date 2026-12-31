@@ -14,6 +14,7 @@ use ortelia_presentation::{
     ValueChoice,
 };
 
+use crate::form::text_width;
 use crate::icon::{self, ICON_SIZE};
 use crate::rows;
 
@@ -85,8 +86,15 @@ pub(crate) fn draw_open_filter(
                 FilterContent::Values(values) => {
                     draw_values(ui, values, is_new, texts, &mut intents);
                 }
-                FilterContent::Bounds { bounds, absent } => {
-                    draw_bounds(ui, bounds, is_new, texts, &mut intents);
+                FilterContent::Mixed => {
+                    ui.add(egui::Label::new(&texts.mixed_units).wrap());
+                }
+                FilterContent::Bounds {
+                    bounds,
+                    unit,
+                    absent,
+                } => {
+                    draw_bounds(ui, (bounds, unit), is_new, texts, &mut intents);
                     if let Some(kept) = draw_choice(ui, &absent, texts) {
                         intents.push(FilterIntent::KeepAbsent { kept });
                     }
@@ -170,15 +178,18 @@ fn draw_choice(ui: &mut Ui, choice: &ValueChoice, texts: &UiTexts) -> Option<boo
     drawn.inner
 }
 
-/// The fields of the bounds, each after its name; the first one takes the focus if the filter
-/// `is_new`.
+/// The fields of the bounds, each after its name and before the symbol of their unit, if there is
+/// one; the first one takes the focus if the filter `is_new`.
 fn draw_bounds(
     ui: &mut Ui,
-    bounds: [BoundView<'_>; 2],
+    (bounds, unit): ([BoundView<'_>; 2], Option<&str>),
     is_new: bool,
     texts: &UiTexts,
     intents: &mut Vec<FilterIntent>,
 ) {
+    let room = unit.map_or(0.0, |unit| {
+        text_width(ui, unit) + ui.spacing().item_spacing.x
+    });
     egui::Grid::new("bounds").num_columns(2).show(ui, |ui| {
         for view in bounds {
             let (name, first) = match view.bound {
@@ -191,8 +202,16 @@ fn draw_bounds(
             let field = TextEdit::singleline(&mut text)
                 .hint_text(view.hint)
                 .text_color_opt(view.unreadable.then_some(error))
-                .desired_width(ui.available_width());
-            let response = ui.add(field).labelled_by(name.id);
+                .desired_width(ui.available_width() - room);
+            // In the same column: only the last one of a grid takes the width that remains.
+            let response = ui.horizontal(|ui| {
+                let response = ui.add(field).labelled_by(name.id);
+                if let Some(unit) = unit {
+                    ui.label(unit);
+                }
+                response
+            });
+            let response = response.inner;
             if response.changed() {
                 let bound = view.bound;
                 intents.push(FilterIntent::SetBound { bound, text });

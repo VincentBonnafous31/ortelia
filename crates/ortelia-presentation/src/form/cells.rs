@@ -19,6 +19,7 @@ use crate::chooser::FieldChooser;
 use crate::format::{Conventions, ValueFormat, default_align, is_reversible};
 use crate::grid::CellSpec;
 use crate::labels::{LabelLookup, with_unit};
+use crate::units::UnitSource;
 
 /// A grid of a form: what each cell holds, and what it asks of the grid; the cells shown for
 /// an object are placed by its [`FormLayout`](super::FormLayout).
@@ -39,6 +40,9 @@ pub struct FormGrid {
 pub enum FormCell {
     /// The label of a field, followed by the unit of its attribute.
     Label(String),
+    /// The label of a field whose unit is read in the data (see
+    /// [`FormRef::label_text`](super::FormRef::label_text)).
+    UnitLabel(UnitLabel),
     /// The widget of a field.
     Widget(FieldCell),
     /// The field of a non-containment reference: a list of its targets, for a single
@@ -57,6 +61,14 @@ pub enum FormCell {
     Separator,
     /// A fixed text.
     Text(String),
+}
+
+/// A label that the unit of the object shown follows.
+#[derive(Debug)]
+pub struct UnitLabel {
+    /// Without the unit.
+    pub(super) text: String,
+    pub(super) units: UnitSource,
 }
 
 /// The field of a non-containment reference: a list of its targets (`ComboBox`), or a text
@@ -142,9 +154,13 @@ pub struct FieldCell {
     pub(super) chooser: Option<FieldChooser>,
     /// The creator cited by the description of the attribute: another button follows.
     pub(super) creator: Option<CreatorId>,
-    /// For a field of a condition of the metamodel typed by its path: how its value is kept in
-    /// its attribute (see `typing`); `None` for a field of the class.
+    /// For a field of a condition of the metamodel typed by its path, and for a list of units: how
+    /// its value is kept in its attribute (see `typing`); else `None`.
     pub(super) typed: Option<typing::Typed>,
+    /// The units of its value, if they are read in the data (see `units`).
+    pub(super) units: Option<UnitSource>,
+    /// The titles of its list, each with the index of the entry that it precedes.
+    pub(super) titles: Vec<(usize, String)>,
 }
 
 impl FieldCell {
@@ -181,9 +197,16 @@ impl FieldCell {
         self.align
     }
 
-    /// The labels of the literals of an enum, in their order; empty for another type.
+    /// The entries of its list: the labels of the literals of an enum, in their order, or the
+    /// symbols of the units; empty for another type.
     pub fn choices(&self) -> &[String] {
         &self.format.literals
+    }
+
+    /// The title that precedes the entry `choice` of its list, if a group starts there.
+    pub fn title(&self, choice: usize) -> Option<&str> {
+        let title = self.titles.iter().find(|(first, _)| *first == choice);
+        title.map(|(_, title)| title.as_str())
     }
 }
 
@@ -327,7 +350,13 @@ impl Builder<'_, '_> {
                 CheckedElement::Field(field) if self.left_out.contains(&field.shown.feature()) => {}
                 CheckedElement::Field(field) => {
                     let label_cell = cells.len();
-                    cells.push(FormCell::Label(self.label(field)));
+                    cells.push(match self.lookup.unit_source(field.shown.feature()) {
+                        Some(units) => FormCell::UnitLabel(UnitLabel {
+                            text: self.bare_label(field),
+                            units,
+                        }),
+                        None => FormCell::Label(self.label(field)),
+                    });
                     specs.push(spec(&field.label_cell));
                     cells.push(match field.shown {
                         Shown::Attribute(attr) => {
@@ -435,6 +464,7 @@ impl Builder<'_, '_> {
             CheckedWidget::Date(pattern) => (FieldKind::DateField, pattern.clone()),
             CheckedWidget::DateTime(pattern) => (FieldKind::DateTimeField, pattern.clone()),
             CheckedWidget::Color => (FieldKind::ColorField, None),
+            CheckedWidget::Unit => (FieldKind::ComboBox, None),
         };
         let attr_type = self.model.attribute(attr).attr_type();
         // One pattern to show and to read a date: one types what one sees. A pattern that could
@@ -444,6 +474,16 @@ impl Builder<'_, '_> {
         let feature =
             self.app
                 .feature_of(self.model, self.set, self.class, Feature::Attribute(attr));
+        // A list of names, which the attribute holds as texts.
+        let units = (field.widget == CheckedWidget::Unit).then(|| self.lookup.unit_list());
+        let (literals, typed, titles) = match units {
+            Some(list) => (
+                list.symbols,
+                Some(typing::Typed::Names(list.names)),
+                list.groups,
+            ),
+            None => (self.lookup.literals(attr_type), None, Vec::new()),
+        };
         FieldCell {
             attr,
             attr_type,
@@ -453,7 +493,7 @@ impl Builder<'_, '_> {
             format: ValueFormat {
                 conventions: self.conventions,
                 pattern,
-                literals: self.lookup.literals(attr_type),
+                literals,
                 texts: self.lookup.value_texts(feature),
                 is_color: kind == FieldKind::ColorField,
                 conversion: self.lookup.unit(Feature::Attribute(attr)).conversion,
@@ -461,7 +501,9 @@ impl Builder<'_, '_> {
             editable: feature.is_none_or(|f| f.editable),
             chooser: feature.and_then(|f| self.chooser(f.chooser)),
             creator: feature.and_then(|f| f.creator),
-            typed: None,
+            typed,
+            units: self.lookup.unit_source(Feature::Attribute(attr)),
+            titles,
         }
     }
 
@@ -543,7 +585,9 @@ pub(super) fn find_labelled(grid: &FormGrid, feature: Feature) -> Option<(&str, 
             _ => return None,
         };
         match &grid.cells[label_cell] {
-            FormCell::Label(text) => Some((text.as_str(), cell)),
+            FormCell::Label(text) | FormCell::UnitLabel(UnitLabel { text, .. }) => {
+                Some((text.as_str(), cell))
+            }
             _ => None,
         }
     })

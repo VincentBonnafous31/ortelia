@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.11",
+  "formatVersion": "0.12",
   "packages": [
     {
       "name": "reseau",
@@ -169,7 +169,7 @@
           "name": "Capteur",
           "abstract": true,
           "superClass": "Equipement",
-          "attributes": [{ "name": "frequence_s", "unit": "s", "type": "Int" }],
+          "attributes": [{ "name": "frequence_s", "unit": "s", "type": "Int" }, { "name": "unite", "type": "String" }],
           "references": [{ "name": "mesures", "upperBound": -1, "type": "Mesure" }]
         },
         {
@@ -181,7 +181,10 @@
         {
           "name": "Releve",
           "superClass": "Mesure",
-          "attributes": [{ "name": "valeur", "type": "Float" }, { "name": "qualite", "type": "Qualite" }]
+          "attributes": [
+            { "name": "valeur", "type": "Float", "unitFrom": { "of": "Capteur", "path": "unite" } },
+            { "name": "qualite", "type": "Qualite" }
+          ]
         },
         {
           "name": "Lacune",

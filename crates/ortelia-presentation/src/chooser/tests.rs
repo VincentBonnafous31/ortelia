@@ -442,7 +442,7 @@ fn class_reached_twice() {
 #[test]
 fn inheritance_cycle() {
     let dir = test_data_copy();
-    let model = json!({ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+    let model = json!({ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
         { "name": "A", "superClass": "B",
           "attributes": [ { "name": "a", "type": "String" } ],
           "constraints": [ { "name": "c", "condition": { "_type_": "Cycle", "path": "x" } } ] },

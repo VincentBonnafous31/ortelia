@@ -14,7 +14,7 @@ use crate::tests::Recorder;
 
 const INVITE: &str = "Sélectionnez une ligne pour voir ses propriétés";
 
-const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 },
         { "name": "main", "type": "Item" }, { "name": "shape", "type": "Shape" } ] },
     { "name": "Shape", "abstract": true },
@@ -92,7 +92,7 @@ pub(super) fn opened_on(
         json!({ "_type_": "ElementLabel", "element": element,
             "texts": [ { "lang": "fr", "text": text } ] })
     });
-    let mut app = json!({ "formatVersion": "0.66", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.67", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

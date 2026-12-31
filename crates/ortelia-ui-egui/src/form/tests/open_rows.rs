@@ -11,7 +11,7 @@ use super::form;
 use super::row_form::opened_on;
 use crate::tests::{Recorder, double_click, places_in, take_intents};
 
-const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "themes", "type": "Theme", "upperBound": -1 },
         { "name": "notes", "type": "Note", "upperBound": -1, "ordered": false } ] },

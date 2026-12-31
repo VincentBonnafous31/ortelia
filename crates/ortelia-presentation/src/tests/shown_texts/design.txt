@@ -22,7 +22,7 @@ view problemes
     menu ["Nouvel import", "Nouveau package", "Nouveau package depuis un fichier JSON ou JSON Schema…"]
     banner Some("Modèle")
       label Version du format
-      Text("0.11") []
+      Text("0.12") []
   row 2 Package : p
     menu ["Nouveau package", "Nouvelle classe", "Nouvel énuméré", "Nouveau type de donnée", "---", "Supprimer"]
     banner Some("Package : p")
@@ -56,6 +56,8 @@ view problemes
       Check(Some(true)) []
       label Type
       link String
+      label Unité lue sur un conteneur
+      content ["Unité lue sur un conteneur"]
   row 4 Attribut etat : Etat
     menu ["Supprimer"]
     banner Some("Attribut etat : Etat")
@@ -73,6 +75,8 @@ view problemes
       Check(None) []
       label Type
       link Etat
+      label Unité lue sur un conteneur
+      content ["Unité lue sur un conteneur"]
   row 4 Référence suivants : Article
     menu ["Supprimer"]
     banner Some("Référence suivants : Article")
@@ -165,7 +169,7 @@ view problemes
     menu ["Unités de l'application", "Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau sélecteur de fichier", "Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.66") []
+      Text("0.67") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -300,7 +304,7 @@ view problemes
     menu ["New import", "New package", "New package from a JSON or JSON Schema file…"]
     banner Some("Model")
       label Format version
-      Text("0.11") []
+      Text("0.12") []
   row 2 Package: p
     menu ["New package", "New class", "New enum", "New data type", "---", "Delete"]
     banner Some("Package: p")
@@ -334,6 +338,8 @@ view problemes
       Check(Some(true)) []
       label Type
       link String
+      label Unit read on a container
+      content ["Unit read on a container"]
   row 4 Attribute etat: Etat
     menu ["Delete"]
     banner Some("Attribute etat: Etat")
@@ -351,6 +357,8 @@ view problemes
       Check(None) []
       label Type
       link Etat
+      label Unit read on a container
+      content ["Unit read on a container"]
   row 4 Reference suivants: Article
     menu ["Delete"]
     banner Some("Reference suivants: Article")
@@ -443,7 +451,7 @@ view problemes
     menu ["Units of the application", "New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New file chooser", "New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.66") []
+      Text("0.67") []
       label Identifier
       Text("essai") []
       label Name

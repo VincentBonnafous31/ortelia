@@ -55,11 +55,11 @@ Un `app.json` qui n'est pas du JSON valide, qui contient une clé inconnue, auqu
 - **THEN** la lecture échoue avec une erreur qui cite la clé `$schema`
 
 ### Requirement: Version du format
-La valeur de `formatVersion` MUST être `0.66`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` MUST être `0.67`. Une autre version MUST être refusée, avec une erreur qui cite la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Ancienne version
-- **WHEN** `app.json` déclare `"formatVersion": "0.65"`
-- **THEN** la lecture échoue avec une erreur qui cite `0.65` et `0.66`
+- **WHEN** `app.json` déclare `"formatVersion": "0.66"`
+- **THEN** la lecture échoue avec une erreur qui cite `0.66` et `0.67`
 
 ### Requirement: Racine vérifiée contre le modèle
 La classe désignée par `model.root`, si elle est déclarée, MUST exister dans le modèle et MUST être concrète. Sinon, la vérification échoue avec une erreur qui cite la classe.
@@ -402,7 +402,7 @@ Le `path` d'un champ SHALL désigner, dans la classe de la présentation, hérit
 - **THEN** la vérification réussit, et le champ montre le contenu de la référence de contenance `personnes`
 
 ### Requirement: Widgets d'un champ
-Le widget d'un champ SHALL être un objet polymorphe dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField`, `DateTimeField`, `ColorField`, ou, pour un contenu, `ContentTable` ou `ContentColumns`. `TextArea` accepte un nombre de lignes (`rows`, de 1 à 50, 4 par défaut), `DateField` et `DateTimeField` un motif de date (`format`), vérifié comme celui d'une colonne de même type (voir `value-formats`). Un `_type_` inconnu MUST être refusé.
+Le widget d'un champ SHALL être un objet polymorphe dont `_type_` vaut `TextField`, `TextArea`, `NumberField`, `CheckBox`, `ComboBox`, `RadioGroup`, `DateField`, `DateTimeField`, `ColorField`, `UnitField`, ou, pour un contenu, `ContentTable` ou `ContentColumns`. `TextArea` accepte un nombre de lignes (`rows`, de 1 à 50, 4 par défaut), `DateField` et `DateTimeField` un motif de date (`format`), vérifié comme celui d'une colonne de même type (voir `value-formats`). Un `_type_` inconnu MUST être refusé.
 
 #### Scenario: Zone de texte
 - **WHEN** le champ `notes` a pour widget `{ "_type_": "TextArea", "rows": 6 }`
@@ -424,8 +424,12 @@ Le widget d'un champ SHALL être un objet polymorphe dont `_type_` vaut `TextFie
 - **WHEN** le champ `teinte`, de type `String`, a pour widget `{ "_type_": "ColorField" }`
 - **THEN** la lecture réussit, et le champ est un champ de couleur
 
+#### Scenario: Champ d'unité
+- **WHEN** le champ `unite`, de type `String`, a pour widget `{ "_type_": "UnitField" }`
+- **THEN** la lecture réussit
+
 ### Requirement: Widget compatible avec son attribut
-Le widget d'un champ MUST convenir au type de son attribut : `TextField`, `TextArea` et `ColorField` pour un texte, `NumberField` pour un entier ou un décimal, `CheckBox` pour un booléen, `ComboBox` et `RadioGroup` pour un énuméré, `DateField` pour une date, `DateTimeField` pour une date-heure. Sinon, la vérification échoue avec une erreur qui cite le chemin, le widget et le type.
+Le widget d'un champ MUST convenir au type de son attribut : `TextField`, `TextArea`, `ColorField` et `UnitField` pour un texte, `NumberField` pour un entier ou un décimal, `CheckBox` pour un booléen, `ComboBox` et `RadioGroup` pour un énuméré, `DateField` pour une date, `DateTimeField` pour une date-heure. Sinon, la vérification échoue avec une erreur qui cite le chemin, le widget et le type.
 
 #### Scenario: Case pour un texte
 - **WHEN** le champ `nom`, de type `String`, a pour widget `CheckBox`

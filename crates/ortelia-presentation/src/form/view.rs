@@ -119,8 +119,9 @@ impl<'a> FormRef<'a> {
         match &self.view.typing {
             Some((owner, attr, text)) => {
                 let form = self.owned(*owner);
-                form.field(*attr)
-                    .is_some_and(|field| *text != field.format.text(form.copy_value(*attr), false))
+                form.field(*attr).is_some_and(|field| {
+                    *text != form.format(field).text(form.copy_value(*attr), false)
+                })
             }
             None => false,
         }
@@ -256,6 +257,7 @@ impl<'a> FormRef<'a> {
             };
         }
         let value = self.field_value(field);
+        let format = self.format(field);
         match field.kind {
             FieldKind::CheckBox => FieldValue::Check(match value {
                 Value::Bool(b) => Some(b),
@@ -266,10 +268,10 @@ impl<'a> FormRef<'a> {
                     Value::Enum(index) => usize::try_from(index).ok(),
                     _ => None,
                 },
-                text: field.format.text(value, false),
+                text: format.text(value, false),
             },
-            FieldKind::TextArea { .. } => FieldValue::Text(field.format.text(value, true)),
-            _ => FieldValue::Text(field.format.text(value, false)),
+            FieldKind::TextArea { .. } => FieldValue::Text(format.text(value, true)),
+            _ => FieldValue::Text(format.text(value, false)),
         }
     }
 

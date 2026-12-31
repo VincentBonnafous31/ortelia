@@ -506,3 +506,14 @@ Le champ `Unité` d'un attribut et d'un type de donnée SHALL avoir un bouton qu
 #### Scenario: Unité saisie
 - **WHEN** on saisit `hPa` dans le champ, et que l'on applique
 - **THEN** l'unité de l'attribut est `hPa`
+
+### Requirement: Unité du conteneur dans l'éditeur
+Le formulaire d'un attribut SHALL permettre de déclarer `unitFrom` : sa classe et son attribut se choisissent chacun dans une boîte, qui ne propose, pour l'attribut, que ceux de la classe choisie. Renommer la classe ou l'attribut cité SHALL mettre à jour `unitFrom`.
+
+#### Scenario: Unité lue sur le capteur
+- **WHEN** dans le formulaire de l'attribut `valeur`, on déclare une unité lue sur un conteneur, choisit la classe `Capteur` puis l'attribut `unite`, et applique
+- **THEN** le modèle enregistré donne à `valeur` `"unitFrom": { "of": "Capteur", "path": "unite" }`
+
+#### Scenario: Attribut renommé
+- **WHEN** on renomme `unite` en `unite_mesure`
+- **THEN** le modèle n'a pas d'erreur, et `unitFrom` cite `unite_mesure`

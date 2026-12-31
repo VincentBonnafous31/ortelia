@@ -36,8 +36,7 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-5. **Unités**, encore trois sujets :
-   - l'unité d'une valeur lue sur l'objet qui la contient : celle d'une mesure dépend de son capteur ;
+5. **Unités**, encore deux sujets :
    - les réglages d'un champ et d'une colonne : unité imposée, nombre de décimales, place de l'unité (dans le libellé, après la valeur, dans une liste qui ne change que ce champ), valeur d'origine au survol ;
    - les coordonnées : latitude et longitude en degrés décimaux, en radians ou en degrés, minutes et secondes, changées ensemble.
 6. **Courbe** : axe du temps, seuils, sélection partagée.

@@ -285,7 +285,8 @@ impl RowForm {
 /// A field of a row: its label, then its widget.
 #[derive(Debug)]
 pub struct RowField {
-    /// Its label, with its unit.
+    /// Its label, with its unit but if it is read in the data (see
+    /// [`FormRef::row_label`](super::FormRef::row_label)).
     pub label: String,
     /// Its label alone, for a column that it shares with a field of another unit.
     pub(super) bare_label: String,
@@ -1015,6 +1016,13 @@ impl Walker<'_> {
 }
 
 impl FormView {
+    /// The content whose draft holds the objects of `store`.
+    pub(super) fn reference_of(&self, store: &Store) -> Option<RefId> {
+        (self.drafts.iter())
+            .find(|(_, draft)| std::ptr::eq(draft.store(), store))
+            .map(|&(reference, _)| reference)
+    }
+
     /// The draft of the content field of `reference`, if its content changed.
     pub(super) fn draft(&self, reference: RefId) -> Option<&Draft> {
         self.drafts

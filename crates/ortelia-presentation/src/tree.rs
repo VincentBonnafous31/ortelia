@@ -1308,6 +1308,14 @@ pub(crate) fn ancestors(store: &Store, obj: ObjectId) -> impl Iterator<Item = Ob
     std::iter::successors(Some(obj), |&o| store.container(o).map(|(parent, _)| parent))
 }
 
+/// The nearest container of `obj` of the class `class` or of one of its subclasses.
+#[inline]
+pub(crate) fn nearest_container(store: &Store, obj: ObjectId, class: ClassId) -> Option<ObjectId> {
+    ancestors(store, obj)
+        .skip(1)
+        .find(|&above| store.model().is_subclass_of(store.class_of(above), class))
+}
+
 #[cfg(test)]
 mod filter_tests;
 #[cfg(test)]

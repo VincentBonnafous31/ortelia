@@ -236,6 +236,9 @@ pub enum FieldWidget {
     /// A colour, for a text that holds its code, as in CSS: a swatch, which opens a palette, then
     /// the code. The tables that show the attribute in read-only cells have the swatch too.
     ColorField(NoOptions),
+    /// A drop-down list of the units that Ortelia and the application know, under the label of their
+    /// quantity, for a text that holds the name of a unit.
+    UnitField(NoOptions),
     /// A table of the objects of a list of contained objects, one row per object. The columns of a
     /// class are those of the section `table` of its presentation, as in a table of the window, or
     /// else the fields of its form; then its contents with the widget `ContentColumns`. Two fields
@@ -465,6 +468,7 @@ impl FieldWidget {
             FieldWidget::DateField(_) => "DateField",
             FieldWidget::DateTimeField(_) => "DateTimeField",
             FieldWidget::ColorField(_) => "ColorField",
+            FieldWidget::UnitField(_) => "UnitField",
             FieldWidget::ContentTable(_) => "ContentTable",
             FieldWidget::ContentColumns(_) => "ContentColumns",
             FieldWidget::ContentForm(_) => "ContentForm",
@@ -691,6 +695,7 @@ pub enum CheckedWidget {
     Date(Option<DatePattern>),
     DateTime(Option<DatePattern>),
     Color,
+    Unit,
 }
 
 impl CheckedField {
@@ -749,9 +754,10 @@ pub fn accepts_link(widget: &CheckedWidget, reference: &Reference) -> bool {
 /// the check and for its test against [`default_widget`].
 pub fn accepts(widget: &CheckedWidget, attr_type: AttrType) -> bool {
     match widget {
-        CheckedWidget::TextField | CheckedWidget::TextArea { .. } | CheckedWidget::Color => {
-            attr_type == AttrType::String
-        }
+        CheckedWidget::TextField
+        | CheckedWidget::TextArea { .. }
+        | CheckedWidget::Color
+        | CheckedWidget::Unit => attr_type == AttrType::String,
         CheckedWidget::NumberField => matches!(attr_type, AttrType::Int | AttrType::Float),
         CheckedWidget::CheckBox => attr_type == AttrType::Boolean,
         CheckedWidget::ComboBox | CheckedWidget::RadioGroup => {
@@ -1684,6 +1690,7 @@ impl FormChecker<'_, '_> {
                 CheckedWidget::DateTime(pattern(self, &date.format, true)?)
             }
             FieldWidget::ColorField(_) => CheckedWidget::Color,
+            FieldWidget::UnitField(_) => CheckedWidget::Unit,
             FieldWidget::ContentTable(_)
             | FieldWidget::ContentColumns(_)
             | FieldWidget::ContentForm(_)

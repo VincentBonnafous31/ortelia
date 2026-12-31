@@ -84,7 +84,7 @@ fn app_with(root: &str, data: &str, sources: &[(&str, &str)]) -> AppFile {
         })
         .collect();
     let text = format!(
-        r#"{{ "formatVersion": "0.66", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.67", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "model": {{ "file": "m.model.json", "root": "{root}" }},
              "sources": [ {} ],
              "window": {{ "content": {{ "_type_": "View", "id": "v",
@@ -114,7 +114,7 @@ fn json_error(text: &str) -> JsonError {
 
 /// A valid `app.json`, as a text to alter.
 const VALID: &str = r#"{
-  "formatVersion": "0.66",
+  "formatVersion": "0.67",
   "id": "a",
   "name": "A",
   "icons": {}, "styles": {},
@@ -201,7 +201,7 @@ fn presentation_errors(presentations: &str) -> Vec<ConfigError> {
 }
 
 /// A model where `Employe` inherits from `Personne`.
-const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+const INHERITED_MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
     { "name": "Annuaire", "references": [
         { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
@@ -228,7 +228,7 @@ fn with_text(key: &str, texts: &[(&str, &str)]) -> AppFile {
 /// A small model: a root with a single reference to an abstract class, and two classes that
 /// each have a reference named `items`.
 const SMALL_MODEL: &str = r#"{
-  "formatVersion": "0.11",
+  "formatVersion": "0.12",
   "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
       { "name": "forme", "type": "Forme", "upperBound": 1 },

@@ -24,7 +24,8 @@ use crate::sections::ClassSections;
 use crate::session::ColumnName;
 use crate::shown::link_text;
 use crate::sort_key::SortKey;
-use crate::tree::ancestors;
+use crate::tree::nearest_container;
+use crate::units::{DataUnit, UnitSource};
 
 /// A column of a table.
 #[derive(Debug, Clone)]
@@ -76,10 +77,13 @@ pub(super) struct Source {
     pub(super) hide_value: bool,
     /// See [`Source::compared`]; `None`: its values are compared as they are.
     aligned: Option<Aligned>,
+    /// The units of its values, if they are read in the data: each cell shows its own.
+    pub(super) units: Option<UnitSource>,
 }
 
 /// How the numbers of a source compare to those of the others, when the classes of a column have
-/// different units in the model and one is shown: all of them in the unit of the first class.
+/// different units in the model and one is shown: all of them in the unit of the first class. The
+/// numbers whose unit is read in the data stay in it, but are all decimal: they compare converted.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Aligned {
     /// From the unit of the source to that of the first class; `None` if it is the same.
@@ -155,6 +159,7 @@ impl Column {
                 });
                 source.format.texts = lookup.value_texts(feature);
                 source.format.conversion = lookup.unit(Feature::Attribute(attr)).conversion;
+                source.units = lookup.unit_source(Feature::Attribute(attr));
             }
             source.format.conventions = conventions;
         }
@@ -178,10 +183,11 @@ impl Column {
     fn align_units(&mut self, is_shared: bool) -> bool {
         let first = self.sources[0].format.conversion;
         let differ = (self.sources.iter()).any(|source| source.format.conversion != first);
-        let aligned = |source: &Source| {
-            (is_shared && differ).then(|| Aligned {
+        let aligned = |source: &Source| match source.units {
+            Some(_) => Some(Aligned { to_first: None }),
+            None => (is_shared && differ).then(|| Aligned {
                 to_first: Conversion::between(source.format.conversion, first),
-            })
+            }),
         };
         if (self.sources.iter()).all(|source| source.aligned == aligned(source)) {
             return false;
@@ -209,10 +215,7 @@ impl Source {
     pub(super) fn read(&self, store: &Store, obj: ObjectId) -> Option<ObjectId> {
         match self.shown.container() {
             None => Some(obj),
-            // The nearest one.
-            Some(class) => ancestors(store, obj)
-                .skip(1)
-                .find(|&above| store.model().is_subclass_of(store.class_of(above), class)),
+            Some(class) => nearest_container(store, obj, class),
         }
     }
 
@@ -229,8 +232,16 @@ impl Source {
         (!text.is_empty()).then_some(Held::Text(text))
     }
 
+    /// The unit of its value for the row of `obj`; `None` if it is not read in the data.
+    #[inline]
+    pub(super) fn unit<'s>(&'s self, store: &'s Store, obj: ObjectId) -> Option<DataUnit<'s>> {
+        let units = self.units.as_ref()?;
+        Some(units.of(store, self.read(store, obj)?))
+    }
+
     /// What the sort and the filters compare for the row of `obj`: what it reads, but for the numbers
-    /// of a column whose classes have different units in the model, in the unit of the first one.
+    /// of a column whose classes have different units in the model, in the unit of the first one. A
+    /// whole number whose unit is read in the data is a decimal one, as in another unit.
     #[inline]
     pub(super) fn compared<'s>(&self, store: &'s Store, obj: ObjectId) -> Option<Held<'s>> {
         let held = self.held(store, obj)?;
@@ -272,13 +283,20 @@ impl Source {
     }
 
     /// What `obj` gives to the sort without [`Source::folded_text`].
-    pub(super) fn sort_key<'s>(&self, store: &'s Store, obj: ObjectId) -> SortKey<'s> {
+    pub(super) fn sort_key<'s>(&'s self, store: &'s Store, obj: ObjectId) -> SortKey<'s> {
         // A text without folded text is absent: not read again.
         let Some(attr_type) = self.compared_type() else {
             return SortKey::Absent;
         };
         match self.compared(store, obj) {
-            Some(Held::Value(value)) => SortKey::of(value, attr_type),
+            Some(Held::Value(value)) => {
+                let unit = self.unit(store, obj);
+                let number = unit.and_then(|unit| converted_number(value, unit.to_first()));
+                match unit.zip(number) {
+                    Some((unit, number)) => SortKey::Measure(unit.group(), number),
+                    None => SortKey::of(value, attr_type),
+                }
+            }
             _ => SortKey::Absent,
         }
     }
@@ -287,7 +305,10 @@ impl Source {
     pub(super) fn cell(&self, store: &Store, obj: ObjectId) -> Cell {
         match self.held(store, obj) {
             None => Cell::Empty,
-            Some(Held::Value(value)) => self.format.cell(value),
+            Some(Held::Value(value)) => match self.unit(store, obj) {
+                Some(unit) => self.format.cell_with(value, unit),
+                None => self.format.cell(value),
+            },
             Some(Held::Text(text)) => Cell::Text(text),
         }
     }
@@ -443,6 +464,7 @@ fn column(
             },
             hide_value: spec.hide_value,
             aligned: None,
+            units: None,
         });
     }
     let shown = sources[0].shown;

@@ -143,11 +143,11 @@ Une erreur de lecture d'un fichier de modèle SHALL citer ce fichier, avec la li
 - **THEN** la compilation échoue avec une erreur qui cite le fichier importé, la classe, l'attribut et le type `Entier`
 
 ### Requirement: Version du format des fichiers de modèle
-La valeur de `formatVersion` d'un fichier de modèle MUST être `0.11`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` d'un fichier de modèle MUST être `0.12`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Version inconnue
-- **WHEN** un fichier de modèle déclare `"formatVersion": "0.10"`
-- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.10` et `0.11`
+- **WHEN** un fichier de modèle déclare `"formatVersion": "0.11"`
+- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.11` et `0.12`
 
 ### Requirement: Bornes cohérentes
 La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'attribut est obligatoire. Pour une référence, la borne inférieure MUST être positive ou nulle, la borne supérieure (`upperBound`) MUST valoir -1 (sans limite) ou au moins 1, et la borne inférieure MUST NOT dépasser une borne supérieure limitée. Sinon, la compilation échoue avec une erreur qui cite la classe, l'attribut ou la référence, et les bornes.
@@ -470,3 +470,22 @@ Un type de donnée SHALL pouvoir déclarer une unité (`unit`). Un attribut de c
 #### Scenario: Unité propre à l'attribut
 - **WHEN** l'attribut `maxi`, de ce type, déclare l'unité `K`
 - **THEN** son unité est `K`
+
+### Requirement: Unité déclarée sur un conteneur
+Un attribut SHALL pouvoir déclarer `unitFrom`, avec une classe (`of`) et le nom d'un de ses attributs (`path`), hérité ou non. Une classe inconnue, un attribut que la classe n'a pas, ou qui n'est pas de type `String`, MUST être refusé avec une erreur qui cite la classe et l'attribut. Un attribut MUST NOT déclarer à la fois `unit` et `unitFrom`. L'unité de son type de donnée SHALL être ignorée.
+
+#### Scenario: Unité du capteur
+- **WHEN** l'attribut `valeur` de `Releve` déclare `"unitFrom": { "of": "Capteur", "path": "unite" }`
+- **THEN** le modèle compilé donne pour `valeur` l'attribut `unite` de `Capteur`, et aucune unité fixe
+
+#### Scenario: Attribut absent
+- **WHEN** `unitFrom` cite l'attribut `unites`, que `Capteur` n'a pas
+- **THEN** la compilation échoue avec une erreur qui cite `Capteur` et `unites`
+
+#### Scenario: Attribut qui n'est pas un texte
+- **WHEN** `unitFrom` cite l'attribut `frequence_s`, de type `Int`
+- **THEN** la compilation échoue avec une erreur qui cite `frequence_s`
+
+#### Scenario: Deux unités
+- **WHEN** un attribut déclare `unit` et `unitFrom`
+- **THEN** la compilation échoue avec une erreur qui cite cet attribut

@@ -106,6 +106,7 @@ fn metamodel_compiles() {
             "Class",
             "Feature",
             "Attribute",
+            "UnitFrom",
             "Reference",
             "Type",
             "DataType",

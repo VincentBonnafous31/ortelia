@@ -1,6 +1,7 @@
 //! Helpers of the tests of the presentation: the applications of `test-data/`, applications
 //! written in temporary folders, and the lock of the tests that reach a log call site.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
@@ -340,7 +341,9 @@ pub fn shown_labels(form: &FormRef<'_>) -> Vec<String> {
                 continue;
             }
             match cell {
-                FormCell::Label(text) => labels.push(text.clone()),
+                FormCell::Label(_) | FormCell::UnitLabel(..) => {
+                    labels.extend(form.label_text(cell).map(Cow::into_owned));
+                }
                 FormCell::Group { title, grid } => {
                     labels.push(format!("[{}]", title.as_deref().unwrap_or("")));
                     collect(
@@ -516,7 +519,7 @@ pub(crate) fn cell_labelled<'a>(
 ) -> (FormRef<'a>, &'a FormCell) {
     let cells = cells_of(form(state, id));
     let place =
-        (cells.iter()).position(|(_, cell)| matches!(cell, FormCell::Label(l) if l == label));
+        (cells.iter()).position(|(form, cell)| form.label_text(cell).as_deref() == Some(label));
     if let Some(place) = place {
         return cells[place + 1];
     }

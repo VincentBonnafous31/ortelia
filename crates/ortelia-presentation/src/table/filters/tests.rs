@@ -55,14 +55,14 @@ fn opened(state: &AppState) -> OpenFilterRef<'_> {
 fn values(state: &AppState) -> FilterValues<'_> {
     match opened(state).content() {
         FilterContent::Values(values) => values,
-        FilterContent::Bounds { .. } => panic!("bounds"),
+        FilterContent::Bounds { .. } | FilterContent::Mixed => panic!("bounds"),
     }
 }
 
 fn bounds(state: &AppState) -> ([BoundView<'_>; 2], ValueChoice) {
     match opened(state).content() {
-        FilterContent::Bounds { bounds, absent } => (bounds, absent),
-        FilterContent::Values(_) => panic!("values"),
+        FilterContent::Bounds { bounds, absent, .. } => (bounds, absent),
+        FilterContent::Values(_) | FilterContent::Mixed => panic!("values"),
     }
 }
 
@@ -408,6 +408,7 @@ fn column_of_several_classes() {
         match open.content() {
             FilterContent::Bounds { absent, .. } => Err(absent.count),
             FilterContent::Values(values) => Ok(values.count()),
+            FilterContent::Mixed => panic!("units"),
         }
     };
     assert_eq!(content(&state), Err(2));

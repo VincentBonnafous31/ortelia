@@ -186,6 +186,16 @@ impl PartialEq for Facets {
     }
 }
 
+/// Where the unit of an attribute is read: in an attribute of a container of the object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnitFrom {
+    /// The class of the container: the nearest one above the object, of this class or of one of
+    /// its subclasses.
+    pub class: ClassId,
+    /// Its attribute, a text: the name of the unit.
+    pub attr: AttrId,
+}
+
 /// An attribute of a compiled class.
 #[derive(Debug, Clone)]
 pub struct Attribute {
@@ -194,6 +204,7 @@ pub struct Attribute {
     attr_type: AttrType,
     required: bool,
     unit: Option<String>,
+    unit_from: Option<UnitFrom>,
     identifier: bool,
     /// `None` for an attribute of a base type or of an enum, or of a data type without facet.
     facets: Option<Arc<Facets>>,
@@ -220,6 +231,12 @@ impl Attribute {
     /// The unit of the values (`m`, `degC`…): that of the attribute, or of its data type.
     pub fn unit(&self) -> Option<&str> {
         self.unit.as_deref()
+    }
+
+    /// Where the data give the unit of the values; `None` if it is the same for all the objects
+    /// ([`Attribute::unit`]).
+    pub fn unit_from(&self) -> Option<UnitFrom> {
+        self.unit_from
     }
 
     /// `true` for the identifier attribute of its class (`identifier` in the model file).
@@ -788,7 +805,7 @@ pub enum NameError {
 }
 
 /// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.11";
+pub const MODEL_FORMAT_VERSION: &str = "0.12";
 
 /// `true` if `packages` or a package nested in them is named like the package reserved to the
 /// metamodel built into Ortelia.
@@ -953,6 +970,29 @@ pub enum ModelError {
     },
     /// An attribute has an upper bound other than 1.
     MultiValuedAttribute { class: String, attribute: String },
+    /// An attribute declares both its unit and where the data give it.
+    TwoUnits { class: String, attribute: String },
+    /// The class that gives the unit of an attribute does not exist.
+    UnitFromClass {
+        class: String,
+        attribute: String,
+        of: String,
+    },
+    /// The class `of`, which gives the unit of an attribute, has no attribute `path`.
+    UnitFromAttribute {
+        class: String,
+        attribute: String,
+        // `Box<str>`: see `InvalidDefaultValue`.
+        of: Box<str>,
+        path: Box<str>,
+    },
+    /// The attribute that gives the unit of another one is not of type `String`.
+    UnitFromNotText {
+        class: String,
+        attribute: String,
+        of: Box<str>,
+        path: Box<str>,
+    },
     /// The default value of an attribute cannot be read as a value of its type, cannot be kept
     /// by a store (a non-finite number, an instant finer than the microsecond), or breaks a facet
     /// of its data type. `type_name` is the type as the file writes it.
@@ -1061,6 +1101,33 @@ impl fmt::Display for ModelError {
             ModelError::MultiValuedAttribute { class, attribute } => write!(
                 f,
                 "`{class}.{attribute}`: multi-valued attributes are not supported yet"
+            ),
+            ModelError::TwoUnits { class, attribute } => write!(
+                f,
+                "`{class}.{attribute}`: `unit` and `unitFrom` exclude each other"
+            ),
+            ModelError::UnitFromClass {
+                class,
+                attribute,
+                of,
+            } => write!(f, "`{class}.{attribute}`: unitFrom: unknown class `{of}`"),
+            ModelError::UnitFromAttribute {
+                class,
+                attribute,
+                of,
+                path,
+            } => write!(
+                f,
+                "`{class}.{attribute}`: unitFrom: class `{of}` has no attribute `{path}`"
+            ),
+            ModelError::UnitFromNotText {
+                class,
+                attribute,
+                of,
+                path,
+            } => write!(
+                f,
+                "`{class}.{attribute}`: unitFrom: `{of}.{path}` is not of type `String`"
             ),
             // The default value is a text of the model, not a value of the user's data.
             ModelError::InvalidDefaultValue {
@@ -1198,6 +1265,37 @@ impl ToUserMessage for ModelError {
                     .text("class", class)
                     .text("attribute", attribute)
             }
+            ModelError::TwoUnits { class, attribute } => UserMessage::new("model-two-units")
+                .text("class", class)
+                .text("attribute", attribute),
+            ModelError::UnitFromClass {
+                class,
+                attribute,
+                of,
+            } => UserMessage::new("model-unit-from-class")
+                .text("class", class)
+                .text("attribute", attribute)
+                .text("of", of),
+            ModelError::UnitFromAttribute {
+                class,
+                attribute,
+                of,
+                path,
+            } => UserMessage::new("model-unit-from-attribute")
+                .text("class", class)
+                .text("attribute", attribute)
+                .text("of", of)
+                .text("path", path),
+            ModelError::UnitFromNotText {
+                class,
+                attribute,
+                of,
+                path,
+            } => UserMessage::new("model-unit-from-not-text")
+                .text("class", class)
+                .text("attribute", attribute)
+                .text("of", of)
+                .text("path", path),
             ModelError::InvalidDefaultValue {
                 class,
                 attribute,

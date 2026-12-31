@@ -154,15 +154,17 @@ Les styles valent dans les tables des vues et dans celles des formulaires. Une l
 
 ### Unités
 
-Le champ **Unité** d'un attribut numérique, ou d'un type de donnée, dit dans quelle unité sont les valeurs des fichiers. Son bouton `…` montre les grandeurs qu'Ortelia connaît (angle, distance, température, durée, surface) et leurs unités. Une unité absente de la liste se saisit : elle suit le libellé, comme `Pression (hPa)`, mais ne se convertit pas.
+Le champ **Unité** d'un attribut numérique, ou d'un type de donnée, dit dans quelle unité sont les valeurs des fichiers. Son bouton `…` montre les grandeurs qu'Ortelia connaît (angle, distance, température, durée, surface, vitesse) et leurs unités. Une unité absente de la liste se saisit : elle suit le libellé, comme `Pression (hPa)`, mais ne se convertit pas.
 
-Pour laisser l'utilisateur choisir, ajouter l'entrée **Choix des unités** à un menu de la fenêtre. Elle donne un sous-menu par grandeur du modèle. Champs, tables, filtres et export CSV montrent alors l'unité choisie, et ce que l'on saisit se lit dans cette unité. Les données ne changent pas : les fichiers restent dans l'unité du modèle. Le choix est gardé d'une session à l'autre.
+L'unité peut aussi changer d'un objet à l'autre : les relevés d'un thermomètre sont en °C, ceux d'un anémomètre en m/s. Cocher alors **Unité lue sur un conteneur** dans l'attribut des relevés, puis choisir la classe du conteneur, `Capteur`, et son attribut de type `String` qui nomme l'unité, `unite`. Une table écrit cette unité dans chaque cellule (`10,1 °C`), un formulaire la garde dans le libellé. Trier une telle colonne groupe les lignes par grandeur ; un filtre par bornes demande de n'en garder d'abord qu'une. Pour l'attribut qui nomme l'unité, le widget **Unité** donne la liste des unités connues, rangées par grandeur. Changer l'unité d'un capteur ne convertit pas ses relevés : cela dit autrement ce que signifient les nombres enregistrés.
+
+Pour laisser l'utilisateur choisir, ajouter l'entrée **Choix des unités** à un menu de la fenêtre. Elle donne un sous-menu par grandeur du modèle, ou un pour chaque grandeur connue si une unité se lit sur un conteneur. Champs, tables, filtres et export CSV montrent alors l'unité choisie, et ce que l'on saisit se lit dans cette unité. Les données ne changent pas : les fichiers restent dans l'unité du modèle. Le choix est gardé d'une session à l'autre.
 
 Une valeur convertie s'affiche avec six chiffres significatifs. Le libellé d'un objet, dans un arbre par exemple, n'est jamais converti.
 
 Clic droit sur **Application**, **Unités de l'application** ajoute un nœud **Unités**, à deux onglets :
 
-- **Grandeurs** : une grandeur nouvelle, comme `vitesse`, ou une unité de plus pour une grandeur d'Ortelia, dont on reprend le nom. **Facteur** et **Décalage** convertissent vers l'unité de référence de la grandeur, celle de facteur 1 et de décalage 0 : `référence = valeur × facteur + décalage`. Un pied (`ft`) a pour facteur `0,3048`.
+- **Grandeurs** : une grandeur nouvelle, comme `débit`, ou une unité de plus pour une grandeur d'Ortelia, dont on reprend le nom. **Facteur** et **Décalage** convertissent vers l'unité de référence de la grandeur, celle de facteur 1 et de décalage 0 : `référence = valeur × facteur + décalage`. Un pied (`ft`) a pour facteur `0,3048`.
 - **Unités affichées** : celles de l'ouverture, tant que l'utilisateur n'a rien choisi.
 
 ### Choisir un fichier
@@ -364,7 +366,8 @@ Un schéma ne dit ni les identifiants ni les unités. Appliquer après chaque é
 | `Cercle` | `rayon_km` : `km` |
 | `Point` | `lat` et `lon` : `deg` |
 
-3. Clic droit sur la classe, **Nouvelle contrainte**, pour chacune de ces cinq règles. La condition dit ce qui doit être vrai, le message ce qui ne va pas quand elle ne l'est pas. Le message se crée par le bouton `+` de son champ, ou se choisit parmi les textes existants par son bouton `…` ; les chemins se choisissent aussi par `…`.
+3. Classe `Releve`, attribut `valeur` : cocher **Unité lue sur un conteneur** ; classe du conteneur `Capteur`, attribut de l'unité `unite`. Chaque relevé prend ainsi l'unité de son capteur.
+4. Clic droit sur la classe, **Nouvelle contrainte**, pour chacune de ces cinq règles. La condition dit ce qui doit être vrai, le message ce qui ne va pas quand elle ne l'est pas. Le message se crée par le bouton `+` de son champ, ou se choisit parmi les textes existants par son bouton `…` ; les chemins se choisissent aussi par `…`.
 
 | Classe | Nom | Condition | Message |
 |---|---|---|---|
@@ -431,6 +434,8 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
 | `Panne` | `éclair` | rouge |
 | `Etalonnage` | `règle` | violet |
 
+**`Thermometre`**, **`Anemometre`** et **`Pluviometre`**, onglet **Formulaire** : cocher **Formulaire**, déjà rempli, puis donner à `Champ : unite` le widget **Unité**.
+
 **`ZoneAlerte`** :
 
 1. **Icône** : `avertissement`, vert. Ajouter trois règles de condition **Comparaison** sur `niveau`, avec la même icône : `JAUNE` en ocre, `ORANGE` en orange, `ROUGE` en rouge.
@@ -456,7 +461,7 @@ Fenêtre principale.
 ### 7. Finir la fenêtre
 
 1. Nœud **Application** : nom `Réseau de stations météo`. Appliquer.
-2. Nœud **Fenêtre** : bouton `+` du titre, clé `titre`, texte `Réseau de stations météo` ; largeur `1300`, hauteur `800`. Bouton **Barre par défaut**, puis, sous le menu Affichage, ajouter un **Menu**, dont le libellé est un nouveau texte de clé `menu-unites`, `Unités`, et sous lui **Choix des unités**. Appliquer. **Affichage > Unités** propose alors chaque grandeur du modèle : avec `km` pour les distances, l'altitude de Brest-Guipavas, 94 m, se montre `0,094`.
+2. Nœud **Fenêtre** : bouton `+` du titre, clé `titre`, texte `Réseau de stations météo` ; largeur `1300`, hauteur `800`. Bouton **Barre par défaut**, puis, sous le menu Affichage, ajouter un **Menu**, dont le libellé est un nouveau texte de clé `menu-unites`, `Unités`, et sous lui **Choix des unités**. Appliquer. **Affichage > Unités** propose alors chaque grandeur du modèle : avec `km` pour les distances, l'altitude de Brest-Guipavas, 94 m, se montre `0,094` ; avec `km/h` pour les vitesses, seules les mesures des anémomètres changent.
 3. Nœuds **Vue : stations**, **Vue : alertes**, **Vue : mesures** et **Vue : interventions** : bouton `+` de **Titre de l'onglet**, clés `onglet-stations`, `onglet-alertes`, `onglet-mesures` et `onglet-interventions`, textes `Stations`, `Alertes`, `Mesures` et `Interventions`. Appliquer après chacun.
 4. Nœud **Onglets : onglets-1** : cocher **Montrer l'onglet de l'objet sélectionné**. Appliquer. Un clic sur une zone d'alerte dans l'arbre fait passer devant l'onglet `Alertes`, un clic sur un capteur l'onglet `Mesures`, qui montre les siennes.
 5. Clic droit sur **Application**, **Nouveau jeu de présentations** : nom `toutes-interventions`. Sur la ligne `Intervention` de sa table, cocher **Table**. Appliquer, puis ouvrir cette présentation par un double-clic, onglet **Table**. Dans **Options**, cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes**. Dans **Colonnes**, ne garder que `date` et `technicien`, puis ajouter une colonne, de **Conteneur** `Station` et sans chemin, et la monter en tête. Dans **Tri**, un critère : `date`, **Décroissant**. Appliquer.

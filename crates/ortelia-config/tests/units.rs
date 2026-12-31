@@ -27,15 +27,15 @@ fn converted(app: &CheckedApp, value: f64, from: &str, to: &str) -> f64 {
 /// Scenario "Grandeur nouvelle"; without label, the quantity has none.
 #[test]
 fn new_quantity() {
-    let app = checked(&json!({ "quantities": [ { "name": "vitesse", "units": [
-        { "name": "m/s" },
-        { "name": "km/h", "symbol": "km/h", "factor": 0.277_777_777_777_777_8 }
+    let app = checked(&json!({ "quantities": [ { "name": "debit", "units": [
+        { "name": "m3/s" },
+        { "name": "L/s", "symbol": "l/s", "factor": 0.001 }
     ] } ] }));
-    assert_eq!(converted(&app, 10.0, "m/s", "km/h"), 36.0);
-    let speed = app.units.quantities.last().expect("a quantity");
-    assert_eq!(speed.name, "vitesse");
-    assert_eq!(speed.label, None);
-    assert_eq!(speed.units[0].symbol, "m/s");
+    assert_eq!(converted(&app, 10.0, "m3/s", "L/s"), 10_000.0);
+    let flow = app.units.quantities.last().expect("a quantity");
+    assert_eq!(flow.name, "debit");
+    assert_eq!(flow.label, None);
+    assert_eq!(flow.units[0].symbol, "m3/s");
 }
 
 /// Scenario "Unité ajoutée à une grandeur": those of Ortelia stay, before it.
@@ -87,7 +87,7 @@ fn faults() {
         ),
         (
             quantities(json!([
-                { "name": "vitesse", "units": one("m/s") }, { "name": "vitesse", "units": one("kn") }
+                { "name": "vitesse", "units": one("mach") }, { "name": "vitesse", "units": one("fpm") }
             ])),
             ConfigError::DuplicateQuantity {
                 quantity: s("vitesse"),
@@ -95,7 +95,7 @@ fn faults() {
             "units.quantities[1].name",
         ),
         (
-            quantities(json!([ { "name": "", "units": one("m/s") } ])),
+            quantities(json!([ { "name": "", "units": one("mach") } ])),
             ConfigError::EmptyUnitName,
             "units.quantities[0].name",
         ),

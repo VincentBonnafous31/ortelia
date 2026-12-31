@@ -42,6 +42,7 @@ mod sizes;
 mod table;
 mod tree;
 mod typing;
+mod units;
 mod view;
 
 use std::collections::HashMap;
@@ -85,7 +86,7 @@ pub use tree::{
 pub(crate) use typing::{TypingContext, TypingTexts};
 
 pub use calendar::{CalendarDay, CalendarViewModel};
-pub use cells::{FieldCell, FieldKind, FieldValue, FormCell, FormGrid, LinkCell};
+pub use cells::{FieldCell, FieldKind, FieldValue, FormCell, FormGrid, LinkCell, UnitLabel};
 pub use links::{LinkEntry, LinkTarget};
 pub use problems::{CellProblems, FormProblemSet, FormProblems};
 

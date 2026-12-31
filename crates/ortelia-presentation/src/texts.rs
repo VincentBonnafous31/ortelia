@@ -119,6 +119,7 @@ pub enum Message<'a> {
     FilterColumn,
     SearchValues,
     AllValues,
+    MixedUnits,
     BoundFrom,
     BoundTo,
     /// Of the menu of the columns of a table.
@@ -523,6 +524,7 @@ impl Message<'_> {
             Message::FilterColumn => "filter-column",
             Message::SearchValues => "filter-search",
             Message::AllValues => "filter-all",
+            Message::MixedUnits => "filter-mixed-units",
             Message::BoundFrom => "filter-from",
             Message::BoundTo => "filter-to",
             Message::ResetColumns => "columns-reset",
@@ -830,6 +832,7 @@ impl Message<'_> {
             | Message::FilterColumn
             | Message::SearchValues
             | Message::AllValues
+            | Message::MixedUnits
             | Message::BoundFrom
             | Message::BoundTo
             | Message::ResetColumns

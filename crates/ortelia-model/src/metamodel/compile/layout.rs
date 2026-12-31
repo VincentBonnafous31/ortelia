@@ -199,7 +199,12 @@ impl Context<'_, '_> {
                 id: attr_id,
                 attr_type: resolved.attr_type,
                 required,
-                unit: attr.unit.clone().or(resolved.unit),
+                unit: match attr.unit_from {
+                    None => attr.unit.clone().or(resolved.unit),
+                    Some(_) => None,
+                },
+                // Resolved once every class is laid out.
+                unit_from: None,
                 identifier,
                 facets: resolved.facets,
             });
@@ -229,30 +234,15 @@ impl Context<'_, '_> {
                 );
                 (lower, upper) = (0, 1);
             }
-            let target = match self.names.class(path.file, &reference.type_name) {
-                Lookup::One(target) => target,
-                Lookup::NotImported(found) => {
-                    let error = ModelError::NotImported {
-                        name: reference.type_name.clone(),
-                        file: self.names.class_file(found),
-                    };
-                    report(errors, &site, "type", error);
-                    continue;
-                }
-                Lookup::Ambiguous(candidates) => {
-                    let error = ModelError::AmbiguousName {
-                        name: reference.type_name.clone(),
-                        candidates: decls.class_full_names(&candidates),
-                    };
-                    report(errors, &site, "type", error);
-                    continue;
-                }
-                Lookup::Unknown => {
-                    let error = ModelError::UnknownType {
-                        type_name: reference.type_name.clone(),
-                        class: def.name.clone(),
-                        feature: reference.name.clone(),
-                    };
+            let unknown = || ModelError::UnknownType {
+                type_name: reference.type_name.clone(),
+                class: def.name.clone(),
+                feature: reference.name.clone(),
+            };
+            let target = (self.names).resolve_class(path.file, &reference.type_name, unknown);
+            let target = match target {
+                Ok(target) => target,
+                Err(error) => {
                     report(errors, &site, "type", error);
                     continue;
                 }

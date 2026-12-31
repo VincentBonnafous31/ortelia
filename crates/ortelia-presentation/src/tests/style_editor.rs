@@ -169,26 +169,34 @@ fn background_of_the_palette() {
     );
 }
 
-/// Scenario "Widget choisi" (`Champ de couleur proposé`).
+/// Scenario "Widget choisi" (`Champ de couleur proposé` and `Champ d'unité dans l'application de
+/// design`).
 #[test]
-fn color_field_of_a_text() {
+fn widgets_of_a_text() {
+    widget_of_a_text("ColorField", ["Couleur", "Color"]);
+    widget_of_a_text("UnitField", ["Unité", "Unit"]);
+}
+
+/// Gives to the name of the persons the widget `widget`, proposed as `labels` in both languages.
+fn widget_of_a_text(widget: &str, labels: [&str; 2]) {
     let (dir, mut state) = both_windows(|_| {});
     let editor = design(&mut state);
     show_element(editor, PERSON, "Champ : nom");
-    fill(editor, "widget", 0, "ColorField");
+    fill(editor, "widget", 0, widget);
     let proposed = |editor: &AppState, label: &str| {
         let widget = content(editor, "widget").reference();
         let classes = holder(editor, "widget").content_classes(widget).to_vec();
         classes.iter().any(|(_, proposed)| proposed == label)
     };
-    assert!(proposed(editor, "Couleur"));
+    assert!(proposed(editor, labels[0]));
     editor.dispatch(Intent::SetLanguage("en".into()));
     editor.prepare();
-    assert!(proposed(editor, "Color"));
+    assert!(proposed(editor, labels[1]));
     applied(&mut state);
     state.dispatch(Intent::Design(Box::new(Intent::Save)));
     let app = saved(&dir).to_string();
-    assert!(app.contains(r#""widget":{"_type_":"ColorField"}"#), "{app}");
+    let expected = json!({ "widget": { "_type_": widget } }).to_string();
+    assert!(app.contains(expected.trim_matches(['{', '}'])), "{app}");
 }
 
 /// Removes the icon of the persons: the only rules of the form are then those of the style.

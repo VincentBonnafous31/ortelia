@@ -20,7 +20,7 @@ use crate::{AppState, FilterIntent, Intent, TableIntent};
 const FORM: &str = "fiche";
 const TABLE: &str = "table";
 
-const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p",
     "dataTypes": [ { "name": "Temperature", "baseType": "Float", "unit": "degC", "min": -50 } ],
     "classes": [
     { "name": "Root", "references": [ { "name": "stations", "type": "Station", "upperBound": -1 } ] },
@@ -61,7 +61,7 @@ fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
             "texts": [ { "lang": "fr", "text": text }, { "lang": "en", "text": text } ] }));
     }
     let columns: Vec<Json> = names.iter().map(|name| json!({ "path": name })).collect();
-    let mut app = json!({ "formatVersion": "0.66", "id": "t", "name": "T", "styles": {},
+    let mut app = json!({ "formatVersion": "0.67", "id": "t", "name": "T", "styles": {},
         "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
@@ -320,7 +320,7 @@ fn bounds(state: &AppState) -> [BoundView<'_>; 2] {
         .content()
     {
         FilterContent::Bounds { bounds, .. } => bounds,
-        FilterContent::Values(_) => panic!("bounds"),
+        FilterContent::Values(_) | FilterContent::Mixed => panic!("bounds"),
     }
 }
 
@@ -365,7 +365,7 @@ fn two_kinds(far: &str) -> (TempDir, AppState) {
         json!({ "name": name, "superClass": "Station",
             "attributes": [ { "name": "portee", "type": reach, "unit": unit } ] })
     };
-    let model = json!({ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
+    let model = json!({ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [
             { "name": "stations", "type": "Station", "upperBound": -1 } ] },
         { "name": "Station", "abstract": true, "attributes": [

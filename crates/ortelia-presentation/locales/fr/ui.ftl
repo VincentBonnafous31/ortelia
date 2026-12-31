@@ -25,6 +25,7 @@ filter-all-rows = Toutes les lignes
 filter-column = Filtrer la colonne
 filter-search = Rechercher
 filter-all = (tout)
+filter-mixed-units = Plusieurs grandeurs : filtrez d'abord les lignes pour n'en garder qu'une.
 filter-from = De
 filter-to = À
 columns-reset = Rétablir les colonnes
@@ -233,6 +234,7 @@ quantity-name = { $name ->
     [temperature] Température
     [duration] Durée
     [area] Surface
+    [speed] Vitesse
    *[other] { $name }
 }
 menu-unit-of-model = Celle du modèle

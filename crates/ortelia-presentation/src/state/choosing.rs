@@ -128,7 +128,8 @@ impl AppState {
         let model = document.model();
         // Quiet: the missing labels were reported at the opening.
         let mut lookup = LabelLookup::quiet(&app.labels, model, &opened.language)
-            .with_units(UnitsInForce::new(app, &opened.units));
+            .with_units(UnitsInForce::new(app, &opened.units))
+            .with_texts((&self.catalog, self.text_language));
         let mut form = form::FormView::of_creator(app, app.creator(creator), model, &mut lookup);
         if !form.begin(document.store(), parent, document.revision()) {
             return;

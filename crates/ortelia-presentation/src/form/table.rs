@@ -37,6 +37,7 @@ use crate::selection::next_row;
 use crate::sort_key::{self, SortKey};
 use crate::table::{CellLayout, counter, first_sort, next_order, sort_indicator};
 use crate::texts::Message;
+use crate::units::UnitSource;
 use crate::validation::ValidationState;
 
 /// How a content is shown in columns: one per object that `by` can designate.
@@ -94,6 +95,8 @@ pub(super) struct ColumnPlan<'a> {
     label: &'a str,
     /// That of all its fields; `None` if they have none, or not the same.
     unit: Option<&'a str>,
+    /// The units of all its fields, if they read them in the data at the same place.
+    units: Option<&'a UnitSource>,
     key: Option<&'a str>,
     feature: Feature,
     /// For a column of a section, the name of its property.
@@ -337,8 +340,13 @@ impl FormView {
         for plan in plans {
             let texts = (self.is_text_table(path)).then(|| self.text_layout(&plan));
             let Some((target, by)) = plan.by else {
+                // Its rows have one container: the same unit, if it is read in the data.
+                let unit = match plan.units {
+                    Some(units) => self.read(store).content_unit(path, units),
+                    None => plan.unit,
+                };
                 columns.push(TableColumn {
-                    label: with_unit(plan.label.to_owned(), plan.unit),
+                    label: with_unit(plan.label.to_owned(), unit),
                     width: plan.width,
                     members: plan.members,
                     check: plan.check,
@@ -1044,8 +1052,8 @@ fn add_plan<'a>(plans: &mut Vec<ColumnPlan<'a>>, plan: ColumnPlan<'a>) {
     match shared {
         Some(other) => {
             other.members.extend(plan.members);
-            if other.unit != plan.unit {
-                other.unit = None;
+            if (other.unit, other.units) != (plan.unit, plan.units) {
+                (other.unit, other.units) = (None, None);
             }
         }
         None => plans.push(plan),
@@ -1074,6 +1082,10 @@ fn plan_columns<'a>(
         Some(ColumnPlan {
             label: &field.bare_label,
             unit: field.unit.as_deref(),
+            units: match &field.cell {
+                FormCell::Widget(widget) => widget.units.as_ref(),
+                _ => None,
+            },
             key: field.key.as_deref(),
             feature,
             name: None,
@@ -1111,6 +1123,7 @@ fn plan_columns<'a>(
                         let plan = ColumnPlan {
                             label: &content.label,
                             unit: None,
+                            units: None,
                             key: content.key.as_deref(),
                             feature: Feature::Reference(content.reference),
                             name: None,
@@ -1127,6 +1140,7 @@ fn plan_columns<'a>(
                 let plan = ColumnPlan {
                     label: &content.label,
                     unit: None,
+                    units: None,
                     key: content.key.as_deref(),
                     feature: Feature::Reference(columns.reference),
                     name: None,

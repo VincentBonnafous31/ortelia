@@ -516,11 +516,11 @@ pub(crate) fn units_shown(
     let (dir, mut harness) = in_design_with(builder, |dir| {
         edited(dir, "app.json", |app| {
             app["units"] = serde_json::json!({
-                "quantities": [ { "name": "vitesse", "units": [
-                    { "name": "m/s" },
-                    { "name": "kmh", "symbol": "km/h", "factor": 0.277_777_777_777_777_8 },
-                    { "name": "kn", "factor": 0.514_444_444_444_444_4 } ] } ],
-                "shown": [ { "unit": "km" }, { "unit": "kmh" } ] });
+                "quantities": [ { "name": "debit", "units": [
+                    { "name": "m3/s", "symbol": "m³/s" },
+                    { "name": "m3/h", "symbol": "m³/h", "factor": 0.000_277_777_777_777_777_8 },
+                    { "name": "L/s", "symbol": "l/s", "factor": 0.001 } ] } ],
+                "shown": [ { "unit": "km" }, { "unit": "m3/h" } ] });
         });
     });
     select_in_design(&mut harness.state_mut().state, "Unités");

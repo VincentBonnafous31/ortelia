@@ -8,6 +8,8 @@ use ortelia_config::SortOrder;
 use ortelia_model::metamodel::AttrType;
 use ortelia_model::value::Value;
 
+use crate::units::UnitGroup;
+
 /// What a cell gives to compare its row with the others.
 pub(crate) enum SortKey<'a> {
     /// An empty cell, or none.
@@ -16,6 +18,8 @@ pub(crate) enum SortKey<'a> {
     Text(Cow<'a, str>),
     /// A value that is neither absent nor a text, and the type of its attribute.
     Value(Value<'a>, AttrType),
+    /// A number whose unit is read in the data, converted to compare with those of its group.
+    Measure(UnitGroup<'a>, f64),
 }
 
 impl<'a> SortKey<'a> {
@@ -37,8 +41,13 @@ impl<'a> SortKey<'a> {
             (SortKey::Text(a), SortKey::Text(b)) => a.cmp(b),
             // Two classes may show values of different types in one column: grouped by type, the
             // texts first.
-            (SortKey::Text(_), SortKey::Value(..)) => Ordering::Less,
-            (SortKey::Value(..), SortKey::Text(_)) => Ordering::Greater,
+            (SortKey::Text(_), _) => Ordering::Less,
+            (_, SortKey::Text(_)) => Ordering::Greater,
+            (SortKey::Value(..), SortKey::Measure(..)) => Ordering::Less,
+            (SortKey::Measure(..), SortKey::Value(..)) => Ordering::Greater,
+            (SortKey::Measure(a_group, a), SortKey::Measure(b_group, b)) => {
+                (a_group.cmp(b_group)).then_with(|| a.total_cmp(b))
+            }
             (SortKey::Value(a, a_type), SortKey::Value(b, b_type)) => {
                 (a_type.cmp(b_type)).then_with(|| value_order(a, b))
             }

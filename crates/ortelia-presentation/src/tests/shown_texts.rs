@@ -16,7 +16,7 @@ use crate::*;
 /// A model whose constraints and conditions show the labels of the conditions, with the mistakes
 /// that the constraints of the metamodel report.
 const MODEL: &str = r#"{
-  "formatVersion": "0.11",
+  "formatVersion": "0.12",
   "packages": [ { "name": "p",
     "dataTypes": [ { "name": "Code", "baseType": "Int", "maxLength": 3 } ],
     "enums": [ { "name": "Etat", "literals": [ { "name": "OUVERT" }, { "name": "CLOS" } ] } ],
@@ -42,7 +42,10 @@ fn write_form(form: &FormRef<'_>, grid: &FormGrid, layout: &FormLayout, out: &mu
             continue;
         }
         match cell {
-            FormCell::Label(text) => writeln!(out, "      label {text}"),
+            FormCell::Label(_) | FormCell::UnitLabel(..) => {
+                let text = form.label_text(cell).expect("a label");
+                writeln!(out, "      label {text}")
+            }
             FormCell::Text(text) => writeln!(out, "      text {text}"),
             FormCell::Separator => writeln!(out, "      separator"),
             FormCell::Widget(field) => {
@@ -215,7 +218,7 @@ fn texts_of_the_directory() {
 }
 
 /// The configuration edited with `MODEL`: an object of most kinds.
-const CONFIGURATION: &str = r#"{ "formatVersion": "0.66", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {},
+const CONFIGURATION: &str = r#"{ "formatVersion": "0.67", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {},
     "labels": { "languages": [ { "code": "fr" } ], "items": [
         { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "Essai" } ] } ] },
     "model": { "file": "essai.model.json" },

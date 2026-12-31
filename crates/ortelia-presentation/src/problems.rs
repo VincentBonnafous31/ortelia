@@ -36,7 +36,7 @@ use ortelia_model::validation::{Problem, ProblemKind, Severity};
 use crate::labels::LabelLookup;
 use crate::object_label::ObjectLabels;
 use crate::texts::{Catalog, Message, TextLanguage};
-use crate::units::{UnitChoices, UnitsInForce};
+use crate::units::{self, UnitChoices, UnitsInForce};
 use crate::validation::{self, ValidationState};
 
 /// The names of the model of the problems, resolved once.
@@ -308,12 +308,16 @@ fn fragment(
         DataPath(vec![PathSegment::Name("problems".to_owned())]),
     );
     for problem in keys {
+        let unit = |from| units::name_in(store, problem.object, from);
         let message = match &problem.kind {
             ProblemKind::Constraint {
                 message: Some(_), ..
-            } => validation::message(sources.catalog, sources.text_language, &mut lookup, problem),
+            } => {
+                let (catalog, language) = (sources.catalog, sources.text_language);
+                validation::message(catalog, language, &mut lookup, problem, unit)
+            }
             _ => messages
-                .entry(validation::user_message(&lookup, problem))
+                .entry(validation::user_message(&lookup, problem, unit))
                 .or_insert_with_key(|message| {
                     sources.catalog.user_text(sources.text_language, message)
                 })

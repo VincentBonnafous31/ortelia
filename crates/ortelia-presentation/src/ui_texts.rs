@@ -26,6 +26,8 @@ pub struct UiTexts {
     pub filter_column: String,
     pub search_values: String,
     pub all_values: String,
+    /// What replaces the bounds of a column that shows several quantities.
+    pub mixed_units: String,
     pub bound_from: String,
     pub bound_to: String,
     pub clear_filters: String,
@@ -173,6 +175,7 @@ impl UiTexts {
             filter_column: text(Message::FilterColumn),
             search_values: text(Message::SearchValues),
             all_values: text(Message::AllValues),
+            mixed_units: text(Message::MixedUnits),
             bound_from: text(Message::BoundFrom),
             bound_to: text(Message::BoundTo),
             clear_filters: text(Message::ClearFilters),

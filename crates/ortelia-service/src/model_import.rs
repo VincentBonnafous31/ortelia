@@ -383,6 +383,7 @@ fn attribute(name: String, type_name: String) -> AttributeDef {
         upper_bound: 1,
         default_value: None,
         unit: None,
+        unit_from: None,
         identifier: false,
     }
 }

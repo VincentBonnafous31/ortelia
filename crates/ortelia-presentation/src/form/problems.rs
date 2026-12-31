@@ -6,18 +6,17 @@ use std::rc::Rc;
 
 use ortelia_config::Labels;
 use ortelia_model::draft::Draft;
-use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, Model, RefId};
 use ortelia_model::store::Store;
 use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate_object};
 
 use super::cells::{FieldCell, FormCell, FormGrid, LinkCell};
 use super::content::{
-    ContentCell, ContentForm, ContentId, ContentLine, ContentPath, RowForm, RowLine, Slot,
+    ContentCell, ContentForm, ContentId, ContentLine, ContentPath, RowLine, Slot,
 };
 use super::table::TableCell;
 use super::{FormRef, content};
 use crate::labels::LabelLookup;
-use crate::texts::{Catalog, TextLanguage};
 use crate::units::UnitsInForce;
 use crate::validation;
 use crate::validation::ValidationState;
@@ -55,10 +54,8 @@ pub struct FormProblemSet<'a> {
     rows: Rc<[RowProblems<'a>]>,
     /// For an object of a content, the reference of the object shown that holds it.
     root: Option<RefId>,
-    texts: Option<(&'a Catalog, TextLanguage)>,
-    validation: Option<FormValidation<'a>>,
-    /// The forms of the rows of the contents, by class.
-    forms: &'a [(ClassId, RowForm)],
+    /// The form of the object shown.
+    form: FormRef<'a>,
 }
 
 /// The problems of an object of a content: in the store of the document, or of its draft.
@@ -77,7 +74,7 @@ impl<'a> FormProblemSet<'a> {
     /// The problems for the banner: those of the object shown and of the objects of its
     /// contents; `None` without problem, or for a form read without its texts.
     pub fn banner(&self) -> Option<FormProblems> {
-        let (catalog, language) = self.texts?;
+        let (catalog, language) = self.form.texts?;
         let all = self.listed(|_| true, |_| true);
         let counts = validation::Counts::of(all.iter().map(|(_, p)| p.severity));
         Some(FormProblems {
@@ -107,10 +104,13 @@ impl<'a> FormProblemSet<'a> {
 
     /// The lines of `problems` in the banner: the label of their property, and their message.
     fn lines(&self, problems: &[(&Store, &Problem)]) -> Option<Vec<String>> {
-        let ((catalog, language), validation) = (self.texts?, self.validation?);
+        let ((catalog, language), validation) = (self.form.texts?, self.form.validation?);
         let mut lookup = validation.lookup(self.store.model());
         let lines = (problems.iter())
-            .map(|(store, p)| validation::banner_line(catalog, language, &mut lookup, store, p))
+            .map(|(store, p)| {
+                let unit = |from| self.form.unit_name_of(store, p.object, from);
+                validation::banner_line(catalog, language, &mut lookup, store, p, unit)
+            })
             .collect();
         Some(lines)
     }
@@ -171,22 +171,23 @@ impl<'a> FormProblemSet<'a> {
     /// The problems that go on the row `row` of a table: those of its object that no cell shows, and
     /// those of the objects that it holds, but those about the value of a cell.
     pub fn table_row(&self, cell: &ContentCell, row: &RowLine) -> Option<CellProblems> {
-        let form = content::row_form(self.forms, row.class);
+        let form = content::row_form(&self.form.view.rows, row.class);
         let has_cell = |feature: &Feature| {
             form.is_some_and(|form| {
                 (row.fields.iter()).any(|&i| form.fields[i].feature() == Some(*feature))
             })
         };
         let without_cell = |p: &Problem| !p.features().iter().any(has_cell);
-        let mut problems: Vec<&Problem> = Vec::new();
+        let mut problems: Vec<(&Store, &Problem)> = Vec::new();
         for held in self.held(cell) {
-            problems.extend(held.problems.iter().filter(|p| match held.row {
+            let of_row = held.problems.iter().filter(|p| match held.row {
                 None => held.object == row.object && (self.about_object(p) || without_cell(p)),
                 Some((holder, shown)) => {
                     let in_cell = shown.is_some_and(|attr| p.is_about(Feature::Attribute(attr)));
                     holder == row.object && !in_cell
                 }
-            }));
+            });
+            problems.extend(of_row.map(|p| (held.store, p)));
         }
         self.described(&problems)
     }
@@ -214,6 +215,8 @@ impl<'a> FormProblemSet<'a> {
         let object = self.content_object(cell, shown.slot);
         let own = self.problems.iter().filter(|p| p.is_about(empty));
         let held = (object.problems.iter()).filter(|p| self.about_object(p) && !boxed(p));
+        let own = own.map(|p| (self.store, p));
+        let held = held.map(|p| (object.store, p));
         self.described(&own.chain(held).collect::<Vec<_>>())
     }
 
@@ -249,27 +252,29 @@ impl<'a> FormProblemSet<'a> {
             store: found.map_or(self.store, |r| r.store),
             rows: self.rows.clone(),
             root: Some(self.root(cell)),
-            texts: self.texts,
-            validation: self.validation,
-            forms: self.forms,
+            form: self.form,
         }
     }
 
     pub(super) fn matching(&self, keep: impl Fn(&Problem) -> bool) -> Option<CellProblems> {
-        let problems: Vec<&Problem> = self.problems.iter().filter(|p| keep(p)).collect();
-        self.described(&problems)
+        let problems = self.problems.iter().filter(|p| keep(p));
+        self.described(&problems.map(|p| (self.store, p)).collect::<Vec<_>>())
     }
 
-    /// The severity and the messages of `problems`; `None` without problem.
-    fn described(&self, problems: &[&Problem]) -> Option<CellProblems> {
-        let ((catalog, language), validation) = (self.texts?, self.validation?);
-        let severity = validation::most_severe(problems.iter().map(|p| p.severity))?;
+    /// The severity and the messages of `problems`, each with the store of its object; `None`
+    /// without problem.
+    fn described(&self, problems: &[(&Store, &Problem)]) -> Option<CellProblems> {
+        let ((catalog, language), validation) = (self.form.texts?, self.form.validation?);
+        let severity = validation::most_severe(problems.iter().map(|(_, p)| p.severity))?;
         let mut lookup = validation.lookup(self.store.model());
         Some(CellProblems {
             severity,
             lines: problems
                 .iter()
-                .map(|p| validation::message(catalog, language, &mut lookup, p))
+                .map(|(store, p)| {
+                    let unit = |from| self.form.unit_name_of(store, p.object, from);
+                    validation::message(catalog, language, &mut lookup, p, unit)
+                })
                 .collect(),
         })
     }
@@ -376,9 +381,7 @@ impl<'a> FormRef<'a> {
             store: self.store,
             rows: self.row_problems().into(),
             root: None,
-            texts: self.texts,
-            validation: self.validation,
-            forms: &self.view.rows,
+            form: *self,
         }
     }
 
@@ -389,9 +392,7 @@ impl<'a> FormRef<'a> {
             store: self.store,
             rows: Rc::new([]),
             root: None,
-            texts: self.texts,
-            validation: self.validation,
-            forms: &self.view.rows,
+            form: *self,
         }
     }
 

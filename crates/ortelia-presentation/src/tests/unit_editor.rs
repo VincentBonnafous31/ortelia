@@ -2,17 +2,21 @@
 //! `configuration-editor`): the unit chosen for an attribute and for a data type, the node of the
 //! units of the application, and the entry of the menus, in a copy of the directory.
 
-use serde_json::json;
+use std::fs;
+use std::path::Path;
+
+use serde_json::{Value as Json, json};
 
 use crate::chooser::tests::{children_of, row_at, rows, selected, toggle};
-use crate::test_support::{form, headers, outline, show_tab, table};
+use crate::test_support::{click_box, form, headers, outline, show_tab, table};
 use crate::tests::config_paths::{
-    At, add, applied, apply, choose_row, design, directory, no_problem, open, row, text, type_at,
+    At, add, applied, apply, button, choose_row, design, directory, directory_with, link,
+    no_problem, open, row, text, type_at,
 };
 use crate::tests::content::run;
 use crate::tests::design_config::{APPLICATION, add_element, elements, select_element};
 use crate::tests::label_editor::{both_windows, saved};
-use crate::tests::model_editor::{FORM, choose, create_in, select, unfold};
+use crate::tests::model_editor::{FORM, choose, create_in, rename, select, unfold};
 use crate::{AppState, Intent};
 
 const UNIT: &str = "Unité";
@@ -60,6 +64,62 @@ fn unit_of_an_attribute() {
     assert_eq!(text(editor, At::Shown, UNIT), "cm");
     applied(&mut state);
     assert_eq!(size_header(&state), "Taille (cm)");
+}
+
+/// Scenarios "Unité lue sur le capteur" and "Attribut renommé": the unit of a person is an attribute
+/// of the directory.
+#[test]
+fn unit_read_on_a_container() {
+    const OF: &str = "Classe du conteneur";
+    const PATH: &str = "Attribut de l'unité";
+    let change_model = |path: &Path, change: &dyn Fn(&mut Json)| {
+        let file = path.join("annuaire.model.json");
+        let text = fs::read_to_string(&file).expect("read");
+        let mut model: Json = serde_json::from_str(&text).expect("JSON");
+        let classes = &mut model["packages"][0]["classes"];
+        for class in classes.as_array_mut().expect("the classes") {
+            change(class);
+        }
+        fs::write(file, model.to_string()).expect("write");
+    };
+    let (dir, mut state) = directory_with(|path| {
+        change_model(path, &|class| {
+            if class["name"] == "Annuaire" {
+                class["attributes"] = json!([ { "name": "unite", "type": "String" } ]);
+            }
+        });
+    });
+    let editor = show_size(&mut state);
+    type_at(editor, At::Shown, UNIT, "");
+    click_box(editor, FORM, "Unité lue sur un conteneur");
+    assert!(button(editor, At::Shown, OF).is_some());
+    assert!(button(editor, At::Shown, PATH).is_none(), "no class yet");
+    link(editor, At::Shown, OF, "Classe : Annuaire");
+    open(editor, At::Shown, PATH);
+    assert_eq!(rows(editor), ["Annuaire", "  unite", "  personnes"]);
+    choose_row(editor, &["unite"]);
+    assert_eq!(text(editor, At::Shown, PATH), "unite");
+    applied(&mut state);
+    assert_eq!(size_header(&state), "Taille");
+
+    let editor = design(&mut state);
+    unfold(editor, "Classe : Annuaire");
+    rename(editor, "Attribut unite : String", "Feature", "unite_mesure");
+    no_problem(editor);
+    state.dispatch(Intent::Design(Box::new(Intent::Save)));
+    let mut found = Json::Null;
+    let text = fs::read_to_string(dir.path().join("annuaire/annuaire.model.json")).expect("read");
+    let model: Json = serde_json::from_str(&text).expect("JSON");
+    for class in model["packages"][0]["classes"]
+        .as_array()
+        .expect("the classes")
+    {
+        let attributes = class["attributes"].as_array().into_iter().flatten();
+        if let Some(size) = attributes.into_iter().find(|a| a["name"] == "taille") {
+            found = size["unitFrom"].clone();
+        }
+    }
+    assert_eq!(found, json!({ "of": "Annuaire", "path": "unite_mesure" }));
 }
 
 /// The rows of the dialog are named in the language of the interface, with the symbols.
@@ -128,22 +188,22 @@ fn quantity_of_the_application() {
     create_in(editor, APPLICATION, "nouvelles-unites");
     add(editor, "quantities", 0, "Quantity");
     select_quantity(editor);
-    type_at(editor, At::Shown, "Nom", "vitesse");
+    type_at(editor, At::Shown, "Nom", "debit");
     add(editor, "units", 0, "Unit");
-    type_at(editor, At::Row("units", "Unit", 0), "Nom", "m/s");
+    type_at(editor, At::Row("units", "Unit", 0), "Nom", "m3/s");
     applied(&mut state);
 
     let editor = show_size(&mut state);
     open(editor, At::Shown, UNIT);
-    toggle(editor, &["vitesse"]);
-    choose_row(editor, &["vitesse", "m/s"]);
+    toggle(editor, &["debit"]);
+    choose_row(editor, &["debit", "m3/s"]);
     applied(&mut state);
-    assert_eq!(size_header(&state), "Taille (m/s)");
+    assert_eq!(size_header(&state), "Taille (m3/s)");
     state.dispatch(Intent::Design(Box::new(Intent::Save)));
     assert_eq!(
         saved(&dir)["units"],
-        json!({ "quantities": [ { "name": "vitesse", "units": [
-            { "name": "m/s", "factor": 1.0, "offset": 0.0 } ] } ] })
+        json!({ "quantities": [ { "name": "debit", "units": [
+            { "name": "m3/s", "factor": 1.0, "offset": 0.0 } ] } ] })
     );
 }
 
@@ -189,13 +249,13 @@ fn unit_renamed() {
     let editor = design(&mut state);
     select(editor, "Unités");
     select_quantity(editor);
-    type_at(editor, At::Row("units", "Unit", 0), "Nom", "kn");
+    type_at(editor, At::Row("units", "Unit", 0), "Nom", "nd");
     apply(editor);
     no_problem(editor);
     applied(&mut state);
-    assert_eq!(size_header(&state), "Taille (kn)");
+    assert_eq!(size_header(&state), "Taille (nd)");
     state.dispatch(Intent::Design(Box::new(Intent::Save)));
-    assert_eq!(saved(&dir)["units"]["shown"], json!([ { "unit": "kn" } ]));
+    assert_eq!(saved(&dir)["units"]["shown"], json!([ { "unit": "nd" } ]));
 }
 
 /// Scenario "Entrée des unités".

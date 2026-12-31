@@ -14,13 +14,14 @@ use ortelia_model::metamodel::{AttrType, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::{OwnedValue, Value, canonical_text, is_ordered, order, parse_storable};
 
-use super::columns::Held;
+use super::columns::{Held, Source};
 use super::{Column, TableRef, TableView, column_of};
 use crate::fold::{FilterWords, fold, push_cell};
 use crate::form::next_number;
-use crate::format::{Cell, Read, ValueFormat};
+use crate::format::{Cell, Read, ValueFormat, shown_in};
 use crate::session::FilterSession;
 use crate::sort_key::SortKey;
+use crate::units::{DataUnit, UnitSource};
 
 /// Up to this number of values, they are all in sight: no text to search them.
 const VALUES_WITHOUT_SEARCH: usize = 8;
@@ -119,6 +120,10 @@ pub(super) struct KeptBounds {
     bounds: [Option<OwnedValue>; 2],
     /// What the user chose for the rows without value; `None`: kept while there is no bound.
     absent: Option<bool>,
+    /// For a column that reads its units in the data, the name of the unit of the bounds, the one
+    /// shown when they were typed; `None` for values without unit. They leave out the values of
+    /// another quantity.
+    unit: Option<String>,
 }
 
 impl KeptBounds {
@@ -148,6 +153,17 @@ impl KeptBounds {
                 .is_none_or(|to| order(to).is_some_and(Ordering::is_le))
     }
 
+    /// Brings its bounds into the unit of name `unit`, as they are shown in it.
+    fn convert(&mut self, units: &UnitSource, unit: Option<&str>) {
+        let conversion = (units.unit(self.unit.as_deref())).to(units.unit(unit));
+        for bound in self.bounds.iter_mut().flatten() {
+            if let Some(number) = shown_in(conversion, bound.as_value()) {
+                *bound = OwnedValue::Float(number);
+            }
+        }
+        self.unit = unit.map(str::to_owned);
+    }
+
     /// The filter that it makes: none if it keeps every row.
     fn filter(self) -> Option<ColumnFilter> {
         let keeps_all = !self.has_bound() && self.keeps_absent();
@@ -156,15 +172,25 @@ impl KeptBounds {
 }
 
 impl Column {
-    /// The type of its values if they are filtered by bounds, the same one for all its classes, and
-    /// the format in which the bounds are typed, that of the first class; `None` if they are filtered
-    /// one by one.
-    pub(super) fn bounded(&self) -> Option<(AttrType, &ValueFormat)> {
+    /// The type of its values if they are filtered by bounds, the same one for all its classes;
+    /// `None` if they are filtered one by one.
+    pub(super) fn bounded(&self) -> Option<AttrType> {
         let first = &self.sources[0];
         let compared = first.compared_type();
-        let attr_type = compared.filter(|&attr_type| is_ordered(attr_type))?;
-        let is_shared = (self.sources.iter()).all(|source| source.compared_type() == compared);
-        is_shared.then_some((attr_type, &first.format))
+        let is_shared = (self.sources.iter()).all(|source| {
+            source.compared_type() == compared && source.units.is_some() == first.units.is_some()
+        });
+        compared.filter(|&attr_type| is_shared && is_ordered(attr_type))
+    }
+
+    /// The format in which the bounds of its filter are typed, that of its first class; for units
+    /// read in the data, that of the values of the unit of name `unit`.
+    fn bound_format(&self, unit: Option<&str>) -> Cow<'_, ValueFormat> {
+        let first = &self.sources[0];
+        match &first.units {
+            None => Cow::Borrowed(&first.format),
+            Some(units) => first.format.converted_by(units.unit(unit).conversion()),
+        }
     }
 
     /// `true` if its filter keeps the row of `obj`.
@@ -172,7 +198,53 @@ impl Column {
         match &self.filter {
             None => true,
             Some(ColumnFilter::Values(kept)) => kept.keeps(self.written(store, obj).as_deref()),
+            Some(ColumnFilter::Bounds(kept)) if kept.has_bound() => {
+                let value = self.value_in(store, obj, kept.unit.as_deref());
+                value.is_some_and(|value| kept.keeps(&value))
+            }
             Some(ColumnFilter::Bounds(kept)) => kept.keeps(&self.value(store, obj)),
+        }
+    }
+
+    /// The value of the row of `obj`, as [`Column::value`], converted into the unit of name `unit`
+    /// if the units are read in the data, with the digits of a cell that shows this unit: a bound
+    /// typed as the cell keeps its row. `None` for a value of another quantity.
+    fn value_in<'s>(
+        &self,
+        store: &'s Store,
+        obj: ObjectId,
+        unit: Option<&str>,
+    ) -> Option<Value<'s>> {
+        let value = self.value(store, obj);
+        // The classes of a column filtered by bounds all read their units in the data, or none.
+        if self.sources[0].units.is_none() || value == Value::Unset {
+            return Some(value);
+        }
+        let source = self.source(store.class_of(obj))?;
+        let (units, own) = (source.units.as_ref()?, source.unit(store, obj)?);
+        let unit = units.unit(unit);
+        if own.group() != unit.group() {
+            return None;
+        }
+        Some(shown_in(own.to(unit), value).map_or(value, Value::Float))
+    }
+
+    /// The name of the unit that shows the first value of the rows of `objects`, `None` without unit
+    /// or value, if all their values are of one quantity; else `Err`.
+    fn shared_unit(
+        &self,
+        store: &Store,
+        objects: impl Iterator<Item = ObjectId>,
+    ) -> Result<Option<String>, Mixed> {
+        let valued = |&obj: &ObjectId| self.value(store, obj) != Value::Unset;
+        let unit = |obj| self.source(store.class_of(obj))?.unit(store, obj);
+        let mut units = objects.filter(valued).filter_map(unit);
+        let Some(first) = units.next() else {
+            return Ok(None);
+        };
+        match units.all(|unit| unit.group() == first.group()) {
+            true => Ok(first.shown_name().map(str::to_owned)),
+            false => Err(Mixed),
         }
     }
 
@@ -180,6 +252,21 @@ impl Column {
     /// text or a class that does not have the property.
     fn written<'s>(&self, store: &'s Store, obj: ObjectId) -> Option<Cow<'s, str>> {
         let source = self.source(store.class_of(obj))?;
+        let written = self.written_value(source, store, obj)?;
+        // The same number in two units is two values.
+        Some(match source.unit(store, obj).and_then(DataUnit::name) {
+            Some(unit) => Cow::Owned(format!("{written} {unit}")),
+            None => written,
+        })
+    }
+
+    /// [`Column::written`] without its unit.
+    fn written_value<'s>(
+        &self,
+        source: &Source,
+        store: &'s Store,
+        obj: ObjectId,
+    ) -> Option<Cow<'s, str>> {
         let value = match source.compared(store, obj)? {
             Held::Value(value) => value,
             Held::Text(text) => return Some(Cow::Owned(text)),
@@ -229,6 +316,7 @@ impl Column {
                 FilterSession {
                     from,
                     to,
+                    unit: kept.unit.clone(),
                     absent: kept.absent,
                     ..FilterSession::default()
                 }
@@ -250,7 +338,7 @@ impl Column {
         self.filter = match (self.bounded(), &saved.only, &saved.except) {
             (None, Some(values), _) => kept_values(true, values),
             (None, None, Some(values)) => kept_values(false, values),
-            (Some((attr_type, _)), None, None) => {
+            (Some(attr_type), None, None) => {
                 let bound = |text: &Option<String>| {
                     let value = parse_storable(model, attr_type, text.as_deref()?)?;
                     Some(OwnedValue::from(value))
@@ -258,6 +346,7 @@ impl Column {
                 let kept = KeptBounds {
                     bounds: [bound(&saved.from), bound(&saved.to)],
                     absent: saved.absent,
+                    unit: saved.unit.clone(),
                 };
                 kept.filter()
             }
@@ -286,13 +375,20 @@ pub(super) struct OpenFilter {
 #[derive(Debug)]
 enum Content {
     Values(ListedValues),
+    /// The values are of several quantities: no bound fits them all.
+    Mixed,
     Bounds {
+        /// The name of the unit of the bounds, if the units are read in the data.
+        unit: Option<String>,
         /// The least and the greatest value, as they would be typed; empty without value.
         extremes: [String; 2],
         /// The number of rows without value.
         absent: usize,
     },
 }
+
+/// See [`Content::Mixed`].
+struct Mixed;
 
 /// The values that a filter lists.
 #[derive(Debug)]
@@ -318,16 +414,16 @@ struct Listed {
 
 impl OpenFilter {
     fn new(column: &Column) -> OpenFilter {
-        let format = column.bounded().map(|(_, format)| format);
+        let kept = column.kept_bounds();
+        let format = column.bound_format(kept.unit.as_deref());
         let typed = |bound: Option<OwnedValue>| {
-            let text = bound.zip(format);
-            text.map_or_else(String::new, |(bound, f)| f.typed_text(bound.as_value()))
+            bound.map_or_else(String::new, |bound| format.typed_text(bound.as_value()))
         };
         OpenFilter {
             column: column.shown,
             opening: next_number(),
             search: String::new(),
-            typed: column.kept_bounds().bounds.map(typed),
+            typed: kept.bounds.map(typed),
             content: None,
             all: None,
         }
@@ -369,24 +465,48 @@ fn keeps_value(filter: Option<&ColumnFilter>, value: &Listed) -> bool {
 fn content(
     column: &Column,
     store: &Store,
-    objects: impl Iterator<Item = ObjectId>,
+    objects: impl Iterator<Item = ObjectId> + Clone,
     complete: bool,
 ) -> Content {
-    let Some((_, format)) = column.bounded() else {
+    if column.bounded().is_none() {
         return Content::Values(ListedValues {
             values: listed(column, store, objects),
             found: Vec::new(),
             complete,
         });
+    }
+    let kept = column.kept_bounds();
+    let unit = match &column.sources[0].units {
+        // The quantity of the bounds stays what it is, whatever the other filters leave.
+        Some(units) if kept.has_bound() => {
+            let shown = units.unit(kept.unit.as_deref()).shown_name();
+            shown.map(str::to_owned)
+        }
+        Some(_) => match column.shared_unit(store, objects.clone()) {
+            Ok(unit) => unit,
+            Err(Mixed) => return Content::Mixed,
+        },
+        None => None,
     };
-    let values: Vec<Value<'_>> = objects.map(|obj| column.value(store, obj)).collect();
-    let present = || (values.iter()).filter(|value| **value != Value::Unset);
-    let by_order = |a: &&Value<'_>, b: &&Value<'_>| order(a, b).unwrap_or(Ordering::Equal);
-    let extremes = [present().min_by(by_order), present().max_by(by_order)];
-    let typed = |value: Option<&Value<'_>>| value.map(|value| format.typed_text(*value));
+    let format = column.bound_format(unit.as_deref());
+    let mut extremes: [Option<Value<'_>>; 2] = [None, None];
+    let mut absent = 0;
+    for value in objects.filter_map(|obj| column.value_in(store, obj, unit.as_deref())) {
+        if value == Value::Unset {
+            absent += 1;
+            continue;
+        }
+        for (extreme, wanted) in extremes.iter_mut().zip([Ordering::Less, Ordering::Greater]) {
+            if extreme.is_none_or(|extreme| order(&value, &extreme) == Some(wanted)) {
+                *extreme = Some(value);
+            }
+        }
+    }
+    let typed = |value: Option<Value<'_>>| value.map(|value| format.typed_text(value));
     Content::Bounds {
         extremes: extremes.map(|value| typed(value).unwrap_or_default()),
-        absent: values.len() - present().count(),
+        absent,
+        unit,
     }
 }
 
@@ -488,12 +608,22 @@ impl TableView {
                 let changed = listed.found.get(value..=value).unwrap_or_default();
                 column.keep_values(listed, changed, kept);
             }
-            (FilterIntent::SetBound { bound, text }, _) => {
-                let Some((attr_type, format)) = column.bounded() else {
+            (FilterIntent::SetBound { bound, text }, content) => {
+                let Some(attr_type) = column.bounded() else {
                     return;
                 };
+                let unit = match content {
+                    Some(Content::Bounds { unit, .. }) => unit,
+                    // The unit of the bounds is not known.
+                    _ if column.sources[0].units.is_some() => return,
+                    _ => &None,
+                };
+                let format = column.bound_format(unit.as_deref());
                 let read = format.read_bound(attr_type, &text, bound == Bound::To);
                 let mut kept = column.kept_bounds();
+                if let Some(units) = &column.sources[0].units {
+                    kept.convert(units, unit.as_deref());
+                }
                 kept.bounds[bound as usize] = match read {
                     Read::Value(value) => Some(value),
                     Read::Empty | Read::Unreadable => None,
@@ -639,9 +769,13 @@ pub struct OpenFilterRef<'a> {
 /// What a filter proposes.
 pub enum FilterContent<'a> {
     Values(FilterValues<'a>),
+    /// The values are of several quantities: the other filters must first leave one of them.
+    Mixed,
     Bounds {
         /// The lower one first.
         bounds: [BoundView<'a>; 2],
+        /// The symbol of their unit, if the header of the column does not show it.
+        unit: Option<&'a str>,
         absent: ValueChoice,
     },
 }
@@ -715,7 +849,12 @@ impl<'a> OpenFilterRef<'a> {
                 filter: *self,
                 listed,
             }),
-            Content::Bounds { extremes, absent } => {
+            Content::Mixed => FilterContent::Mixed,
+            Content::Bounds {
+                extremes,
+                absent,
+                unit,
+            } => {
                 let kept = self.column.kept_bounds();
                 let view = |bound: Bound| {
                     let text = self.open.typed[bound as usize].as_str();
@@ -729,6 +868,8 @@ impl<'a> OpenFilterRef<'a> {
                 };
                 FilterContent::Bounds {
                     bounds: [view(Bound::From), view(Bound::To)],
+                    unit: (self.column.sources[0].units.as_ref())
+                        .and_then(|units| units.unit(unit.as_deref()).symbol()),
                     absent: ValueChoice {
                         label: None,
                         count: *absent,

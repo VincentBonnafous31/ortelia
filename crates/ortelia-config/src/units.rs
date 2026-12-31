@@ -23,8 +23,8 @@ pub const BUILTIN_UNITS: &str = include_str!("../builtin/units.json");
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct UnitsDef {
     /// The quantities that the application adds to those of Ortelia (`angle`, `distance`,
-    /// `temperature`, `duration` and `area`). One of the same name as one of Ortelia adds its
-    /// units to it.
+    /// `temperature`, `duration`, `area` and `speed`). One of the same name as one of Ortelia adds
+    /// its units to it.
     #[serde(default)]
     pub quantities: Vec<QuantityDef>,
     /// The units in which the values are shown until the user chooses others: at most one for
@@ -50,7 +50,7 @@ pub struct QuantityDef {
 
 /// A unit, and its conversion: value in the unit of reference = value × `factor` + `offset`. The
 /// unit of reference is the same for all the units of a quantity: the degree, the metre, the
-/// kelvin, the second and the square metre for the quantities of Ortelia.
+/// kelvin, the second, the square metre and the metre per second for the quantities of Ortelia.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
