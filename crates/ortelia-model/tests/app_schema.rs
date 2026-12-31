@@ -71,6 +71,7 @@ const PAIRS: Pairs = Pairs {
         ("FieldWidget", "FieldWidget"),
         ("ContentViewer", "ContentViewer"),
         ("ColumnIconDef", "ColumnIcon"),
+        ("ThresholdDef", "Threshold"),
         ("MenuEntryDef", "MenuEntry"),
         ("Content", "Content"),
         ("Widget", "Widget"),

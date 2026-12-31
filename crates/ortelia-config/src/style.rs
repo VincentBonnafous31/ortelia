@@ -1,19 +1,19 @@
 //! The styles of an application (`styles`) and those of the objects of a class: a named style is
 //! declared once, and cited by the section `style` of a presentation, for the rows of its
-//! objects, or by that of a column of a table, for its cells. A section has a style by default,
-//! and rules, whose first true one replaces it.
+//! objects, by that of a column of a table, for its cells, or by that of a chart, for its points. A
+//! section has a style by default, and rules, whose first true one replaces it.
 //!
 //! This layer checks the names, the colours and, by ortelia-model, the conditions; the style of
 //! a cell is computed by ortelia-presentation.
 
-use ortelia_model::condition::{CheckedCondition, ConditionDef};
+use ortelia_model::condition::{CheckedCondition, ConditionDef, ConditionError};
 use ortelia_model::metamodel::{ClassId, Model};
 use serde::Deserialize;
 
 use crate::color::Color;
 use crate::declared::Cited;
 use crate::error::{ConfigError, ConfigWarning};
-use crate::icon::check_condition_at;
+use crate::icon::condition_errors;
 use crate::location::{Errors, Warnings};
 
 /// A style of the application: the look of the text of a cell, and its background. A key left out
@@ -98,7 +98,64 @@ pub struct CheckedStyleSection {
     pub rules: Vec<(CheckedCondition, CheckedStyle)>,
 }
 
-/// The styles of the application, while the presentations are checked.
+/// What cites a style, for the errors.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum StyleHolder<'a> {
+    /// The presentation of the class of this name.
+    Class(&'a str),
+    /// The view of this identifier.
+    View(&'a str),
+}
+
+impl StyleHolder<'_> {
+    /// The key at `location` cites the style `style`, which is not declared.
+    fn unknown(self, location: String, style: &str) -> ConfigError {
+        let style = style.to_owned();
+        match self {
+            StyleHolder::Class(class) => ConfigError::UnknownStyle {
+                class: class.to_owned(),
+                location,
+                style,
+            },
+            StyleHolder::View(view) => ConfigError::UnknownViewStyle {
+                view: view.to_owned(),
+                location,
+                style,
+            },
+        }
+    }
+
+    /// The condition of a rule is wrong.
+    fn condition(self, error: ConditionError) -> ConfigError {
+        match self {
+            StyleHolder::Class(class) => ConfigError::Condition {
+                class: class.to_owned(),
+                error,
+            },
+            StyleHolder::View(view) => ConfigError::ViewCondition {
+                view: view.to_owned(),
+                error: Box::new(error),
+            },
+        }
+    }
+
+    /// The section at `location` has nothing.
+    fn empty(self, location: &str) -> ConfigError {
+        let location = location.to_owned();
+        match self {
+            StyleHolder::Class(class) => ConfigError::EmptyStyleSection {
+                class: class.to_owned(),
+                location,
+            },
+            StyleHolder::View(view) => ConfigError::EmptyViewStyle {
+                view: view.to_owned(),
+                location,
+            },
+        }
+    }
+}
+
+/// The styles of the application, while what cites them is checked.
 pub(crate) struct StyleTable {
     /// Each with its name.
     styles: Cited<(String, CheckedStyle)>,
@@ -123,39 +180,37 @@ impl StyleTable {
     }
 
     /// Checks the section `def` for the objects of `class`: each style declared, each condition
-    /// checked against the class. `location` is its place from that of `errors`, the
-    /// presentation: `style`, or that of the style of a column. Every error is reported; `None`
-    /// if there is one.
+    /// checked against the class. `location` is its place from that of `errors`, which is that of
+    /// `holder`: `style`, or that of the style of a column. Every error is reported; `None` if
+    /// there is one.
     pub(crate) fn check_section(
         &mut self,
+        holder: StyleHolder<'_>,
         model: &Model,
         class: ClassId,
         def: &StyleSectionDef,
         location: &str,
         errors: &mut Errors<'_>,
     ) -> Option<CheckedStyleSection> {
-        let class_name = model.class(class).name();
         if def.default_style.is_none() && def.rules.is_empty() {
-            errors
-                .at(location)
-                .push_here(ConfigError::EmptyStyleSection {
-                    class: class_name.to_owned(),
-                    location: location.to_owned(),
-                });
+            errors.at(location).push_here(holder.empty(location));
             return None;
         }
         let error_count = errors.len();
         let default_style = def.default_style.as_deref().and_then(|name| {
             let errors = &mut errors.at(location);
-            self.cite(class_name, location, "default", name, errors)
+            self.cite(holder, location, "default", name, errors)
         });
         let mut rules = Vec::new();
         for (i, rule) in def.rules.iter().enumerate() {
             let place = format!("{location}.rules[{i}]");
             let errors_here = &mut errors.at(&place);
-            let style = self.cite(class_name, &place, "style", &rule.style, errors_here);
+            let style = self.cite(holder, &place, "style", &rule.style, errors_here);
             let when = format!("{place}.when");
-            let condition = check_condition_at(model, class, &rule.when, &when, errors);
+            let (condition, found) = condition_errors(model, class, &rule.when, &when);
+            for (place, key, error) in found {
+                errors.at(&place).push(key, holder.condition(error));
+            }
             rules.extend(condition.zip(style));
         }
         (errors.len() == error_count).then_some(CheckedStyleSection {
@@ -165,24 +220,17 @@ impl StyleTable {
     }
 
     /// The style `name`, now cited; if there is none, an error on the key `key` of the object at
-    /// `place` in the presentation of `class`, where `errors` is.
-    fn cite(
+    /// `place` in `holder`, where `errors` is.
+    pub(crate) fn cite(
         &mut self,
-        class: &str,
+        holder: StyleHolder<'_>,
         place: &str,
         key: &str,
         name: &str,
         errors: &mut Errors<'_>,
     ) -> Option<CheckedStyle> {
         let Some((_, &(_, style))) = self.styles.cite(name) else {
-            errors.push(
-                key,
-                ConfigError::UnknownStyle {
-                    class: class.to_owned(),
-                    location: format!("{place}.{key}"),
-                    style: name.to_owned(),
-                },
-            );
+            errors.push(key, holder.unknown(format!("{place}.{key}"), name));
             return None;
         };
         Some(style)

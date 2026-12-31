@@ -42,7 +42,7 @@ fn followed(measurements: &[Json]) -> AppState {
 }
 
 fn opened_with(measurements: &[Json], edit: impl FnOnce(&mut Json)) -> AppState {
-    let mut app = json!({ "formatVersion": "0.71", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.72", "id": "r", "name": "R",
         "styles": {}, "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "ElementLabel", "element": "Releve.valeur",
@@ -433,5 +433,119 @@ fn small_place() {
             let mut harness = recorder_of(Harness::builder().with_size(size), state);
             harness.run();
         }
+    }
+}
+
+/// The day of [`day`] with the thresholds `thresholds`, texts and levels, those above 17 °C orange,
+/// and the first threshold blue.
+pub(crate) fn day_with(step: usize, thresholds: &[(&str, f64)]) -> AppState {
+    opened_with(&measurements(step), |app| {
+        let labels = app["labels"]["items"].as_array_mut().expect("the texts");
+        labels.extend(thresholds.iter().map(|(text, _)| {
+            json!({ "_type_": "TextLabel", "key": text,
+                    "texts": [ { "lang": "fr", "text": text } ] })
+        }));
+        app["styles"] = json!({ "items": [
+            { "name": "froid", "color": "#2f7fd6" }, { "name": "chaud", "color": "#d9691e" } ] });
+        let widget = &mut app["window"]["content"]["widget"];
+        widget["thresholds"] = (thresholds.iter())
+            .map(|(text, value)| json!({ "_type_": "FixedThreshold", "label": text, "value": value }))
+            .collect();
+        widget["thresholds"][0]["style"] = json!("froid");
+        widget["series"][0]["style"] = json!({ "rules": [ { "style": "chaud", "when": {
+            "_type_": "Compare", "path": "valeur", "op": "GT", "value": "17" } } ] });
+    })
+}
+
+const COLD: Color32 = Color32::from_rgb(0x2f, 0x7f, 0xd6);
+const HOT: Color32 = Color32::from_rgb(0xd9, 0x69, 0x1e);
+
+/// The places of the texts painted that begin with `Seuil`.
+fn threshold_texts(harness: &Harness<'_, Recorder>) -> Vec<(String, Rect)> {
+    (harness.output().shapes.iter())
+        .filter_map(|clipped| match &clipped.shape {
+            Shape::Text(text) if text.galley.text().starts_with("Seuil") => {
+                let place = Rect::from_min_size(text.pos, text.galley.size());
+                Some((text.galley.text().to_owned(), place))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Scenarios "Seuil fixe" and "Texte d'un seuil": a dashed line in the colour of its style, or in
+/// that of the secondary texts, and its text at its end.
+#[test]
+fn thresholds_drawn() {
+    let state = day_with(60, &[("Seuil bas", 5.0), ("Seuil haut", 19.0)]);
+    let mut harness = recorder_of(builder(), state);
+    harness.run();
+    let weak = harness.ctx.global_style().visuals.weak_text_color();
+    for color in [COLD, weak] {
+        let dashes = lines(&harness, color).len();
+        assert!(dashes > 20, "{dashes}");
+    }
+    let frame = frame(&harness);
+    let texts = threshold_texts(&harness);
+    let names: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert_eq!(names, ["Seuil bas 5 °C", "Seuil haut 19 °C"]);
+    for (text, place) in &texts {
+        assert!(frame.contains_rect(*place), "{text}");
+        assert!(place.right() > frame.right() - 20.0, "{text}");
+    }
+    assert!(texts[0].1.top() > texts[1].1.top());
+}
+
+/// Scenario "Deux seuils voisins": their texts do not cover one another; that of a fifth line at the
+/// same place has no room left.
+#[test]
+fn texts_of_near_thresholds() {
+    let near = ["Seuil a", "Seuil b", "Seuil c", "Seuil d", "Seuil e"].map(|text| (text, 12.0));
+    let mut harness = recorder_of(builder(), day_with(60, &near));
+    harness.run();
+    let texts = threshold_texts(&harness);
+    assert_eq!(texts.len(), 4, "{texts:?}");
+    for (i, (text, place)) in texts.iter().enumerate() {
+        for (other, near) in &texts[i + 1..] {
+            assert!(!place.intersects(*near), "{text} covers {other}");
+        }
+    }
+}
+
+/// The filled circles of colour `color`, with their radius.
+fn discs(harness: &Harness<'_, Recorder>, color: Color32) -> Vec<f32> {
+    (harness.output().shapes.iter())
+        .filter_map(|clipped| match &clipped.shape {
+            Shape::Circle(circle) if circle.fill == color => Some(circle.radius),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Scenarios "Courbe dense" and "Pointeur sur un point coloré".
+#[test]
+fn colored_points_drawn() {
+    let mut harness = recorder_of(builder(), day_with(2, &[("Seuil bas", 5.0)]));
+    harness.run();
+    assert!(discs(&harness, LINE_DARK).is_empty());
+    assert!(discs(&harness, LINE_LIGHT).is_empty());
+    let hot = discs(&harness, HOT);
+    assert!(hot.len() > 20, "{hot:?}");
+    assert!(hot.iter().all(|radius| *radius == super::COLORED_RADIUS));
+
+    let frame = frame(&harness);
+    let at = |hour: f32| {
+        let x = frame.left() + hour / 24.0 * frame.width();
+        Pos2::new(x, frame.center().y)
+    };
+    let pointed = |harness: &Harness<'_, Recorder>, color: Color32| {
+        let discs = discs(harness, color).into_iter();
+        discs.filter(|r| *r == super::POINTED_RADIUS).count()
+    };
+    // The warmest hours, then the coldest ones.
+    for (hour, count) in [(15.0, 1), (3.0, 0)] {
+        harness.hover_at(at(hour));
+        harness.run();
+        assert_eq!(pointed(&harness, HOT), count, "{hour}");
     }
 }

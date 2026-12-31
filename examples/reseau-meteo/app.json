@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.71",
+  "formatVersion": "0.72",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -238,6 +238,7 @@
       { "_type_": "TextLabel", "key": "filtre-lacunes", "texts": [{ "lang": "fr", "text": "Lacunes" }] },
       { "_type_": "TextLabel", "key": "filtre-en-cours", "texts": [{ "lang": "fr", "text": "En cours" }] },
       { "_type_": "TextLabel", "key": "filtre-orange-rouge", "texts": [{ "lang": "fr", "text": "Orange ou rouge" }] },
+      { "_type_": "TextLabel", "key": "seuil-gel", "texts": [{ "lang": "fr", "text": "Gel" }] },
       { "_type_": "TextLabel", "key": "onglet-stations", "texts": [{ "lang": "fr", "text": "Stations" }] },
       { "_type_": "TextLabel", "key": "onglet-alertes", "texts": [{ "lang": "fr", "text": "Alertes" }] },
       { "_type_": "TextLabel", "key": "onglet-mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] },
@@ -268,7 +269,10 @@
       { "name": "hors-service", "color": "#808080", "strikethrough": true },
       { "name": "alerte-jaune", "backgroundColor": "#f2cc3a" },
       { "name": "alerte-orange", "backgroundColor": "#e8842c" },
-      { "name": "alerte-rouge", "backgroundColor": "#b3261e", "bold": true }
+      { "name": "alerte-rouge", "backgroundColor": "#b3261e", "bold": true },
+      { "name": "gel", "color": "#1593a5" },
+      { "name": "mesure-douteuse", "color": "#d9691e" },
+      { "name": "mesure-fausse", "color": "#d03030" }
     ]
   },
   "model": { "file": "reseau-meteo.model.json", "root": "Reseau" },
@@ -842,8 +846,31 @@
                             "send": "selection",
                             "receive": ["selection"],
                             "followSelection": true,
-                            "series": [{ "class": "Releve", "x": "instant", "y": "valeur" }],
-                            "gaps": [{ "class": "Lacune", "start": "instant", "end": "fin" }]
+                            "series": [
+                              {
+                                "class": "Releve",
+                                "x": "instant",
+                                "y": "valeur",
+                                "style": {
+                                  "rules": [
+                                    {
+                                      "when": { "_type_": "Compare", "path": "qualite", "op": "EQ", "value": "FAUSSE" },
+                                      "style": "mesure-fausse"
+                                    },
+                                    {
+                                      "when": { "_type_": "Compare", "path": "qualite", "op": "EQ", "value": "DOUTEUSE" },
+                                      "style": "mesure-douteuse"
+                                    }
+                                  ]
+                                }
+                              }
+                            ],
+                            "gaps": [{ "class": "Lacune", "start": "instant", "end": "fin" }],
+                            "thresholds": [
+                              { "_type_": "FixedThreshold", "label": "seuil-gel", "value": 0, "unit": "degC", "style": "gel" },
+                              { "_type_": "AttributeThreshold", "of": "Thermometre", "path": "plage_min" },
+                              { "_type_": "AttributeThreshold", "of": "Thermometre", "path": "plage_max" }
+                            ]
                           }
                         }
                       ]

@@ -20,14 +20,25 @@ use crate::app::{
 };
 use crate::error::ConfigError;
 use crate::location::Errors;
-use crate::sets::{CheckedSet, SetId, SetNames};
+use crate::sets::{CheckedSet, SetId};
+use crate::style::StyleTable;
+use crate::units::UnitCatalog;
+
+/// What the views of the window cite.
+pub(super) struct WindowScope<'a> {
+    /// The declared channels, whose senders and receivers are added view by view.
+    pub(super) channels: &'a mut [CheckedChannel],
+    pub(super) actions: &'a ActionScope<'a>,
+    /// The styles, whose citations are noted.
+    pub(super) styles: &'a mut StyleTable,
+    pub(super) units: &'a UnitCatalog,
+}
 
 pub(super) fn check_window(
     window: &WindowDef,
     model: &Model,
     root: Option<ClassId>,
-    channels: &mut [CheckedChannel],
-    scope: &ActionScope,
+    scope: WindowScope<'_>,
     errors: &mut Errors<'_>,
 ) -> Option<CheckedWindow> {
     let errors = &mut errors.at("window");
@@ -45,13 +56,12 @@ pub(super) fn check_window(
             "menu",
             &window.menu,
             true,
-            scope,
+            scope.actions,
             errors,
         )
     });
     let mut seen = Seen {
         ids: Vec::new(),
-        channels,
         scope,
     };
     let content = match &window.content {
@@ -98,10 +108,7 @@ pub(super) fn tab_titles<'a>(content: &'a Content, cited: &mut HashSet<&'a str>)
 struct Seen<'a> {
     /// The identifiers of the contents met so far.
     ids: Vec<String>,
-    /// The declared channels, whose senders and receivers are added view by view.
-    channels: &'a mut [CheckedChannel],
-    /// The actions, which the widgets cite.
-    scope: &'a ActionScope<'a>,
+    scope: WindowScope<'a>,
 }
 
 /// Checks a content of the window and its children, at any depth: the identifiers are unique
@@ -128,9 +135,10 @@ fn check_content(
     match content {
         Content::View(view) => {
             let errors = &mut errors.at("widget");
-            check_widget_channels(&view.id, &view.widget, seen.channels, errors);
-            let mut checked = check_view(view, model, root, seen.scope.set_names, errors);
-            check_widget_actions(view, checked.as_mut(), model, seen.scope, errors);
+            let scope = &mut seen.scope;
+            check_widget_channels(&view.id, &view.widget, scope.channels, errors);
+            let mut checked = check_view(view, model, root, scope, errors);
+            check_widget_actions(view, checked.as_mut(), model, scope.actions, errors);
             checked.map(CheckedContent::View)
         }
         Content::Split(split) => {
@@ -249,11 +257,12 @@ fn check_view(
     view: &ViewDef,
     model: &Model,
     root: Option<ClassId>,
-    sets: &SetNames,
+    scope: &mut WindowScope<'_>,
     errors: &mut Errors<'_>,
 ) -> Option<CheckedView> {
     let id = view.id.clone();
     // An unknown set is reported, and the view checked further in the default set.
+    let sets = scope.actions.set_names;
     let set = sets.resolve(view.widget.presentations(), "presentations", errors, || {
         ConfigError::UnknownWidgetSet {
             view: id.clone(),
@@ -289,7 +298,7 @@ fn check_view(
                 },
             )),
         },
-        Widget::Chart(chart) => return check_chart(id, chart, model, root, errors),
+        Widget::Chart(chart) => return check_chart(id, chart, model, root, scope, errors),
         Widget::Tree(tree) => {
             let expand_levels = tree.expand_levels.unwrap_or(DEFAULT_EXPAND_LEVELS);
             // Reported before the data, which needs the root.

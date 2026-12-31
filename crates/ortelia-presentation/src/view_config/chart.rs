@@ -77,14 +77,15 @@ impl ChartPlan {
             .map(|drawn| &drawn.class)
     }
 
-    /// Writes it in the chart `widget`, instead of what it draws.
+    /// Writes it in the chart `widget`, instead of what it draws; its thresholds, those of the data
+    /// that it leaves, are removed.
     pub(super) fn write(
         &self,
         edit: &mut Edit<'_>,
         widget: ObjectId,
         classes: &ClassObjects,
     ) -> Result<(), StoreError> {
-        for list in ["series", "gaps"] {
+        for list in ["series", "gaps", "thresholds"] {
             let list = reference(edit.store(), widget, list);
             let old = edit.store().children(widget, list).to_vec();
             edit.delete_many(&old)?;

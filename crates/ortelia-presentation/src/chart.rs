@@ -9,13 +9,19 @@
 //! The selection (module `selection`) is that of a table whose rows would be the measurements and
 //! the gaps, in the order of time.
 //!
+//! The thresholds (module `thresholds`) and the colours of the points (module `colors`) are computed
+//! with the points.
+//!
 //! The instants are numbers of seconds since 1970, in UTC, exact to a microsecond.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use jiff::Timestamp;
 use jiff::tz::Offset;
-use ortelia_config::{CheckedApp, CheckedChartView, CheckedGap, CheckedSeries, Conversion, SetId};
+use ortelia_config::{
+    CheckedApp, CheckedChartView, CheckedGap, CheckedSeries, Color, Conversion, SetId,
+};
 use ortelia_model::document::Document;
 use ortelia_model::metamodel::{AttrType, Model};
 use ortelia_model::store::{ObjectId, Store};
@@ -28,10 +34,15 @@ use crate::labels::{LabelLookup, with_unit};
 use crate::list_path::ListPath;
 use crate::selection::{RowSelection, VisibleRows};
 use crate::texts::{Catalog, Message, TextLanguage};
-use crate::units::{Symbols, UnitSource};
+use crate::units::{DataUnit, KnownUnits, name_in};
+use colors::ColoredRanks;
+use thresholds::{MeasuredIn, Threshold};
 
+mod colors;
+mod thresholds;
 mod ticks;
 
+pub use thresholds::ThresholdLine;
 pub use ticks::Tick;
 
 /// The room of the text of a graduation, in points: of the time, along the axis, and of a value,
@@ -52,6 +63,10 @@ const MAX_RINGS: usize = 30;
 
 /// The room of a measurement that no line joins, in points, as for a ring.
 const SPOT_ROOM: f32 = 2.0;
+
+/// The room of a coloured measurement, in points, as for a ring: less than its size, for their places
+/// to be as true as those of the line.
+const COLORED_ROOM: f32 = 4.0;
 
 /// The shortest period shown, in seconds.
 const SHORTEST: f64 = 1.0;
@@ -159,9 +174,18 @@ struct Curve {
     blanks: Vec<Blank>,
     /// From the first point or blank to the last one; `None` without point.
     extent: Option<Interval>,
-    /// The symbol of the unit of the axis, and the conversion of the values to it.
+    /// The points that have a colour of their own, in the order to draw them.
+    colored: Vec<ColoredRanks>,
+}
+
+/// What the axis of the values is for the measurements drawn.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct ValueAxis {
+    /// The symbol of its unit, and the conversion of the values to it.
     unit: Option<String>,
     conversion: Option<Conversion>,
+    /// Near or far, in its unit.
+    thresholds: Vec<ThresholdLine>,
 }
 
 impl Curve {
@@ -170,11 +194,19 @@ impl Curve {
         let points = self.points.iter().map(|point| (point.time, point.object));
         points.chain((self.blanks.iter()).map(|blank| (blank.time, blank.object)))
     }
+
+    /// The colour of the point `rank`; `None`: that of the line.
+    fn color(&self, rank: usize) -> Option<Color> {
+        let mut colored = self.colored.iter();
+        let own = colored.find(|colored| colored.ranks.binary_search(&rank).is_ok());
+        own.map(|colored| colored.color)
+    }
 }
 
 /// What the pointer shows of a chart.
 enum Pointed {
-    Point(Point),
+    /// The rank of a point.
+    Point(usize),
     /// A gap, with its band.
     Gap(Interval, ObjectId),
 }
@@ -205,6 +237,8 @@ pub struct ChartView {
     path: ListPath,
     series: CheckedSeries,
     gaps: Vec<CheckedGap>,
+    /// With their labels.
+    thresholds: Vec<Threshold>,
     /// The series has days, without hour.
     has_days: bool,
     /// The names of what places the points in time: the class received, the list and the date. By
@@ -216,10 +250,8 @@ pub struct ChartView {
     label: String,
     times: ValueFormat,
     values: ValueFormat,
-    /// The symbols of the unit of the values, if it is not read in the data.
-    symbols: Symbols,
-    /// The units of the values, if they are read in the data.
-    units: Option<UnitSource>,
+    /// The units of the catalogue; `None` for a chart that is never drawn.
+    known_units: Option<Arc<KnownUnits>>,
 
     /// The period that the user chose; `None`: all of them.
     period: Option<Interval>,
@@ -234,9 +266,10 @@ pub struct ChartView {
     /// What is selected of `curve`; `None` once one of them changed.
     marked: Option<Marked>,
 
-    /// The one of `curve`.
+    /// The one of `curve` and of `axis`.
     revision: Option<u64>,
     curve: Curve,
+    axis: ValueAxis,
     /// The number of computations of `curve`, for the tests.
     #[cfg(test)]
     computations: usize,
@@ -251,7 +284,7 @@ impl ChartView {
         model: &Model,
         lookup: &mut LabelLookup<'_>,
     ) -> ChartView {
-        let &[series] = &view.series[..] else {
+        let [series] = &view.series[..] else {
             unreachable!("one series, checked by ortelia-config")
         };
         let lists = view.data.iter().map(|&list| model.reference(list).name());
@@ -262,15 +295,15 @@ impl ChartView {
             .collect();
         let mut chart = ChartView {
             path: ListPath::new(view.from, &view.data),
-            series,
+            series: series.clone(),
             gaps: view.gaps.clone(),
+            thresholds: view.thresholds.iter().map(Threshold::new).collect(),
             has_days: model.attribute(series.x).attr_type() == AttrType::Date,
             axis_names,
             label: String::new(),
             times: ValueFormat::plain(Conventions::English),
             values: ValueFormat::plain(Conventions::English),
-            symbols: Symbols::default(),
-            units: None,
+            known_units: None,
             period: None,
             selection: RowSelection::default(),
             checked: None,
@@ -279,6 +312,7 @@ impl ChartView {
             marked: None,
             revision: None,
             curve: Curve::default(),
+            axis: ValueAxis::default(),
             #[cfg(test)]
             computations: 0,
         };
@@ -293,7 +327,7 @@ impl ChartView {
         model: &Model,
         lookup: &mut LabelLookup<'_>,
     ) {
-        let CheckedSeries { class, x, y } = self.series;
+        let CheckedSeries { class, x, y, .. } = self.series;
         let conventions = Conventions::of(lookup.lang());
         let mut texts = |attr| {
             let feature = Feature::Attribute(attr);
@@ -305,8 +339,10 @@ impl ChartView {
         let unit = lookup.unit(Feature::Attribute(y), None);
         self.values.conversion = unit.conversion;
         self.values.coordinate = unit.coordinate;
-        self.symbols = unit.symbols();
-        self.units = lookup.unit_source(Feature::Attribute(y));
+        self.known_units = lookup.number_units(y);
+        for threshold in &mut self.thresholds {
+            threshold.relabel(lookup);
+        }
         // The values are in the unit shown.
         self.revision = None;
     }
@@ -329,7 +365,7 @@ impl ChartView {
             return event;
         }
         if self.revision != revision {
-            self.curve = self.computed(store);
+            (self.curve, self.axis) = self.computed(store);
             self.revision = revision;
             self.marked = None;
             #[cfg(test)]
@@ -376,10 +412,16 @@ impl ChartView {
         }
     }
 
-    /// The points of the list, the runs that they make and what interrupts them.
-    fn computed(&self, store: &Store) -> Curve {
+    /// The points of the list, the runs that they make, what interrupts them and their colours; and
+    /// their axis.
+    fn computed(&self, store: &Store) -> (Curve, ValueAxis) {
         let model = store.model();
-        let CheckedSeries { class, x, y } = self.series;
+        let CheckedSeries {
+            class,
+            x,
+            y,
+            ref style,
+        } = self.series;
         let mut measured: Vec<(f64, ObjectId)> = Vec::new();
         let mut blanks: Vec<Blank> = Vec::new();
         for obj in self.path.gather(store) {
@@ -408,9 +450,19 @@ impl ChartView {
         measured.sort_by(|(a, _), (b, _)| a.total_cmp(b));
 
         // Read on a container, the unit is the same for all the objects of the list.
-        let read = (self.units.as_ref().zip(measured.first()))
-            .map(|(units, &(_, first))| units.of(store, first).shown());
-        let unit = read.unwrap_or_else(|| self.symbols.with(self.values.conversion));
+        let first = measured.first().map(|&(_, first)| first);
+        let name = match model.attribute(y).unit_from() {
+            Some(from) => first.and_then(|first| name_in(store, first, from)),
+            None => model.attribute(y).unit(),
+        };
+        let known = self.known_units.as_deref();
+        let own = known.map_or_else(DataUnit::default, |known| known.unit(name));
+        let unit = own.shown();
+        let thresholds = first.zip(known).map(|(first, known)| {
+            let format = &self.values;
+            let measured_in = MeasuredIn { own, known, format };
+            measured_in.lines(&self.thresholds, store, first)
+        });
         let value = |obj| {
             converted_number(store.get(obj, y), unit.conversion).filter(|value| value.is_finite())
         };
@@ -430,14 +482,21 @@ impl ChartView {
             }
         }
         blanks.sort_by(|a, b| a.time.total_cmp(&b.time));
-        Curve {
+        let objects = points.iter().map(|point| point.object);
+        let colored = (style.as_ref()).map(|style| colors::colored(style, store, objects));
+        let curve = Curve {
+            colored: colored.unwrap_or_default(),
             runs: runs(&points, &blanks),
             extent: extent(&points, &blanks),
             points,
             blanks,
+        };
+        let axis = ValueAxis {
             unit: unit.suffix().map(str::to_owned),
             conversion: unit.conversion,
-        }
+            thresholds: thresholds.unwrap_or_default(),
+        };
+        (curve, axis)
     }
 
     /// Applies an event received from another widget: a chart whose list is that of an object
@@ -449,6 +508,7 @@ impl ChartView {
             self.period = None;
             self.revision = None;
             self.curve = Curve::default();
+            self.axis = ValueAxis::default();
         }
         let objects: Vec<ObjectId> = (event.objects.iter().copied())
             .filter(|&obj| self.path.holds(store, obj))
@@ -485,13 +545,13 @@ impl ChartView {
         if gap.is_some() {
             return gap;
         }
-        let points = &points[points_in(points, self.axis()?)];
+        let shown = points_in(points, self.axis()?);
         let after = points.partition_point(|point| point.time < time);
-        let near = &points[after.saturating_sub(1)..(after + 1).min(points.len())];
+        let near = after.saturating_sub(1).max(shown.start)..(after + 1).min(shown.end);
+        let distance = |rank: usize| (points[rank].time - time).abs();
         // The first one if both are as near.
-        let nearest =
-            (near.iter()).min_by(|a, b| (a.time - time).abs().total_cmp(&(b.time - time).abs()))?;
-        Some(Pointed::Point(*nearest))
+        let nearest = near.min_by(|&a, &b| distance(a).total_cmp(&distance(b)))?;
+        Some(Pointed::Point(nearest))
     }
 
     /// The objects of the curve, in the order of time.
@@ -535,7 +595,7 @@ impl ChartView {
             }),
             ChartIntent::Click { at, toggle, range } => {
                 let object = match self.pointed(at)? {
-                    Pointed::Point(point) => point.object,
+                    Pointed::Point(rank) => self.curve.points[rank].object,
                     Pointed::Gap(_, object) => object,
                 };
                 let rows = self.rows();
@@ -660,11 +720,23 @@ pub struct Plot {
     pub lines: Vec<Vec<[f64; 2]>>,
     /// The measurements to mark: all of them if they have room, else those that no line joins.
     pub markers: Vec<[f64; 2]>,
+    /// The measurements that have a colour of their own, over the markers: in the order to draw them,
+    /// one for each place of the screen.
+    pub colored: Vec<ColoredPoints>,
+    /// The thresholds that the axis reaches.
+    pub thresholds: Vec<ThresholdLine>,
     /// The gaps of the period.
     pub gaps: Vec<Interval>,
     pub selected: SelectedMarks,
     pub time_ticks: Vec<Tick>,
     pub value_ticks: Vec<Tick>,
+}
+
+/// Measurements of the same colour.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColoredPoints {
+    pub color: Color,
+    pub points: Vec<[f64; 2]>,
 }
 
 /// What is selected in the period shown.
@@ -685,6 +757,8 @@ pub struct SelectedMarks {
 pub struct Reading {
     /// The place of the nearest measurement; `None` in a gap.
     pub at: Option<[f64; 2]>,
+    /// The colour of this measurement; `None`: that of the line.
+    pub color: Option<Color>,
     /// Its value with its unit, or that there is none.
     pub value: String,
     /// Its instant, or the period of the gap.
@@ -713,7 +787,7 @@ impl ChartRef<'_> {
 
     /// The label of the value, with its unit.
     pub fn title(&self) -> String {
-        with_unit(self.chart.label.clone(), self.chart.curve.unit.as_deref())
+        with_unit(self.chart.label.clone(), self.chart.axis.unit.as_deref())
     }
 
     /// The period shown, among the measurements; empty without measurement.
@@ -789,6 +863,8 @@ impl ChartRef<'_> {
         let values = values_of(&lines, alone.clone().map(|at| points[at].value), time)
             // Between two measurements that no line joins.
             .or_else(|| range_of(points.iter().map(|point| point.value)))?;
+        let lines_across = &self.chart.axis.thresholds;
+        let values = thresholds::extended(values, lines_across);
         let conventions = self.chart.values.conventions;
         let room = |size: f32, room: f32| (size / room).max(2.0) as usize;
         let place = |point: &Point| [point.time, point.value];
@@ -803,6 +879,16 @@ impl ChartRef<'_> {
         } else {
             screen.spread(alone.map(|rank| &points[rank]), SPOT_ROOM)
         };
+        let colored = self.chart.curve.colored.iter().map(|colored| {
+            let ranks = &colored.ranks;
+            let from = ranks.partition_point(|&rank| rank < visible.start);
+            let to = ranks.partition_point(|&rank| rank < visible.end);
+            let shown = ranks[from..to].iter().map(|&rank| &points[rank]);
+            ColoredPoints {
+                color: colored.color,
+                points: screen.spread(shown, COLORED_ROOM),
+            }
+        });
         let is_shown = |band: &Interval| band.from < time.to && time.from < band.to;
         let mut selected = SelectedMarks::default();
         if let Some(marked) = &self.chart.marked {
@@ -829,6 +915,13 @@ impl ChartRef<'_> {
                 .map(|line| line.iter().map(place).collect())
                 .collect(),
             markers,
+            colored: colored
+                .filter(|colored| !colored.points.is_empty())
+                .collect(),
+            thresholds: (lines_across.iter())
+                .filter(|line| (values.from..=values.to).contains(&line.value))
+                .cloned()
+                .collect(),
             gaps: (blanks.iter().filter_map(Blank::band))
                 .filter(is_shown)
                 .collect(),
@@ -849,14 +942,19 @@ impl ChartRef<'_> {
         Some(match self.chart.pointed(time)? {
             Pointed::Gap(band, _) => Reading {
                 at: None,
+                color: None,
                 value: self.no_value(),
                 time: self.period_text(band),
             },
-            Pointed::Point(point) => Reading {
-                at: Some([point.time, point.value]),
-                value: self.value_text(point.object),
-                time: self.time_text(point.time),
-            },
+            Pointed::Point(rank) => {
+                let point = &self.chart.curve.points[rank];
+                Reading {
+                    at: Some([point.time, point.value]),
+                    color: self.chart.curve.color(rank),
+                    value: self.value_text(point.object),
+                    time: self.time_text(point.time),
+                }
+            }
         })
     }
 
@@ -870,12 +968,12 @@ impl ChartRef<'_> {
         let ChartView {
             series,
             values,
-            curve,
+            axis,
             ..
         } = self.chart;
         let value = self.store.get(obj, series.y);
-        let values = values.converted_by(curve.conversion);
-        values.text_in_unit(value, curve.unit.as_deref())
+        let values = values.converted_by(axis.conversion);
+        values.text_in_unit(value, axis.unit.as_deref())
     }
 }
 
@@ -967,3 +1065,5 @@ fn range_of(values: impl Iterator<Item = f64>) -> Option<Interval> {
 mod selection_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod threshold_tests;

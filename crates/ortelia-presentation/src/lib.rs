@@ -77,7 +77,10 @@ pub use ortelia_service::images::ImageError;
 pub use actions::ActionShortcut;
 pub use broker::{Event, EventKind};
 pub use cell_style::{CellStyle, RowStyle};
-pub use chart::{ChartIntent, ChartRef, ChartView, Interval, Plot, Reading, SelectedMarks, Tick};
+pub use chart::{
+    ChartIntent, ChartRef, ChartView, ColoredPoints, Interval, Plot, Reading, SelectedMarks,
+    ThresholdLine, Tick,
+};
 pub use chooser::{ChooserButton, ChooserIntent, ChooserRef};
 pub use creator::{CreatorIntent, CreatorRef};
 pub use design::DesignWindow;

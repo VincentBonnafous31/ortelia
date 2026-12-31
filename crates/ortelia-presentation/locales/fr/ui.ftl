@@ -461,6 +461,7 @@ view-config-lost-buttons = boutons et filtre du bandeau
 view-config-lost-class = classe du formulaire
 view-config-lost-banner = bandeau masqué
 view-config-lost-series = séries et lacunes de la courbe
+view-config-lost-thresholds = seuils de la courbe
 view-config-lost-actions = Appliquer retirera ces actions, qui ne conviennent plus : { $actions }
 view-config-lost-objects = Appliquer effacera les objets déjà saisis dans ces données, qui ne sont dans aucun fichier
 

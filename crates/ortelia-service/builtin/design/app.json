@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.71",
+  "formatVersion": "0.72",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -494,6 +494,12 @@
       { "_type_": "TextLabel", "key": "libelle-config-style-rule", "texts": [
           { "lang": "fr", "text": "Règle : {style}" },
           { "lang": "en", "text": "Rule: {style}" } ] },
+      { "_type_": "TextLabel", "key": "libelle-config-fixed-threshold", "texts": [
+          { "lang": "fr", "text": "Seuil : {label}" },
+          { "lang": "en", "text": "Threshold: {label}" } ] },
+      { "_type_": "TextLabel", "key": "libelle-config-attribute-threshold", "texts": [
+          { "lang": "fr", "text": "Seuil : {path}" },
+          { "lang": "en", "text": "Threshold: {path}" } ] },
       { "_type_": "TextLabel", "key": "libelle-config-decoration", "texts": [
           { "lang": "fr", "text": "Décoration : {icon}" },
           { "lang": "en", "text": "Decoration: {icon}" } ] },
@@ -1769,6 +1775,9 @@
       { "_type_": "ElementLabel", "element": "Chart.gaps", "texts": [
           { "lang": "fr", "text": "Lacunes" },
           { "lang": "en", "text": "Gaps" } ] },
+      { "_type_": "ElementLabel", "element": "Chart.thresholds", "texts": [
+          { "lang": "fr", "text": "Seuils" },
+          { "lang": "en", "text": "Thresholds" } ] },
       { "_type_": "ElementLabel", "element": "Chart.followSelection", "texts": [
           { "lang": "fr", "text": "Suivre la sélection" },
           { "lang": "en", "text": "Follow the selection" } ] },
@@ -1790,6 +1799,9 @@
       { "_type_": "ElementLabel", "element": "Series.y", "texts": [
           { "lang": "fr", "text": "Valeur" },
           { "lang": "en", "text": "Value" } ] },
+      { "_type_": "ElementLabel", "element": "Series.style", "texts": [
+          { "lang": "fr", "text": "Style des points" },
+          { "lang": "en", "text": "Style of the points" } ] },
       { "_type_": "ElementLabel", "element": "Gap", "texts": [
           { "lang": "fr", "text": "Lacune" },
           { "lang": "en", "text": "Gap" } ] },
@@ -1802,6 +1814,33 @@
       { "_type_": "ElementLabel", "element": "Gap.end", "texts": [
           { "lang": "fr", "text": "Fin" },
           { "lang": "en", "text": "End" } ] },
+      { "_type_": "ElementLabel", "element": "Threshold", "texts": [
+          { "lang": "fr", "text": "Seuil" },
+          { "lang": "en", "text": "Threshold" } ] },
+      { "_type_": "ElementLabel", "element": "Threshold.style", "texts": [
+          { "lang": "fr", "text": "Style de la ligne" },
+          { "lang": "en", "text": "Style of the line" } ] },
+      { "_type_": "ElementLabel", "element": "FixedThreshold", "texts": [
+          { "lang": "fr", "text": "Seuil fixe" },
+          { "lang": "en", "text": "Fixed threshold" } ] },
+      { "_type_": "ElementLabel", "element": "FixedThreshold.label", "texts": [
+          { "lang": "fr", "text": "Texte" },
+          { "lang": "en", "text": "Text" } ] },
+      { "_type_": "ElementLabel", "element": "FixedThreshold.value", "texts": [
+          { "lang": "fr", "text": "Valeur" },
+          { "lang": "en", "text": "Value" } ] },
+      { "_type_": "ElementLabel", "element": "FixedThreshold.unit", "texts": [
+          { "lang": "fr", "text": "Unité" },
+          { "lang": "en", "text": "Unit" } ] },
+      { "_type_": "ElementLabel", "element": "AttributeThreshold", "texts": [
+          { "lang": "fr", "text": "Seuil lu dans un attribut" },
+          { "lang": "en", "text": "Threshold read in an attribute" } ] },
+      { "_type_": "ElementLabel", "element": "AttributeThreshold.of", "texts": [
+          { "lang": "fr", "text": "Conteneur" },
+          { "lang": "en", "text": "Container" } ] },
+      { "_type_": "ElementLabel", "element": "AttributeThreshold.path", "texts": [
+          { "lang": "fr", "text": "Attribut" },
+          { "lang": "en", "text": "Attribute" } ] },
       { "_type_": "ElementLabel", "element": "SourceFormat.json", "texts": [
           { "lang": "fr", "text": "JSON" },
           { "lang": "en", "text": "JSON" } ] },
@@ -1967,6 +2006,9 @@
       { "_type_": "TextLabel", "key": "onglet-series", "texts": [
           { "lang": "fr", "text": "Séries" },
           { "lang": "en", "text": "Series" } ] },
+      { "_type_": "TextLabel", "key": "onglet-seuils", "texts": [
+          { "lang": "fr", "text": "Seuils" },
+          { "lang": "en", "text": "Thresholds" } ] },
       { "_type_": "TextLabel", "key": "onglet-menu-contextuel", "texts": [
           { "lang": "fr", "text": "Menu contextuel" },
           { "lang": "en", "text": "Context menu" } ] },
@@ -3060,9 +3102,15 @@
                 ] },
               { "label": "onglet-series", "elements": [
                   { "_type_": "Field", "path": "series",
-                    "widget": { "_type_": "ContentTable", "buttons": "left" } },
+                    "widget": { "_type_": "ContentWithForm",
+                      "viewer": { "_type_": "ContentTable", "buttons": "left" } } },
                   { "_type_": "Field", "path": "gaps",
                     "widget": { "_type_": "ContentTable", "buttons": "left" } }
+                ] },
+              { "label": "onglet-seuils", "elements": [
+                  { "_type_": "Field", "path": "thresholds",
+                    "widget": { "_type_": "ContentWithForm",
+                      "viewer": { "_type_": "ContentTable", "buttons": "left" } } }
                 ] }
             ] }
         ]
@@ -3074,7 +3122,15 @@
         { "path": "class", "chooser": "classe" },
         { "path": "x", "chooser": "attribut-direct" },
         { "path": "y", "chooser": "attribut-direct" }
-      ]
+      ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "class" },
+          { "_type_": "Field", "path": "x" },
+          { "_type_": "Field", "path": "y" },
+          { "_type_": "Field", "path": "style", "widget": { "_type_": "ContentForm" } }
+        ]
+      }
     },
     {
       "class": "Gap",
@@ -3083,6 +3139,43 @@
         { "path": "start", "chooser": "attribut-direct" },
         { "path": "end", "chooser": "attribut-direct" }
       ]
+    },
+    {
+      "class": "FixedThreshold",
+      "label": { "text": "libelle-config-fixed-threshold" },
+      "features": [
+        { "path": "label", "creator": "nouveau-texte" },
+        { "path": "unit", "chooser": "unite" }
+      ],
+      "table": {
+        "columns": [ { "path": "label" }, { "path": "value" }, { "path": "unit" }, { "path": "style" } ]
+      },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "value" },
+          { "_type_": "Field", "path": "unit" },
+          { "_type_": "Field", "path": "style" }
+        ]
+      }
+    },
+    {
+      "class": "AttributeThreshold",
+      "label": { "text": "libelle-config-attribute-threshold" },
+      "features": [
+        { "path": "of", "chooser": "classe" },
+        { "path": "path", "chooser": "attribut-direct" }
+      ],
+      "table": {
+        "columns": [ { "path": "of" }, { "path": "path" }, { "path": "style" } ]
+      },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "of" },
+          { "_type_": "Field", "path": "path" },
+          { "_type_": "Field", "path": "style" }
+        ]
+      }
     },
     {
       "class": "Presentations",
@@ -3731,12 +3824,12 @@
   "choosers": [
     { "_type_": "TreeChooser", "id": "chemin-attribut", "presentations": "choix-propriete", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
-        { "class": "Presentation", "path": "class" }
+        { "class": "Presentation", "path": "class" }, { "class": "Series", "path": "class" }
       ],
       "selectable": [ { "class": "Attribute" } ], "result": "Path" },
     { "_type_": "TreeChooser", "id": "chemin-attribut-ou-reference", "presentations": "choix-propriete", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
-        { "class": "Presentation", "path": "class" }
+        { "class": "Presentation", "path": "class" }, { "class": "Series", "path": "class" }
       ],
       "selectable": [
         { "class": "Attribute" },
@@ -3746,7 +3839,7 @@
       "result": "Path" },
     { "_type_": "TreeChooser", "id": "chemin-reference-simple", "presentations": "choix-propriete", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
-        { "class": "Presentation", "path": "class" }
+        { "class": "Presentation", "path": "class" }, { "class": "Series", "path": "class" }
       ],
       "selectable": [
         { "class": "Reference",
@@ -3759,7 +3852,8 @@
     { "_type_": "TreeChooser", "id": "attribut-direct", "presentations": "choix-propriete-directe", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
         { "class": "Presentation", "path": "class" }, { "class": "ImageChooser", "path": "class" },
-        { "class": "Series", "path": "class" }, { "class": "Gap", "path": "class" }
+        { "class": "Series", "path": "class" }, { "class": "Gap", "path": "class" },
+        { "class": "AttributeThreshold", "path": "of" }
       ],
       "selectable": [ { "class": "Attribute" } ], "result": "Path" },
     { "_type_": "TreeChooser", "id": "attribut-unite", "presentations": "choix-propriete-directe",
@@ -3767,7 +3861,7 @@
       "selectable": [ { "class": "Attribute" } ], "result": "Path" },
     { "_type_": "TreeChooser", "id": "reference-directe", "presentations": "choix-propriete-directe", "origins": [
         { "class": "Class" }, { "class": "Selectable", "path": "class" },
-        { "class": "Presentation", "path": "class" }
+        { "class": "Presentation", "path": "class" }, { "class": "Series", "path": "class" }
       ],
       "selectable": [
         { "class": "Reference",

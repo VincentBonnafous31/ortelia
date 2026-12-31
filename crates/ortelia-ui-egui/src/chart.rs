@@ -1,14 +1,17 @@
-//! The chart view, drawn by `egui_plot`: the lines, the bands of the gaps and the axes that the
-//! presentation gives, and the measurement under the pointer. The gestures go back to the
+//! The chart view, drawn by `egui_plot`: the lines, the bands of the gaps, the thresholds, the
+//! coloured points and the axes that the presentation gives, and the measurement under the pointer. The gestures go back to the
 //! presentation as intents: those of `egui_plot` are off, for they act on both axes and keep the
 //! bounds of the plot out of the presentation.
 
-use egui::{Color32, Pos2, Rect, Role, Stroke, Theme, Tooltip, Vec2, WidgetInfo};
-use egui_plot::{GridMark, Line, Plot, PlotPoint, PlotPoints, PlotTransform, Points, Span};
+use egui::{Color32, Pos2, Rect, Role, Stroke, TextStyle, Theme, Tooltip, Vec2, WidgetInfo, vec2};
+use egui_plot::{
+    GridMark, HLine, Line, LineStyle, Plot, PlotPoint, PlotPoints, PlotTransform, Points, Span,
+};
 use ortelia_presentation::{
-    ChartIntent, ChartRef, Interval, Reading, SelectedMarks, Tick, UiTexts,
+    ChartIntent, ChartRef, Interval, Reading, SelectedMarks, ThresholdLine, Tick, UiTexts,
 };
 
+use crate::cell_style::color32;
 use crate::form::text_width;
 use crate::{rows, scope};
 
@@ -20,6 +23,16 @@ const LINE_WIDTH: f32 = 2.0;
 /// The radius of a marker, and of the one under the pointer.
 const MARKER_RADIUS: f32 = 3.0;
 const POINTED_RADIUS: f32 = 5.0;
+/// The radius of a measurement that has a colour of its own: it covers its marker.
+const COLORED_RADIUS: f32 = 4.0;
+
+/// A threshold: thinner than the line, and dashed.
+const THRESHOLD_WIDTH: f32 = 1.5;
+const THRESHOLD_DASH: f32 = 6.0;
+/// The room between the text of a threshold and its line, or the edge of the plot.
+const THRESHOLD_GAP: Vec2 = vec2(6.0, 2.0);
+/// How much the background of this text hides what is under it.
+const THRESHOLD_COVER: f32 = 0.8;
 
 /// The least room of the values beside the plot, for the time written under its left edge.
 const VALUE_ROOM: f32 = 36.0;
@@ -59,6 +72,7 @@ pub(crate) fn draw_chart_view(
         Theme::Dark => LINE_DARK,
     };
     let text_color = ui.visuals().text_color();
+    let threshold_color = ui.visuals().weak_text_color();
     let (time, values) = (drawn.time, drawn.values);
     let times = whole_texts(ui, drawn.time_ticks, time, room.x);
     let plot = Plot::new("chart")
@@ -88,6 +102,15 @@ pub(crate) fn draw_chart_view(
                 .border_width(0.0);
             plot.span(band);
         }
+        for threshold in &drawn.thresholds {
+            let line = HLine::new("", threshold.value)
+                .color(threshold.color.map_or(threshold_color, color32))
+                .width(THRESHOLD_WIDTH)
+                .style(LineStyle::Dashed {
+                    length: THRESHOLD_DASH,
+                });
+            plot.hline(line.allow_hover(false));
+        }
         for line in drawn.lines {
             let line = Line::new("", PlotPoints::new(line))
                 .color(color)
@@ -100,13 +123,21 @@ pub(crate) fn draw_chart_view(
                 .radius(MARKER_RADIUS);
             plot.points(markers.allow_hover(false));
         }
+        for colored in drawn.colored {
+            let points = Points::new("", PlotPoints::new(colored.points))
+                .color(color32(colored.color))
+                .radius(COLORED_RADIUS);
+            plot.points(points.allow_hover(false));
+        }
     });
     let response = shown.response;
     response.widget_info(|| WidgetInfo::labeled(Role::GraphicsDocument, true, chart.name()));
+    draw_threshold_texts(ui, &shown.transform, &drawn.thresholds);
     draw_selected(ui, &shown.transform, &drawn.selected);
     if let Some(pointer) = response.hover_pos().filter(|_| !response.dragged()) {
         let time = shown.transform.value_from_position(pointer).x;
         if let Some(reading) = chart.reading(time) {
+            let color = reading.color.map_or(color, color32);
             draw_reading(ui, &response, &shown.transform, &reading, color);
         }
     }
@@ -127,6 +158,38 @@ fn draw_header(ui: &mut egui::Ui, chart: ChartRef<'_>, texts: &UiTexts) -> bool 
         rows::draw_filter_bar(ui, None, None, chart.follow(), texts)
     });
     line.inner.follow_clicked
+}
+
+/// Writes the text of each threshold at the right end of its line, above it: or else below it, then
+/// at the left end, where it covers no other text. A text without room is left out.
+fn draw_threshold_texts(ui: &egui::Ui, transform: &PlotTransform, thresholds: &[ThresholdLine]) {
+    let frame = *transform.frame();
+    let painter = ui.painter().with_clip_rect(frame);
+    let visuals = ui.visuals();
+    let mut taken: Vec<Rect> = Vec::new();
+    for threshold in thresholds {
+        let line = transform.position_from_point(&PlotPoint::new(0.0, threshold.value));
+        let (font, color) = (TextStyle::Body.resolve(ui.style()), visuals.text_color());
+        let text = painter.layout_no_wrap(threshold.text.clone(), font, color);
+        let size = text.size();
+        let right = frame.right() - THRESHOLD_GAP.x - size.x;
+        let left = frame.left() + THRESHOLD_GAP.x;
+        let above = line.y - THRESHOLD_GAP.y - size.y;
+        let below = line.y + THRESHOLD_GAP.y;
+        let places = [(right, above), (right, below), (left, above), (left, below)];
+        let place = (places.into_iter())
+            .map(|(x, y)| Rect::from_min_size(Pos2::new(x, y), size))
+            .find(|place| {
+                frame.contains_rect(*place) && !taken.iter().any(|other| other.intersects(*place))
+            });
+        let Some(place) = place else {
+            continue;
+        };
+        let cover = visuals.extreme_bg_color.gamma_multiply(THRESHOLD_COVER);
+        painter.rect_filled(place, 0.0, cover);
+        painter.galley(place.min, text, color);
+        taken.push(place);
+    }
 }
 
 /// Marks the measurements selected by a ring, or by a dot if there are too many, and what has

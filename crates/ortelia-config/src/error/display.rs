@@ -202,6 +202,25 @@ impl fmt::Display for ConfigError {
                 f,
                 "view `{view}`: `{attribute}` is neither an `Int` nor a `Float`"
             ),
+            ConfigError::ThresholdClass { view, class, list } => write!(
+                f,
+                "view `{view}`: a threshold is read in the `{class}` that contains the values, but no \
+                 `{class}` can contain a `{list}`"
+            ),
+            ConfigError::ThresholdWithoutUnit { view } => write!(
+                f,
+                "view `{view}`: a fixed threshold needs a `unit`, for that of the values is read in \
+                 the data"
+            ),
+            ConfigError::UnknownThresholdUnit { view, unit } => write!(
+                f,
+                "view `{view}`: a threshold has the unknown unit `{unit}`"
+            ),
+            ConfigError::OtherThresholdUnit { view, unit } => write!(
+                f,
+                "view `{view}`: `{unit}`, the unit of a threshold, does not measure the quantity of \
+                 the values"
+            ),
             ConfigError::DuplicateChannel { channel } => {
                 write!(f, "channels: `{channel}` is declared twice")
             }
@@ -632,6 +651,18 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: `{location}` has no default and no rule"
             ),
+            ConfigError::UnknownViewStyle {
+                view,
+                location,
+                style,
+            } => write!(
+                f,
+                "view `{view}`: `{location}`: style `{style}` is not declared in `styles`"
+            ),
+            ConfigError::ViewCondition { view, error } => write!(f, "view `{view}`: {error}"),
+            ConfigError::EmptyViewStyle { view, location } => {
+                write!(f, "view `{view}`: `{location}` has no default and no rule")
+            }
             ConfigError::EmptyColumnIcon { class, path } => write!(
                 f,
                 "presentation of `{class}`: column `{path}`: `icon` has no image, no default, no \

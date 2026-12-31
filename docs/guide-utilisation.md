@@ -141,7 +141,7 @@ Le bouton `…` d'un champ d'icône ouvre une boîte à deux onglets. **Mes imag
 
 Un style est un aspect qui a un nom : couleur du texte et du fond, gras, italique, souligné, barré, chasse fixe (tous les caractères de la même largeur). Nœud **Styles** de l'application : une ligne par style. Une couleur se choisit par sa pastille : une palette, puis **Autre couleur…** pour toutes les autres. Son code se tape aussi, comme en CSS : `#` suivi de six chiffres hexadécimaux, `#b3261e`. Un fond sans couleur de texte donne un texte noir ou blanc, le plus lisible des deux.
 
-Une présentation choisit ensuite les styles, à deux endroits :
+Une présentation choisit ensuite les styles, à deux endroits (une [courbe](#montrer-une-courbe) choisit elle-même les siens) :
 
 - **pour toute la ligne** : onglet **Libellé / Icône / Style / Arbre**, case **Style** ;
 - **pour une colonne** : onglet **Table**, case **Style** de la colonne sélectionnée.
@@ -162,6 +162,15 @@ Le genre **Courbe** montre dans le temps les valeurs d'une liste, comme les mesu
 - Ce qui est sélectionné, ici ou dans une autre vue, est marqué : un anneau autour d'une mesure, ou un point plein quand il y en a beaucoup ; une bande plus forte pour une lacune ; un trait pour une mesure sans valeur. Avec **Suivre la sélection**, coché dans la configuration de la vue, la période se déplace pour montrer la mesure choisie ailleurs ; sa durée ne change pas.
 - La ligne s'interrompt à une lacune, marquée d'une bande, et à une mesure sans valeur. Si des mesures manquent sans lacune déclarée, la ligne passe d'une mesure à la suivante.
 - Une courbe a une seule grandeur, dans l'unité choisie au menu. Pour en comparer deux, mettre deux vues l'une au-dessous de l'autre.
+
+**Les seuils** sont des lignes horizontales tiretées, avec leur texte et leur valeur. Nœud de la vue dans la fenêtre de design, onglet **Seuils**, deux sortes :
+
+- **Seuil fixe** : une valeur, son unité et un texte, comme le gel à 0 `degC`. Il ne paraît que sur les courbes de sa grandeur : pas sur celle d'un vent.
+- **Seuil lu dans un attribut** : la valeur d'un attribut de l'objet qui contient les mesures, comme le maximum de chaque thermomètre. **Conteneur** est la classe de cet objet ; le texte est le libellé de l'attribut.
+
+L'axe s'étend pour montrer un seuil tant que la courbe garde la moitié de la hauteur. Un seuil trop loin n'est pas tracé, et peut donc disparaître quand on agrandit une période calme : un double-clic remontre toute la courbe. La couleur de la ligne est celle de son [style](#styles), s'il en a un.
+
+**La couleur des points** se règle dans l'onglet **Séries**, case **Style des points** de la série sélectionnée : un style par défaut et des règles, comme pour une colonne. Seule la couleur du style sert, celle du texte, sinon celle du fond : un style au texte blanc sur fond rouge donnerait un point blanc, mieux vaut en faire un pour la courbe. Un point coloré se voit même quand la courbe a trop de mesures pour marquer les autres. Si plusieurs tombent au même endroit, c'est la couleur de la première règle qui se voit.
 
 ### Unités
 
@@ -408,7 +417,7 @@ La contrainte `position` a la sévérité **Avertissement** ; les autres gardent
 
 Les présentations viennent avant les vues : la configuration d'un arbre propose une action par liste qu'il montre.
 
-Nœud **Styles**, en ajouter cinq, puis appliquer :
+Nœud **Styles**, en ajouter huit, puis appliquer :
 
 | Nom | Texte | Fond | Cases cochées |
 |---|---|---|---|
@@ -417,6 +426,9 @@ Nœud **Styles**, en ajouter cinq, puis appliquer :
 | `alerte-jaune` | | `#f2cc3a` | |
 | `alerte-orange` | | `#e8842c` | |
 | `alerte-rouge` | | `#b3261e` | **Gras** |
+| `gel` | `#1593a5` | | |
+| `mesure-douteuse` | `#d9691e` | | |
+| `mesure-fausse` | `#d03030` | | |
 
 Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet **Bibliothèque**, avec leur couleur. Double-cliquer sur la ligne d'une classe : son nœud s'ouvre, et tout se règle dans ses onglets. Appliquer après chaque classe.
 
@@ -484,8 +496,14 @@ Fenêtre principale.
 5. **Vue : alertes > Ajouter une vue > dans un onglet** : identifiant `mesures`, genre **Table**, données `Capteur de la sélection : /mesures (Mesure)`, sélection partagée. Cocher **Suivre la sélection**. Appliquer. La table reste vide jusqu'au choix d'un capteur. Elle réunit les colonnes des relevés (`valeur`, `qualite`) et des lacunes (`fin`, `cause`).
 6. **Vue : mesures > Ajouter une vue > dans un onglet** : identifiant `interventions`, genre **Table**, données `/stations/interventions (Intervention)`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Maintenance`, `Ajouter : Panne`, `Ajouter : Étalonnage` et `Supprimer`. Appliquer. La table a les interventions de toutes les stations ; il lui manque le nom de la station, que l'étape suivante ajoute.
 7. **Vue : mesures > Ajouter une vue > au-dessous** : identifiant `courbe`, genre **Courbe**, sélection partagée. Les données proposées, `Capteur de la sélection : /mesures (Mesure)`, sont les bonnes. Cocher **Suivre la sélection**. Appliquer. La table et la courbe, dans le même onglet, montrent les mesures du même capteur.
-8. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
-9. Tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
+8. Fenêtre de design, nœud **Vue : courbe** :
+   - onglet **Séries**, clic sur la série, cocher **Style des points**, avec deux règles de condition **Comparaison** sur `qualite` : `FAUSSE` donne `mesure-fausse`, puis `DOUTEUSE` donne `mesure-douteuse` ;
+   - onglet **Seuils**, un **Seuil fixe** : bouton `+` du texte, clé `seuil-gel`, texte `Gel` ; valeur `0`, unité `degC`, style `gel` ;
+   - puis deux **Seuils lus dans un attribut**, de conteneur `Thermometre` : `plage_min` et `plage_max`.
+
+   Appliquer. La courbe du capteur T-17 a quatre points orange et la ligne du gel. Ses limites, -40 et 60,5 °C, sont trop loin pour être tracées : avec `16` pour **Plage max.** dans sa fiche, la ligne paraît.
+9. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
+10. Tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
 
 ### 7. Finir la fenêtre
 

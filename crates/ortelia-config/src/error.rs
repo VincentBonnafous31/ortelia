@@ -145,6 +145,19 @@ pub enum ConfigError {
     ChartTime { view: String, attribute: String },
     /// The attribute of the values of a chart is neither an `Int` nor a `Float`.
     ChartNumber { view: String, attribute: String },
+    /// A threshold of a chart is read in an object of a class that cannot contain those of the list,
+    /// of the class `list`.
+    ThresholdClass {
+        view: String,
+        class: String,
+        list: String,
+    },
+    /// A fixed threshold of a chart has no unit, and that of the values is read in the data.
+    ThresholdWithoutUnit { view: String },
+    /// A fixed threshold of a chart has a unit that neither Ortelia nor the application knows.
+    UnknownThresholdUnit { view: String, unit: String },
+    /// The unit of a threshold of a chart does not measure the quantity of the values.
+    OtherThresholdUnit { view: String, unit: String },
     /// Two channels have the same identifier.
     DuplicateChannel { channel: String },
     /// The widget of a view names a channel not declared in `channels`.
@@ -464,6 +477,20 @@ pub enum ConfigError {
     },
     /// The section `style` at `location` has no default and no rule.
     EmptyStyleSection { class: String, location: String },
+    /// A widget cites at `location` a style that `styles` does not declare.
+    UnknownViewStyle {
+        view: String,
+        location: String,
+        style: String,
+    },
+    /// A condition of the widget of a view is wrong: see [`ConfigError::Condition`].
+    ViewCondition {
+        view: String,
+        // Boxed: see `ChooserCondition`.
+        error: Box<ConditionError>,
+    },
+    /// The section `style` of a widget, at `location`, has no default and no rule.
+    EmptyViewStyle { view: String, location: String },
     /// The column `path` hides its value and has no icon: its cells would be empty.
     HiddenColumn { class: String, path: String },
     /// All the columns of the table of `class` are hidden at first.

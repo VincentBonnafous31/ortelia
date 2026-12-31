@@ -137,7 +137,7 @@ impl ViewData {
 }
 
 /// What a chart can draw of a list, for want of a choice of the user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ChartProposal {
     pub series: CheckedSeries,
     pub gap: Option<CheckedGap>,
@@ -162,6 +162,7 @@ impl ChartProposal {
                 class: class.id(),
                 x: first(class, [AttrType::DateTime, AttrType::Date])?,
                 y: number(class)?,
+                style: None,
             })
         })?;
         let gap = classes().find_map(|class| {

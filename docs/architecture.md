@@ -267,10 +267,12 @@ Les deux partagent la sélection (`selection` : clic, Ctrl, Maj, flèches), et l
 
 ### Courbe
 
-Une vue `Chart` montre dans le temps les valeurs des objets d'une liste. Son widget dit tout ce qu'elle lit : la classe et les attributs de sa série (`series`), et la classe des objets qui déclarent une lacune (`gaps`). La présentation des classes ne lui donne que ses textes : libellé de la valeur, format des dates, unité.
+Une vue `Chart` montre dans le temps les valeurs des objets d'une liste. Son widget dit tout ce qu'elle lit : la classe et les attributs de sa série (`series`), la classe des objets qui déclarent une lacune (`gaps`), et ses seuils (`thresholds`). La présentation des classes ne lui donne que ses textes : libellé de la valeur, format des dates, unité.
 
 - **Points** (module `chart`) : lus dans la liste une fois par révision, et seulement si la courbe est montrée. Ils sont rangés par instant, en suites que des lignes relient ; un objet sans valeur ou une lacune déclarée ouvre une suite nouvelle. Une mesure absente que rien ne déclare n'interrompt pas la ligne : Ortelia ne devine pas la fréquence d'un capteur.
 - **Dessin** : `ChartRef::plot` donne, pour la place de la vue, les bornes des axes, les graduations, les lignes de la période montrée et les bandes des lacunes. L'interface les trace telles quelles. L'axe des valeurs s'ajuste à ce qui est visible ; seule la période se choisit.
+- **Seuils** (module `chart/thresholds`) : leur niveau dans l'unité de l'axe et leur texte sont calculés avec les points. L'unité des mesures peut venir des données : on ne sait qu'alors si un seuil est de la même grandeur, et il n'est pas tracé sinon. L'axe s'étend vers eux, du plus proche au plus lointain, sans dépasser deux fois celui de la courbe seule.
+- **Couleur des points** (module `chart/colors`) : une section `style` dans la série, comme celle d'une colonne de table. Elle est évaluée pour tous les points, une fois par révision : l'interface ne reçoit qu'un point par couleur et par place de l'écran, ceux de la première règle en dernier, au-dessus des autres.
 - **Sélection** (module `selection`) : celle d'une table et d'un arbre, dont les lignes seraient ici les mesures et les lacunes, dans l'ordre du temps. Un clic donne un instant ; la présentation y cherche ce qu'elle montrait sous le pointeur. Les marques sont cherchées une fois par changement, et réduites à une par place de l'écran. Suivre la sélection déplace la période, que la présentation tient seule.
 - **Liste de l'objet reçu** (module `list_path`) : le chemin d'une liste, et l'objet reçu dont il part, sont les mêmes pour une table et pour une courbe.
 

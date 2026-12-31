@@ -522,7 +522,8 @@ fn keys_of_a_view_and_its_widgets() {
     assert_eq!(keys(empty), ["_type_"]);
     assert_eq!(empty["required"], serde_json::json!(["_type_"]));
 
-    // Scenario "Clés d'une courbe": its series and its gaps, whose end alone is optional.
+    // Scenario "Clés d'une courbe": its series, whose style is optional, its gaps, whose end is, and
+    // the two kinds of thresholds.
     assert_eq!(
         keys(chart),
         [
@@ -531,6 +532,7 @@ fn keys_of_a_view_and_its_widgets() {
             "data",
             "series",
             "gaps",
+            "thresholds",
             "send",
             "receive",
             "followSelection"
@@ -544,13 +546,13 @@ fn keys_of_a_view_and_its_widgets() {
         (
             "series",
             "SeriesDef",
-            ["class", "x", "y"],
+            &["class", "x", "y", "style"][..],
             &["class", "x", "y"][..],
         ),
         (
             "gaps",
             "GapDef",
-            ["class", "start", "end"],
+            &["class", "start", "end"],
             &["class", "start"],
         ),
     ] {
@@ -561,6 +563,24 @@ fn keys_of_a_view_and_its_widgets() {
         assert_eq!(definition["required"], serde_json::json!(required));
         assert_eq!(definition["additionalProperties"], false);
     }
+    let kinds = definitions["ThresholdDef"]["oneOf"].as_array();
+    let kinds = kinds.expect("the kinds of thresholds").iter();
+    let kinds: Vec<_> = (kinds)
+        .map(|kind| (keys(kind), kind["required"].clone()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (
+                vec!["_type_", "label", "value", "unit", "style"],
+                serde_json::json!(["_type_", "label", "value"])
+            ),
+            (
+                vec!["_type_", "of", "path", "style"],
+                serde_json::json!(["_type_", "of", "path"])
+            ),
+        ]
+    );
 }
 
 /// Scenario "Éléments polymorphes d'un formulaire": the elements of a form and of a group

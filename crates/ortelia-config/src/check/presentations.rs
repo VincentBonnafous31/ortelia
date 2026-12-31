@@ -34,7 +34,7 @@ use crate::number::{NumberLook, check_look};
 use crate::pattern::DatePattern;
 use crate::sets::{CheckedSet, SetId};
 use crate::shown::{ColumnShown, Shown, resolve_shown};
-use crate::style::StyleTable;
+use crate::style::{StyleHolder, StyleTable};
 use crate::template::check_template;
 use crate::units::UnitCatalog;
 
@@ -404,7 +404,10 @@ pub(super) fn check_presentations(
             (looks.icons).check_section(model, class, icon, "icon", empty, errors)
         });
         let style = (def.style.as_ref())
-            .and_then(|style| (looks.styles).check_section(model, class, style, "style", errors))
+            .and_then(|style| {
+                let holder = StyleHolder::Class(model.class(class).name());
+                (looks.styles).check_section(holder, model, class, style, "style", errors)
+            })
             .map(Arc::new);
         let presentation = CheckedPresentation {
             label,
@@ -651,7 +654,8 @@ fn check_table(
         });
         let style = column.style.as_ref().and_then(|style| {
             let place = format!("{place}.style");
-            (looks.styles).check_section(model, class, style, &place, errors)
+            let holder = StyleHolder::Class(model.class(class).name());
+            (looks.styles).check_section(holder, model, class, style, &place, errors)
         });
         let style = style.map(Arc::new);
         let errors = &mut errors.at(&place);

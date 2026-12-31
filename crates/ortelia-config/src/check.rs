@@ -37,16 +37,16 @@ use presentations::{
     check_presentations, check_table_rows, check_window_trees, in_set, presentation_place,
 };
 use sources::{channel_warnings, check_channels, check_languages, check_sources};
-use window::{check_window, collect_views, tab_titles};
+use window::{WindowScope, check_window, collect_views, tab_titles};
 
 pub(crate) use actions::repeated_shortcuts;
 pub use checked::{
     CheckedAction, CheckedActionKind, CheckedChannel, CheckedChartView, CheckedColumn,
     CheckedContent, CheckedGap, CheckedLabel, CheckedMenuEntry, CheckedModelImports,
     CheckedPreparedFilter, CheckedPresentation, CheckedSeries, CheckedSource, CheckedSplit,
-    CheckedTabStack, CheckedTable, CheckedTableView, CheckedTitle, CheckedTreeChild,
-    CheckedTreeView, CheckedView, CheckedWindow, ExportFormat, SourceOp, TableDocument,
-    TableOptions, TargetPath,
+    CheckedTabStack, CheckedTable, CheckedTableView, CheckedThreshold, CheckedTitle,
+    CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow, ExportFormat, SourceOp,
+    TableDocument, TableOptions, TargetPath, ThresholdLevel,
 };
 pub(crate) use paths::{
     Crossing, PathError, crosses_list, find_class, follow, follow_segments, path_segments,
@@ -435,8 +435,8 @@ impl AppFile {
         let set_defs = self.set_presentations();
         // The keys of the texts cited: by the forms of every set, by the titles of the window and
         // of its tabs, by the actions, the sources, the creators and the menus, by the templates,
-        // by the values described, by the prepared filters, and by the messages of the constraints
-        // of the model.
+        // by the values described, by the prepared filters, by the thresholds of the charts, and
+        // by the messages of the constraints of the model.
         let mut cited: HashSet<&str> = set_defs
             .iter()
             .flat_map(|defs| form_label_keys(defs))
@@ -455,6 +455,7 @@ impl AppFile {
         for (_, view) in self.views() {
             cited.extend(MenuEntryDef::label_keys(view.widget.toolbar()));
             cited.extend(MenuEntryDef::label_keys(view.widget.context_menu()));
+            cited.extend(view.widget.texts());
         }
         let all_presentations = || set_defs.iter().flat_map(|defs| defs.iter());
         cited.extend(all_presentations().filter_map(|p| p.label.as_ref()?.text.as_deref()));
@@ -534,11 +535,9 @@ impl AppFile {
             check_table_rows(&set_defs, &sets, model, errors);
             check_creator_forms(&self.creators, &creators.checked, &sets, model, errors);
         }
-        looks.icons.warnings(warnings);
-        looks.styles.warnings(warnings);
         let mut channels = check_channels(&self.channels, errors);
         let (actions, by_id) = check_actions(&self.actions.items, &self.sources, model, errors);
-        let scope = ActionScope {
+        let actions_scope = ActionScope {
             defs: &self.actions.items,
             actions: &actions,
             by_id,
@@ -546,14 +545,22 @@ impl AppFile {
             set_names: &set_names,
             root,
         };
-        let toolbars = check_content_toolbars(&set_defs, model, &scope, errors);
-        let window = check_window(&self.window, model, root, &mut channels, &scope, errors);
+        let toolbars = check_content_toolbars(&set_defs, model, &actions_scope, errors);
+        let scope = WindowScope {
+            channels: &mut channels,
+            actions: &actions_scope,
+            styles: &mut looks.styles,
+            units: &units,
+        };
+        let window = check_window(&self.window, model, root, scope, errors);
         if let Some(window) = &window {
             check_window_trees(window, &set_defs, &sets, model, errors);
             check_content_trees(window, &set_defs, &sets, model, errors);
         }
         let default_bar = self.window.menu.is_empty();
         check_window_shortcuts(&self.actions.items, &actions, default_bar, errors);
+        looks.icons.warnings(warnings);
+        looks.styles.warnings(warnings);
         channel_warnings(&channels, warnings);
 
         // What has no value because of an error was reported: the errors are not empty then.

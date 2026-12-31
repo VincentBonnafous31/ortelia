@@ -68,7 +68,7 @@ fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
         json!({ "_type_": "Field", "path": path,
             "widget": { "_type_": "NumberField", "unitPlace": place } })
     };
-    let mut app = json!({ "formatVersion": "0.71", "id": "t", "name": "T", "styles": {},
+    let mut app = json!({ "formatVersion": "0.72", "id": "t", "name": "T", "styles": {},
         "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
