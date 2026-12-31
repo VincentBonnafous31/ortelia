@@ -58,7 +58,7 @@ La configuration SHALL proposer quatre genres : table, arbre, formulaire et vide
 - **THEN** table et arbre sont grisés, la raison demande de choisir la classe racine dans la fenêtre de design, et vide est choisi
 
 ### Requirement: Données proposées
-Pour une table, la configuration SHALL proposer les chemins de données qui finissent par une liste ; pour un arbre, la racine `/`, puis les chemins de références simples. Ce sont ceux que la vérification accepte (voir `app-config`), dans l'ordre du modèle, chacun suivi du nom de sa classe ; un chemin ne passe pas deux fois par la même référence.
+Pour une table, la configuration SHALL proposer les chemins de données qui finissent par une liste ; pour un arbre, la racine `/`, puis les chemins de références simples. Ce sont ceux que la vérification accepte (voir `app-config`), dans l'ordre du modèle, chacun suivi du nom de sa classe ; un chemin ne passe pas deux fois par la même référence. Pour une table, chaque liste qu'aucun de ces chemins n'atteint, mais qu'on atteint à travers d'autres listes, SHALL suivre, une fois, par son chemin le plus court ; elle SHALL NOT être choisie au départ s'il existe un autre chemin depuis la racine.
 
 #### Scenario: Données de l'annuaire
 - **WHEN** une vue de l'annuaire montre sa configuration
@@ -67,6 +67,10 @@ Pour une table, la configuration SHALL proposer les chemins de données qui fini
 #### Scenario: Classe qui se contient
 - **WHEN** la classe racine `Dossier` a une liste contenante `enfants` et une référence simple contenante `parent`, toutes deux de type `Dossier`
 - **THEN** une table propose `/enfants` et `/parent/enfants`, et rien d'autre
+
+#### Scenario: Interventions de toutes les stations
+- **WHEN** on ajoute une vue table au réseau de stations météo
+- **THEN** ses données proposent `/stations (Station)` et `/zones (ZoneAlerte)`, puis `/stations/equipements (Equipement)` et `/stations/interventions (Intervention)` ; choisir cette dernière puis appliquer montre les interventions de toutes les stations
 
 ### Requirement: Données choisies au départ
 Les données de la vue SHALL être choisies au départ. Pour un autre genre que le sien, ce SHALL être le premier chemin qu'aucune vue de ce genre ne montre, sinon le premier. Une table des problèmes SHALL montrer que ses données sont les problèmes de validation, sans choix de données ni de fichier.
@@ -420,11 +424,11 @@ Pour une table, sauf celle des problèmes, la configuration SHALL proposer dans 
 - **THEN** son widget a `followSelection` à `true`, et la table a le bouton, actif
 
 ### Requirement: Données de l'objet sélectionné
-Pour une table, la configuration SHALL proposer aussi, après les chemins depuis la racine, chaque liste contenante du modèle qu'aucun de ces chemins n'atteint, depuis la classe qui la déclare ; son libellé dit que la liste est celle de l'objet sélectionné. Elle SHALL NOT être choisie au départ s'il existe un chemin depuis la racine. La choisir puis appliquer SHALL écrire `from` et `data` ; la table SHALL montrer aussitôt la liste de l'objet déjà sélectionné, sans attendre une autre sélection. Choisir ensuite un chemin depuis la racine SHALL retirer `from`. Ces données ne demandent pas de fichier. Tant que la sélection choisie ne fait rien recevoir à la table, Appliquer SHALL être grisé, avec sa raison.
+Pour une table, la configuration SHALL proposer aussi, après les chemins depuis la racine, chaque liste contenante du modèle qu'aucun de ces chemins n'atteint sans traverser de liste, depuis la classe qui la déclare ; son libellé dit que la liste est celle de l'objet sélectionné. Elle SHALL NOT être choisie au départ s'il existe un chemin depuis la racine. La choisir puis appliquer SHALL écrire `from` et `data` ; la table SHALL montrer aussitôt la liste de l'objet déjà sélectionné, sans attendre une autre sélection. Choisir ensuite un chemin depuis la racine SHALL retirer `from`. Ces données ne demandent pas de fichier. Tant que la sélection choisie ne fait rien recevoir à la table, Appliquer SHALL être grisé, avec sa raison.
 
 #### Scenario: Mesures proposées
 - **WHEN** on ajoute une vue table au réseau de stations météo
-- **THEN** ses données proposent `/stations (Station)`, `/zones (ZoneAlerte)`, puis notamment `Capteur de la sélection : /mesures (Mesure)`
+- **THEN** ses données proposent `/stations (Station)`, `/zones (ZoneAlerte)`, puis notamment `Station de la sélection : /interventions (Intervention)` et `Capteur de la sélection : /mesures (Mesure)`
 
 #### Scenario: Mesures choisies
 - **WHEN** on choisit ces données, en partageant la sélection de l'arbre, et qu'on applique

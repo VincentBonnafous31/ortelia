@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.63), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.64), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -82,7 +82,7 @@ pub use ortelia_model::condition::{
 pub use pattern::{DatePattern, Field, PatternError, PatternItem};
 pub use sets::{CheckedSet, SetId};
 pub use shortcut::{DESIGN_SHORTCUT, SAVE_SHORTCUT, Shortcut, ShortcutKey};
-pub use shown::Shown;
+pub use shown::{ColumnShown, Shown};
 pub use template::{CheckedPart, CheckedPiece, CheckedTemplate};
 pub use view_data::{FilledBy, ProposedAction, ViewData};
 

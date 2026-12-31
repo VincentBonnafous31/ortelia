@@ -191,10 +191,9 @@ pub(crate) enum ActionTarget {
 /// does not delete.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum ActionScope<'a> {
-    /// A table: the creations go in its list, this reference of this object; `None` if the object
-    /// that would hold it is missing.
+    /// A table: the creations go in its list.
     Table {
-        list: Option<(ObjectId, RefId)>,
+        list: TableList,
         kept_lists: &'a KeptLists,
     },
     /// A tree: the creations go under the object selected, or in the list of the intermediate
@@ -202,9 +201,33 @@ pub(crate) enum ActionScope<'a> {
     Tree { kept_lists: &'a KeptLists },
 }
 
+/// The list where a table creates its objects.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum TableList {
+    /// The only one that it shows, this reference of this object; `None` if the object that would
+    /// hold it is missing.
+    Only(Option<(ObjectId, RefId)>),
+    /// That of the rows selected, if they are of the same one: the table gathers several.
+    OfSelection,
+}
+
+/// The object whose list `reference` holds all the objects `selected`; `None` without object, or if
+/// one is elsewhere. Another list is known from the first object.
+fn common_holder(selected: Selected<'_>, reference: RefId, store: &Store) -> Option<ObjectId> {
+    // An object deleted by a transaction not prepared yet has none.
+    let holder = |obj| {
+        let (parent, list) = store.is_alive(obj).then(|| store.container(obj))??;
+        (list == reference).then_some(parent)
+    };
+    let first = holder(selected.iter().next()?)?;
+    selected
+        .all(|obj| holder(obj) == Some(first))
+        .then_some(first)
+}
+
 /// What `action` does in the widget `scope` whose selection is `selected`; `None` if it does not
-/// apply. A creation needs no walk of a list, a deletion one look at the class of each object
-/// selected, an action on a source one walk up per container of the objects selected: the
+/// apply. A creation needs no walk of a list, only one look at the container of each object selected
+/// in a table that gathers several; a deletion one look at their class, an action on a source one walk up per container of the objects selected: the
 /// toolbar computes it at each frame. `flags`: what the document does not say of the sources.
 pub(crate) fn target(
     action: CheckedActionKind,
@@ -223,11 +246,10 @@ pub(crate) fn target(
             class,
         } => {
             let parent = match scope {
-                // The object that holds the list, whatever the selection.
-                ActionScope::Table { list, .. } => {
-                    let (parent, list) = list?;
-                    (list == reference).then_some(parent)?
-                }
+                ActionScope::Table { list, .. } => match list {
+                    TableList::Only(list) => list.filter(|&(_, list)| list == reference)?.0,
+                    TableList::OfSelection => common_holder(selected, reference, store)?,
+                },
                 ActionScope::Tree { .. } => match selected {
                     // An intermediate node: only the creations in its list.
                     Selected::List {
@@ -420,7 +442,7 @@ fn view_actions<'a>(
     match content {
         ViewContent::Table(table) => Some(ViewActions {
             scope: ActionScope::Table {
-                list: table.holder(),
+                list: table.creation_list(),
                 kept_lists: table.kept_lists(),
             },
             selected: match context {

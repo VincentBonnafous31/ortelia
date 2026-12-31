@@ -339,6 +339,38 @@ fn column_added() {
     assert_eq!((headers.len(), headers[8]), (9, "Notes"));
 }
 
+/// Scenarios "Colonne d'un conteneur sans JSON" and "Attribut du conteneur renommé": the class of
+/// the rows has a column of the same name.
+#[test]
+fn column_of_a_container() {
+    let (_dir, mut state) = directory_with(|dir| {
+        let attributes =
+            r#""name": "Annuaire", "attributes": [ { "name": "nom", "type": "String" } ],"#;
+        model_edited(dir, r#""name": "Annuaire","#, attributes);
+    });
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    add(editor, "columns", 0, "Column");
+    let at = At::Row("columns", "Column", 8);
+    link(editor, at, "Conteneur", "Classe : Annuaire");
+    open(editor, at, "Chemin");
+    assert_eq!(rows(editor), ["Annuaire", "  nom", "  personnes"]);
+    choose_row(editor, &["nom"]);
+    apply(editor);
+    no_problem(editor);
+    follow(&mut state);
+    assert_eq!(state.preview_stale(), None);
+    assert_eq!(table(&state).columns().len(), 9);
+
+    let editor = design(&mut state);
+    unfold(editor, "Classe : Annuaire");
+    rename(editor, "Attribut nom : String", "Feature", "titre");
+    let paths = texts(editor, "Column", "path");
+    assert!(paths.contains(&"nom".to_owned()), "{paths:?}");
+    assert_eq!(paths.iter().filter(|path| *path == "titre").count(), 1);
+    no_problem(editor);
+}
+
 /// Scenario "Chemin saisi".
 #[test]
 fn path_typed() {
@@ -434,6 +466,30 @@ fn data_of_a_table() {
     assert!(!selectable(&["annuaire"]) && !selectable(&[]));
     choose_row(editor, &["annuaire", "personnes"]);
     assert_eq!(text(editor, at, "Données"), "/annuaire/personnes");
+}
+
+/// Scenario "Données à travers une liste": a creator, whose objects go in one list, crosses none.
+#[test]
+fn data_across_a_list() {
+    let (_dir, mut state) = directory_with(|dir| {
+        let class = r#""name": "Adresse" }, { "name": "Annuaire","#;
+        model_edited(dir, r#""name": "Annuaire","#, class);
+        let list = r#""name": "Personne", "references": [
+            { "name": "adresses", "type": "Adresse", "upperBound": -1 } ],"#;
+        model_edited(dir, r#""name": "Personne","#, list);
+    });
+    let editor = design(&mut state);
+    select_view(editor, "personnes");
+    open(editor, At::Shown, "Données");
+    toggle(editor, &["annuaire", "personnes"]);
+    let path = ["annuaire", "personnes", "adresses"];
+    let list = row_at(editor, &path);
+    assert!(editor.chooser().expect("a dialog").selectable(list));
+    choose_row(editor, &path);
+    assert_eq!(
+        text(editor, At::Shown, "Données"),
+        "/annuaire/personnes/adresses"
+    );
 }
 
 /// Scenario "Données d'une table sans classe de départ": from the root, then, once a class of the
@@ -776,7 +832,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.63", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.64", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

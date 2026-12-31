@@ -145,7 +145,7 @@ pub fn check_condition_in(
             let (via, target) = checker.single_references(&cycle.path)?;
             // The walk comes back to an object of `class` only through a reference whose
             // target class may hold one.
-            if !related(model, class, target) {
+            if !model.are_related(class, target) {
                 return checker.fail(ConditionErrorKind::CycleImpossible {
                     path: cycle.path.clone(),
                 });
@@ -245,13 +245,6 @@ fn check_list(
         .collect();
     // `collect` into an `Option<Vec<_>>` is `None` as soon as one element is `None`.
     checked.into_iter().collect()
-}
-
-/// `true` if an object of `class` may be held by a reference of target `target`: `target` is
-/// `class`, one of its super classes, or one of its subclasses (an object of `class` being
-/// perhaps of that subclass).
-fn related(model: &Model, class: ClassId, target: ClassId) -> bool {
-    model.is_subclass_of(class, target) || model.is_subclass_of(target, class)
 }
 
 /// What the check of one condition needs: the model, its class, its location, and where its
@@ -446,22 +439,11 @@ impl Checker<'_> {
     }
 
     /// Checks the names of the `among` of a `Unique`: each a containment reference of a class
-    /// that can contain an object of the class of the condition (one of whose containment
-    /// references has for target this class, one of its super classes or, for an object of a
-    /// subclass, one of its subclasses). `true` if all are.
+    /// that can contain an object of the class of the condition ([`Model::containers_of`]). `true`
+    /// if all are.
     fn among(&mut self, among: &[AmongDef]) -> bool {
         let model = self.model;
-        let class = self.class;
-        // The classes that may contain the object; a class declares its inherited references
-        // too, so that a subclass of a container is one as well.
-        let containers: Vec<ClassId> = model
-            .classes()
-            .iter()
-            .filter(|container| {
-                container.references().iter().any(|reference| {
-                    reference.is_containment() && related(model, class, reference.target())
-                })
-            })
+        let containers: Vec<ClassId> = (model.containers_of(self.class))
             .map(|container| container.id())
             .collect();
         let mut ok = true;

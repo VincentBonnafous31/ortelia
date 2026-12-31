@@ -141,7 +141,8 @@ fn column_of_unknown_path() {
     let cell = content_cell(&state);
     let columns = shown.content_columns(&cell).expect("a table");
     for (index, row) in rows(&state).iter().take(8).enumerate() {
-        let path = shown.table_cell(&cell, row, &columns[0]).expect("a cell");
+        // After the class of the container.
+        let path = shown.table_cell(&cell, row, &columns[1]).expect("a cell");
         let crate::form::FormCell::Widget(field) = path.cell else {
             panic!("a field")
         };

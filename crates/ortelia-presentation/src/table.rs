@@ -1,4 +1,4 @@
-//! The table view: the objects of a list of the document, one row per object.
+//! The table view: the objects of a list of the document, or of several gathered, one row per object.
 //!
 //! [`TableView`] holds the whole state of a table (order and widths of the columns, sort,
 //! filter) and its indexes, computed by [`TableView::prepare`] at each frame, only when what
@@ -25,8 +25,8 @@
 use std::collections::HashSet;
 
 use ortelia_config::{
-    Align, CheckedApp, CheckedTableView, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, RowHeight, SetId,
-    Shown, SortOrder, TableDocument, TableOptions,
+    Align, CheckedApp, CheckedTableView, ColumnShown, MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH,
+    RowHeight, SetId, SortOrder, TableDocument, TableOptions,
 };
 use ortelia_model::condition::reach;
 use ortelia_model::document::Document;
@@ -34,6 +34,7 @@ use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Edits;
 
+use crate::actions::TableList;
 use crate::broker::Event;
 use crate::cell_style::{CellStyle, ListStyles, RowStyle};
 use crate::format::Cell;
@@ -52,7 +53,7 @@ mod filters;
 mod prepared;
 
 pub use columns::Column;
-use columns::Source;
+use columns::{Source, session_name};
 use filters::OpenFilter;
 pub use filters::{
     Bound, BoundView, FilterContent, FilterIntent, FilterValues, OpenFilterRef, ValueChoice,
@@ -60,8 +61,8 @@ pub use filters::{
 pub use prepared::PreparedFilter;
 use prepared::PreparedFilters;
 
-/// The criteria of a sort: attributes and directions, the first one first.
-pub(crate) type SortCriteria = Vec<(Shown, SortOrder)>;
+/// The criteria of a sort: columns and directions, the first one first.
+pub(crate) type SortCriteria = Vec<(ColumnShown, SortOrder)>;
 
 /// The room of the icon of a cell, in points, the space before the value included.
 pub const CELL_ICON_ROOM: f32 = 20.0;
@@ -190,7 +191,8 @@ pub struct TableView {
     /// The object from which `data` starts, given by the last event received; always `None`
     /// without `from`.
     start: Option<ObjectId>,
-    /// The containment references from there to the list (all single but the last).
+    /// The containment references from there to the list. Each list crossed before the last one
+    /// gathers those of its objects.
     data: Vec<RefId>,
     /// The state of the button "Follow selection"; `None` without the button.
     follow: Option<bool>,
@@ -224,13 +226,16 @@ pub struct TableView {
     // --- Indexes ---
     revision: Option<u64>,
     base: Vec<ObjectId>,
-    /// The object that holds the list, and the reference of the list, for `revision`; `None`
-    /// if an intermediate object is missing. An object is in the list if its container is
-    /// this one: checked without going through the list.
-    holder: Option<(ObjectId, RefId)>,
+    /// The object from which `data` starts, for `revision`: the root, or `start` while it is of
+    /// the right class. An object is in the list if `data` goes from this one to it: checked
+    /// without going through the list.
+    origin: Option<ObjectId>,
+    /// The list where its actions create objects: the only one, for `revision`, or that of the
+    /// selection if `data` gathers several.
+    list: TableList,
     /// The folded texts of the columns of the sort that have texts, by position in `base`; `None`
     /// for a text absent, or a row that shows none. For `revision`.
-    text_keys: Vec<(Shown, Vec<Option<Box<str>>>)>,
+    text_keys: Vec<(ColumnShown, Vec<Option<Box<str>>>)>,
     /// The folded text of each row, for the filter; prepared at the first filter, for
     /// `revision`.
     filter_texts: Option<Vec<String>>,
@@ -307,7 +312,11 @@ impl TableView {
             context_menu: view.context_menu.clone(),
             revision: None,
             base: Vec::new(),
-            holder: None,
+            origin: None,
+            list: match view.is_gathered(model) {
+                true => TableList::OfSelection,
+                false => TableList::Only(None),
+            },
             text_keys: Vec::new(),
             filter_texts: None,
             sorted: Vec::new(),
@@ -327,11 +336,12 @@ impl TableView {
 
     /// Computes the texts of the columns in the language of `lookup`: the headers, the labels
     /// of the literals, the texts of the values described and the conventions of the values.
-    /// The columns keep their place, width and alignment; the sort, the filter and the
-    /// selection stay. The filter open is closed: its texts are those of the former language. The
+    /// The columns keep their place, width and alignment; the sort, the filters and the
+    /// selection stay, but for the filter of a column of labels, which keeps texts of the former
+    /// language. The filter open is closed: its texts are those of the former language. The
     /// texts of the filter are prepared again in the new language, at the next `prepare`; the sort
-    /// does not depend on the language (folded raw values, literals in the order of the model,
-    /// stored values rather than their texts).
+    /// too if a column shows labels: otherwise it does not depend on the language (folded raw
+    /// values, literals in the order of the model, stored values rather than their texts).
     pub fn relabel(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
         for column in &mut self.columns {
             column.relabel(app, model, self.set, lookup);
@@ -340,6 +350,11 @@ impl TableView {
         self.open_filter = None;
         self.filter_texts = None;
         self.rows_for = None;
+        for column in self.columns.iter_mut().filter(|c| c.shows_labels()) {
+            column.filter = None;
+            self.text_keys.clear();
+            self.sorted_for = None;
+        }
     }
 
     /// Brings the indexes up to date: only what depends on a changed revision, sort or filter
@@ -360,9 +375,9 @@ impl TableView {
         if self.revision == Some(revision) {
             return None;
         }
-        self.holder = self.find_holder(store);
-        self.base = (self.holder)
-            .map(|(parent, list)| store.children(parent, list).to_vec())
+        self.locate(store);
+        self.base = (self.origin)
+            .map(|origin| gather(store, origin, &self.data))
             .unwrap_or_default();
         self.revision = Some(revision);
         self.text_keys.clear();
@@ -424,10 +439,10 @@ impl TableView {
     /// Keeps in the selection, the anchor and the cursor only the objects still in the list:
     /// in O(k) for k objects selected. The event of the new selection, if it changed.
     fn forget_removed(&mut self, store: &Store) -> Option<Event> {
-        let holder = self.holder;
+        let (origin, data) = (self.origin, &self.data);
         let changed = self
             .selection
-            .retain_alive(&|obj| in_list(store, holder, obj));
+            .retain_alive(&|obj| in_list(store, origin, data, obj));
         changed.then(|| self.selection_event())
     }
 
@@ -610,9 +625,9 @@ impl TableView {
             .objects
             .iter()
             .copied()
-            .filter(|&obj| in_list(store, self.holder, obj))
+            .filter(|&obj| in_list(store, self.origin, &self.data, obj))
             .collect();
-        let shows = !objects.is_empty() || (self.from.is_some() && self.holder.is_some());
+        let shows = !objects.is_empty() || (self.from.is_some() && self.shows_list());
         if self.follow == Some(true) {
             self.selection.replace_and_reveal(objects);
         } else {
@@ -635,12 +650,7 @@ impl TableView {
         if self.is_start(store, obj) {
             return Some(obj);
         }
-        let mut start = Some(obj).filter(|&obj| store.is_alive(obj))?;
-        for &reference in self.data.iter().rev() {
-            let (container, held_by) = store.container(start)?;
-            start = (held_by == reference).then_some(container)?;
-        }
-        self.is_start(store, start).then_some(start)
+        origin_of(store, &self.data, obj).filter(|&start| self.is_start(store, start))
     }
 
     /// `true` if `data` can start from `obj`: alive, and of the class `from`.
@@ -657,23 +667,36 @@ impl TableView {
             return;
         }
         self.start = start;
-        self.holder = self.find_holder(store);
+        self.locate(store);
         self.base.clear();
         self.sorted.clear();
         self.rows.clear();
         self.revision = None;
     }
 
-    /// The object that holds the list, with the reference of the list; `None` if there is no
-    /// object to start from, or if an intermediate object is missing.
-    fn find_holder(&self, store: &Store) -> Option<(ObjectId, RefId)> {
-        let start = match self.from {
-            None => store.root()?,
+    /// Finds the object from which `data` starts, and the one that holds the list if there is
+    /// only one.
+    fn locate(&mut self, store: &Store) {
+        self.origin = match self.from {
+            None => store.root(),
             // The configuration may have changed since the event: the class is checked again.
-            Some(_) => self.start.filter(|&obj| self.is_start(store, obj))?,
+            Some(_) => self.start.filter(|&obj| self.is_start(store, obj)),
         };
-        let (&list, intermediates) = self.data.split_last()?;
-        Some((reach(store, start, intermediates, &Edits::default())?, list))
+        if let TableList::Only(only) = &mut self.list {
+            let (origin, data) = (self.origin, &self.data);
+            *only = data.split_last().and_then(|(&list, intermediates)| {
+                let holder = reach(store, origin?, intermediates, &Edits::default())?;
+                Some((holder, list))
+            });
+        }
+    }
+
+    /// `true` if there is a list to show, even empty.
+    fn shows_list(&self) -> bool {
+        match self.list {
+            TableList::Only(list) => list.is_some(),
+            TableList::OfSelection => self.origin.is_some(),
+        }
     }
 
     /// `true` if the list is that of an object received, and none gave one.
@@ -696,7 +719,7 @@ impl TableView {
 
     /// A click (`add` false) sorts on this column alone; Shift+click (`add` true) adds it at the
     /// end of the sort. Clicks on a sorted column cycle ascending, descending, no sort.
-    fn sort_by(&mut self, attr: Shown, add: bool) {
+    fn sort_by(&mut self, attr: ColumnShown, add: bool) {
         let position = self.sort.iter().position(|&(a, _)| a == attr);
         let next = next_order(position.map(|p| self.sort[p].1));
         if !add {
@@ -715,15 +738,14 @@ impl TableView {
 
     /// The layout of the table, for the session state: the columns in their order with their width,
     /// those that the user showed or hid, and their filters; the sort, the filter of text and the
-    /// prepared filter. Columns and criteria are named by the name of their attribute.
+    /// prepared filter.
     pub fn session(&self, model: &Model) -> TableSession {
-        let name = |shown: Shown| shown.name(model).to_owned();
         TableSession {
             columns: self
                 .columns
                 .iter()
                 .map(|c| ColumnSession {
-                    path: name(c.shown),
+                    name: session_name(c.shown, model),
                     width: Some(c.width),
                     hidden: (c.visible != c.declared.visible).then_some(!c.visible),
                     filter: c.filter_session(),
@@ -732,8 +754,8 @@ impl TableView {
             sort: Some(
                 self.sort
                     .iter()
-                    .map(|&(attr, order)| SortSession {
-                        path: name(attr),
+                    .map(|&(shown, order)| SortSession {
+                        name: session_name(shown, model),
                         order,
                     })
                     .collect(),
@@ -758,13 +780,9 @@ impl TableView {
     /// would hide rows.
     pub fn restore(&mut self, saved: &TableSession, model: &Model) {
         // Linear searches by name: fewer than a hundred columns.
-        let find = |columns: &[Column], path: &str| {
-            columns.iter().position(|c| c.shown.name(model) == path)
-        };
-
         let place = |column: &Column| {
-            let name = column.shown.name(model);
-            saved.columns.iter().position(|saved| saved.path == name)
+            let name = session_name(column.shown, model);
+            saved.columns.iter().position(|saved| saved.name == name)
         };
         for column in &mut self.columns {
             let Some(saved) = place(column).map(|place| &saved.columns[place]) else {
@@ -797,8 +815,8 @@ impl TableView {
             let declared = std::mem::take(&mut self.sort);
             let sorts = |sort: &SortCriteria, attr| sort.iter().any(|&(a, _)| a == attr);
             for criterion in sort {
-                if let Some(position) = find(&self.columns, &criterion.path) {
-                    let column = &self.columns[position];
+                let named = |column: &&Column| session_name(column.shown, model) == criterion.name;
+                if let Some(column) = self.columns.iter().find(named) {
                     // Only the presentation sorts by a hidden column.
                     let allowed = column.visible || sorts(&declared, column.shown);
                     if allowed && !sorts(&self.sort, column.shown) {
@@ -872,9 +890,9 @@ impl TableView {
         &self.kept_lists
     }
 
-    /// The object that holds the list, and the reference of the list.
-    pub(crate) fn holder(&self) -> Option<(ObjectId, RefId)> {
-        self.holder
+    /// The list where its actions create objects.
+    pub(crate) fn creation_list(&self) -> TableList {
+        self.list
     }
 
     /// The entries of the toolbar.
@@ -1005,7 +1023,7 @@ pub(crate) fn next_order(order: Option<SortOrder>) -> Option<SortOrder> {
 /// `column` gives; its criteria without column are left out.
 pub(crate) fn first_sort<'s, C>(
     sorts: impl Iterator<Item = &'s SortCriteria>,
-    column: impl Fn(Shown) -> Option<C>,
+    column: impl Fn(ColumnShown) -> Option<C>,
 ) -> Vec<(C, SortOrder)> {
     sorts
         .map(|sort| {
@@ -1049,15 +1067,34 @@ fn bounded_width(width: f32) -> f32 {
     width.clamp(MIN_COLUMN_WIDTH as f32, MAX_COLUMN_WIDTH as f32)
 }
 
-/// `true` if `obj` is in the list held by `holder`: alive, and contained by it. In O(1), even
-/// for a list of 100 000 objects. An identifier is never reused: a removed object cannot be
-/// mistaken for another one.
-fn in_list(store: &Store, holder: Option<(ObjectId, RefId)>, obj: ObjectId) -> bool {
-    holder.is_some() && store.is_alive(obj) && store.container(obj) == holder
+/// The objects at the end of the path `data` from `origin`: those of the first object of a list
+/// crossed, then those of the next one.
+fn gather(store: &Store, origin: ObjectId, data: &[RefId]) -> Vec<ObjectId> {
+    data.iter().fold(vec![origin], |level, &reference| {
+        let contents = level.iter().flat_map(|&obj| store.children(obj, reference));
+        contents.copied().collect()
+    })
+}
+
+/// The object from which the path `data` reaches `obj`, alive; `None` if none does. A step per
+/// reference, even for a list of 100 000 objects.
+fn origin_of(store: &Store, data: &[RefId], obj: ObjectId) -> Option<ObjectId> {
+    let mut origin = Some(obj).filter(|&obj| store.is_alive(obj))?;
+    for &reference in data.iter().rev() {
+        let (container, held_by) = store.container(origin)?;
+        origin = (held_by == reference).then_some(container)?;
+    }
+    Some(origin)
+}
+
+/// `true` if `obj` is at the end of the path `data` from `origin`. An identifier is never reused:
+/// a removed object cannot be mistaken for another one.
+fn in_list(store: &Store, origin: Option<ObjectId>, data: &[RefId], obj: ObjectId) -> bool {
+    origin.is_some() && origin_of(store, data, obj) == origin
 }
 
 /// The column of the property `shown`, as the sort names it.
-fn column_of(columns: &[Column], shown: Shown) -> Option<&Column> {
+fn column_of(columns: &[Column], shown: ColumnShown) -> Option<&Column> {
     columns.iter().find(|column| column.shown == shown)
 }
 
@@ -1302,6 +1339,8 @@ impl<'a> TableRef<'a> {
 mod choice_tests;
 #[cfg(test)]
 mod class_tests;
+#[cfg(test)]
+mod gathered_tests;
 #[cfg(test)]
 mod hidden_tests;
 #[cfg(test)]

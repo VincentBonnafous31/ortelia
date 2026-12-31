@@ -402,7 +402,7 @@ impl FormView {
                 continue;
             };
             let sort = first_sort(head.first_sorts.iter(), |shown| {
-                (self.column_showing(model, columns, shown.feature())).cloned()
+                (self.column_showing(model, columns, shown.own()?.feature())).cloned()
             });
             if !sort.is_empty() {
                 sorts.push((path.clone(), sort));

@@ -1250,7 +1250,8 @@ fn path_of_a_column_chosen() {
     });
     assert_eq!(first(&harness).as_deref(), Some("nom"));
     // Below the part of the form in sight.
-    choice_buttons(&harness)[0].click_accesskit();
+    // After the button of the class of the container.
+    choice_buttons(&harness)[1].click_accesskit();
     harness.run();
     assert_eq!(choice_rows(&harness)[0], "Classe : Personne");
     let dialog = harness.get_by_role(Role::Dialog);

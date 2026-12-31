@@ -55,7 +55,9 @@ fn view(state: &AppState) -> &TableView {
 fn names(state: &AppState, keep: impl Fn(&crate::Column) -> bool) -> Vec<&str> {
     let model = state.app.as_ref().expect("opened").context.model();
     let columns = view(state).columns.iter().filter(|column| keep(column));
-    columns.map(|column| column.shown.name(model)).collect()
+    (columns.filter_map(|column| column.shown.own()))
+        .map(|shown| shown.name(model))
+        .collect()
 }
 
 /// The names of the columns shown.
@@ -100,7 +102,8 @@ fn resize(state: &mut AppState, name: &str, width: f32) {
 fn sorted_by(state: &AppState) -> Vec<&str> {
     let model = state.app.as_ref().expect("opened").context.model();
     let sort = view(state).sort.iter();
-    sort.map(|(property, _)| property.name(model)).collect()
+    sort.filter_map(|(column, _)| Some(column.own()?.name(model)))
+        .collect()
 }
 
 /// The texts of the column `name`, from the first row to the last.
@@ -200,7 +203,7 @@ fn reference_offered() {
             { "name": "owners", "type": "Person", "containment": false, "upperBound": -1 } ] },
         { "name": "Person",
           "attributes": [ { "name": "code", "type": "String", "identifier": true } ] } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.63", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.64", "id": "t", "name": "T",
         "styles": {}, "icons": { "items": [] }, "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "m.model.json", "root": "Root" },
@@ -346,7 +349,7 @@ fn saved(state: &AppState) -> Vec<(String, Option<bool>)> {
     let table = view.and_then(|view| view.table.as_ref()).expect("a table");
     let columns = table.columns.iter();
     columns
-        .map(|column| (column.path.clone(), column.hidden))
+        .map(|column| (column.name.path.clone(), column.hidden))
         .collect()
 }
 

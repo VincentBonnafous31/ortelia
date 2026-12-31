@@ -5,7 +5,7 @@
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
-use crate::check::{PathError, find_class, follow};
+use crate::check::{Crossing, PathError, find_class, follow};
 use crate::error::{ConfigError, DeclarationKind};
 use crate::location::Errors;
 
@@ -78,7 +78,7 @@ impl ObjectList<'_> {
             target: self.target.to_owned(),
         };
         // The holder of the list is not created by the dialog: an abstract type can be traversed.
-        let error = match follow(model, root?, self.target, true) {
+        let error = match follow(model, root?, self.target, Crossing::Single) {
             Ok(refs) => {
                 let last = *refs.last().expect("at least one segment");
                 if model.reference(last).is_many() {

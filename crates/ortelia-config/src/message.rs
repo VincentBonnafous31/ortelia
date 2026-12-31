@@ -306,6 +306,21 @@ impl ToUserMessage for ConfigError {
             ConfigError::UnknownColumn { class, path } => m("config-unknown-column")
                 .text("class", class)
                 .text("path", path),
+            ConfigError::EmptyColumn { class } => m("config-empty-column").text("class", class),
+            ConfigError::UnknownColumnClass { class, of } => m("config-unknown-column-class")
+                .text("class", class)
+                .text("of", of),
+            ConfigError::ColumnClassNotContainer { class, of } => {
+                m("config-column-class-not-container")
+                    .text("class", class)
+                    .text("of", of)
+            }
+            ConfigError::UnknownContainerColumn { class, of, path } => {
+                m("config-unknown-container-column")
+                    .text("class", class)
+                    .text("of", of)
+                    .text("path", path)
+            }
             ConfigError::DuplicateColumn { class, path } => m("config-duplicate-column")
                 .text("class", class)
                 .text("path", path),
@@ -1168,6 +1183,22 @@ pub fn samples() -> Vec<UserMessage> {
         },
         ConfigError::UnknownColumn {
             class: class.clone(),
+            path: s("nm"),
+        },
+        ConfigError::EmptyColumn {
+            class: class.clone(),
+        },
+        ConfigError::UnknownColumnClass {
+            class: class.clone(),
+            of: s("Services"),
+        },
+        ConfigError::ColumnClassNotContainer {
+            class: class.clone(),
+            of: s("Service"),
+        },
+        ConfigError::UnknownContainerColumn {
+            class: class.clone(),
+            of: s("Service"),
             path: s("nm"),
         },
         ConfigError::DuplicateColumn {

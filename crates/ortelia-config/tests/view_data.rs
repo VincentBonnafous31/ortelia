@@ -26,7 +26,7 @@ fn data(model: &Model, app: &CheckedApp, path: &str) -> ViewData {
 /// An application of the model `model`, of root `root`, with the sources and the content given.
 fn app(root: &str, sources: Value, content: Value) -> Value {
     json!({
-        "formatVersion": "0.63", "id": "a", "name": "A",
+        "formatVersion": "0.64", "id": "a", "name": "A",
         "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "model": { "file": "a.model.json", "root": root },
         "sources": sources,
@@ -83,6 +83,28 @@ fn data_proposed() {
     );
 }
 
+/// Scenario "Interventions de toutes les stations": each list once, by its shortest path; those that
+/// a path without list reaches are left out.
+#[test]
+fn data_gathered() {
+    let gathered = |model: &Model, root: &str| -> Vec<String> {
+        let from_root = ViewData::all(model, model.class_id(root).expect("the root"));
+        (ViewData::gathered(model, &from_root).into_iter())
+            .map(|data| format!("{} ({})", data.path, model.class(data.class).name()))
+            .collect()
+    };
+    let network = compile(&test_file("reseau-meteo/reseau.model.json"));
+    let found = gathered(&network, "Reseau");
+    assert_eq!(
+        found[..2],
+        [
+            "/stations/equipements (Equipement)",
+            "/stations/interventions (Intervention)"
+        ]
+    );
+    assert_eq!(gathered(&compile(RECURSIVE), "Dossier"), [""; 0]);
+}
+
 /// Every path proposed is accepted by the check, for the models of `test-data` too.
 #[test]
 fn data_accepted() {
@@ -95,8 +117,9 @@ fn data_accepted() {
         ),
     ];
     for (model, root) in models {
-        let all = ViewData::all(&model, model.class_id(root).expect("the root"));
+        let mut all = ViewData::all(&model, model.class_id(root).expect("the root"));
         assert!(all.len() > 1);
+        all.extend(ViewData::gathered(&model, &all));
         for data in all {
             let kind = if data.is_list { "Table" } else { "Tree" };
             let content = view(json!({ "_type_": kind, "data": data.path }));

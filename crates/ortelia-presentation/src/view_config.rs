@@ -651,7 +651,9 @@ impl Scope<'_> {
         let mut all = (self.checked.root)
             .map(|root| ViewData::all(model, root))
             .unwrap_or_default();
-        all.extend(ViewData::of_received(model, &all));
+        let received = ViewData::of_received(model, &all);
+        all.extend(ViewData::gathered(model, &all));
+        all.extend(received);
         let mut refused = None;
         let mut refuse = |text: String| {
             refused.get_or_insert(text);
@@ -842,8 +844,8 @@ impl Scope<'_> {
     /// The data of a table or of a tree: those of the root first.
     fn data(&self, all: &[ViewData], kind: ViewKind) -> Choices<DataPath> {
         let model = self.app.context.model();
-        let mut choices: Vec<Choice<DataPath>> = (all.iter())
-            .filter(|data| data.is_list == (kind == ViewKind::Table))
+        let offered = || (all.iter()).filter(|data| data.is_list == (kind == ViewKind::Table));
+        let mut choices: Vec<Choice<DataPath>> = offered()
             .map(|data| {
                 let value = DataPath::of(data, model);
                 let label = format!("{} ({})", data.path, model.class_name(data.class));
@@ -866,12 +868,15 @@ impl Scope<'_> {
                     .filter(|view| ViewKind::of(&view.widget) == kind)
                     .filter_map(|view| data_of(&view.widget, model))
                     .collect();
-                // The first list that no view shows; those of an object received only without
-                // list from the root.
-                let is_free =
-                    |c: &&Choice<DataPath>| c.value.from.is_none() && !shown.contains(&c.value);
-                let first = choices.iter().find(is_free).or(choices.first());
-                first.map_or_else(|| DataPath::from(""), |choice| choice.value.clone())
+                // The first list that no view shows; those gathered, or of an object received,
+                // only without list from the root.
+                let first = offered()
+                    .filter(|data| data.from.is_none() && !data.is_gathered(model))
+                    .map(|data| DataPath::of(data, model))
+                    .find(|data| !shown.contains(data));
+                first
+                    .or_else(|| choices.first().map(|choice| choice.value.clone()))
+                    .unwrap_or_else(|| DataPath::from(""))
             }
         };
         let selected = self.draft.data.clone().unwrap_or(proposed);

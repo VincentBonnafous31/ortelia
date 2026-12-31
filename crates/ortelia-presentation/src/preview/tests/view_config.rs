@@ -7,6 +7,7 @@ use super::arrange::{add, content, menu, remove, set_language, shown};
 use super::configuration::{configure, configured, reasons, revision, selected_in_the_tree};
 use super::start::{begin, remodel, rows, save_design, stock};
 use super::*;
+use crate::actions::TableList;
 use crate::layout::ViewContent;
 use crate::test_support::{click, name_of, widget_of};
 use crate::{
@@ -527,13 +528,14 @@ fn list_of_the_object_selected() {
         labels,
         [
             "/annuaire/personnes (Personne)",
+            "/annuaire/personnes/adresses (Adresse)",
             "Personne de la sélection : /adresses (Adresse)"
         ]
     );
     // Shown already by another table, but still before the list of an object selected.
     assert_eq!(selected, "/annuaire/personnes");
     let choices = settings(&state, "vue-1").data.as_ref().expect("data");
-    let addresses = choices.choices[1].value.clone();
+    let addresses = choices.choices[2].value.clone();
     send(&mut state, "vue-1", ViewConfigIntent::Data(addresses));
     assert_eq!(settings(&state, "vue-1").id, "adresses");
     assert_eq!(file(&state, "vue-1"), "");
@@ -555,7 +557,10 @@ fn list_of_the_object_selected() {
         panic!("a table")
     };
     let store = app.context.document().store();
-    let holder = table.holder().map(|(person, _)| name_of(store, person));
+    let TableList::Only(list) = table.creation_list() else {
+        panic!("a table of a single list")
+    };
+    let holder = list.map(|(person, _)| name_of(store, person));
     assert_eq!(holder.as_deref(), Some("Dupont"));
     let written = widget(&state, "adresses");
     assert_eq!(
@@ -576,6 +581,37 @@ fn list_of_the_object_selected() {
         (&written["from"], &written["data"]),
         (&Json::Null, &json!("/annuaire/personnes"))
     );
+}
+
+/// Scenario "Interventions de toutes les stations", on the addresses of the persons: no file is
+/// asked, since the source of the persons holds them.
+#[test]
+fn lists_gathered() {
+    let (_dir, mut state) = directory();
+    add_addresses(&mut state);
+    add(&mut state, "proprietes", Side::Right);
+    let addresses = "/annuaire/personnes/adresses";
+    send(
+        &mut state,
+        "vue-1",
+        ViewConfigIntent::Data(addresses.into()),
+    );
+    let shown = settings(&state, "vue-1");
+    assert_eq!(shown.id, "adresses");
+    let actions: Vec<&str> = shown
+        .actions
+        .iter()
+        .map(|line| line.label.as_str())
+        .collect();
+    assert_eq!(actions, ["Ajouter : Adresse", "Supprimer"]);
+    apply(&mut state, "vue-1");
+    let written = widget(&state, "adresses");
+    assert_eq!(
+        (&written["from"], &written["data"]),
+        (&Json::Null, &json!(addresses))
+    );
+    flip(&mut state, "adresses");
+    assert_eq!(data(&state, "adresses").1, addresses);
 }
 
 /// The model edited, as it would be written.

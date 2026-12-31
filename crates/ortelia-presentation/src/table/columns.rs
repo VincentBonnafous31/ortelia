@@ -1,7 +1,9 @@
 //! The columns of a table view: those of each class of its rows. Two classes share the column of
 //! their properties of the same name, where each row shows the property of its class.
 
-use ortelia_config::{Align, CheckedApp, CheckedColumn, CheckedTable, CheckedWidget, SetId, Shown};
+use ortelia_config::{
+    Align, CheckedApp, CheckedColumn, CheckedTable, CheckedWidget, ColumnShown, SetId, Shown,
+};
 use ortelia_model::metamodel::{AttrType, ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Feature;
@@ -14,18 +16,21 @@ use crate::fold::fold;
 use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
 use crate::labels::{LabelLookup, with_unit};
 use crate::object_icon::CellIcons;
+use crate::object_label::ObjectLabels;
 use crate::sections::ClassSections;
+use crate::session::ColumnName;
 use crate::shown::link_text;
 use crate::sort_key::SortKey;
+use crate::tree::ancestors;
 
 /// A column of a table.
 #[derive(Debug, Clone)]
 pub struct Column {
-    /// The property of its first class: names the column in the sort.
-    pub(super) shown: Shown,
+    /// What it shows for its first class: names the column in the sort.
+    pub(super) shown: ColumnShown,
     header: String,
     /// The class that gives its label: that of the list, or its first class if the class of the
-    /// list lacks the property.
+    /// list lacks the property; the class of the container for a column that shows one.
     label_class: ClassId,
     cell_layout: CellLayout,
     pub(super) width: f32,
@@ -56,17 +61,29 @@ pub(super) struct Declared {
 /// What a column shows for the rows of a class.
 #[derive(Debug, Clone)]
 pub(super) struct Source {
+    /// The class whose property is read: that of the rows, or of their container.
     class: ClassId,
-    pub(super) shown: Shown,
-    /// The type of the attribute; `None` for a reference, shown as a text.
+    shown: ColumnShown,
+    /// The labels of the containers, for a column that shows them.
+    labels: Option<ObjectLabels>,
+    /// The type of the attribute; `None` for a reference or a label, shown as a text.
     pub(super) attr_type: Option<AttrType>,
     pub(super) format: ValueFormat,
     /// `true`: its cells show their icon only.
     pub(super) hide_value: bool,
 }
 
+/// What a source reads for a row.
+pub(super) enum Held<'s> {
+    /// The value of an attribute, absent or not.
+    Value(Value<'s>),
+    /// The identifiers of the targets of a reference, or a label: not empty.
+    Text(String),
+}
+
 impl Column {
-    /// The label of the attribute, followed by its unit between parentheses.
+    /// The label of the attribute, followed by its unit between parentheses; after that of its
+    /// class if it is one of a container.
     pub fn header(&self) -> &str {
         &self.header
     }
@@ -113,7 +130,11 @@ impl Column {
     ) {
         let conventions = Conventions::of(lookup.lang());
         for source in &mut self.sources {
-            if let Shown::Attribute(attr) = source.shown {
+            if let ColumnShown::Container { class, shown: None } = source.shown {
+                let classes = model.concrete_classes_of(class).map(|c| c.id()).collect();
+                source.labels = set.map(|set| ObjectLabels::new(app, model, set, classes, lookup));
+            }
+            if let Some(Shown::Attribute(attr)) = source.shown.property() {
                 source.format.literals = lookup.literals(model.attribute(attr).attr_type());
                 let feature = set.and_then(|set| {
                     app.feature_of(model, set, source.class, Feature::Attribute(attr))
@@ -122,23 +143,52 @@ impl Column {
             }
             source.format.conventions = conventions;
         }
-        let unit = |source: &Source| source.shown.feature().unit(model);
+        let unit = |source: &Source| source.shown.property()?.feature().unit(model);
         let first = unit(&self.sources[0]);
         let is_shared = self.sources.iter().all(|source| unit(source) == first);
-        self.header = with_unit(
-            lookup.shown(self.label_class, self.shown),
-            first.filter(|_| is_shared),
-        );
+        let label = (self.shown.property()).map(|shown| {
+            let label = lookup.shown(self.label_class, shown);
+            with_unit(label, first.filter(|_| is_shared))
+        });
+        let class = (self.shown.container()).map(|class| lookup.class_label(class));
+        self.header = match (class, label) {
+            (Some(class), Some(label)) => conventions.of_class(&class, &label),
+            (class, label) => class.or(label).unwrap_or_default(),
+        };
+    }
+
+    /// `true` if it shows the labels of the containers, which depend on the language.
+    pub(super) fn shows_labels(&self) -> bool {
+        self.shown.property().is_none()
     }
 }
 
 impl Source {
+    /// What it reads for the row of `obj`; `None` without a container of its class, or for an empty
+    /// text. Inlined: called for every row by the sort and the filters.
+    #[inline]
+    pub(super) fn held<'s>(&self, store: &'s Store, obj: ObjectId) -> Option<Held<'s>> {
+        let read = match self.shown.container() {
+            None => obj,
+            // The nearest one.
+            Some(class) => ancestors(store, obj)
+                .skip(1)
+                .find(|&above| store.model().is_subclass_of(store.class_of(above), class))?,
+        };
+        let text = match self.shown.property() {
+            Some(Shown::Attribute(attr)) => return Some(Held::Value(store.get(read, attr))),
+            Some(Shown::Link(reference)) => link_text(store, read, reference)?,
+            None => self.labels.as_ref()?.text(store, read),
+        };
+        (!text.is_empty()).then_some(Held::Text(text))
+    }
+
     /// `true` if it can hold text for the filter: not check boxes.
     pub(super) fn filterable(&self) -> bool {
         self.attr_type != Some(AttrType::Boolean)
     }
 
-    /// `true` if it is sorted by a text: that of a reference is the identifiers of its targets.
+    /// `true` if it is sorted by a text.
     pub(super) fn is_text(&self) -> bool {
         matches!(self.attr_type, None | Some(AttrType::String))
     }
@@ -147,33 +197,31 @@ impl Source {
     /// text absent, or a value of another type.
     pub(super) fn folded_text(&self, store: &Store, obj: ObjectId) -> Option<Box<str>> {
         let folded = |text: &str| fold(text).into_boxed_str();
-        match self.shown {
-            Shown::Attribute(attr) => match store.get(obj, attr) {
-                Value::Str(text) => Some(folded(text)),
-                _ => None,
-            },
-            // The identifiers of its targets.
-            Shown::Link(reference) => link_text(store, obj, reference).map(|text| folded(&text)),
+        match self.held(store, obj)? {
+            Held::Value(Value::Str(text)) => Some(folded(text)),
+            Held::Value(_) => None,
+            Held::Text(text) => Some(folded(&text)),
         }
     }
 
     /// What `obj` gives to the sort without [`Source::folded_text`].
     pub(super) fn sort_key<'s>(&self, store: &'s Store, obj: ObjectId) -> SortKey<'s> {
-        match (self.shown, self.attr_type) {
-            (Shown::Attribute(attr), Some(attr_type)) => {
-                SortKey::of(store.get(obj, attr), attr_type)
-            }
+        // A text without folded text is absent: not read again.
+        let Some(attr_type) = self.attr_type else {
+            return SortKey::Absent;
+        };
+        match self.held(store, obj) {
+            Some(Held::Value(value)) => SortKey::of(value, attr_type),
             _ => SortKey::Absent,
         }
     }
 
     /// The cell of `obj`, formatted now.
     pub(super) fn cell(&self, store: &Store, obj: ObjectId) -> Cell {
-        match self.shown {
-            Shown::Attribute(attr) => self.format.cell(store.get(obj, attr)),
-            Shown::Link(reference) => {
-                link_text(store, obj, reference).map_or(Cell::Empty, Cell::Text)
-            }
+        match self.held(store, obj) {
+            None => Cell::Empty,
+            Some(Held::Value(value)) => self.format.cell(value),
+            Some(Held::Text(text)) => Cell::Text(text),
         }
     }
 }
@@ -205,10 +253,10 @@ pub(super) fn columns_of(
     }
     if choice {
         // A column declared stays as it is, for the classes that declare it.
-        let declared: Vec<&str> = shared.iter().map(|&(name, _)| name).collect();
+        let declared: Vec<ColumnKey> = shared.iter().map(|&(key, _)| key).collect();
         for &class in &classes {
             for shown in Shown::all_of(model, class) {
-                if !declared.contains(&shown.name(model)) {
+                if !declared.contains(&column_key(shown.into(), model)) {
                     let mut spec = CheckedColumn::with_defaults(shown);
                     spec.hidden = true;
                     share(&mut shared, model, class, spec);
@@ -223,29 +271,48 @@ pub(super) fn columns_of(
     let sorts = (set.into_iter())
         .flat_map(|set| app.list_tables(model, set, list_class))
         .map(|table| &table.sort);
-    // By name: one column for the properties of a name.
+    // One column for the properties of a name.
     let sort = first_sort(sorts, |shown| {
-        let name = shown.name(model);
-        let column = columns.iter().find(|c| c.shown.name(model) == name)?;
+        let key = column_key(shown, model);
+        let column = (columns.iter()).find(|c| column_key(c.shown, model) == key)?;
         Some(column.shown)
     });
     (columns, sort)
 }
 
-/// The classes that share a column, by the name of their property, and what each one declares.
-type SharedColumn<'m> = (&'m str, Vec<(ClassId, CheckedColumn)>);
+/// What tells a column from the others: the class of the container that it shows, if it does, and
+/// the name of the property.
+type ColumnKey<'m> = (Option<ClassId>, Option<&'m str>);
 
-/// Adds the column `spec` of `class` to that of the same name, or after the others.
+fn column_key(shown: ColumnShown, model: &Model) -> ColumnKey<'_> {
+    let property = shown.property();
+    (shown.container(), property.map(|shown| shown.name(model)))
+}
+
+/// What names the column of `shown` in the session state, by names as in the presentation: the
+/// class of its container and the property, empty for a label.
+pub(super) fn session_name(shown: ColumnShown, model: &Model) -> ColumnName {
+    let (class, property) = column_key(shown, model);
+    ColumnName {
+        of: class.map(|class| model.class_name(class).into_owned()),
+        path: property.unwrap_or_default().to_owned(),
+    }
+}
+
+/// The classes that share a column, and what each one declares.
+type SharedColumn<'m> = (ColumnKey<'m>, Vec<(ClassId, CheckedColumn)>);
+
+/// Adds the column `spec` of `class` to that of the same key, or after the others.
 fn share<'m>(
     shared: &mut Vec<SharedColumn<'m>>,
     model: &'m Model,
     class: ClassId,
     spec: CheckedColumn,
 ) {
-    let name = spec.shown.name(model);
-    match shared.iter_mut().find(|(other, _)| *other == name) {
+    let key = column_key(spec.shown, model);
+    match shared.iter_mut().find(|(other, _)| *other == key) {
         Some((_, specs)) => specs.push((class, spec)),
-        None => shared.push((name, vec![(class, spec)])),
+        None => shared.push((key, vec![(class, spec)])),
     }
 }
 
@@ -257,7 +324,7 @@ fn deduced_columns(model: &Model, class: ClassId) -> Vec<CheckedColumn> {
         .collect()
 }
 
-/// The column of the properties `specs` of the same name, one per class, at least one, at `place`
+/// The column of the properties `specs` of the same key, one per class, at least one, at `place`
 /// among the others.
 fn column(
     app: &CheckedApp,
@@ -284,15 +351,19 @@ fn column(
     let mut sources = Vec::with_capacity(specs.len());
     for (class, spec) in specs {
         places[class.index()] = Some(sources.len());
-        let attribute = spec.shown.attribute();
+        // The class of the rows, or of their container.
+        let class = spec.shown.container().unwrap_or(class);
+        let property = spec.shown.property();
+        let attribute = property.and_then(Shown::attribute);
         let attr_type = attribute.map(|attr| model.attribute(attr).attr_type());
         // A text, as the form of the class shows it.
         let form = (set.filter(|_| attr_type == Some(AttrType::String)))
             .and_then(|set| app.form_of(model, set, class));
-        let field = form.and_then(|form| form.field_of(spec.shown));
+        let field = form.and_then(|form| form.field_of(property?));
         sources.push(Source {
             class,
             shown: spec.shown,
+            labels: None,
             attr_type,
             format: ValueFormat {
                 conventions: Conventions::English,
@@ -306,15 +377,15 @@ fn column(
         });
     }
     let shown = sources[0].shown;
-    let owner = match shown {
+    let owner = shown.own().map(|shown| match shown {
         Shown::Attribute(attr) => attr.owner(),
         Shown::Link(reference) => reference.owner(),
+    });
+    let label_class = match owner {
+        Some(owner) if model.is_subclass_of(list_class, owner) => list_class,
+        _ => sources[0].class,
     };
-    let label_class = match model.is_subclass_of(list_class, owner) {
-        true => list_class,
-        false => sources[0].class,
-    };
-    // A reference has the alignment and the width of a text.
+    // A reference or a label has the alignment and the width of a text.
     let like = sources[0].attr_type.unwrap_or(AttrType::String);
     let hides_value = sources.iter().all(|source| source.hide_value);
     let cell_layout = CellLayout::new(align, default_align(like), icons.is_some(), hides_value);

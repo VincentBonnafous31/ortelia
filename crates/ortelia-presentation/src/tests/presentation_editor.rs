@@ -122,7 +122,7 @@ fn presentation_of_a_class() {
     );
     assert_eq!(
         columns_of(editor, "columns").first().map(String::as_str),
-        Some("Chemin")
+        Some("Conteneur")
     );
     show_tab(editor, FORM, "Tri");
     assert_eq!(content(editor, "sort").label(), Some("Tri"));

@@ -30,6 +30,17 @@ pub(crate) enum PathError {
     },
 }
 
+/// What a path may cross before its last reference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Crossing {
+    /// Single references to a concrete class: the application creates the missing objects.
+    Creatable,
+    /// Single references: one object at most is reached.
+    Single,
+    /// Any containment reference: the objects reached are gathered.
+    Lists,
+}
+
 /// The segments of a path `/r1/…/rn`: `/annuaire/personnes` gives `annuaire` and `personnes`; an
 /// empty segment (`//`, or a trailing `/`) is refused.
 pub(crate) fn path_segments(path: &str) -> Result<Vec<&str>, PathError> {
@@ -41,16 +52,15 @@ pub(crate) fn path_segments(path: &str) -> Result<Vec<&str>, PathError> {
     Ok(segments)
 }
 
-/// Follows a path `/r1/…/rn` of containment references from the class of the root: all the
-/// references but the last must be single. With `abstract_allowed` false, a reference whose
-/// type is abstract cannot be traversed either. Gives the references.
+/// Follows a path `/r1/…/rn` of containment references from the class of the root, all the
+/// references but the last being of those that `crossing` accepts. Gives the references.
 pub(crate) fn follow(
     model: &Model,
     root: ClassId,
     path: &str,
-    abstract_allowed: bool,
+    crossing: Crossing,
 ) -> Result<Vec<RefId>, PathError> {
-    follow_segments(model, root, &path_segments(path)?, abstract_allowed)
+    follow_segments(model, root, &path_segments(path)?, crossing)
 }
 
 /// [`follow`], for the segments of a path.
@@ -58,7 +68,7 @@ pub(crate) fn follow_segments(
     model: &Model,
     root: ClassId,
     segments: &[&str],
-    abstract_allowed: bool,
+    crossing: Crossing,
 ) -> Result<Vec<RefId>, PathError> {
     let mut class = root;
     let mut refs = Vec::new();
@@ -81,14 +91,14 @@ pub(crate) fn follow_segments(
         if i + 1 == segments.len() {
             break;
         }
-        if reference.is_many() {
+        if reference.is_many() && crossing != Crossing::Lists {
             return Err(PathError::ListTraversed {
                 segment: segment.to_owned(),
                 class: class_name,
             });
         }
         class = reference.target();
-        if !abstract_allowed && model.class(class).is_abstract() {
+        if crossing == Crossing::Creatable && model.class(class).is_abstract() {
             return Err(PathError::AbstractTraversed {
                 segment: segment.to_owned(),
                 class: model.class(class).name().to_owned(),
@@ -113,7 +123,7 @@ pub(crate) fn resolve_target(
     }
     // An intermediate object is created by the application when it opens, if no source
     // provides it: there must be one at most, of a known class.
-    let refs = follow(model, root, target, false).map_err(|error| {
+    let refs = follow(model, root, target, Crossing::Creatable).map_err(|error| {
         let id = id.to_owned();
         match error {
             PathError::Invalid => ConfigError::InvalidTarget {
@@ -155,6 +165,32 @@ pub(crate) fn holder_of(data: &[RefId], model: &Model, start: Option<ClassId>) -
         [.., holder, _] => Some(model.reference(*holder).target()),
         _ => start,
     }
+}
+
+/// `true` if the path `data` of a list crosses another one: it gathers the lists of several objects.
+pub(crate) fn crosses_list(data: &[RefId], model: &Model) -> bool {
+    let mut crossed = data.iter().rev().skip(1);
+    crossed.any(|&reference| model.reference(reference).is_many())
+}
+
+/// `true` if an object of `container`, or of one of its sub classes, can contain one of `class`,
+/// directly or not.
+pub(crate) fn can_contain(model: &Model, container: ClassId, class: ClassId) -> bool {
+    // The classes whose objects can contain one of `class`, level after level.
+    let mut reached = vec![class];
+    let mut next = 0;
+    while let Some(&contained) = reached.get(next) {
+        next += 1;
+        for holder in model.containers_of(contained) {
+            if model.is_subclass_of(holder.id(), container) {
+                return true;
+            }
+            if !reached.contains(&holder.id()) {
+                reached.push(holder.id());
+            }
+        }
+    }
+    false
 }
 
 /// Finds the class named `name` in the key `key` of an object of `app.json`, by the rule of qualified names (see

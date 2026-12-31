@@ -397,6 +397,24 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: column `{path}` is not an attribute of `{class}`"
             ),
+            ConfigError::EmptyColumn { class } => write!(
+                f,
+                "presentation of `{class}`: a column of its table has neither `path` nor `of`"
+            ),
+            ConfigError::UnknownColumnClass { class, of } => write!(
+                f,
+                "presentation of `{class}`: the class `{of}` of a column is not in the model"
+            ),
+            ConfigError::ColumnClassNotContainer { class, of } => write!(
+                f,
+                "presentation of `{class}`: a column shows the `{of}` that contains the row, but \
+                 no `{of}` can contain a `{class}`"
+            ),
+            ConfigError::UnknownContainerColumn { class, of, path } => write!(
+                f,
+                "presentation of `{class}`: column `{of}.{path}`: `{path}` is not an attribute of \
+                 `{of}`"
+            ),
             ConfigError::DuplicateColumn { class, path } => {
                 write!(
                     f,

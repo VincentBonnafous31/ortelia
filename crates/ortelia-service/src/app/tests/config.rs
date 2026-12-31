@@ -223,8 +223,8 @@ fn design_application_as_data() {
     let context = on_the_design().open_cleanly();
     let store = context.document().store();
     let app = application(&context);
-    assert_eq!(children(store, app, "presentationSets").len(), 6);
-    assert_eq!(children(store, app, "choosers").len(), 16);
+    assert_eq!(children(store, app, "presentationSets").len(), 7);
+    assert_eq!(children(store, app, "choosers").len(), 17);
 }
 
 /// Scenario "Canal inconnu": the name is kept, and reported by the validation.
@@ -360,7 +360,7 @@ fn renamed_class_and_attribute() {
     }
     assert!(elements.iter().all(|e| !e.starts_with("Personne")));
     let table = person.expect("Individu").table.as_ref().expect("table");
-    assert_eq!(table.columns[0].path, "nom");
+    assert_eq!(table.columns[0].path.as_deref(), Some("nom"));
 }
 
 /// Scenario "Fichier de configuration disparu" (`configuration-editor`): the error names it.

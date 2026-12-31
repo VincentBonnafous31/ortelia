@@ -25,11 +25,17 @@ fn state(order: SortOrder) -> SessionFile {
                 columns: vec![ColumnSession {
                     hidden: None,
                     filter: None,
-                    path: "nom".to_owned(),
+                    name: ColumnName {
+                        of: None,
+                        path: "nom".to_owned(),
+                    },
                     width: Some(180.0),
                 }],
                 sort: Some(vec![SortSession {
-                    path: "nom".to_owned(),
+                    name: ColumnName {
+                        of: None,
+                        path: "nom".to_owned(),
+                    },
                     order,
                 }]),
                 filter: "dup".to_owned(),

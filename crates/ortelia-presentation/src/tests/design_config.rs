@@ -274,6 +274,7 @@ fn form_of_a_table() {
     let section = person.expect("Personne").table.as_ref().expect("table");
     let headers = |names: &[&str]| names.iter().map(|&n| n.to_owned()).collect::<Vec<_>>();
     let columns = headers(&[
+        "Conteneur",
         "Chemin",
         "Largeur",
         "Alignement",
@@ -286,7 +287,7 @@ fn form_of_a_table() {
     let filters = headers(&["Nom", "Libellé", "Actif à l'ouverture"]);
     assert_eq!(tables(&state), [(filters, 0)]);
     show_tab(&mut state, FORM, "Tri");
-    let sort = headers(&["Chemin", "Ordre"]);
+    let sort = headers(&["Conteneur", "Chemin", "Ordre"]);
     assert_eq!(tables(&state), [(sort, section.sort.len())]);
 }
 

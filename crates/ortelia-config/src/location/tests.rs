@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.63", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.64", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -222,8 +222,6 @@ fn cases() -> Vec<Case> {
          &["window.content.children[0].widget.data config-invalid-data"]),
         (vec![("/window/content/children/0/widget/data", json!("/x"))],
          &["window.content.children[0].widget.data config-unknown-data-segment"]),
-        (vec![("/window/content/children/0/widget/data", json!("/annuaire/personnes/adresse"))],
-         &["window.content.children[0].widget.data config-data-list-traversed"]),
         (vec![("/window/content/children/0/widget/data", json!("/annuaire"))],
          &["window.content.children[0].widget.data config-data-not-list"]),
         (vec![("/window/content/children/0/widget/document", json!("x"))],
@@ -257,6 +255,8 @@ fn cases() -> Vec<Case> {
          &["window.content.children[1].widget.contextMenu[0].action config-tree-action-hidden"]),
         (vec![("/window/content/children/1/widget/data", json!("/annuaire/personnes"))],
          &["window.content.children[1].widget.data config-tree-data-list"]),
+        (vec![("/window/content/children/1/widget/data", json!("/annuaire/personnes/adresse"))],
+         &["window.content.children[1].widget.data config-data-list-traversed"]),
         (vec![("/window/content/children/1/widget/expandLevels", json!(99))],
          &["window.content.children[1].widget.expandLevels config-expand-levels"]),
         (vec![("/window/content/children/1/widget/followSelection", json!(true))],
@@ -286,6 +286,14 @@ fn cases() -> Vec<Case> {
          &["presentations.items[1].table.columns[1].path config-unknown-column"]),
         (vec![("/presentations/items/1/table/columns/1/path", json!("nom"))],
          &["presentations.items[1].table.columns[1].path config-duplicate-column"]),
+        (vec![("/presentations/items/1/table/columns/-", json!({}))],
+         &["presentations.items[1].table.columns[2].path config-empty-column"]),
+        (vec![("/presentations/items/1/table/columns/-", json!({ "of": "X" }))],
+         &["presentations.items[1].table.columns[2].of config-unknown-column-class"]),
+        (vec![("/presentations/items/1/table/columns/-", json!({ "of": "Cercle" }))],
+         &["presentations.items[1].table.columns[2].of config-column-class-not-container"]),
+        (vec![("/presentations/items/1/table/columns/-", json!({ "of": "Annuaire", "path": "x" }))],
+         &["presentations.items[1].table.columns[2].path config-unknown-container-column"]),
         (vec![("/presentations/items/1/table/columns/1/width", json!(1))],
          &["presentations.items[1].table.columns[1].width config-column-width"]),
         (vec![("/presentations/items/1/table/columns/1/format", json!("x"))],

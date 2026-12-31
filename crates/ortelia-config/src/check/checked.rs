@@ -7,6 +7,7 @@ use ortelia_model::condition::CheckedCondition;
 use ortelia_model::fragment::Shape;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 
+use super::paths::crosses_list;
 use crate::app::{Align, Content, Direction, RowHeight, SortOrder, SourceFormat};
 use crate::features::CheckedFeature;
 use crate::form::CheckedGrid;
@@ -14,7 +15,7 @@ use crate::icon::{CheckedColumnIcon, CheckedIconSection, IconId};
 use crate::pattern::DatePattern;
 use crate::sets::SetId;
 use crate::shortcut::Shortcut;
-use crate::shown::Shown;
+use crate::shown::{ColumnShown, Shown};
 use crate::style::CheckedStyleSection;
 use crate::template::CheckedTemplate;
 
@@ -266,16 +267,27 @@ pub struct CheckedTable {
     pub options: TableOptions,
     /// Each name once, one active at most.
     pub prepared_filters: Vec<CheckedPreparedFilter>,
-    /// Each attribute once. Empty: those of a class without this section.
+    /// Each property once. Empty: those of a class without this section.
     pub columns: Vec<CheckedColumn>,
     /// The initial sort: columns of the table, or attributes of the class if it has none, each once.
-    pub sort: Vec<(Shown, SortOrder)>,
+    pub sort: Vec<(ColumnShown, SortOrder)>,
 }
 
 impl CheckedTable {
     /// Its columns; `None` if it declares none: those of a class without this section.
     pub fn declared_columns(&self) -> Option<&[CheckedColumn]> {
         (!self.columns.is_empty()).then_some(&self.columns)
+    }
+
+    /// Its columns in a form, each with its property: those shown of the object of the row, for
+    /// the form shows the one that contains it. `None` without any, as for a class without this
+    /// section.
+    pub fn columns_in_form(&self) -> Option<Vec<(Shown, &CheckedColumn)>> {
+        let shown = self.columns.iter().filter(|column| !column.hidden);
+        let own: Vec<_> = shown
+            .filter_map(|column| Some((column.shown.own()?, column)))
+            .collect();
+        (!own.is_empty()).then_some(own)
     }
 }
 
@@ -347,7 +359,7 @@ impl Default for TableOptions {
 /// A column of a table, checked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedColumn {
-    pub shown: Shown,
+    pub shown: ColumnShown,
     /// In points; `None`: the width of its type.
     pub width: Option<u32>,
     /// `None`: the alignment of its type.
@@ -367,7 +379,7 @@ impl CheckedColumn {
     /// The column of `shown` with the default options.
     pub fn with_defaults(shown: Shown) -> CheckedColumn {
         CheckedColumn {
-            shown,
+            shown: shown.into(),
             width: None,
             align: None,
             format: None,
@@ -511,7 +523,8 @@ pub struct CheckedTableView {
     /// The class of the object received from which `data` starts; `None` for the root of its
     /// document.
     pub from: Option<ClassId>,
-    /// The containment references from there, all single but the last, a list.
+    /// The containment references from there, the last one a list. The objects of the lists crossed
+    /// before give each theirs, gathered.
     pub data: Vec<RefId>,
     /// The class shown: the type of the list, in the model of its document.
     pub class: ClassId,
@@ -523,6 +536,13 @@ pub struct CheckedTableView {
     pub context_menu: Vec<CheckedMenuEntry>,
     /// The set of presentations of its columns and of the texts of its values.
     pub set: SetId,
+}
+
+impl CheckedTableView {
+    /// `true` if it gathers the lists of several objects.
+    pub fn is_gathered(&self, model: &Model) -> bool {
+        crosses_list(&self.data, model)
+    }
 }
 
 impl CheckedWindow {

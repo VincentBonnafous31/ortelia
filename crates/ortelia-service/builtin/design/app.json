@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.63",
+  "formatVersion": "0.64",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -944,6 +944,9 @@
       { "_type_": "ElementLabel", "element": "Column", "texts": [
           { "lang": "fr", "text": "Colonne" },
           { "lang": "en", "text": "Column" } ] },
+      { "_type_": "ElementLabel", "element": "Column.of", "texts": [
+          { "lang": "fr", "text": "Conteneur" },
+          { "lang": "en", "text": "Container" } ] },
       { "_type_": "ElementLabel", "element": "Column.path", "texts": [
           { "lang": "fr", "text": "Chemin" },
           { "lang": "en", "text": "Path" } ] },
@@ -992,6 +995,9 @@
       { "_type_": "ElementLabel", "element": "SortCriterion", "texts": [
           { "lang": "fr", "text": "Critère de tri" },
           { "lang": "en", "text": "Sort criterion" } ] },
+      { "_type_": "ElementLabel", "element": "SortCriterion.of", "texts": [
+          { "lang": "fr", "text": "Conteneur" },
+          { "lang": "en", "text": "Container" } ] },
       { "_type_": "ElementLabel", "element": "SortCriterion.path", "texts": [
           { "lang": "fr", "text": "Chemin" },
           { "lang": "en", "text": "Path" } ] },
@@ -2721,9 +2727,13 @@
     {
       "class": "Column",
       "label": { "text": "libelle-config-column" },
-      "features": [ { "path": "path", "chooser": "propriete-montree" } ],
+      "features": [
+        { "path": "of", "chooser": "classe" },
+        { "path": "path", "chooser": "propriete-montree" }
+      ],
       "form": {
         "elements": [
+          { "_type_": "Field", "path": "of" },
           { "_type_": "Field", "path": "path" },
           { "_type_": "Field", "path": "width" },
           { "_type_": "Field", "path": "align" },
@@ -2758,7 +2768,17 @@
     {
       "class": "SortCriterion",
       "label": { "text": "libelle-config-sort-criterion" },
-      "features": [ { "path": "path", "chooser": "propriete-montree" } ]
+      "features": [
+        { "path": "of", "chooser": "classe" },
+        { "path": "path", "chooser": "propriete-montree" }
+      ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "of" },
+          { "_type_": "Field", "path": "path" },
+          { "_type_": "Field", "path": "order" }
+        ]
+      }
     },
     {
       "class": "Field",
@@ -2880,7 +2900,7 @@
     {
       "class": "ImageChooser",
       "features": [
-        { "path": "target", "chooser": "donnees-table" },
+        { "path": "target", "chooser": "liste" },
         { "path": "file", "chooser": "attribut-direct" }
       ],
       "form": {
@@ -2921,7 +2941,7 @@
       "label": { "text": "libelle-config-creator" },
       "features": [
         { "path": "label", "creator": "nouveau-texte" },
-        { "path": "target", "chooser": "donnees-table" }
+        { "path": "target", "chooser": "liste" }
       ],
       "icon": { "default": "createur" },
       "tree": { "children": [] },
@@ -3237,6 +3257,19 @@
           ] }
         }
       ]
+    },
+    {
+      "name": "choix-liste",
+      "extends": "choix-branche",
+      "presentations": [
+        {
+          "class": "Reference",
+          "tree": { "children": [
+            { "path": "type", "inline": true,
+              "when": { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } } }
+          ] }
+        }
+      ]
     }
   ],
 
@@ -3290,7 +3323,10 @@
     { "_type_": "TreeChooser", "id": "texte", "presentations": "choix-texte", "source": "/application/labels",
       "selectable": [ { "class": "TextLabel" } ], "result": "Path" },
     { "_type_": "TreeChooser", "id": "propriete-montree", "presentations": "choix-propriete-directe",
-      "origins": [ { "class": "Presentation", "path": "class" } ],
+      "origins": [
+        { "class": "Column", "path": "of" }, { "class": "SortCriterion", "path": "of" },
+        { "class": "Presentation", "path": "class" }
+      ],
       "selectable": [
         { "class": "Attribute" },
         { "class": "Reference",
@@ -3310,11 +3346,22 @@
           "when": { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } } }
       ],
       "result": "Path" },
-    { "_type_": "TreeChooser", "id": "donnees-table", "presentations": "choix-branche",
+    { "_type_": "TreeChooser", "id": "donnees-table", "presentations": "choix-liste",
       "origins": [
         { "class": "Table", "path": "from" },
         { "class": "Application", "path": "model.root" }
       ],
+      "selectable": [
+        { "class": "Reference",
+          "when": { "_type_": "And", "conditions": [
+            { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } },
+            { "_type_": "IsSet", "path": "upperBound" },
+            { "_type_": "Compare", "path": "upperBound", "op": "NE", "value": "1" }
+          ] } }
+      ],
+      "result": "DataPath" },
+    { "_type_": "TreeChooser", "id": "liste", "presentations": "choix-branche",
+      "origins": [ { "class": "Application", "path": "model.root" } ],
       "selectable": [
         { "class": "Reference",
           "when": { "_type_": "And", "conditions": [

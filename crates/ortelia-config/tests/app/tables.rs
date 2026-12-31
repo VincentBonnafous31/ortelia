@@ -104,10 +104,93 @@ fn column_of_an_inherited_attribute() {
         .as_ref()
         .expect("table")
         .columns;
-    assert_eq!(
-        columns[0].shown.attribute().expect("attribute").owner(),
-        personne
-    );
+    let attribute = columns[0].shown.own().and_then(Shown::attribute);
+    assert_eq!(attribute.expect("attribute").owner(), personne);
+}
+
+/// The errors of a section `table` of `Intervention`, in the weather network.
+fn intervention_errors(columns: &str, sort: &str) -> Vec<ConfigError> {
+    let app = with_presentations(&format!(
+        r#"[ {{ "class": "Intervention", "table": {{ "columns": {columns}, "sort": {sort} }} }} ]"#
+    ));
+    match app.check(&network_model()) {
+        Ok(_) => Vec::new(),
+        // The application of the test has the data of another model.
+        Err(errors) => (errors.into_iter())
+            .filter(|error| error.to_string().contains("Intervention"))
+            .collect(),
+    }
+}
+
+/// Scenarios "Colonnes de la station", "Conteneur d'un conteneur" and "Tri sur un conteneur".
+#[test]
+fn column_of_a_container() {
+    let columns = r#"[ { "of": "Station" }, { "of": "Station", "path": "nom" },
+        { "of": "Reseau", "path": "nom" }, { "path": "date" } ]"#;
+    let sort = r#"[ { "of": "Station" }, { "path": "date" } ]"#;
+    assert_eq!(intervention_errors(columns, sort), []);
+
+    let sort = r#"[ { "of": "Station", "path": "nom" } ]"#;
+    let without_name = r#"[ { "of": "Station" }, { "path": "date" } ]"#;
+    let errors = intervention_errors(without_name, sort);
+    let (class, path) = ("Intervention".to_owned(), "Station.nom".to_owned());
+    assert_eq!(errors, [ConfigError::UnknownSortColumn { class, path }]);
+    // Without columns, the table has those of the class.
+    let errors = intervention_errors("[]", r#"[ { "of": "Station" } ]"#);
+    let (class, path) = ("Intervention".to_owned(), "Station".to_owned());
+    assert_eq!(errors, [ConfigError::UnknownSortColumn { class, path }]);
+}
+
+/// Scenarios "Classe qui ne contient pas la ligne", "Propriété inconnue du conteneur" and "Colonne
+/// vide"; a class unknown, a column twice and the format of a label.
+#[test]
+fn wrong_columns_of_a_container() {
+    let class = || "Intervention".to_owned();
+    let cases = [
+        (
+            r#"{ "of": "ZoneAlerte", "path": "code" }"#,
+            ConfigError::ColumnClassNotContainer {
+                class: class(),
+                of: "ZoneAlerte".into(),
+            },
+        ),
+        (
+            r#"{ "of": "Stations" }"#,
+            ConfigError::UnknownColumnClass {
+                class: class(),
+                of: "Stations".into(),
+            },
+        ),
+        (
+            r#"{ "of": "Station", "path": "titre" }"#,
+            ConfigError::UnknownContainerColumn {
+                class: class(),
+                of: "Station".into(),
+                path: "titre".into(),
+            },
+        ),
+        ("{}", ConfigError::EmptyColumn { class: class() }),
+        (
+            r#"{ "of": "Reseau" }, { "of": "Reseau" }"#,
+            ConfigError::DuplicateColumn {
+                class: class(),
+                path: "Reseau".into(),
+            },
+        ),
+        (
+            r#"{ "of": "Reseau", "format": "yyyy" }"#,
+            ConfigError::FormatNotDate {
+                class: class(),
+                path: "Reseau".into(),
+            },
+        ),
+    ];
+    for (column, error) in cases {
+        let columns = format!(r#"[ {column}, {{ "path": "date" }} ]"#);
+        assert_eq!(intervention_errors(&columns, "[]"), [error], "{column}");
+    }
+    let errors = intervention_errors("[]", "[ {} ]");
+    assert_eq!(errors, [ConfigError::EmptyColumn { class: class() }]);
 }
 
 /// Scenario "Alignement inconnu".

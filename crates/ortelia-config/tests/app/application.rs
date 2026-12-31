@@ -203,7 +203,7 @@ fn application_of_the_directory() {
         .iter()
         .map(|c| {
             model
-                .attribute(c.shown.attribute().expect("attribute"))
+                .attribute(c.shown.own().and_then(Shown::attribute).expect("attribute"))
                 .name()
         })
         .collect();
@@ -221,7 +221,10 @@ fn application_of_the_directory() {
         ]
     );
     assert!(table.columns[2].format.is_some());
-    let attr = |name| Shown::Attribute(model.class(personne).attribute(name).expect("attribute"));
+    let attr = |name| {
+        let attribute = model.class(personne).attribute(name).expect("attribute");
+        ColumnShown::Own(Shown::Attribute(attribute))
+    };
     assert_eq!(
         table.sort,
         [
@@ -309,7 +312,7 @@ fn unknown_source_format() {
 /// Malformed JSON, and a value of the wrong type.
 #[test]
 fn malformed_file() {
-    let error = AppFile::parse(r#"{ "formatVersion": "0.63", "id": "#).expect_err("truncated");
+    let error = AppFile::parse(r#"{ "formatVersion": "0.64", "id": "#).expect_err("truncated");
     assert!(
         matches!(error, ConfigError::Syntax(JsonError { line: 1, .. })),
         "{error}"
@@ -391,16 +394,16 @@ fn actions_absent_or_in_a_list() {
 /// Scenario "Ancienne version".
 #[test]
 fn old_version() {
-    let error = AppFile::parse(&VALID.replace("\"0.63\"", "\"0.62\"")).expect_err("0.62");
+    let error = AppFile::parse(&VALID.replace("\"0.64\"", "\"0.63\"")).expect_err("0.63");
     assert_eq!(
         error,
         ConfigError::Version {
-            found: "0.62".into()
+            found: "0.63".into()
         }
     );
     let message = error.to_string();
     assert!(
-        message.contains("`0.62`") && message.contains("`0.63`"),
+        message.contains("`0.63`") && message.contains("`0.64`"),
         "{message}"
     );
 }
@@ -409,7 +412,7 @@ fn old_version() {
 /// for its key `$schema`.
 #[test]
 fn file_of_format_0_9_is_refused_for_its_version() {
-    let old = VALID.replace("\"0.63\"", "\"0.9\"").replacen(
+    let old = VALID.replace("\"0.64\"", "\"0.9\"").replacen(
         '{',
         r#"{ "$schema": "../../schemas/app.schema.json","#,
         1,
