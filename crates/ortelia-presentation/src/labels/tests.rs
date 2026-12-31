@@ -5,7 +5,7 @@ use ortelia_config::AppFile;
 use ortelia_model::metamodel::ModelFile;
 
 /// `Employe` inherits from `Personne`.
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p",
         "classes": [
           { "name": "Racine", "references": [
               { "name": "employes", "type": "Employe", "upperBound": -1 } ] },
@@ -37,7 +37,7 @@ fn labels(model: &Model, labels: &[(&str, &str, &str)]) -> Labels {
         .collect();
     let labels = labels.join(", ");
     let text = format!(
-        r#"{{ "formatVersion": "0.65", "id": "a", "name": "A", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "actions": {{}},
+        r#"{{ "formatVersion": "0.66", "id": "a", "name": "A", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "actions": {{}},
                  "labels": {{ "languages": [{{ "code": "fr" }}, {{ "code": "en" }}],
                      "items": [ {labels} ] }},
                  "model": {{ "file": "m.model.json", "root": "Racine" }},
@@ -157,7 +157,7 @@ fn label_with_unit() {
 #[test]
 fn qualified_keys() {
     let _lock = crate::test_support::lock_log_tests();
-    let text = r#"{ "formatVersion": "0.10", "packages": [
+    let text = r#"{ "formatVersion": "0.11", "packages": [
             { "name": "annuaire", "classes": [
                 { "name": "Racine", "references": [
                     { "name": "employes", "type": "rh.Personne", "upperBound": -1 } ] },

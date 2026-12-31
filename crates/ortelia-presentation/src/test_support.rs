@@ -816,7 +816,7 @@ fn add_outline(nodes: &[MenuNode<'_>], indent: &str, lines: &mut Vec<String>) {
                 lines.push(format!("{indent}{label}{shortcut}{check}{}", off(*enabled)));
             }
             MenuNode::Separator => lines.push(format!("{indent}---")),
-            MenuNode::Language {
+            MenuNode::Choice {
                 name,
                 selected,
                 enabled,
@@ -833,7 +833,7 @@ fn add_outline(nodes: &[MenuNode<'_>], indent: &str, lines: &mut Vec<String>) {
 pub fn entry<'a, 'n>(nodes: &'n [MenuNode<'a>], label: &str) -> Option<&'n MenuNode<'a>> {
     nodes.iter().find_map(|node| match node {
         MenuNode::Item { label: l, .. } if *l == label => Some(node),
-        MenuNode::Language { name, .. } if name == label => Some(node),
+        MenuNode::Choice { name, .. } if name == label => Some(node),
         MenuNode::Menu {
             label: l, entries, ..
         } => {
@@ -850,7 +850,7 @@ pub fn entry<'a, 'n>(nodes: &'n [MenuNode<'a>], label: &str) -> Option<&'n MenuN
 /// The intent of the entry `label` of `nodes`, submenus included.
 pub fn entry_intent(nodes: &[MenuNode<'_>], label: &str) -> Intent {
     match entry(nodes, label) {
-        Some(MenuNode::Item { intent, .. } | MenuNode::Language { intent, .. }) => intent.clone(),
+        Some(MenuNode::Item { intent, .. } | MenuNode::Choice { intent, .. }) => intent.clone(),
         other => panic!("no entry {label}: {other:?}"),
     }
 }

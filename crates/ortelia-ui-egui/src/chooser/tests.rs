@@ -276,7 +276,7 @@ fn click_on_a_row() {
     harness.run();
     assert_eq!(
         chooser_intents(&mut harness),
-        [ChooserIntent::Click { row: 2 }]
+        [ChooserIntent::Click { row: 3 }]
     );
 }
 
@@ -296,8 +296,8 @@ fn double_click_on_a_row() {
     assert_eq!(
         chooser_intents(&mut harness),
         [
-            ChooserIntent::Click { row: 2 },
-            ChooserIntent::DoubleClick { row: 2 }
+            ChooserIntent::Click { row: 3 },
+            ChooserIntent::DoubleClick { row: 3 }
         ]
     );
 }

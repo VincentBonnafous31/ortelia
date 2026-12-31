@@ -1,0 +1,27 @@
+[
+  { "name": "angle", "units": [
+    { "name": "deg", "symbol": "°", "factor": 1, "offset": 0 },
+    { "name": "rad", "symbol": "rad", "factor": 57.29577951308232, "offset": 0 } ] },
+  { "name": "distance", "units": [
+    { "name": "mm", "symbol": "mm", "factor": 0.001, "offset": 0 },
+    { "name": "cm", "symbol": "cm", "factor": 0.01, "offset": 0 },
+    { "name": "m", "symbol": "m", "factor": 1, "offset": 0 },
+    { "name": "km", "symbol": "km", "factor": 1000, "offset": 0 },
+    { "name": "NM", "symbol": "NM", "factor": 1852, "offset": 0 } ] },
+  { "name": "temperature", "units": [
+    { "name": "K", "symbol": "K", "factor": 1, "offset": 0 },
+    { "name": "degC", "symbol": "°C", "factor": 1, "offset": 273.15 },
+    { "name": "degF", "symbol": "°F", "factor": 0.5555555555555556, "offset": 255.3722222222222 } ] },
+  { "name": "duration", "units": [
+    { "name": "ms", "symbol": "ms", "factor": 0.001, "offset": 0 },
+    { "name": "s", "symbol": "s", "factor": 1, "offset": 0 },
+    { "name": "min", "symbol": "min", "factor": 60, "offset": 0 },
+    { "name": "h", "symbol": "h", "factor": 3600, "offset": 0 },
+    { "name": "d", "symbol": "d", "factor": 86400, "offset": 0 } ] },
+  { "name": "area", "units": [
+    { "name": "mm2", "symbol": "mm²", "factor": 0.000001, "offset": 0 },
+    { "name": "cm2", "symbol": "cm²", "factor": 0.0001, "offset": 0 },
+    { "name": "m2", "symbol": "m²", "factor": 1, "offset": 0 },
+    { "name": "ha", "symbol": "ha", "factor": 10000, "offset": 0 },
+    { "name": "km2", "symbol": "km²", "factor": 1000000, "offset": 0 } ] }
+]

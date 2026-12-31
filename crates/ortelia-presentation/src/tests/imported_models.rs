@@ -38,7 +38,7 @@ fn model(imports: &[&str], package: &str, class: &str, features: &str) -> String
         .map(|import| format!(r#"{{ "model": "{import}" }}"#))
         .collect();
     format!(
-        r#"{{ "formatVersion": "0.10", "imports": [ {} ],
+        r#"{{ "formatVersion": "0.11", "imports": [ {} ],
             "packages": [ {{ "name": "{package}",
                 "classes": [ {{ "name": "{class}" {features} }} ] }} ] }}"#,
         imports.join(", ")

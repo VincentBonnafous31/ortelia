@@ -24,6 +24,7 @@ use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validat
 use ortelia_service::app::AppContext;
 
 use crate::configuration::{self, ConfigurationState};
+use crate::format;
 use crate::images::ImageFiles;
 use crate::label_sync;
 use crate::labels::LabelLookup;
@@ -366,7 +367,27 @@ pub(crate) fn message(
         ProblemKind::Constraint {
             message: Some(key), ..
         } => lookup.key(key),
-        _ => catalog.user_text(language, &problem.user_message()),
+        _ => catalog.user_text(language, &user_message(lookup, problem)),
+    }
+}
+
+/// The message of Ortelia for `problem`: a bound is given in the unit shown by `lookup`, as the
+/// value that breaks it, and accepted when it is typed.
+pub(crate) fn user_message(lookup: &LabelLookup<'_>, problem: &Problem) -> UserMessage {
+    let conversion = || lookup.unit(problem.feature?).conversion;
+    let shown = |bound, is_max| Some(format::quoted_bound(conversion()?, bound, is_max));
+    let kind = match problem.kind {
+        ProblemKind::Min { min } => shown(min, false).map(|min| ProblemKind::Min { min }),
+        ProblemKind::Max { max } => shown(max, true).map(|max| ProblemKind::Max { max }),
+        _ => None,
+    };
+    match kind {
+        Some(kind) => Problem {
+            kind,
+            ..problem.clone()
+        }
+        .user_message(),
+        None => problem.user_message(),
     }
 }
 

@@ -13,7 +13,7 @@ use ortelia_model::metamodel::Model;
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
     { "name": "Root",
       "references": [ { "name": "devices", "type": "Device", "upperBound": -1 } ] },
     { "name": "Device",
@@ -31,7 +31,7 @@ fn model() -> Arc<Model> {
 /// An application of root `Root` with the choosers `choosers`, whose descriptions of the
 /// properties of a device are `features`.
 fn app(choosers: Value, features: Value) -> Value {
-    json!({ "formatVersion": "0.65", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {},
+    json!({ "formatVersion": "0.66", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Root" },
         "presentations": { "items": [ { "class": "Device", "features": features } ] },

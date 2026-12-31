@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.10",
+  "formatVersion": "0.11",
   "imports": [ { "model": "ortelia:metamodel" } ],
   "packages": [
     {
@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.65" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.66" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -19,6 +19,7 @@
                 { "name": "labels", "type": "Labels", "lowerBound": 1 },
                 { "name": "icons", "type": "Icons", "lowerBound": 1 },
                 { "name": "styles", "type": "Styles", "lowerBound": 1 },
+                { "name": "units", "type": "Units" },
                 { "name": "model", "type": "ModelSection" },
                 { "name": "sources", "type": "Source", "upperBound": -1 },
                 { "name": "channels", "type": "Channel", "upperBound": -1 },
@@ -84,6 +85,38 @@
               "name": "Styles",
               "references": [
                 { "name": "items", "type": "Style", "upperBound": -1, "ordered": false }
+              ]
+            },
+            {
+              "name": "Units",
+              "references": [
+                { "name": "quantities", "type": "Quantity", "upperBound": -1 },
+                { "name": "shown", "type": "ShownUnit", "upperBound": -1, "ordered": false }
+              ]
+            },
+            {
+              "name": "Quantity",
+              "attributes": [
+                { "name": "name", "type": "String", "lowerBound": 1, "identifier": true }
+              ],
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false },
+                { "name": "units", "type": "Unit", "lowerBound": 1, "upperBound": -1 }
+              ]
+            },
+            {
+              "name": "Unit",
+              "attributes": [
+                { "name": "name", "type": "String", "lowerBound": 1, "identifier": true },
+                { "name": "symbol", "type": "String" },
+                { "name": "factor", "type": "Float", "defaultValue": "1" },
+                { "name": "offset", "type": "Float", "defaultValue": "0" }
+              ]
+            },
+            {
+              "name": "ShownUnit",
+              "attributes": [
+                { "name": "unit", "type": "String", "lowerBound": 1 }
               ]
             },
             {
@@ -787,6 +820,10 @@
               "superClass": "MenuEntry"
             },
             {
+              "name": "UnitMenus",
+              "superClass": "MenuEntry"
+            },
+            {
               "name": "Content",
               "abstract": true,
               "attributes": [
@@ -922,7 +959,7 @@
             },
             {
               "name": "ChooserResult",
-              "literals": [{ "name": "Path" }, { "name": "DataPath" }, { "name": "Objects" }]
+              "literals": [{ "name": "Path" }, { "name": "DataPath" }, { "name": "Identifier" }, { "name": "Objects" }]
             },
             {
               "name": "Direction",

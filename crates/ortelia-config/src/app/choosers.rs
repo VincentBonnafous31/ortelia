@@ -69,7 +69,8 @@ pub struct TreeChooserDef {
     pub selectable: Vec<SelectableDef>,
     /// What the dialog gives back: `Path`, the identifiers of the objects from the source to the
     /// object chosen, joined by points (for an attribute of type text); `DataPath`, the same
-    /// each after a `/`; `Objects`, the object chosen (for a single non-containment reference).
+    /// each after a `/`; `Identifier`, the identifier of the object chosen, alone; `Objects`, the
+    /// object chosen (for a single non-containment reference).
     pub result: ChooserResult,
 }
 
@@ -172,6 +173,8 @@ pub enum ChooserResult {
     /// The same identifiers, each after a `/`: a path of data, `/annuaire/personnes`; `/` for
     /// the source itself.
     DataPath,
+    /// The identifier of the object chosen, alone: for names that are unique in the whole tree.
+    Identifier,
     /// The object chosen.
     Objects,
 }

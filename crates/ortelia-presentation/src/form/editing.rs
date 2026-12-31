@@ -457,13 +457,20 @@ impl FormView {
         }
     }
 
+    /// `true` if `intent` writes the copy into the document.
+    fn applies(&self, intent: &FormIntent) -> bool {
+        match intent {
+            FormIntent::Apply => true,
+            FormIntent::Resolve(Resolution::Apply) => self.pending.is_some(),
+            _ => false,
+        }
+    }
+
     /// The change of the identifier of the object shown that `intent` applies, the text being
     /// typed read first; `None` if it applies nothing, or not that.
     pub(crate) fn renaming(&mut self, intent: &FormIntent, store: &Store) -> Option<Renaming> {
-        match intent {
-            FormIntent::Apply => {}
-            FormIntent::Resolve(Resolution::Apply) if self.pending.is_some() => {}
-            _ => return None,
+        if !self.applies(intent) {
+            return None;
         }
         self.commit(store);
         let object = self.read(store).object()?;
@@ -476,6 +483,26 @@ impl FormView {
             }),
             _ => None,
         }
+    }
+
+    /// The changes of the identifiers of the objects of the contents that Apply writes, once
+    /// [`FormView::renaming`] has read the text being typed.
+    pub(crate) fn content_renamings(&self, intent: &FormIntent, store: &Store) -> Vec<Renaming> {
+        if !self.applies(intent) {
+            return Vec::new();
+        }
+        let renamed = self.changed_drafts().flat_map(|(_, draft)| {
+            let copies = draft.originals().into_iter();
+            copies.filter_map(|(copy, object)| {
+                let name = draft.store().identifier_of(copy)?;
+                let changed = draft.contains(copy) && store.identifier_of(object) != Some(name);
+                changed.then(|| Renaming {
+                    object,
+                    name: name.to_owned(),
+                })
+            })
+        });
+        renamed.collect()
     }
 
     /// Follows a renaming about to be applied in the paths that the working copy holds: the

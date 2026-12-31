@@ -43,6 +43,8 @@ const DESIGN_FILES: &[(&str, &[u8])] = &[
     file!("app.json"),
     file!("editor.model.json"),
     file!("base-types.json"),
+    // The units that the conversions know, for the dialog that chooses one.
+    ("units.json", ortelia_config::BUILTIN_UNITS.as_bytes()),
     file!("icons/attribut.svg"),
     file!("icons/classe.svg"),
     file!("icons/classe-abstraite.svg"),
@@ -66,6 +68,7 @@ const DESIGN_FILES: &[(&str, &[u8])] = &[
     file!("icons/langue.svg"),
     file!("icons/icone.svg"),
     file!("icons/style.svg"),
+    file!("icons/unite.svg"),
     file!("icons/source.svg"),
     file!("icons/canal.svg"),
     file!("icons/action.svg"),

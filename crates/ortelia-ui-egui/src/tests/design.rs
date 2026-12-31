@@ -508,6 +508,47 @@ pub(crate) fn icons_shown(
     (dir, harness)
 }
 
+/// The node of the units, in the window of design of a copy of the directory that declares a
+/// quantity and the units shown at first; the quantity is selected.
+pub(crate) fn units_shown(
+    builder: egui_kittest::HarnessBuilder<OrteliaApp>,
+) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
+    let (dir, mut harness) = in_design_with(builder, |dir| {
+        edited(dir, "app.json", |app| {
+            app["units"] = serde_json::json!({
+                "quantities": [ { "name": "vitesse", "units": [
+                    { "name": "m/s" },
+                    { "name": "kmh", "symbol": "km/h", "factor": 0.277_777_777_777_777_8 },
+                    { "name": "kn", "factor": 0.514_444_444_444_444_4 } ] } ],
+                "shown": [ { "unit": "km" }, { "unit": "kmh" } ] });
+        });
+    });
+    select_in_design(&mut harness.state_mut().state, "Unités");
+    harness.run();
+    let state = &mut harness.state_mut().state;
+    let intent = {
+        let Some(ViewRef::Form(form)) = state.design().and_then(|d| d.view("proprietes")) else {
+            panic!("the form of the units");
+        };
+        let cells = &form.form().expect("a form").cells;
+        // In the first tab.
+        let tab = cells.iter().find_map(|cell| match cell {
+            FormCell::Tabs(tabs) => Some(&tabs.tabs[0].grid),
+            _ => None,
+        });
+        let cells = &tab.expect("tabs").cells;
+        let quantities = cells.iter().find_map(|cell| match cell {
+            FormCell::Content(cell) => Some(cell),
+            _ => None,
+        });
+        let quantities = quantities.expect("the table of the quantities");
+        form.select_intent(quantities, form.table_rows(quantities)[0])
+    };
+    state.dispatch(Intent::Design(Box::new(intent)));
+    harness.run();
+    (dir, harness)
+}
+
 /// Opens the dialog that creates a text, for the label of the action `ajouter-personne`.
 pub(crate) fn show_new_text(harness: &mut Harness<'static, OrteliaApp>) {
     select_in_design(&mut harness.state_mut().state, "Action : ajouter-personne");

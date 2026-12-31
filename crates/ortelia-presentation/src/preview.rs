@@ -52,6 +52,7 @@ use crate::state::{
     DialogKind, OpenedApp, bounded_window_size, chosen_locations, declared_state, source_sessions,
 };
 use crate::texts::{Message, TextLanguage};
+use crate::units::{self, UnitChoices};
 use crate::{AppState, WindowResize, broker, problems};
 
 /// The declarations of the models of an application: two states of the models that declare the
@@ -415,6 +416,7 @@ impl OpenedApp {
     fn into_former(self) -> (AppContext, Former) {
         let former = Former {
             wanted: self.wanted,
+            units: self.units,
             language: self.language,
             icons: self.icons,
             images: self.images,
@@ -428,6 +430,8 @@ impl OpenedApp {
 /// What the views built again take from the former ones.
 struct Former {
     wanted: Initial,
+    /// The units chosen.
+    units: UnitChoices,
     /// The current language.
     language: String,
     icons: Arc<[LoadedIcon]>,
@@ -799,7 +803,9 @@ impl AppState {
             initial = language::initial(languages, None, &[]);
         }
         let language = initial.language.clone();
-        let mut app = OpenedApp::new(context, initial, &self.catalog);
+        let declared = units::declared(context.app());
+        let units = (former.units).follow(&former.declared.units, &declared);
+        let mut app = OpenedApp::new(context, initial, units, &self.catalog);
         app.images = former.images;
         // Even if the configuration does not have it: it may come back.
         app.wanted = former.wanted;
@@ -879,6 +885,9 @@ impl AppState {
             let chosen = repair.chosen_language();
             let languages = &context.app().languages;
             former.wanted = language::initial(languages, chosen, &self.system_languages);
+            former.units = repair.chosen_units();
+            // Nothing was shown: no declaration changed since the choices.
+            former.declared.units = units::declared(context.app());
         }
         // A file that fails now, and did not: said as at the opening.
         let failures = |context: &AppContext| -> Vec<std::path::PathBuf> {

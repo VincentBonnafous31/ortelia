@@ -15,7 +15,7 @@ use crate::test_support::{
 use crate::tests::saving::apply_first_name;
 use crate::{AppState, Intent};
 
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
     { "name": "Reseau", "references": [
         { "name": "stations", "type": "Station", "upperBound": -1 },
         { "name": "zones", "type": "Zone", "upperBound": -1 } ] },
@@ -38,7 +38,7 @@ pub(super) fn open_with(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     };
     let action = |id: &str| json!({ "_type_": "Item", "action": id });
     let by_code = |class: &str| json!({ "class": class, "label": { "path": "code" } });
-    let mut app = json!({ "formatVersion": "0.65", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.66", "id": "r", "name": "R",
         "styles": {}, "icons": { "items": [] }, "channels": [],
         "actions": { "items": [
             { "_type_": "Create", "id": "station", "owner": "Reseau", "reference": "stations", "label": "a" },

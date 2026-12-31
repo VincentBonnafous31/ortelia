@@ -18,7 +18,7 @@ use crate::{AppState, RowHeight, TreeDetail, TreeIntent};
 
 const VIEW: &str = "proprietes";
 
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "items", "type": "Bloc", "upperBound": -1, "ordered": false },
         { "name": "page", "type": "Page" } ] },
@@ -110,7 +110,7 @@ fn application_of(model: &str, edit: impl FnOnce(&mut Value, &mut Value)) -> (Te
             "texts": [ { "lang": "fr", "text": text } ] })
     })
     .collect();
-    let mut app = json!({ "formatVersion": "0.65", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.66", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
@@ -443,6 +443,30 @@ fn first_order_of_the_section() {
     run(&mut state, intent);
     assert_eq!(names(&state), ["un", "deux", "trois"]);
     assert!(!form_modified(&state));
+}
+
+/// Two classes whose units differ in the model, shown in one unit: sorted by the numbers shown.
+#[test]
+fn order_of_two_units_of_the_model() {
+    let model = (MODEL.replace(
+        r#""type": "Int", "lowerBound": 1"#,
+        r#""type": "Int", "unit": "m""#,
+    ))
+    .replace(
+        r#""rang", "type": "Int" }"#,
+        r#""rang", "type": "Int", "unit": "km" }"#,
+    );
+    let (_dir, state) = application_of(&model, |app, data| {
+        app["units"] = json!({ "shown": [ { "unit": "km" } ] });
+        let sort = json!([ { "path": "rang" } ]);
+        presentation(app, "Titre")["table"]["sort"] = sort;
+        data["items"] = json!([
+            { "_type_": "Titre", "nom": "a", "rang": 8000 },
+            { "_type_": "Note", "nom": "b", "rang": 12 },
+            { "_type_": "Titre", "nom": "c", "rang": 1250 },
+            { "_type_": "Note", "nom": "d", "rang": 2 } ]);
+    });
+    assert_eq!(names(&state), ["c", "d", "a", "b"]);
 }
 
 fn form_modified(state: &AppState) -> bool {

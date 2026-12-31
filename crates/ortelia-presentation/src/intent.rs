@@ -71,6 +71,12 @@ pub enum Intent {
     ShowTab { stack: String, tab: String },
     /// The user chose a language: a code of `languages`.
     SetLanguage(String),
+    /// The user chose the unit `unit` to show the values of the quantity `quantity`, both by
+    /// their names; `None`: that of the model.
+    SetUnit {
+        quantity: String,
+        unit: Option<String>,
+    },
     /// Runs the action `action` (its identifier) of the widget of the view `view`: a button of
     /// the toolbar, an entry of the context menu, a shortcut. Nothing over a dialog, nor if the
     /// action does not apply.

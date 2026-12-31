@@ -56,7 +56,7 @@ Si ni une classe concrète de la liste ni aucune de ses classes mères ne décla
 - **THEN** la table a les neuf colonnes déduites du modèle
 
 ### Requirement: Texte des en-têtes
-L'en-tête d'une colonne SHALL être le libellé de son attribut, cherché pour la classe affichée si elle a cet attribut, sinon pour la première classe qui l'a. Si l'attribut déclare une unité, elle SHALL suivre le libellé entre parenthèses ; dans une colonne partagée, seulement si toutes les classes ont la même. L'en-tête d'une colonne lue sur un conteneur SHALL commencer par le libellé de la classe que déclare `of`, suivi de deux-points et de celui de la propriété ; sans `path`, c'est le libellé de la classe seul.
+L'en-tête d'une colonne SHALL être le libellé de son attribut, cherché pour la classe affichée si elle a cet attribut, sinon pour la première classe qui l'a. Si l'attribut a une unité, celle qui est affichée (voir `units`) SHALL suivre le libellé entre parenthèses, par son symbole ; dans une colonne partagée, seulement si toutes les classes ont la même unité affichée. L'en-tête d'une colonne lue sur un conteneur SHALL commencer par le libellé de la classe que déclare `of`, suivi de deux-points et de celui de la propriété ; sans `path`, c'est le libellé de la classe seul.
 
 #### Scenario: En-tête avec unité
 - **WHEN** la colonne `taille`, d'unité `m`, a pour libellé `Taille`
@@ -69,6 +69,10 @@ L'en-tête d'une colonne SHALL être le libellé de son attribut, cherché pour 
 #### Scenario: En-tête d'une colonne de conteneur
 - **WHEN** la table des interventions a les colonnes `{ "of": "Station" }` et `{ "of": "Station", "path": "altitude" }`, d'unité `m`
 - **THEN** leurs en-têtes sont `Station` et `Station : Altitude (m)` ; en anglais, le deux-points n'a pas d'espace devant lui
+
+#### Scenario: Unités différentes affichées dans la même
+- **WHEN** deux sous-classes ont chacune un attribut `portee`, l'un en `m`, l'autre en `km`, qui partagent une colonne, et que les distances s'affichent en `km`
+- **THEN** son en-tête se termine par `(km)`
 
 ### Requirement: Tri initial
 Au démarrage, la table SHALL être triée selon le tri de l'état de session de sa vue, s'il est restauré (voir `session-state`), même vide ; sinon selon le `sort` de la table de la classe affichée, s'il y en a un ; sinon selon celui de la première classe concrète de la liste dont la table en a un ; sinon dans l'ordre de la liste. Un critère sur un attribut sans colonne SHALL être ignoré. Une table qui ne se trie pas (`sortable` faux, ou sans en-tête) MUST NOT reprendre le tri de l'état de session.
@@ -563,7 +567,7 @@ Deux classes d'une même liste SHALL partager la colonne de leurs propriétés d
 - **THEN** la ligne d'une lacune montre son icône seule, que sa valeur nomme pour un lecteur d'écran, et celle d'un relevé montre sa valeur
 
 ### Requirement: Tri d'une colonne partagée
-Une ligne sans valeur dans la colonne triée, parce que sa classe n'a pas la propriété ou qu'elle n'est pas renseignée, SHALL être à la fin, dans les deux sens. Des valeurs de types différents SHALL être groupées par type.
+Une ligne sans valeur dans la colonne triée, parce que sa classe n'a pas la propriété ou qu'elle n'est pas renseignée, SHALL être à la fin, dans les deux sens. Des valeurs de types différents SHALL être groupées par type. Des nombres dont l'unité du modèle diffère d'une classe à l'autre SHALL être comparés dans l'unité affichée, quand il y en a une, entiers et décimaux ensemble ; de même dans la table d'un formulaire.
 
 #### Scenario: Tri sur l'attribut d'une sous-classe
 - **WHEN** on trie la table des mesures par `valeur`, croissant puis décroissant
@@ -576,6 +580,10 @@ Une ligne sans valeur dans la colonne triée, parce que sa classe n'a pas la pro
 #### Scenario: Énumérés différents
 - **WHEN** une colonne partagée montre un énuméré pour une classe et un autre pour la seconde, et qu'on la trie
 - **THEN** les littéraux de chaque énuméré sont ensemble, dans l'ordre de leur déclaration
+
+#### Scenario: Tri de deux unités du modèle
+- **WHEN** une colonne partagée montre 1250 m pour une classe et 12 km pour l'autre, que les distances s'affichent en `km`, et qu'on la trie
+- **THEN** `1,25` est avant `12`
 
 ### Requirement: Options d'une table
 Une vue table SHALL avoir les options d'une seule section `table` : celle de la classe affichée, déclarée par elle ou par sa plus proche classe mère, sinon celle de la première classe concrète de la liste qui en a une, dans l'ordre du modèle ; dans le jeu de présentations de la vue. Sans aucune section, elle SHALL avoir les options par défaut : ni filtre, ni nombre d'éléments, ni icône de l'objet, ni filtre par colonne, ni filtre préparé, ni colonnes au choix ; un en-tête, un tri, des colonnes que l'on élargit et déplace, des réglages gardés, des lignes de hauteur normale et un fond alterné. La table du document des problèmes SHALL avoir un filtre, le nombre d'éléments et un en-tête.
@@ -977,3 +985,10 @@ Une colonne qui déclare `of` SHALL montrer, pour chaque ligne, le plus proche c
 #### Scenario: Même nom de propriété
 - **WHEN** la table a les colonnes `{ "of": "Station", "path": "code" }` et `code`, un attribut de la classe des lignes
 - **THEN** elle a deux colonnes, triées et filtrées chacune pour elle
+
+### Requirement: Bornes d'une colonne à plusieurs unités
+Les bornes du filtre d'une colonne partagée dont l'unité du modèle diffère d'une classe à l'autre SHALL valoir, pour toutes ses lignes, dans l'unité affichée, quand il y en a une.
+
+#### Scenario: Bornes de deux unités du modèle
+- **WHEN** une colonne partagée montre `1,25`, stocké en mètres, et `12`, stocké en kilomètres, et que l'on saisit la borne basse `5`
+- **THEN** seule la ligne de `12` est gardée

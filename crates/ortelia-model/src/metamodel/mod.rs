@@ -217,7 +217,7 @@ impl Attribute {
         self.required
     }
 
-    /// The unit of the values (`m`, `kg`…), if the model declares one.
+    /// The unit of the values (`m`, `degC`…): that of the attribute, or of its data type.
     pub fn unit(&self) -> Option<&str> {
         self.unit.as_deref()
     }
@@ -788,7 +788,7 @@ pub enum NameError {
 }
 
 /// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.10";
+pub const MODEL_FORMAT_VERSION: &str = "0.11";
 
 /// `true` if `packages` or a package nested in them is named like the package reserved to the
 /// metamodel built into Ortelia.

@@ -33,9 +33,25 @@ pub(super) struct Own {
     pub(super) references: Vec<Option<RefId>>,
 }
 
-/// A type name resolved: how its values are stored, and the facets of its data type, if it is
-/// one that declares facets.
-type ResolvedType = (AttrType, Option<Arc<Facets>>);
+/// A type name resolved: how its values are stored, and what its data type gives, if it is one.
+#[derive(Clone)]
+pub(super) struct ResolvedType {
+    pub(super) attr_type: AttrType,
+    /// `None` if the data type declares no facet.
+    pub(super) facets: Option<Arc<Facets>>,
+    pub(super) unit: Option<String>,
+}
+
+impl ResolvedType {
+    /// A base type or an enum.
+    fn plain(attr_type: AttrType) -> ResolvedType {
+        ResolvedType {
+            attr_type,
+            facets: None,
+            unit: None,
+        }
+    }
+}
 
 /// A type name looked up.
 enum Resolution {
@@ -53,8 +69,8 @@ enum Resolution {
 pub(super) struct Context<'d, 'f> {
     pub(super) decls: &'d Declarations<'f>,
     pub(super) names: &'d Names<'d, 'f>,
-    /// Indexed like the data types: the base type of each one and its facets, resolved in
-    /// pass 1, shared by the attributes of that type; `None` for a faulty one.
+    /// Indexed like the data types: the base type of each one, its facets and its unit, resolved
+    /// in pass 1, for the attributes of that type; `None` for a faulty one.
     pub(super) data_types: &'d [Option<ResolvedType>],
 }
 
@@ -154,7 +170,7 @@ impl Context<'_, '_> {
                     None
                 }
             };
-            let Some((attr_type, facets)) = resolved.filter(|_| keep) else {
+            let Some(resolved) = resolved.filter(|_| keep) else {
                 continue;
             };
             let Ok(position_in_layout) = u16::try_from(attributes.len()) else {
@@ -181,11 +197,11 @@ impl Context<'_, '_> {
             attributes.push(Attribute {
                 name: attr.name.clone(),
                 id: attr_id,
-                attr_type,
+                attr_type: resolved.attr_type,
                 required,
-                unit: attr.unit.clone(),
+                unit: attr.unit.clone().or(resolved.unit),
                 identifier,
-                facets,
+                facets: resolved.facets,
             });
             own.attributes[position] = Some(attr_id);
         }
@@ -273,7 +289,7 @@ impl Context<'_, '_> {
         )
     }
 
-    /// Looks up a type name: the way its values are stored, with the facets of its data type.
+    /// Looks up a type name: the way its values are stored, with what its data type gives.
     /// `name` is written in `file`, whose scope it is looked up in.
     fn resolve_type(&self, file: usize, name: &str) -> Resolution {
         match self.names.type_entry(file, name) {
@@ -282,8 +298,10 @@ impl Context<'_, '_> {
             Lookup::Ambiguous(candidates) => {
                 Resolution::Ambiguous(self.decls.type_names(&candidates))
             }
-            Lookup::One(TypeEntry::Base(base)) => Resolution::Type((base, None)),
-            Lookup::One(TypeEntry::Enum(id)) => Resolution::Type((AttrType::Enum(id), None)),
+            Lookup::One(TypeEntry::Base(base)) => Resolution::Type(ResolvedType::plain(base)),
+            Lookup::One(TypeEntry::Enum(id)) => {
+                Resolution::Type(ResolvedType::plain(AttrType::Enum(id)))
+            }
             Lookup::One(TypeEntry::Data(index)) => match &self.data_types[index] {
                 Some(resolved) => Resolution::Type(resolved.clone()),
                 None => Resolution::Faulty,

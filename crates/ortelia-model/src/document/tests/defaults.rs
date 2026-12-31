@@ -5,7 +5,7 @@ use super::*;
 /// A model whose `Personne` declares default values for `contact` and `enfants`, and has the
 /// subclass `Employe`; a `Racine` contains them in `personnes`.
 fn defaults_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
         { "name": "Personne", "attributes": [
@@ -121,7 +121,7 @@ fn reset_a_list() {
 /// A model whose root holds a single `Personne` with default values, and a single abstract
 /// `Chose`.
 fn reset_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "attributes": [
             { "name": "titre", "type": "String", "defaultValue": "Sans titre" } ],
           "references": [

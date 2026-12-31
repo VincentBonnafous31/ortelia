@@ -29,6 +29,7 @@ use crate::location::{Errors, Located, Warnings};
 use crate::sets;
 use crate::sets::{CheckedSet, SetId, SetNames};
 use crate::style::{CheckedStyleSection, StyleTable};
+use crate::units::{UnitCatalog, check_units};
 use actions::{ActionScope, check_actions, check_window_shortcuts};
 use presentations::{
     FormToolbars, Looks, check_content_toolbars, check_content_trees, check_creator_forms,
@@ -63,6 +64,8 @@ pub struct CheckedApp {
     pub labels: Labels,
     /// The icons, in the order of `icons.items`; an [`IconId`](crate::IconId) is an index here.
     pub icons: Vec<IconDef>,
+    /// The quantities and their units: those of Ortelia, then those of the application.
+    pub units: UnitCatalog,
     /// The class of the root object; `None` without model, or for a model without root: the
     /// application has no data, no source, and no view that shows data.
     pub root: Option<ClassId>,
@@ -443,6 +446,8 @@ impl AppFile {
         cited.extend(self.actions.items.iter().filter_map(ActionDef::label));
         cited.extend(self.sources.iter().filter_map(SourceDef::label));
         cited.extend(self.creators.iter().map(|c| c.label.as_str()));
+        let quantities = self.units.iter().flat_map(|units| &units.quantities);
+        cited.extend(quantities.filter_map(|quantity| quantity.label.as_deref()));
         // The labels of the menus: of the menu bar, and of the toolbars and context menus.
         cited.extend(MenuEntryDef::label_keys(&self.window.menu));
         for (_, view) in self.views() {
@@ -487,6 +492,7 @@ impl AppFile {
         });
 
         let (sources, model_imports) = check_sources(&self.sources, model, root, errors);
+        let units = check_units(self.units.as_ref(), errors);
         let mut looks = Looks {
             icons: IconTable::new(&self.icons.items, errors),
             styles: StyleTable::new(&self.styles.items, errors),
@@ -564,6 +570,7 @@ impl AppFile {
             languages,
             labels,
             icons: looks.icons.into_icons(),
+            units,
             root,
             sources,
             model_imports,

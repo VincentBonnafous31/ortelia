@@ -27,7 +27,7 @@ use ortelia_model::builder::{Builder, DataPath, PathSegment};
 use ortelia_model::document::{Document, Target};
 use ortelia_model::elements::ElementNames;
 use ortelia_model::fragment::Shape;
-use ortelia_model::message::{ToUserMessage, UserMessage};
+use ortelia_model::message::UserMessage;
 use ortelia_model::metamodel::builtin::problems_model;
 use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
@@ -36,6 +36,7 @@ use ortelia_model::validation::{Problem, ProblemKind, Severity};
 use crate::labels::LabelLookup;
 use crate::object_label::ObjectLabels;
 use crate::texts::{Catalog, Message, TextLanguage};
+use crate::units::{UnitChoices, UnitsInForce};
 use crate::validation::{self, ValidationState};
 
 /// The names of the model of the problems, resolved once.
@@ -123,6 +124,8 @@ pub(crate) struct Sources<'a> {
     pub validation: &'a ValidationState,
     /// The current language, a code of `languages`.
     pub language: &'a str,
+    /// The units chosen, in which the bounds are given.
+    pub units: &'a UnitChoices,
     pub catalog: &'a Catalog,
     pub text_language: TextLanguage,
 }
@@ -142,7 +145,7 @@ pub(crate) struct ProblemsDocument {
     positions: Vec<u32>,
     /// The number of the validation of the application and the language of the content; `None`
     /// before the first build.
-    built_for: Option<(u64, String)>,
+    built_for: Option<(u64, String, UnitChoices)>,
     /// The number of builds, for the tests.
     #[cfg(test)]
     pub(crate) builds: usize,
@@ -170,11 +173,11 @@ impl ProblemsDocument {
     }
 
     /// `true` if the content is not that of the validation number `validations` in the language
-    /// `language`.
-    pub(crate) fn is_stale(&self, validations: u64, language: &str) -> bool {
-        self.built_for
-            .as_ref()
-            .is_none_or(|(built, lang)| *built != validations || lang != language)
+    /// `language` and the units `units`.
+    pub(crate) fn is_stale(&self, validations: u64, language: &str, units: &UnitChoices) -> bool {
+        (self.built_for.as_ref()).is_none_or(|(built, built_in, built_with)| {
+            *built != validations || built_in != language || built_with != units
+        })
     }
 
     /// The key of the object `obj` of this document: the problem it shows; `None` for another
@@ -257,7 +260,11 @@ impl ProblemsDocument {
             keys,
             objects,
             positions,
-            built_for: Some((sources.validation.validations, sources.language.to_owned())),
+            built_for: Some((
+                sources.validation.validations,
+                sources.language.to_owned(),
+                sources.units.clone(),
+            )),
             #[cfg(test)]
             builds: self.builds + 1,
         }
@@ -275,7 +282,8 @@ fn fragment(
     let app_model = store.model();
     // Quiet: built again at each revision; the keys of the messages of the constraints are
     // checked when the application opens and changes language.
-    let mut lookup = LabelLookup::quiet(&sources.app.labels, app_model, sources.language);
+    let mut lookup = LabelLookup::quiet(&sources.app.labels, app_model, sources.language)
+        .with_units(UnitsInForce::new(sources.app, sources.units));
     // The labels of the faulty objects and of their containers, prepared once per class.
     let mut classes: Vec<ClassId> = keys
         .iter()
@@ -305,7 +313,7 @@ fn fragment(
                 message: Some(_), ..
             } => validation::message(sources.catalog, sources.text_language, &mut lookup, problem),
             _ => messages
-                .entry(problem.user_message())
+                .entry(validation::user_message(&lookup, problem))
                 .or_insert_with_key(|message| {
                     sources.catalog.user_text(sources.text_language, message)
                 })

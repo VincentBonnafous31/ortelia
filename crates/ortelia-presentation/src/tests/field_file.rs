@@ -182,7 +182,7 @@ fn file_of_the_model() {
 
 // --- Another application ---
 
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [ { "name": "site", "type": "Site" } ] },
     { "name": "Site",
       "attributes": [ { "name": "plan", "type": "String" } ],
@@ -195,7 +195,7 @@ const DEVICE: At<'static> = At::Row("devices", "Device", 0);
 /// An application of a site and of its devices, in `donnees/site.json`, each with the path of a
 /// document of any extension; its form shows the site. `edit` changes its `app.json`.
 fn site(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
-    let mut app = json!({ "formatVersion": "0.65", "id": "site", "name": "Site", "icons": {}, "styles": {},
+    let mut app = json!({ "formatVersion": "0.66", "id": "site", "name": "Site", "icons": {}, "styles": {},
         "actions": {}, "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "site.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "site", "format": "json",

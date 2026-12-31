@@ -18,6 +18,7 @@ fn properties_of_a_data_type() {
         chooser_tests::children_of(&state, 0),
         [
             "name",
+            "unit",
             "pattern",
             "min",
             "max",

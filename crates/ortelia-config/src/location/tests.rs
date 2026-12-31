@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::AppFile;
 
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [
     { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "annuaire", "type": "Annuaire" },
@@ -47,7 +47,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.65", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.66", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -243,7 +243,7 @@ fn cases() -> Vec<Case> {
             "label": "titre", "entries": [] }))],
          &["window.content.children[0].widget.toolbar[1].entries config-empty-menu"]),
         (vec![("/window/content/children/0/widget/toolbar/-", json!({ "_type_": "Languages" }))],
-         &["window.content.children[0].widget.toolbar[1] config-languages-outside-menu"]),
+         &["window.content.children[0].widget.toolbar[1] config-entry-outside-menu"]),
         (vec![("/actions/items/-", json!({ "_type_": "Create", "id": "chef", "label": "titre",
                   "owner": "Annuaire", "reference": "chef" })),
               ("/window/content/children/0/widget/toolbar/-", json!({ "_type_": "Menu",
@@ -376,6 +376,20 @@ fn cases() -> Vec<Case> {
         (vec![("/presentations/items/1/icon/image", json!("age"))],
          &["presentations.items[1].icon.image config-icon-image"]),
         (vec![("/presentations/items/0/icon", json!({}))], &["presentations.items[0].icon config-empty-icon-section"]),
+        // The units.
+        (vec![("/units", json!({
+            "quantities": [
+                { "name": "vitesse", "units": [ { "name": "m" }, { "name": "", "factor": 0 } ] },
+                { "name": "vitesse", "units": [] }
+            ],
+            "shown": [ { "unit": "km" }, { "unit": "m" }, { "unit": "x" } ] }))],
+         &["units.quantities[0].units[0].name config-duplicate-unit",
+           "units.quantities[0].units[1].name config-empty-unit-name",
+           "units.quantities[0].units[1].factor config-unit-factor",
+           "units.quantities[1].name config-duplicate-quantity",
+           "units.quantities[1].units config-empty-quantity",
+           "units.shown[1].unit config-two-shown-units",
+           "units.shown[2].unit config-unknown-unit"]),
         // The styles.
         (vec![("/styles/items", json!([ { "name": "s", "color": "red" }, { "name": "s" }, { "name": "" } ])),
               ("/presentations/items/1/style", json!({ "default": "s" }))],
@@ -487,7 +501,7 @@ fn cases() -> Vec<Case> {
         (vec![("/presentations/items/0/form", toolbar(json!([ { "_type_": "Menu", "label": "titre", "entries": [] } ])))],
          &["presentations.items[0].form.elements[0].widget.toolbar[0].entries config-content-toolbar-empty-menu"]),
         (vec![("/presentations/items/0/form", toolbar(json!([ { "_type_": "Languages" } ])))],
-         &["presentations.items[0].form.elements[0].widget.toolbar[0] config-content-toolbar-languages"]),
+         &["presentations.items[0].form.elements[0].widget.toolbar[0] config-content-toolbar-entry"]),
         // No concrete class: no columns.
         (vec![("/presentations/items/0/form", json!({ "elements": [
                   widget("formes", json!({ "_type_": "ContentTable" })) ] }))],

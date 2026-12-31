@@ -14,7 +14,7 @@ use crate::{AppState, FormIntent, Intent};
 
 const VIEW: &str = "fiche";
 
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
     { "name": "Network", "references": [
         { "name": "stations", "type": "Station", "upperBound": -1 } ] },
     { "name": "Station", "attributes": [
@@ -43,7 +43,7 @@ fn application_of(open_rows: bool, send: bool, class: Option<&str>) -> (TempDir,
     }
     let label = |path: &str| json!({ "path": path });
     let children = |path: &str| json!({ "children": [ { "path": path } ] });
-    let app = json!({ "formatVersion": "0.65", "id": "t", "name": "T", "icons": {}, "styles": {},
+    let app = json!({ "formatVersion": "0.66", "id": "t", "name": "T", "icons": {}, "styles": {},
         "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Network" },

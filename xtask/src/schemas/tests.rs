@@ -96,7 +96,10 @@ fn one_name_per_kind() {
 
     let mut entries = Vec::new();
     kinds(&app["definitions"]["MenuEntryDef"], &mut entries);
-    assert_eq!(entries, ["Menu", "Item", "MenuSeparator", "Languages"]);
+    assert_eq!(
+        entries,
+        ["Menu", "Item", "MenuSeparator", "Languages", "UnitMenus"]
+    );
 }
 
 /// Scenario "Langues et libellés".
@@ -142,6 +145,7 @@ fn keys_of_the_app_schema() {
             "labels",
             "icons",
             "styles",
+            "units",
             "model",
             "sources",
             "channels",
@@ -841,7 +845,7 @@ fn choosers_in_the_schema() {
         .iter()
         .map(|variant| &variant["const"])
         .collect();
-    assert_eq!(results, ["Path", "DataPath", "Objects"]);
+    assert_eq!(results, ["Path", "DataPath", "Identifier", "Objects"]);
     let selectable = &definitions["SelectableDef"];
     assert_eq!(keys(selectable), ["class", "when"]);
     assert_eq!(selectable["required"], serde_json::json!(["class"]));

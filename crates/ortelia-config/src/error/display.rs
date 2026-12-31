@@ -542,6 +542,30 @@ impl fmt::Display for ConfigError {
                 "style `{style}`: `{code}` is not a colour: `#` then six hexadecimal digits is \
                  expected"
             ),
+            ConfigError::EmptyUnitName => {
+                write!(f, "units: a quantity or a unit has an empty name")
+            }
+            ConfigError::DuplicateQuantity { quantity } => {
+                write!(f, "units: the quantity `{quantity}` is declared twice")
+            }
+            ConfigError::EmptyQuantity { quantity } => {
+                write!(f, "units: the quantity `{quantity}` has no unit")
+            }
+            ConfigError::DuplicateUnit { unit } => {
+                write!(f, "units: another unit already has the name `{unit}`")
+            }
+            ConfigError::UnitFactor { unit } => {
+                write!(f, "unit `{unit}`: `factor` must be strictly positive")
+            }
+            ConfigError::UnknownUnit { unit } => {
+                write!(f, "units: `shown` cites the unknown unit `{unit}`")
+            }
+            ConfigError::TwoShownUnits { quantity } => {
+                write!(
+                    f,
+                    "units: `shown` has two units of the quantity `{quantity}`"
+                )
+            }
             ConfigError::UnknownStyle {
                 class,
                 location,
@@ -727,8 +751,8 @@ impl fmt::Display for ConfigError {
                     ToolbarFault::EmptyMenu { label } => {
                         write!(f, "the menu `{label}` has no entry")
                     }
-                    ToolbarFault::LanguagesOutsideMenu => {
-                        f.write_str("an entry `Languages` must be in a menu")
+                    ToolbarFault::EntryOutsideMenu { entry } => {
+                        write!(f, "an entry `{entry}` must be in a menu")
                     }
                 }
             }
@@ -971,9 +995,9 @@ impl fmt::Display for ConfigError {
             ConfigError::EmptyMenu { view, label } => {
                 write!(f, "view `{view}`: the menu `{label}` has no entry")
             }
-            ConfigError::LanguagesOutsideMenu { view } => write!(
+            ConfigError::EntryOutsideMenu { view, entry } => write!(
                 f,
-                "view `{view}`: an entry `Languages` must be placed in a menu"
+                "view `{view}`: an entry `{entry}` must be placed in a menu"
             ),
             ConfigError::MenuBarUnknownAction { action } => {
                 write!(f, "menu bar: no action `{action}` in `actions`")

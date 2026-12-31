@@ -162,6 +162,12 @@ pub enum Message<'a> {
     MenuFile,
     MenuView,
     MenuLanguage,
+    /// The menu of a quantity: its label, for those of Ortelia, else its name.
+    QuantityName {
+        name: &'a str,
+    },
+    /// The entry of that menu that shows each value in the unit of the model.
+    UnitOfModel,
     /// The entry of the menu and the button that save the data.
     Save,
     DontSave,
@@ -588,6 +594,8 @@ impl Message<'_> {
             Message::UnsavedChanges => "dialog-unsaved-changes",
             Message::UnsavedChangesText => "dialog-unsaved-changes-text",
             Message::MenuLanguage => "menu-language",
+            Message::QuantityName { .. } => "quantity-name",
+            Message::UnitOfModel => "menu-unit-of-model",
             Message::UnappliedChanges => "dialog-unapplied-changes",
             Message::UnappliedChangesText => "dialog-unapplied-changes-text",
             Message::ContentChanged => "dialog-content-changed",
@@ -747,6 +755,7 @@ impl Message<'_> {
                 args.set("feature", feature);
                 args.set("message", message);
             }
+            Message::QuantityName { name } => args.set("name", name),
             Message::ValidationLineObject {
                 severity,
                 object,
@@ -873,6 +882,7 @@ impl Message<'_> {
             | Message::UnsavedChanges
             | Message::UnsavedChangesText
             | Message::MenuLanguage
+            | Message::UnitOfModel
             | Message::UnappliedChanges
             | Message::UnappliedChangesText
             | Message::ContentChanged

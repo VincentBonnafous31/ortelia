@@ -106,7 +106,7 @@ pub(crate) fn draw_entries<'a>(
             MenuNode::Separator => {
                 ui.separator();
             }
-            MenuNode::Language {
+            MenuNode::Choice {
                 name,
                 selected,
                 enabled,

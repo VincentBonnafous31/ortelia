@@ -395,6 +395,20 @@ pub enum ConfigError {
     DuplicateStyle { style: String },
     /// A colour of a style is not `#` followed by six hexadecimal digits.
     InvalidColor { style: String, code: String },
+    /// A quantity or a unit has an empty name.
+    EmptyUnitName,
+    /// Two quantities of the application have the same name.
+    DuplicateQuantity { quantity: String },
+    /// A quantity has no unit.
+    EmptyQuantity { quantity: String },
+    /// A unit has the name of another one, of Ortelia or of the application.
+    DuplicateUnit { unit: String },
+    /// The factor of a unit is not strictly positive.
+    UnitFactor { unit: String },
+    /// `units.shown` cites a unit that neither Ortelia nor the application knows.
+    UnknownUnit { unit: String },
+    /// `units.shown` has two units of the same quantity.
+    TwoShownUnits { quantity: String },
     /// The section `style` of a presentation, or of a column of its table, cites at `location` a
     /// style that `styles` does not declare.
     UnknownStyle {
@@ -633,8 +647,9 @@ pub enum ConfigError {
     DuplicateWidgetAction { view: String, action: String },
     /// A menu of the toolbar or of the context menu of a widget has no entry.
     EmptyMenu { view: String, label: String },
-    /// An entry `Languages` of the toolbar or of the context menu of a widget is not in a menu.
-    LanguagesOutsideMenu { view: String },
+    /// An entry `Languages` or `UnitMenus` of the toolbar or of the context menu of a widget is
+    /// not in a menu.
+    EntryOutsideMenu { view: String, entry: &'static str },
     /// The menu bar names an action not declared in `actions`.
     MenuBarUnknownAction { action: String },
     /// The menu bar names an action twice in the same list of entries.

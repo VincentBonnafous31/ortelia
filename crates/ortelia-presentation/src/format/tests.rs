@@ -9,6 +9,7 @@ fn format(conventions: Conventions, pattern: Option<&str>, with_time: bool) -> V
         literals: Vec::new(),
         texts: Vec::new(),
         is_color: false,
+        conversion: None,
     }
 }
 
@@ -417,4 +418,97 @@ fn conventions_of_languages() {
     assert_eq!(Conventions::of("fra"), Conventions::English);
     assert_eq!(Conventions::of("en"), Conventions::English);
     assert_eq!(Conventions::of("de"), Conventions::English);
+}
+
+/// The format of values of the unit `from` shown in `to`, in French.
+fn converted(from: &str, to: &str) -> ValueFormat {
+    let catalog = ortelia_config::UnitCatalog::default();
+    let find = |name: &str| catalog.find(name).expect("a unit of Ortelia");
+    ValueFormat {
+        conversion: catalog.conversion(find(from), find(to)),
+        ..french()
+    }
+}
+
+/// Scenarios "Nombre converti" and "Zéro converti".
+#[test]
+fn converted_numbers() {
+    for (value, from, to, expected) in [
+        (Value::Float(45.0), "deg", "rad", "0,785398"),
+        (Value::Float(1_234_567.8), "m", "cm", "123456780"),
+        (Value::Float(273.15), "K", "degC", "0"),
+        (Value::Int(1250), "m", "km", "1,25"),
+        (Value::Int(-3), "m", "cm", "-300"),
+        (Value::Float(1.0 / 3.0), "m", "m", "0,3333333333333333"),
+    ] {
+        let format = converted(from, to);
+        assert_eq!(format.text(value, false), expected, "{from} -> {to}");
+        let texts = CsvTexts {
+            booleans: ["x", ""],
+            decimal: '.',
+        };
+        assert_eq!(format.csv_text(value, &texts), expected.replace(',', "."));
+    }
+    let format = converted("m", "km");
+    assert_eq!(format.cell(Value::Unset), Cell::Empty);
+    assert_eq!(format.cell(Value::Str("12")), text("12"));
+}
+
+/// A value described by a text is shown and read by it, whatever the unit.
+#[test]
+fn described_value_not_converted() {
+    let format = ValueFormat {
+        texts: vec![(OwnedValue::Int(0), "niveau de la mer".into())],
+        ..converted("m", "km")
+    };
+    assert_eq!(format.text(Value::Int(0), false), "niveau de la mer");
+    assert_eq!(
+        format.read(AttrType::Int, "Niveau de la mer"),
+        Read::Value(OwnedValue::Int(0))
+    );
+    assert_eq!(format.text(Value::Int(500), false), "0,5");
+}
+
+/// What cannot be read, or held by an integer.
+#[test]
+fn converted_numbers_unreadable() {
+    let format = converted("mm", "km");
+    assert_eq!(format.read(AttrType::Int, "1 km"), Read::Unreadable);
+    assert_eq!(format.read(AttrType::Int, " "), Read::Empty);
+    assert_eq!(
+        format.read(AttrType::Int, "99999999999999999"),
+        Read::Unreadable
+    );
+    assert_eq!(
+        format.read_bound(AttrType::Float, "x", true),
+        Read::Unreadable
+    );
+}
+
+/// A bound as precise as the values shown takes in those shown as it; a shorter one is exact.
+#[test]
+fn converted_bounds() {
+    let read = |format: &ValueFormat, attr_type, text: &str| {
+        [false, true].map(|to| match format.read_bound(attr_type, text, to) {
+            Read::Value(OwnedValue::Float(number)) => number,
+            Read::Value(OwnedValue::Int(number)) => number as f64,
+            read => panic!("{read:?}"),
+        })
+    };
+    let km = converted("m", "km");
+    assert_eq!(read(&km, AttrType::Int, "1,2"), [1200.0, 1200.0]);
+    assert_eq!(read(&km, AttrType::Float, "1,2"), [1200.0, 1200.0]);
+    let [from, to] = read(&km, AttrType::Float, "1,23457");
+    assert!(from < 1234.567 && 1234.567 < to, "{from} {to}");
+    assert!(1234.55 < from && to < 1234.58, "{from} {to}");
+    // Rounded to the integers inside.
+    let cm = converted("cm", "km");
+    assert_eq!(read(&cm, AttrType::Int, "1,23457"), [123_457.0, 123_457.0]);
+    let km = converted("mm", "km");
+    assert_eq!(
+        read(&km, AttrType::Int, "1,23457"),
+        [1_234_566.0, 1_234_574.0]
+    );
+    let [from, to] = read(&converted("km", "m"), AttrType::Float, "123457");
+    assert!(from < 123.456_6 && 123.457_4 < to, "{from} {to}");
 }

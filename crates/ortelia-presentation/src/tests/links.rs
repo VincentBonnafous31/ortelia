@@ -17,7 +17,7 @@ use crate::{
     TreeIntent, ViewRef,
 };
 
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "types", "type": "Type", "upperBound": -1 },
         { "name": "items", "type": "Item", "upperBound": -1 },
@@ -42,7 +42,7 @@ const ITEMS: &str = r#"[
 /// The application: the tree `arbre` from the root, the table `items` and the form `proprietes`
 /// without class, which share the channel `sel`. `edit` changes `app.json` before it is written.
 fn links_app(edit: impl FnOnce(&mut Value)) -> TempDir {
-    let mut app = json!({ "formatVersion": "0.65", "id": "t", "name": "T", "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let mut app = json!({ "formatVersion": "0.66", "id": "t", "name": "T", "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [
             { "_type_": "File", "id": "types", "format": "json", "file": "types.json", "target": "/types",

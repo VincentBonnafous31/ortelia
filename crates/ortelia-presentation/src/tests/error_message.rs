@@ -183,7 +183,7 @@ fn missing_comma() {
 #[test]
 fn truncated_file() {
     let model = test_file("annuaire/annuaire.model.json");
-    let version = r#""formatVersion": "0.10""#;
+    let version = r#""formatVersion": "0.11""#;
     let cut = model.find(version).expect("version") + version.len();
     let (lines, _) = open_lines(
         &[
@@ -300,8 +300,8 @@ fn invalid_default_value_in_english() {
 #[test]
 fn import_not_found_in_french() {
     let model = test_file("annuaire/annuaire.model.json").replacen(
-        r#""formatVersion": "0.10","#,
-        r#""formatVersion": "0.10", "imports": [ { "model": "formes.model.json" } ],"#,
+        r#""formatVersion": "0.11","#,
+        r#""formatVersion": "0.11", "imports": [ { "model": "formes.model.json" } ],"#,
         1,
     );
     let (lines, path) = open_lines(
@@ -324,10 +324,10 @@ fn import_not_found_in_french() {
 /// A class declared by a model that the file does not import, in English.
 #[test]
 fn not_imported_in_english() {
-    let root = r#"{ "formatVersion": "0.10", "imports": [ { "model": "b.model.json" } ],
+    let root = r#"{ "formatVersion": "0.11", "imports": [ { "model": "b.model.json" } ],
         "packages": [ { "name": "a", "classes": [ { "name": "Racine", "superClass": "Forme" } ] } ] }"#;
-    let b = r#"{ "formatVersion": "0.10", "imports": [ { "model": "c.model.json" } ], "packages": [] }"#;
-    let c = r#"{ "formatVersion": "0.10", "packages": [ { "name": "c", "classes": [ { "name": "Forme" } ] } ] }"#;
+    let b = r#"{ "formatVersion": "0.11", "imports": [ { "model": "c.model.json" } ], "packages": [] }"#;
+    let c = r#"{ "formatVersion": "0.11", "packages": [ { "name": "c", "classes": [ { "name": "Forme" } ] } ] }"#;
     let app = test_file("annuaire/app.json").replace("annuaire.model.json", "a.model.json");
     let (lines, path) = open_lines(
         &[

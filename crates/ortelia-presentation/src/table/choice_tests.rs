@@ -192,7 +192,7 @@ fn columns_offered() {
 /// Scenario "Référence sans contenance proposée".
 #[test]
 fn reference_offered() {
-    let model = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [
             { "name": "tasks", "type": "Task", "upperBound": -1 },
             { "name": "people", "type": "Person", "upperBound": -1 } ] },
@@ -203,7 +203,7 @@ fn reference_offered() {
             { "name": "owners", "type": "Person", "containment": false, "upperBound": -1 } ] },
         { "name": "Person",
           "attributes": [ { "name": "code", "type": "String", "identifier": true } ] } ] } ] }"#;
-    let app = json!({ "formatVersion": "0.65", "id": "t", "name": "T",
+    let app = json!({ "formatVersion": "0.66", "id": "t", "name": "T",
         "styles": {}, "icons": { "items": [] }, "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },
         "model": { "file": "m.model.json", "root": "Root" },

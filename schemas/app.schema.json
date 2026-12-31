@@ -39,6 +39,17 @@
         }
       ]
     },
+    "units": {
+      "description": "The units of the application; without it, those of Ortelia.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/UnitsDef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "model": {
       "description": "The model; without it, the application has no data.",
       "anyOf": [
@@ -342,6 +353,104 @@
       "additionalProperties": false,
       "required": [
         "name"
+      ]
+    },
+    "UnitsDef": {
+      "description": "The units of the application.",
+      "type": "object",
+      "properties": {
+        "quantities": {
+          "description": "The quantities that the application adds to those of Ortelia (`angle`, `distance`,\n`temperature`, `duration` and `area`). One of the same name as one of Ortelia adds its\nunits to it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/QuantityDef"
+          }
+        },
+        "shown": {
+          "description": "The units in which the values are shown until the user chooses others: at most one for\neach quantity. The values of the other quantities are shown in the units of the model.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ShownUnitDef"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "QuantityDef": {
+      "description": "A quantity: what several units measure.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Its name, distinct from those of the other quantities of the application.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The key of its label (in `labels`), the title of its menu. By default, the text of Ortelia\nfor a quantity that it supplies, else the name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "units": {
+          "description": "Its units, in the order of its menu: at least one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/UnitDef"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "units"
+      ]
+    },
+    "UnitDef": {
+      "description": "A unit, and its conversion: value in the unit of reference = value × `factor` + `offset`. The\nunit of reference is the same for all the units of a quantity: the degree, the metre, the\nkelvin, the second and the square metre for the quantities of Ortelia.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Its name, that the attributes of the model cite; distinct from those of all the other\nunits, whatever their quantity.",
+          "type": "string"
+        },
+        "symbol": {
+          "description": "What the user reads (`°C`). By default, the name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "factor": {
+          "description": "Strictly positive.",
+          "type": "number",
+          "format": "double",
+          "default": 1.0
+        },
+        "offset": {
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "ShownUnitDef": {
+      "description": "A unit in which the values of its quantity are shown.",
+      "type": "object",
+      "properties": {
+        "unit": {
+          "description": "The name of a unit, of Ortelia or of the application.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "unit"
       ]
     },
     "ModelSection": {
@@ -2787,6 +2896,20 @@
           "required": [
             "_type_"
           ]
+        },
+        {
+          "description": "One menu per quantity that the attributes of the model use (distance, temperature…), with\nits units, the one shown marked. Only in a menu.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "UnitMenus"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_"
+          ]
         }
       ]
     },
@@ -3213,7 +3336,7 @@
               }
             },
             "result": {
-              "description": "What the dialog gives back: `Path`, the identifiers of the objects from the source to the\nobject chosen, joined by points (for an attribute of type text); `DataPath`, the same\neach after a `/`; `Objects`, the object chosen (for a single non-containment reference).",
+              "description": "What the dialog gives back: `Path`, the identifiers of the objects from the source to the\nobject chosen, joined by points (for an attribute of type text); `DataPath`, the same\neach after a `/`; `Identifier`, the identifier of the object chosen, alone; `Objects`, the\nobject chosen (for a single non-containment reference).",
               "allOf": [
                 {
                   "$ref": "#/definitions/ChooserResult"
@@ -3364,6 +3487,11 @@
           "description": "The same identifiers, each after a `/`: a path of data, `/annuaire/personnes`; `/` for\nthe source itself.",
           "type": "string",
           "const": "DataPath"
+        },
+        {
+          "description": "The identifier of the object chosen, alone: for names that are unique in the whole tree.",
+          "type": "string",
+          "const": "Identifier"
         },
         {
           "description": "The object chosen.",

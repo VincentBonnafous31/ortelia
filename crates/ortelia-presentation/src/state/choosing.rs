@@ -13,6 +13,7 @@ use crate::image_chooser::{ImageChooserIntent, ImageChooserRef, OpenRequest};
 use crate::labels::LabelLookup;
 use crate::layout::ViewContent;
 use crate::sync::Followed;
+use crate::units::UnitsInForce;
 use crate::{chooser, creator, form, image_chooser};
 
 impl AppState {
@@ -126,7 +127,8 @@ impl AppState {
         let document = opened.context.document();
         let model = document.model();
         // Quiet: the missing labels were reported at the opening.
-        let mut lookup = LabelLookup::quiet(&app.labels, model, &opened.language);
+        let mut lookup = LabelLookup::quiet(&app.labels, model, &opened.language)
+            .with_units(UnitsInForce::new(app, &opened.units));
         let mut form = form::FormView::of_creator(app, app.creator(creator), model, &mut lookup);
         if !form.begin(document.store(), parent, document.revision()) {
             return;
@@ -313,8 +315,8 @@ impl AppState {
         let state = app.creator.as_ref()?;
         let form = (state.form.read(app.context.document().store()))
             .texts(&self.catalog, self.text_language)
-            .images(app.images())
-            .validation(&app.validation, &app.context.app().labels, &app.language);
+            .images(app.images());
+        let form = app.validated(form);
         Some(CreatorRef {
             state,
             form,

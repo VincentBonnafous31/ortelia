@@ -29,10 +29,11 @@ use crate::sources::FileRequest;
 use crate::table::{TableRef, TableView};
 use crate::texts::{Catalog, TextLanguage};
 use crate::tree::TreeRef;
+use crate::units::{UnitChoices, UnitMenu, UnitsInForce};
 use crate::validation::ValidationState;
 use crate::{
     UiTexts, actions, broker, chooser, creator, design, form, image_chooser, menu, model_import,
-    preview, problems, sources, sync,
+    preview, problems, sources, sync, units,
 };
 use opening::{check_constraint_messages, check_source_labels};
 
@@ -217,6 +218,10 @@ pub(crate) struct OpenedApp {
     /// the current one, or another that the configuration edited in design mode no longer has,
     /// taken again if it comes back.
     pub(crate) wanted: Initial,
+    /// The units that the user chose.
+    pub(crate) units: UnitChoices,
+    /// The menus of the quantities of the model, with their texts and the units shown.
+    pub(crate) unit_menus: Vec<UnitMenu>,
     /// The keys of the labels missing in the current language, in the order found. Kept as
     /// keys: their warnings are rendered in the language of the texts.
     pub(crate) missing_labels: Vec<String>,
@@ -272,19 +277,28 @@ pub(crate) struct OpenedApp {
 }
 
 impl OpenedApp {
-    /// The views of the application of `context`, in the language `initial`: at its opening,
+    /// The views of the application of `context`, in the language `initial` and the units
+    /// `units`: at its opening,
     /// and when the preview rebuilds it.
-    pub(crate) fn new(context: AppContext, initial: Initial, catalog: &Catalog) -> OpenedApp {
+    pub(crate) fn new(
+        context: AppContext,
+        initial: Initial,
+        units: UnitChoices,
+        catalog: &Catalog,
+    ) -> OpenedApp {
         let app = context.app();
         let model = context.document().model();
         let text_language = TextLanguage::of(&initial.language);
-        let mut lookup = LabelLookup::new(&app.labels, model, &initial.language);
+        let mut lookup = LabelLookup::new(&app.labels, model, &initial.language)
+            .with_units(UnitsInForce::new(app, &units));
         let problem_labels = problems::labels(catalog, text_language, &initial.language);
         let layout = WindowLayout::build(app, model, &mut lookup, &problem_labels);
         let declared = declared_state(app, model, &layout);
         let title = window_title(app, &mut lookup);
         let (actions, menu_bar) = actions::Action::all(app, &mut lookup);
         let menu_labels = menu::menu_labels(app, &mut lookup);
+        let texts = (catalog, text_language);
+        let unit_menus = units::unit_menus(app, &units, model, &mut lookup, texts);
         let chooser_trees = chooser::ChooserTree::all(app, model, &layout, &mut lookup);
         let path_choosers = chooser::PathChoosers::new(app, model);
         let mut creators = creator::entries(app, model, &mut lookup);
@@ -310,6 +324,7 @@ impl OpenedApp {
                 store: context.document().store(),
                 validation: &validation,
                 language: &initial.language,
+                units: &units,
                 catalog,
                 text_language,
             })
@@ -323,6 +338,8 @@ impl OpenedApp {
             declared,
             language: initial.language.clone(),
             wanted: initial,
+            units,
+            unit_menus,
             missing_labels,
             title,
             modified: vec![false; source_count],
@@ -361,6 +378,21 @@ impl OpenedApp {
     /// The images of its objects.
     fn images(&self) -> Images<'_> {
         Images::new(&self.images, &self.context)
+    }
+
+    /// The units in which its values are shown.
+    pub(crate) fn units_in_force(&self) -> UnitsInForce<'_> {
+        UnitsInForce::new(self.context.app(), &self.units)
+    }
+
+    /// `form`, with the problems of its object and their texts.
+    fn validated<'a>(&'a self, form: FormRef<'a>) -> FormRef<'a> {
+        form.validation(
+            &self.validation,
+            &self.context.app().labels,
+            &self.language,
+            self.units_in_force(),
+        )
     }
 
     /// `true` if a form has changes to apply.
@@ -497,15 +529,14 @@ impl AppState {
             }
             ViewContent::Form(form) => {
                 let read_only = shows_read_only(&app.context, form);
-                ViewRef::Form(
-                    form.read(app.context.document().store())
-                        .read_only(read_only)
-                        .creators(&app.creators)
-                        .images(app.images())
-                        .menus(self.node_builder(false))
-                        .texts(&self.catalog, self.text_language)
-                        .validation(&app.validation, &app.context.app().labels, &app.language),
-                )
+                let form = form
+                    .read(app.context.document().store())
+                    .read_only(read_only)
+                    .creators(&app.creators)
+                    .images(app.images())
+                    .menus(self.node_builder(false))
+                    .texts(&self.catalog, self.text_language);
+                ViewRef::Form(app.validated(form))
             }
             ViewContent::Tree(tree) => ViewRef::Tree(
                 tree.read(app.context.document())

@@ -241,13 +241,25 @@ pub(crate) fn dialog(state: &AppState) -> &ChooserState {
         .expect("a dialog open")
 }
 
-/// The identifier of `obj`, or its class name between brackets.
+/// The identifier of `obj`, or the literal that names it, or its class name between brackets.
 fn name_of(state: &AppState, obj: ObjectId) -> String {
     let store = store(state);
-    store.identifier_of(obj).map_or_else(
-        || format!("[{}]", model(state).class(store.class_of(obj)).name()),
-        str::to_owned,
-    )
+    let class = model(state).class(store.class_of(obj));
+    let literal = || {
+        let name = class.attribute("name")?;
+        match (
+            model(state).attribute(name).attr_type(),
+            store.get(obj, name),
+        ) {
+            (
+                ortelia_model::metamodel::AttrType::Enum(names),
+                ortelia_model::value::Value::Enum(index),
+            ) => Some(model(state).enum_type(names).literals()[index as usize].as_str()),
+            _ => None,
+        }
+    };
+    let name = store.identifier_of(obj).or_else(literal);
+    name.map_or_else(|| format!("[{}]", class.name()), str::to_owned)
 }
 
 /// The rows of the dialog: the identifier of their object, indented by two spaces per depth.
@@ -430,7 +442,7 @@ fn class_reached_twice() {
 #[test]
 fn inheritance_cycle() {
     let dir = test_data_copy();
-    let model = json!({ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+    let model = json!({ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
         { "name": "A", "superClass": "B",
           "attributes": [ { "name": "a", "type": "String" } ],
           "constraints": [ { "name": "c", "condition": { "_type_": "Cycle", "path": "x" } } ] },

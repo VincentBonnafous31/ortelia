@@ -320,8 +320,9 @@ fn creations_in_the_configuration() {
     select(&mut state, APPLICATION);
     let entries = menu(&state, APPLICATION);
     let has = |entries: &[String], label: &str| entries.iter().any(|l| l.trim() == label);
-    let entry = "Nouveau jeu de présentations";
-    assert!(has(&entries, entry), "{entry}: {entries:#?}");
+    for entry in ["Nouveau jeu de présentations", "Unités de l'application"] {
+        assert!(has(&entries, entry), "{entry}: {entries:#?}");
+    }
     // The labels, the icons, the styles and the actions are there, and what they hold is added in their form.
     for entry in [
         "Nouvelle icône",

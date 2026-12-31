@@ -6,6 +6,7 @@ use serde::Deserialize;
 use crate::error::ConfigError;
 use crate::icon::IconDef;
 use crate::style::StyleDef;
+use crate::units::UnitsDef;
 mod actions;
 mod choosers;
 pub(super) mod presentations;
@@ -32,7 +33,7 @@ pub use window::{
 };
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.65";
+pub const APP_FORMAT_VERSION: &str = "0.66";
 
 /// A whole `app.json`: the definition of an application.
 //
@@ -54,6 +55,9 @@ pub struct AppFile {
     pub icons: IconsDef,
     /// The styles of the application.
     pub styles: StylesDef,
+    /// The units of the application; without it, those of Ortelia.
+    #[serde(default)]
+    pub units: Option<UnitsDef>,
     /// The model; without it, the application has no data.
     #[serde(default)]
     pub model: Option<ModelSection>,

@@ -146,6 +146,23 @@ fn identifier_facet() {
     ));
 }
 
+/// Requirement "Unité d'un type de donnée".
+#[test]
+fn unit_of_a_data_type() {
+    let model = compile_one(
+        r#"{ "name": "p",
+                "dataTypes": [ { "name": "Temperature", "baseType": "Float", "unit": "degC" } ],
+                "classes": [ { "name": "A", "attributes": [
+                    { "name": "mini", "type": "Temperature" },
+                    { "name": "maxi", "type": "Temperature", "unit": "K" },
+                    { "name": "libre", "type": "Float" } ] } ] }"#,
+    )
+    .expect("compile");
+    let a = model.class(model.class_id("A").expect("A"));
+    let units: Vec<_> = a.attributes().iter().map(Attribute::unit).collect();
+    assert_eq!(units, [Some("degC"), Some("K"), None]);
+}
+
 /// Scenario "Facettes d'un type de donnée".
 #[test]
 fn facets_of_a_data_type() {

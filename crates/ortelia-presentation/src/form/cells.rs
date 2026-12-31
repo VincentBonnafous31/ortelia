@@ -406,7 +406,7 @@ impl Builder<'_, '_> {
     /// The label of a field: the text of its key, or the label of its attribute, then the unit.
     pub(super) fn label(&mut self, field: &CheckedField) -> String {
         let label = self.bare_label(field);
-        with_unit(label, field.shown.feature().unit(self.model))
+        with_unit(label, self.lookup.unit(field.shown.feature()).symbol)
     }
 
     /// The label of a field without its unit.
@@ -456,6 +456,7 @@ impl Builder<'_, '_> {
                 literals: self.lookup.literals(attr_type),
                 texts: self.lookup.value_texts(feature),
                 is_color: kind == FieldKind::ColorField,
+                conversion: self.lookup.unit(Feature::Attribute(attr)).conversion,
             },
             editable: feature.is_none_or(|f| f.editable),
             chooser: feature.and_then(|f| self.chooser(f.chooser)),

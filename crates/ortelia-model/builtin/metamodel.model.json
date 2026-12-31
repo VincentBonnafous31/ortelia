@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.10",
+  "formatVersion": "0.11",
   "packages": [
     {
       "name": "ortelia",
@@ -7,7 +7,7 @@
         {
           "name": "Model",
           "attributes": [
-            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.10" }
+            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.11" }
           ],
           "references": [
             { "name": "imports", "type": "Import", "upperBound": -1 },
@@ -163,6 +163,7 @@
           "name": "DataType",
           "superClass": "Type",
           "attributes": [
+            { "name": "unit", "type": "String" },
             { "name": "pattern", "type": "String" },
             { "name": "min", "type": "Float" },
             { "name": "max", "type": "Float" },

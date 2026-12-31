@@ -18,6 +18,8 @@ use ortelia_config::SortOrder;
 use ortelia_service::fs::{with_suffix, write_atomically};
 use serde::{Deserialize, Serialize};
 
+use crate::units;
+
 /// The version of the format written, and the only one read.
 pub const FORMAT_VERSION: &str = "1";
 /// The longest version of a refused file cited in the log: the file may have been edited by
@@ -51,6 +53,9 @@ pub struct SessionFile {
     /// key, as `containers`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trees: Vec<TreeSession>,
+    /// The units that the user chose, one for each quantity at most. A new and optional key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<UnitSession>,
     /// The window of design, as it was when last closed: its size, and its position when the
     /// system gives it. Never whether the design mode was on. A new and optional key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,6 +84,16 @@ pub struct DesignWindowSession {
 pub struct TreeSession {
     pub view: String,
     pub follow_selection: bool,
+}
+
+/// The unit in which the values of a quantity are shown, both by their names; without unit, that of
+/// the model.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UnitSession {
+    pub quantity: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
 }
 
 /// The location of a source, named by its identifier: an absolute path.
@@ -314,6 +329,7 @@ pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> Se
         views,
         containers,
         trees,
+        units: units::kept(user.units, &before.units, &after.units),
         ..user
     }
 }

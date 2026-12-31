@@ -23,6 +23,7 @@ use crate::language::Initial;
 use crate::session::{self, DesignWindowSession, SessionFile, ViewSession};
 use crate::state::{DialogKind, bounded_window_size, form_session, restore_form};
 use crate::texts::Message;
+use crate::units::UnitChoices;
 use crate::view_config::ViewStates;
 use crate::{AppState, Intent, language};
 
@@ -116,6 +117,13 @@ impl Repair {
     /// The language that the user had chosen.
     pub(crate) fn chosen_language(&self) -> Option<&str> {
         self.saved.as_ref()?.language.as_deref()
+    }
+
+    /// The units that the user had chosen.
+    pub(crate) fn chosen_units(&self) -> UnitChoices {
+        (self.saved.as_ref()).map_or_else(UnitChoices::default, |saved| {
+            UnitChoices::restored(&saved.units)
+        })
     }
 }
 

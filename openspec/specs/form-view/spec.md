@@ -95,7 +95,7 @@ Un groupe, un séparateur et un texte SHALL occuper chacun une cellule de la gri
 - **THEN** le séparateur occupe à lui seul une ligne du formulaire, entre le champ `inscription` et le libellé de `notes`
 
 ### Requirement: Libellé d'un champ
-Le libellé d'un champ SHALL être celui de son attribut, cherché comme l'en-tête d'une colonne (voir `labels`), ou, si le champ déclare la clé d'un texte (`label`), ce texte. Si l'attribut déclare une unité, elle SHALL suivre le libellé entre parenthèses.
+Le libellé d'un champ SHALL être celui de son attribut, cherché comme l'en-tête d'une colonne (voir `labels`), ou, si le champ déclare la clé d'un texte (`label`), ce texte. Si l'attribut a une unité, celle qui est affichée (voir `units`) SHALL suivre le libellé entre parenthèses, par son symbole.
 
 #### Scenario: Libellé avec unité
 - **WHEN** l'attribut `taille`, d'unité `m`, a pour libellé `Taille`
@@ -104,6 +104,10 @@ Le libellé d'un champ SHALL être celui de son attribut, cherché comme l'en-t�
 #### Scenario: Clé déclarée par le champ
 - **WHEN** un champ de `nom` déclare la clé `personne-nom-usage`, de texte français `Nom d'usage`
 - **THEN** le libellé du champ est `Nom d'usage`
+
+#### Scenario: Libellé dans l'unité affichée
+- **WHEN** l'attribut `mini`, d'unité `degC`, a pour libellé `Minimum`
+- **THEN** le libellé de son champ est `Minimum (°C)`, et `Minimum (K)` quand les températures s'affichent en `K`
 
 ### Requirement: Titre d'un groupe et texte fixe
 Le titre d'un groupe et un texte fixe SHALL être le texte de leur clé dans la langue courante, ou `#clé#` s'il n'en a pas. Un groupe sans clé SHALL NOT avoir de titre.

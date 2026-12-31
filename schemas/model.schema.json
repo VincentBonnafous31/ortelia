@@ -153,7 +153,7 @@
           "default": null
         },
         "unit": {
-          "description": "The unit of the values (`m`, `kg`…), shown after the label in the headers of tables.",
+          "description": "The unit of the values (`m`, `degC`…), shown after the label. One that Ortelia or the\napplication knows can be shown in another unit of the same quantity. Without it, that of\nthe data type.",
           "type": [
             "string",
             "null"
@@ -635,6 +635,14 @@
         "baseType": {
           "description": "The name of a base type: `String`, `Int`, `Float`, `Boolean`, `Date` or `DateTime`. Not a\ndata type, nor an enum.",
           "type": "string"
+        },
+        "unit": {
+          "description": "The unit of the attributes of this type which do not declare their own.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         },
         "pattern": {
           "type": [

@@ -273,7 +273,7 @@ fn model_to_create_named_as_a_file() {
 #[test]
 fn application_without_model() {
     let (_dir, folder) = stock();
-    let app = r#"{ "formatVersion": "0.65", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
+    let app = r#"{ "formatVersion": "0.66", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     fs::write(folder.join("app.json"), app).expect("written");
     let mut state = AppState::open(&folder.join("app.json"));
@@ -515,6 +515,25 @@ fn left_without_repair() {
     assert_eq!(state.dialog, Some(DialogKind::OpenFailed));
     assert_eq!(state.open_errors(), errors);
     assert_eq!(read(&dir, "app.json"), app);
+}
+
+/// The unit that the user chose stays, though the application declares another one.
+#[test]
+fn unit_kept_by_a_repair() {
+    let dir = directory_copy();
+    let app = read(&dir, "app.json");
+    let mut app: Json = serde_json::from_str(&app).expect("json");
+    app["units"] = json!({ "shown": [ { "unit": "K" } ] });
+    fs::write(dir.path().join("app.json"), app.to_string()).expect("written");
+    let units = json!([ { "quantity": "temperature", "unit": "degF" } ]);
+    let session = json!({ "formatVersion": "1", "units": units });
+    fs::write(dir.path().join(SESSION), session.to_string()).expect("written");
+    break_model(&dir);
+    let mut state = repair(&dir);
+    configure(&mut state, corrected);
+    state.save_session();
+    let session: Json = serde_json::from_str(&read(&dir, SESSION)).expect("json");
+    assert_eq!(session["units"], units);
 }
 
 /// An application corrected in its files while the window of design is open is shown on leaving.

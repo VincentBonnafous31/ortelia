@@ -256,6 +256,9 @@ pub enum MenuEntryDef {
     MenuSeparator(NoKeys),
     /// One entry per language of `languages`, the current one marked. Only in a menu.
     Languages(NoKeys),
+    /// One menu per quantity that the attributes of the model use (distance, temperature…), with
+    /// its units, the one shown marked. Only in a menu.
+    UnitMenus(NoKeys),
 }
 
 impl MenuEntryDef {

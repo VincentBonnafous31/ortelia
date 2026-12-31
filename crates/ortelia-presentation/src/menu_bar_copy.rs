@@ -96,6 +96,9 @@ impl Copy<'_> {
                 CheckedMenuEntry::Languages => {
                     create(edit, "Languages")?;
                 }
+                CheckedMenuEntry::UnitMenus => {
+                    create(edit, "UnitMenus")?;
+                }
             }
         }
         Ok(())
