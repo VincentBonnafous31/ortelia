@@ -211,9 +211,8 @@ impl ObjectLabels {
         let format_of = |class: ClassId, shown: Shown, lookup: &mut LabelLookup<'_>| match shown {
             Shown::Attribute(attr) => ShownFormat::Attribute {
                 attr,
+                // A label may hold the unit in full: it keeps that of the model.
                 format: ValueFormat {
-                    conventions,
-                    pattern: None,
                     literals: lookup.literals(model.attribute(attr).attr_type()),
                     texts: lookup.value_texts(app.feature_of(
                         model,
@@ -221,11 +220,7 @@ impl ObjectLabels {
                         class,
                         Feature::Attribute(attr),
                     )),
-                    is_color: false,
-                    // A label may hold the unit in full: it keeps that of the model.
-                    conversion: None,
-                    coordinate: None,
-                    decimals: None,
+                    ..ValueFormat::plain(conventions)
                 },
             },
             Shown::Link(reference) => ShownFormat::Link(reference),

@@ -124,6 +124,12 @@ pub enum Message<'a> {
     BoundTo,
     /// Of the menu of the columns of a table.
     ResetColumns,
+    /// The name of a chart: the label of its value, its period, and the number of its values there.
+    ChartName {
+        value: &'a str,
+        period: &'a str,
+        count: usize,
+    },
     /// The status bar: `⚠ 3 avertissements de configuration`.
     WarningCount {
         count: usize,
@@ -408,7 +414,8 @@ pub enum Message<'a> {
     /// The buttons under the palette.
     ColorOther,
     ColorNone,
-    /// The name, for the accessibility, of the empty entry of a list.
+    /// The name, for the accessibility, of the empty entry of a list; a chart without measurement, or
+    /// a gap of a chart.
     NoValue,
     /// The entries of a list of a boolean value (`true`, `false`): the value of a typed comparison
     /// in the editor of models.
@@ -532,6 +539,7 @@ impl Message<'_> {
             Message::BoundFrom => "filter-from",
             Message::BoundTo => "filter-to",
             Message::ResetColumns => "columns-reset",
+            Message::ChartName { .. } => "chart-name",
             Message::WarningCount { .. } => "status-warnings",
             Message::ValidationErrors { .. } => "validation-count-errors",
             Message::ValidationWarnings { .. } => "validation-count-warnings",
@@ -776,6 +784,15 @@ impl Message<'_> {
             Message::ValidationBannerLine { feature, message } => {
                 args.set("feature", feature);
                 args.set("message", message);
+            }
+            Message::ChartName {
+                value,
+                period,
+                count,
+            } => {
+                args.set("value", value);
+                args.set("period", period);
+                args.set("count", count);
             }
             Message::ColorName { id } => {
                 args.set("id", id);

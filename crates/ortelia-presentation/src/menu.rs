@@ -112,7 +112,7 @@ fn widget_menus(app: &CheckedApp) -> Vec<&[CheckedMenuEntry]> {
         match view {
             CheckedView::Table(table) => lists.extend([&table.toolbar[..], &table.context_menu]),
             CheckedView::Tree(tree) => lists.push(&tree.context_menu),
-            CheckedView::Empty { .. } | CheckedView::Form { .. } => {}
+            CheckedView::Empty { .. } | CheckedView::Form { .. } | CheckedView::Chart(_) => {}
         }
     }
     for set in &app.sets {

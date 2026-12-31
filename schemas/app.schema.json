@@ -4075,7 +4075,108 @@
             "_type_",
             "data"
           ]
+        },
+        {
+          "description": "A chart of the objects of a list over time.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "Chart"
+            },
+            "from": {
+              "description": "The name of a class, abstract or not: `data` then starts from the object of this class that\nthe chart receives, and the chart is empty without one. The chart must receive a channel.\nWithout it, `data` starts from the root.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "data": {
+              "description": "The data shown: `/r1/…/rn`, containment references from the root, or from the object\nreceived (`from`), all single but the last one, a list.",
+              "type": "string"
+            },
+            "series": {
+              "description": "What is drawn: one series.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SeriesDef"
+              }
+            },
+            "gaps": {
+              "description": "The objects of the list that tell that there is no value for a while: the line stops there.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/GapDef"
+              }
+            },
+            "receive": {
+              "description": "The channels whose selections the chart receives, sent by other widgets.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "data",
+            "series"
+          ]
         }
+      ]
+    },
+    "SeriesDef": {
+      "description": "A line of a chart: a point for each object of a class that has an instant and a value.",
+      "type": "object",
+      "properties": {
+        "class": {
+          "description": "The name of the class of its objects, abstract or not: that of the list, or a subclass.",
+          "type": "string"
+        },
+        "x": {
+          "description": "The name of the attribute that places a point in time, a `Date` or a `DateTime`.",
+          "type": "string"
+        },
+        "y": {
+          "description": "The name of the attribute of the value, an `Int` or a `Float`. The line stops at an object\nthat has none.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "class",
+        "x",
+        "y"
+      ]
+    },
+    "GapDef": {
+      "description": "The objects that tell a gap in a chart: the line stops at each of them.",
+      "type": "object",
+      "properties": {
+        "class": {
+          "description": "The name of their class, abstract or not: that of the list, or a subclass.",
+          "type": "string"
+        },
+        "start": {
+          "description": "The name of the attribute of the beginning, a `Date` or a `DateTime`.",
+          "type": "string"
+        },
+        "end": {
+          "description": "The name of the attribute of the end, a `Date` or a `DateTime`: a band then shows the gap\nas far as there.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "class",
+        "start"
       ]
     },
     "Direction": {

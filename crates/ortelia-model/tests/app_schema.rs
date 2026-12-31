@@ -57,6 +57,8 @@ const PAIRS: Pairs = Pairs {
         ("OriginDef", "Origin"),
         ("SelectableDef", "Selectable"),
         ("WindowDef", "Window"),
+        ("SeriesDef", "Series"),
+        ("GapDef", "Gap"),
         ("InValueDef", "InValue"),
         ("AmongDef", "Among"),
     ],

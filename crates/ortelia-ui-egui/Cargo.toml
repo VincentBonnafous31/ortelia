@@ -14,6 +14,7 @@ eframe.workspace = true
 egui = { workspace = true, features = ["monochrome_emoji_fonts"] }
 # `svg`: the SVG loader of the icons (resvg), fed with the bytes read by ortelia-service.
 egui_extras = { workspace = true, features = ["svg"] }
+egui_plot.workspace = true
 egui_tiles.workspace = true
 # The file chooser dialog of the system, opened without blocking the window (module
 # `file_dialog`).

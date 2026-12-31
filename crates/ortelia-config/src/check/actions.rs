@@ -290,7 +290,7 @@ pub(super) fn check_widget_actions(
                         );
                     }
                 }
-                CheckedView::Empty { .. } | CheckedView::Form { .. } => {}
+                CheckedView::Empty { .. } | CheckedView::Form { .. } | CheckedView::Chart(_) => {}
             }
         }
     }
@@ -314,7 +314,8 @@ pub(super) fn check_widget_actions(
             table.context_menu = context_menu;
         }
         Some(CheckedView::Tree(tree)) => tree.context_menu = context_menu,
-        Some(CheckedView::Empty { .. } | CheckedView::Form { .. }) | None => {}
+        Some(CheckedView::Empty { .. } | CheckedView::Form { .. } | CheckedView::Chart(_))
+        | None => {}
     }
 }
 

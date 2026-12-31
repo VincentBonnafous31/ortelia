@@ -125,6 +125,26 @@ pub enum ConfigError {
     /// A widget declares `key`, about the selection received, but receives no channel: a button
     /// "Follow selection" would do nothing, and a table would never have data.
     KeyWithoutReceive { view: String, key: String },
+    /// A chart has no series, or several.
+    ChartSeriesCount { view: String, count: usize },
+    /// A series or a gap of a chart names a class whose objects are not in its list, of the class
+    /// `list`.
+    ChartClass {
+        view: String,
+        class: String,
+        list: String,
+    },
+    /// A series or a gap of a chart names an attribute that its class does not have.
+    UnknownChartAttribute {
+        view: String,
+        class: String,
+        attribute: String,
+    },
+    /// An attribute that places the objects of a chart in time is neither a `Date` nor a
+    /// `DateTime`.
+    ChartTime { view: String, attribute: String },
+    /// The attribute of the values of a chart is neither an `Int` nor a `Float`.
+    ChartNumber { view: String, attribute: String },
     /// Two channels have the same identifier.
     DuplicateChannel { channel: String },
     /// The widget of a view names a channel not declared in `channels`.

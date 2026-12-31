@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.69",
+  "formatVersion": "0.70",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -241,6 +241,7 @@
       { "_type_": "TextLabel", "key": "onglet-stations", "texts": [{ "lang": "fr", "text": "Stations" }] },
       { "_type_": "TextLabel", "key": "onglet-alertes", "texts": [{ "lang": "fr", "text": "Alertes" }] },
       { "_type_": "TextLabel", "key": "onglet-mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] },
+      { "_type_": "TextLabel", "key": "onglet-courbe", "texts": [{ "lang": "fr", "text": "Courbe" }] },
       { "_type_": "TextLabel", "key": "onglet-interventions", "texts": [{ "lang": "fr", "text": "Interventions" }] }
     ]
   },
@@ -822,6 +823,19 @@
                             ]
                           }
                         ]
+                      }
+                    },
+                    {
+                      "_type_": "View",
+                      "id": "courbe",
+                      "title": "onglet-courbe",
+                      "widget": {
+                        "_type_": "Chart",
+                        "from": "Capteur",
+                        "data": "/mesures",
+                        "receive": ["selection"],
+                        "series": [{ "class": "Releve", "x": "instant", "y": "valeur" }],
+                        "gaps": [{ "class": "Lacune", "start": "instant", "end": "fin" }]
                       }
                     },
                     {

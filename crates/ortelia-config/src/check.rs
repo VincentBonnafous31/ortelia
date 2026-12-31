@@ -3,6 +3,7 @@
 //! the window, and the labels. Every error is reported, not only the first one.
 
 mod actions;
+mod chart;
 mod checked;
 mod paths;
 mod presentations;
@@ -40,11 +41,12 @@ use window::{check_window, collect_views, tab_titles};
 
 pub(crate) use actions::repeated_shortcuts;
 pub use checked::{
-    CheckedAction, CheckedActionKind, CheckedChannel, CheckedColumn, CheckedContent, CheckedLabel,
-    CheckedMenuEntry, CheckedModelImports, CheckedPreparedFilter, CheckedPresentation,
-    CheckedSource, CheckedSplit, CheckedTabStack, CheckedTable, CheckedTableView, CheckedTitle,
-    CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow, ExportFormat, SourceOp,
-    TableDocument, TableOptions, TargetPath,
+    CheckedAction, CheckedActionKind, CheckedChannel, CheckedChartView, CheckedColumn,
+    CheckedContent, CheckedGap, CheckedLabel, CheckedMenuEntry, CheckedModelImports,
+    CheckedPreparedFilter, CheckedPresentation, CheckedSeries, CheckedSource, CheckedSplit,
+    CheckedTabStack, CheckedTable, CheckedTableView, CheckedTitle, CheckedTreeChild,
+    CheckedTreeView, CheckedView, CheckedWindow, ExportFormat, SourceOp, TableDocument,
+    TableOptions, TargetPath,
 };
 pub(crate) use paths::{
     Crossing, PathError, crosses_list, find_class, follow, follow_segments, path_segments,

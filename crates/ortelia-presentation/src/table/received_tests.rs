@@ -6,7 +6,7 @@ use tempfile::TempDir;
 
 use crate::broker::Event;
 use crate::intent::LinkFate;
-use crate::layout::ViewContent;
+use crate::layout::{ViewContent, WindowLayout};
 use crate::test_support::{
     click, click_with, folder, layout, name_of, open_dir, open_with_session, selected_names,
     send_to_table, table_view, widget_of,
@@ -36,7 +36,7 @@ fn open(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     };
     let by_name = |class: &str| json!({ "class": class, "label": { "path": "nom" } });
     let action = |id: &str| json!([ { "_type_": "Item", "action": id } ]);
-    let mut app = json!({ "formatVersion": "0.69", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.70", "id": "r", "name": "R",
         "styles": {}, "icons": { "items": [] }, "channels": [ { "id": "c" } ],
         "actions": { "items": [
             { "_type_": "Create", "id": "creer", "owner": "Capteur", "reference": "mesures", "label": "a" },
@@ -176,9 +176,8 @@ fn start_object_deleted() {
 }
 
 /// The widget of the view `id`.
-fn widget<'a>(state: &'a mut AppState, id: &str) -> &'a mut TableView {
-    let app = state.app.as_mut().expect("the application");
-    match &mut app.layout.view_mut(id).expect("the view").content {
+fn widget<'a>(layout: &'a mut WindowLayout, id: &str) -> &'a mut TableView {
+    match &mut layout.view_mut(id).expect("the view").content {
         ViewContent::Table(table) => table,
         _ => panic!("no table {id}"),
     }
@@ -194,10 +193,10 @@ fn start_forgotten_without_the_key() {
         *widget_of(app, "autres") = json!({ "_type_": "Table", "data": "/stations" });
     });
     let zone = table_view(&old, "mesures").object(0).expect("a1");
-    let table = widget(&mut state, "autres");
-    table.carry(widget(&mut old, "autres"), &Some);
+    let old = &mut old.app.as_mut().expect("the application").layout;
     let app = state.app.as_mut().expect("the application");
     let store = app.context.document().store();
+    widget(&mut app.layout, "autres").carry(widget(old, "autres"), store, &Some);
     let event = Event::select(vec![zone]);
     assert!(!app.layout.receive("autres", &event, store));
 }

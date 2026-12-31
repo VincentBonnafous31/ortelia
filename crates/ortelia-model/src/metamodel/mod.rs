@@ -122,6 +122,11 @@ impl AttrType {
     pub fn is_number(self) -> bool {
         matches!(self, AttrType::Int | AttrType::Float)
     }
+
+    /// `true` for a date, with a time or not.
+    pub fn is_time(self) -> bool {
+        matches!(self, AttrType::Date | AttrType::DateTime)
+    }
 }
 
 /// The names of the base types, available in every model without declaration.

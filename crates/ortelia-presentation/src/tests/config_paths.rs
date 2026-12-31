@@ -309,7 +309,8 @@ fn every_path_has_a_chooser() {
     for class in model.classes().iter().filter(|c| !c.is_abstract()) {
         for attribute in class.attributes() {
             let path = ["path", "other", "data", "target"].contains(&attribute.name())
-                || (class.name() == "Create" && attribute.name() == "reference");
+                || (class.name() == "Create" && attribute.name() == "reference")
+                || ["Series", "Gap"].contains(&class.name());
             if path && !(choosers.of(class.id()).iter()).any(|(a, _)| *a == attribute.id()) {
                 missing.push(format!("{}.{}", class.name(), attribute.name()));
             }
@@ -832,7 +833,7 @@ fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
             format!(r#""presentations": "{set}","#),
         )
     };
-    let app = r#"{ "formatVersion": "0.69", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = r#"{ "formatVersion": "0.70", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Box" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",
             "target": "/items" } ],

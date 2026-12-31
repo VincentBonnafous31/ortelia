@@ -30,6 +30,14 @@ filter-from = De
 filter-to = À
 columns-reset = Rétablir les colonnes
 
+## Courbe
+
+# For a screen reader: the label of the value, the period shown and the number of values there.
+chart-name = { $value }, { $period }, { $count ->
+    [one] { $count } valeur
+   *[other] { $count } valeurs
+}
+
 ## Form
 
 button-apply = Appliquer
@@ -378,6 +386,7 @@ view-config-kind = Genre
 view-config-table = Table
 view-config-tree = Arbre
 view-config-form = Formulaire
+view-config-chart = Courbe
 view-config-empty = Vide
 view-config-data = Données
 view-config-file = Fichier
@@ -428,6 +437,7 @@ view-config-same-shortcut = Deux actions de cette vue auraient le même raccourc
 # Why a setting is refused.
 view-config-no-root = Choisissez d'abord la classe racine dans la fenêtre de design
 view-config-no-list = Aucune liste n'est accessible depuis la classe racine
+view-config-no-chart = Aucune liste n'a à la fois une date et un nombre à montrer
 view-config-data-gone = Ces données n'existent plus
 view-config-data-not-received = Ces données sont celles de la sélection : partagez celle de cette vue avec une vue qui envoie la sienne
 view-config-file-name-empty = Donnez un nom au fichier
@@ -450,6 +460,7 @@ view-config-lost-follow = suivi de la sélection
 view-config-lost-buttons = boutons et filtre du bandeau
 view-config-lost-class = classe du formulaire
 view-config-lost-banner = bandeau masqué
+view-config-lost-series = séries et lacunes de la courbe
 view-config-lost-actions = Appliquer retirera ces actions, qui ne conviennent plus : { $actions }
 view-config-lost-objects = Appliquer effacera les objets déjà saisis dans ces données, qui ne sont dans aucun fichier
 

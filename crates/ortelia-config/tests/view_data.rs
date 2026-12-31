@@ -5,8 +5,8 @@ mod common;
 
 use common::{check_with, compile, directory_model, test_file};
 use ortelia_config::{
-    CheckedActionKind, CheckedApp, CheckedContent, CheckedView, ExportFormat, FilledBy, SetId,
-    ViewData,
+    ChartProposal, CheckedActionKind, CheckedApp, CheckedContent, CheckedView, ExportFormat,
+    FilledBy, SetId, ViewData,
 };
 use ortelia_model::metamodel::Model;
 use serde_json::{Value, json};
@@ -27,7 +27,7 @@ fn data(model: &Model, app: &CheckedApp, path: &str) -> ViewData {
 /// An application of the model `model`, of root `root`, with the sources and the content given.
 fn app(root: &str, sources: Value, content: Value) -> Value {
     json!({
-        "formatVersion": "0.69", "id": "a", "name": "A",
+        "formatVersion": "0.70", "id": "a", "name": "A",
         "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "model": { "file": "a.model.json", "root": root },
         "sources": sources,
@@ -193,6 +193,109 @@ fn data_of_an_object_received() {
             panic!("a table");
         };
         assert_eq!((table.data, table.class), (data.refs, data.class));
+    }
+}
+
+/// The lists that a chart can draw, with the class and the attributes of its series, then those of
+/// its gap.
+fn charts(model: &Model, root: &str) -> Vec<String> {
+    let mut all = ViewData::all(model, model.class_id(root).expect("the root"));
+    let received = ViewData::of_received(model, &all);
+    all.extend(ViewData::gathered(model, &all));
+    all.extend(received);
+    let class = |id| model.class(id).name();
+    let attribute = |id| model.attribute(id).name();
+    (ViewData::of_charts(model, &all).into_iter())
+        .map(|data| {
+            let from = data.from.map(class).unwrap_or_default();
+            let proposal = ChartProposal::of(model, data.class).expect("a proposal");
+            let series = proposal.series;
+            let gap = proposal.gap.map_or_else(String::new, |gap| {
+                let end = gap.end.map(attribute).unwrap_or_default();
+                format!(" - {}.{}.{end}", class(gap.class), attribute(gap.start))
+            });
+            let series = [
+                attribute(series.x),
+                attribute(series.y),
+                class(series.class),
+            ];
+            format!("{from}{}: {}{gap}", data.path, series.join(" "))
+        })
+        .collect()
+}
+
+/// Scenarios "Réseau de stations météo", "Courbe des mesures" and "Lacunes des mesures": the lists
+/// with an instant and a decimal number first; not the areas of alert, without number, nor the
+/// interventions of all the stations.
+#[test]
+fn data_of_a_chart() {
+    let network = compile(&test_file("reseau-meteo/reseau.model.json"));
+    let found = charts(&network, "Reseau");
+    assert_eq!(
+        found[0],
+        "Capteur/mesures: instant valeur Releve - Lacune.instant.fin"
+    );
+    assert!(
+        !found.iter().any(|list| list.starts_with("/zones")),
+        "{found:?}"
+    );
+    assert!(
+        !found.iter().any(|list| list.contains("/stations/")),
+        "{found:?}"
+    );
+    assert_eq!(
+        charts(&directory_model(), "Racine"),
+        ["/annuaire/personnes: inscription taille Personne"]
+    );
+    assert_eq!(charts(&compile(RECURSIVE), "Dossier"), [""; 0]);
+}
+
+/// The class of a gap is not a super class of the readings, for each of them would be a gap.
+#[test]
+fn gap_apart_from_the_readings() {
+    let model = compile(
+        r#"{ "formatVersion": "0.13", "packages": [ { "name": "r", "classes": [
+            { "name": "Capteur", "references": [
+                { "name": "mesures", "type": "Mesure", "upperBound": -1 } ] },
+            { "name": "Mesure", "abstract": true, "attributes": [
+                { "name": "debut", "type": "DateTime" }, { "name": "fin", "type": "DateTime" } ] },
+            { "name": "Releve", "superClass": "Mesure", "attributes": [
+                { "name": "valeur", "type": "Float" } ] },
+            { "name": "Lacune", "superClass": "Mesure" } ] } ] }"#,
+    );
+    assert_eq!(
+        charts(&model, "Capteur"),
+        ["/mesures: debut valeur Releve - Lacune.debut.fin"]
+    );
+}
+
+/// A chart proposed is accepted by the check.
+#[test]
+fn chart_accepted() {
+    let network = compile(&test_file("reseau-meteo/reseau.model.json"));
+    let all = ViewData::all(&network, network.class_id("Reseau").expect("the root"));
+    let received = ViewData::of_received(&network, &all);
+    for data in ViewData::of_charts(&network, &[all, received].concat()) {
+        let ChartProposal { series, gap } =
+            ChartProposal::of(&network, data.class).expect("a proposal");
+        let class = |id| network.class_name(id);
+        let attribute = |id| network.attribute(id).name();
+        let gaps: Vec<Value> = (gap.iter())
+            .map(|gap| {
+                json!({ "class": class(gap.class), "start": attribute(gap.start),
+                    "end": gap.end.map(attribute) })
+            })
+            .collect();
+        let mut widget = json!({ "_type_": "Chart", "data": data.path, "receive": ["c"],
+            "series": [ { "class": class(series.class), "x": attribute(series.x),
+                "y": attribute(series.y) } ],
+            "gaps": gaps });
+        if let Some(from) = data.from {
+            widget["from"] = json!(class(from));
+        }
+        let mut app = app("Reseau", json!([]), view(widget));
+        app["channels"] = json!([ { "id": "c" } ]);
+        check_with(&app, &network).expect("accepted");
     }
 }
 

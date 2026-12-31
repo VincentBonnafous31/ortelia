@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use ortelia_config::{
-    AppFile, CheckedApp, Content, FilledBy, FormWidget, Shortcut, TableWidget, TreeWidget,
-    ViewData, ViewDef, Widget,
+    AppFile, ChartWidget, CheckedApp, Content, FilledBy, FormWidget, Shortcut, TableWidget,
+    TreeWidget, ViewData, ViewDef, Widget,
 };
 use ortelia_model::document::Edit;
 use ortelia_model::metamodel::{AttrId, BuiltinModel, ClassId, Model, RefId};
@@ -27,8 +27,10 @@ use crate::state::OpenedApp;
 use crate::texts::{Catalog, Message, TextLanguage, ViewText};
 use crate::{AppState, ArrangeIntent, configuration, object_at_path, session};
 use actions::{ActionsPlan, BoxChange, ClassObjects};
+use chart::ChartPlan;
 
 mod actions;
+mod chart;
 
 pub use actions::{ActionBox, ActionKey, ActionLine, ActionPlace};
 
@@ -38,6 +40,7 @@ pub enum ViewKind {
     Table,
     Tree,
     Form,
+    Chart,
     Empty,
 }
 
@@ -47,6 +50,7 @@ impl ViewKind {
             Widget::Table(_) => ViewKind::Table,
             Widget::Tree(_) => ViewKind::Tree,
             Widget::Form(_) => ViewKind::Form,
+            Widget::Chart(_) => ViewKind::Chart,
             Widget::Empty(_) => ViewKind::Empty,
         }
     }
@@ -57,18 +61,24 @@ impl ViewKind {
             ViewKind::Table => "Table",
             ViewKind::Tree => "Tree",
             ViewKind::Form => "Form",
+            ViewKind::Chart => "Chart",
             ViewKind::Empty => "Empty",
         }
     }
 
     fn has_data(self) -> bool {
-        matches!(self, ViewKind::Table | ViewKind::Tree)
+        self.shows_list() || self == ViewKind::Tree
+    }
+
+    /// `true` if its data are a list, from the root or from an object received.
+    fn shows_list(self) -> bool {
+        matches!(self, ViewKind::Table | ViewKind::Chart)
     }
 
     /// `true` if the widget sends its selection. A form has none: it sends the objects opened
     /// from its tables, only if it was asked to.
     fn sends(self) -> bool {
-        self.has_data()
+        matches!(self, ViewKind::Table | ViewKind::Tree)
     }
 }
 
@@ -92,7 +102,7 @@ pub enum SharedWith {
     View(String),
 }
 
-/// The data of a table or of a tree.
+/// The data of a table, of a tree or of a chart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataPath {
     /// The class of the object received from which the path starts; `None` for the root.
@@ -143,7 +153,7 @@ impl ViewButton {
                 ViewButton::Follow,
             ],
             ViewKind::Table => &[ViewButton::Follow],
-            ViewKind::Form | ViewKind::Empty => &[],
+            ViewKind::Form | ViewKind::Chart | ViewKind::Empty => &[],
         }
     }
 
@@ -483,6 +493,8 @@ struct Plan {
     /// Another kind: a new widget.
     kind: Option<ViewKind>,
     data: Option<DataPath>,
+    /// What a chart draws of these data.
+    chart: Option<ChartPlan>,
     id: Option<String>,
     source: Option<NewSource>,
     links: Option<Links>,
@@ -558,12 +570,14 @@ fn is_problems(widget: &Widget) -> bool {
 
 /// The data that the widget declares.
 fn data_of(widget: &Widget, model: &Model) -> Option<DataPath> {
+    // The name that the list of the data gives to the class.
+    let of_list = |from: &Option<String>, data: &str| {
+        let from = (from.as_deref()).and_then(|name| model.class_id(name));
+        Some(DataPath::new(from, data, model))
+    };
     match widget {
-        Widget::Table(table) if table.document.is_none() => {
-            // The name that the list of the data gives to the class.
-            let from = (table.from.as_deref()).and_then(|name| model.class_id(name));
-            Some(DataPath::new(from, &table.data, model))
-        }
+        Widget::Table(table) if table.document.is_none() => of_list(&table.from, &table.data),
+        Widget::Chart(chart) => of_list(&chart.from, &chart.data),
         Widget::Tree(tree) => Some(DataPath::from(tree.data.as_str())),
         _ => None,
     }
@@ -763,7 +777,8 @@ impl Scope<'_> {
             (Some(data), Some(_), None) if data.is_list => self.actions_lost(data),
             _ => Vec::new(),
         };
-        let mut lost = self.lost(new_kind.is_some(), forgets_follow, &lost_actions);
+        let changes = new_kind.is_some() || new_data.is_some();
+        let mut lost = self.lost(new_kind.is_some(), changes, forgets_follow, &lost_actions);
         // The source added begins its branch again.
         if source.is_some() && shown.is_some_and(|data| self.holds_objects(data)) {
             lost.push(self.text(ViewText::LostObjects));
@@ -778,6 +793,9 @@ impl Scope<'_> {
         }
         let plan = Plan {
             kind: new_kind,
+            chart: shown
+                .filter(|_| changes && kind.selected == ViewKind::Chart)
+                .and_then(|data| ChartPlan::new(model, data)),
             data: new_data,
             id: (written_id != self.view.id).then(|| written_id.to_owned()),
             source,
@@ -817,6 +835,8 @@ impl Scope<'_> {
                 Some(self.text(ViewText::NoRoot))
             } else if kind == ViewKind::Table && !all.iter().any(is_from_root) {
                 Some(self.text(ViewText::NoList))
+            } else if kind == ViewKind::Chart && self.offered(kind, all).is_empty() {
+                Some(self.text(ViewText::NoChart))
             } else {
                 None
             }
@@ -825,6 +845,7 @@ impl Scope<'_> {
             (ViewKind::Table, ViewText::Table),
             (ViewKind::Tree, ViewText::Tree),
             (ViewKind::Form, ViewText::Form),
+            (ViewKind::Chart, ViewText::Chart),
             (ViewKind::Empty, ViewText::Empty),
         ]
         .into_iter()
@@ -841,11 +862,21 @@ impl Scope<'_> {
         Choices::new(choices, self.draft.kind.unwrap_or(proposed), "")
     }
 
-    /// The data of a table or of a tree: those of the root first.
+    /// The data that a view of the kind `kind` can show, among `all`: those of the root first, or
+    /// the likeliest first for a chart.
+    fn offered(&self, kind: ViewKind, all: &[ViewData]) -> Vec<ViewData> {
+        if kind == ViewKind::Chart {
+            return ViewData::of_charts(self.app.context.model(), all);
+        }
+        (all.iter().filter(|data| data.is_list == kind.shows_list()))
+            .cloned()
+            .collect()
+    }
+
     fn data(&self, all: &[ViewData], kind: ViewKind) -> Choices<DataPath> {
         let model = self.app.context.model();
-        let offered = || (all.iter()).filter(|data| data.is_list == (kind == ViewKind::Table));
-        let mut choices: Vec<Choice<DataPath>> = offered()
+        let offered = self.offered(kind, all);
+        let mut choices: Vec<Choice<DataPath>> = (offered.iter())
             .map(|data| {
                 let value = DataPath::of(data, model);
                 let label = format!("{} ({})", data.path, model.class_name(data.class));
@@ -869,9 +900,11 @@ impl Scope<'_> {
                     .filter_map(|view| data_of(&view.widget, model))
                     .collect();
                 // The first list that no view shows; those gathered, or of an object received,
-                // only without list from the root.
-                let first = offered()
-                    .filter(|data| data.from.is_none() && !data.is_gathered(model))
+                // only without list from the root, but for a chart.
+                let first = (offered.iter())
+                    .filter(|data| {
+                        kind == ViewKind::Chart || (data.from.is_none() && !data.is_gathered(model))
+                    })
                     .map(|data| DataPath::of(data, model))
                     .find(|data| !shown.contains(data));
                 first
@@ -1116,7 +1149,7 @@ impl Scope<'_> {
             return base.clone();
         }
         let stem = match kind {
-            ViewKind::Table => {
+            ViewKind::Table | ViewKind::Chart => {
                 let last = data.and_then(|path| path.rsplit('/').next());
                 last.unwrap_or_default().to_owned()
             }
@@ -1164,7 +1197,14 @@ impl Scope<'_> {
         })
     }
 
-    fn lost(&self, is_new_kind: bool, forgets_follow: bool, actions: &[usize]) -> Vec<String> {
+    /// What applying takes away from the view; `changes`: it has another kind or other data.
+    fn lost(
+        &self,
+        is_new_kind: bool,
+        changes: bool,
+        forgets_follow: bool,
+        actions: &[usize],
+    ) -> Vec<String> {
         let mut items: Vec<ViewText<'_>> = Vec::new();
         let mut add = |is_lost: bool, item: ViewText<'static>| {
             if is_lost {
@@ -1225,7 +1265,21 @@ impl Scope<'_> {
                     add(class.is_some(), ViewText::LostClass);
                     add(*banner == Some(false), ViewText::LostBanner);
                 }
+                // Its series: below, for they are also those of its data.
+                Widget::Chart(ChartWidget {
+                    from: _,
+                    data: _,
+                    series: _,
+                    gaps: _,
+                    receive: _,
+                }) => {}
             }
+        }
+        if changes && let Widget::Chart(chart) = &self.view.widget {
+            add(
+                !(chart.series.is_empty() && chart.gaps.is_empty()),
+                ViewText::LostSeries,
+            );
         }
         add(forgets_follow, ViewText::LostFollow);
         let mut lost = Vec::new();
@@ -1361,7 +1415,8 @@ impl Plan {
     /// The names of the classes of the model that the plan designates.
     fn classes(&self) -> impl Iterator<Item = &String> {
         let from = self.data.iter().filter_map(|data| data.from.as_ref());
-        from.chain(self.actions.classes())
+        let drawn = self.chart.iter().flat_map(ChartPlan::classes);
+        from.chain(drawn).chain(self.actions.classes())
     }
 
     /// Writes the plan for the view `view`.
@@ -1389,7 +1444,7 @@ impl Plan {
         };
         if let Some(data) = &self.data {
             set_text(edit, widget, "data", &data.path)?;
-            // Only a table has it.
+            // Only a table and a chart have it.
             let class = edit.store().model().class(edit.store().class_of(widget));
             if let Some(from) = class.reference("from") {
                 let start = data
@@ -1398,6 +1453,9 @@ impl Plan {
                     .and_then(|name| classes.get(name).copied());
                 edit.set_link(widget, from, start)?;
             }
+        }
+        if let Some(chart) = &self.chart {
+            chart.write(edit, widget, classes)?;
         }
         if !self.lost_actions.is_empty() {
             for list in ["toolbar", "contextMenu"] {

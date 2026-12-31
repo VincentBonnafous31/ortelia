@@ -6,6 +6,7 @@ use ortelia_model::metamodel::builtin::problems_model;
 use ortelia_model::metamodel::{BuiltinModel, ClassId, Model, RefId};
 
 use super::actions::{ActionScope, MenuPlace, check_entries, check_widget_actions};
+use super::chart::check_chart;
 use super::checked::{
     CheckedActionKind, CheckedChannel, CheckedContent, CheckedSplit, CheckedTabStack,
     CheckedTableView, CheckedTitle, CheckedTreeView, CheckedView, CheckedWindow, TableDocument,
@@ -288,6 +289,7 @@ fn check_view(
                 },
             )),
         },
+        Widget::Chart(chart) => return check_chart(id, chart, model, root, errors),
         Widget::Tree(tree) => {
             let expand_levels = tree.expand_levels.unwrap_or(DEFAULT_EXPAND_LEVELS);
             // Reported before the data, which needs the root.
@@ -328,7 +330,7 @@ fn check_view(
 }
 
 /// The class `name` that the key `key` of the widget of the view `view` designates.
-fn find_widget_class(
+pub(super) fn find_widget_class(
     view: &str,
     name: &str,
     key: &str,
@@ -345,7 +347,7 @@ fn find_widget_class(
 
 /// Checks that a widget receives a channel, if it declares one of `keys`, which have no effect
 /// without one: each key, with `true` if it is declared. `false` after an error.
-fn check_receives(
+pub(super) fn check_receives(
     view: &str,
     keys: &[(&str, bool)],
     receive: &[String],
@@ -376,11 +378,8 @@ fn check_app_table(
         ("from", table.from.is_some()),
     ];
     let receives = check_receives(&view, &keys, &table.receive, errors);
-    let from = match &table.from {
-        None => None,
-        Some(name) => Some(find_widget_class(&view, name, "from", model, errors)?),
-    };
-    let checked = check_table_data(&view, &table.data, model, from.or(root)?)
+    let (from, start) = check_start(&view, table.from.as_deref(), model, root, errors)?;
+    let checked = check_table_data(&view, &table.data, model, start)
         .map_err(|e| errors.push("data", e))
         .ok()?;
     receives.then_some(CheckedView::Table(CheckedTableView {
@@ -486,6 +485,42 @@ fn follow_data(
     })
 }
 
+/// The class `from` of the objects received whose list the view shows, if it names one, and the class
+/// from which its data start: this one, or the root. `None` if there is no such class, or no root (an
+/// error already reported).
+pub(super) fn check_start(
+    view: &str,
+    from: Option<&str>,
+    model: &Model,
+    root: Option<ClassId>,
+    errors: &mut Errors<'_>,
+) -> Option<(Option<ClassId>, ClassId)> {
+    let from = match from {
+        None => None,
+        Some(name) => Some(find_widget_class(view, name, "from", model, errors)?),
+    };
+    Some((from, from.or(root)?))
+}
+
+/// Follows the data of a view from the class `start` to a list: the references, and its type.
+pub(super) fn check_list_data(
+    view: &str,
+    data_path: &str,
+    model: &Model,
+    start: ClassId,
+    crossing: Crossing,
+) -> Result<(Vec<RefId>, ClassId), ConfigError> {
+    let data = follow_data(view, data_path, model, start, crossing)?;
+    let last = model.reference(*data.last().expect("at least one segment"));
+    if !last.is_many() {
+        return Err(ConfigError::DataNotList {
+            view: view.to_owned(),
+            segment: last.name().to_owned(),
+        });
+    }
+    Ok((data, last.target()))
+}
+
 /// Checks the data of a table view, from the class `start`: a path whose last reference is a list,
 /// and which may cross others: their objects are gathered.
 fn check_table_data(
@@ -494,19 +529,11 @@ fn check_table_data(
     model: &Model,
     start: ClassId,
 ) -> Result<CheckedTableView, ConfigError> {
-    let id = view.to_owned();
-    let data = follow_data(view, data_path, model, start, Crossing::Lists)?;
-    let last = model.reference(*data.last().expect("at least one segment"));
-    if !last.is_many() {
-        return Err(ConfigError::DataNotList {
-            view: id,
-            segment: last.name().to_owned(),
-        });
-    }
+    let (data, class) = check_list_data(view, data_path, model, start, Crossing::Lists)?;
     Ok(CheckedTableView {
-        id,
+        id: view.to_owned(),
         document: TableDocument::App,
-        class: last.target(),
+        class,
         from: None,
         data,
         follow_selection: None,

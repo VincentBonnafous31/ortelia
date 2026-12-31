@@ -23,7 +23,7 @@ use ortelia_presentation::{
 };
 
 use crate::actions::{self, ViewActions};
-use crate::{form, table, tabs, tree, view_config};
+use crate::{chart, form, table, tabs, tree, view_config};
 use limits::RowsHeights;
 
 mod limits;
@@ -416,6 +416,11 @@ impl Behavior<Pane> for LayoutBehavior<'_> {
                 // The intents of the form are addressed to its view already.
                 Some(ViewRef::Form(form)) => {
                     self.intents.extend(form::draw_form_view(ui, form, texts));
+                }
+                Some(ViewRef::Chart(chart)) => {
+                    let drawn = chart::draw_chart_view(ui, view, chart);
+                    let addressed = drawn.into_iter().map(|i| Intent::chart(view, i));
+                    self.intents.extend(addressed);
                 }
                 Some(ViewRef::Empty) | None => {}
             }

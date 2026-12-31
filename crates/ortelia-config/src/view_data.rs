@@ -1,20 +1,22 @@
-//! What a view can show, by the rules of the check of `app.json`: the data that a table or a tree
-//! accepts, the source that fills them, the actions that it can propose, and those that a table
-//! keeps with other data. For the configuration of a view in its place, which must only propose what the check accepts.
+//! What a view can show, by the rules of the check of `app.json`: the data that a table, a tree or a
+//! chart accepts, what a chart can draw of them, the source that fills them, the actions that it
+//! can propose, and those that a table keeps with other data. For the configuration of a view in its
+//! place, which must only propose what the check accepts.
 
 use std::collections::HashSet;
 
-use ortelia_model::metamodel::{ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, AttrType, Class, ClassId, Model, RefId};
 
 use crate::check::{
-    CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedTableView, ExportFormat, ShownData,
-    crosses_list, repeated_shortcuts, resolve_target, tree_shows, widget_accepts,
+    CheckedActionKind, CheckedApp, CheckedGap, CheckedMenuEntry, CheckedSeries, CheckedTableView,
+    ExportFormat, ShownData, crosses_list, repeated_shortcuts, resolve_target, tree_shows,
+    widget_accepts,
 };
 use crate::sets::SetId;
 use crate::shortcut::Shortcut;
 
-/// More paths than anyone reads in a list, the shortest kept: a model whose classes contain each other by many single
-/// references would have more of them than can be counted.
+/// More paths than anyone reads in a list, the shortest kept: a model whose classes contain each
+/// other by many single references would have more of them than can be counted.
 const MAX_PATHS: usize = 500;
 
 /// Data that a view can show: a path of containment references from the root, or from an object
@@ -118,6 +120,71 @@ impl ViewData {
             }
         }
         lists
+    }
+
+    /// Those of `data` that a chart can draw: the lists reached without crossing another one, for
+    /// which there is a [`ChartProposal`]. Those that have an instant first, then those whose value
+    /// is a decimal number, else in the order of `data`.
+    pub fn of_charts(model: &Model, data: &[ViewData]) -> Vec<ViewData> {
+        let mut lists: Vec<((bool, bool), &ViewData)> = (data.iter())
+            .filter(|data| data.is_list && !data.is_gathered(model))
+            .filter_map(|data| Some((ChartProposal::of(model, data.class)?.rank(model), data)))
+            .collect();
+        // Stable: the order of `data` for the same rank.
+        lists.sort_by_key(|&(rank, _)| rank);
+        lists.into_iter().map(|(_, data)| data.clone()).collect()
+    }
+}
+
+/// What a chart can draw of a list, for want of a choice of the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChartProposal {
+    pub series: CheckedSeries,
+    pub gap: Option<CheckedGap>,
+}
+
+impl ChartProposal {
+    /// That of a list of type `list`: the series of the first class, `list` or one of its subclasses,
+    /// that has a date and a number; the gap of the first other class without number that has two
+    /// dates. `None` if no class can make a series.
+    pub fn of(model: &Model, list: ClassId) -> Option<ChartProposal> {
+        let subclasses = (model.classes().iter())
+            .filter(|class| class.id() != list && model.is_subclass_of(class.id(), list));
+        let classes = || std::iter::once(model.class(list)).chain(subclasses.clone());
+        // Of the first type of `types` that an attribute has.
+        let first = |class: &Class, types: [AttrType; 2]| -> Option<AttrId> {
+            let of_type = |wanted| class.attributes().iter().find(|a| a.attr_type() == wanted);
+            types.into_iter().find_map(of_type).map(|attr| attr.id())
+        };
+        let number = |class| first(class, [AttrType::Float, AttrType::Int]);
+        let series = classes().find_map(|class| {
+            Some(CheckedSeries {
+                class: class.id(),
+                x: first(class, [AttrType::DateTime, AttrType::Date])?,
+                y: number(class)?,
+            })
+        })?;
+        let gap = classes().find_map(|class| {
+            // Of a super class too, the readings would be gaps.
+            let is_drawn = model.are_related(class.id(), series.class);
+            let mut times = (class.attributes().iter()).filter(|a| a.attr_type().is_time());
+            let (start, end) = (times.next()?.id(), times.next()?.id());
+            (!is_drawn && number(class).is_none()).then_some(CheckedGap {
+                class: class.id(),
+                start,
+                end: Some(end),
+            })
+        });
+        Some(ChartProposal { series, gap })
+    }
+
+    /// The lower, the more likely it is what the user wants to draw.
+    fn rank(&self, model: &Model) -> (bool, bool) {
+        let type_of = |attr| model.attribute(attr).attr_type();
+        (
+            type_of(self.series.x) != AttrType::DateTime,
+            type_of(self.series.y) != AttrType::Float,
+        )
     }
 }
 

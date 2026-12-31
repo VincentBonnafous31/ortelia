@@ -13,6 +13,7 @@ pub enum ViewText<'a> {
     Table,
     Tree,
     Form,
+    Chart,
     Empty,
     Data,
     /// The list `data` of the object selected, of the class `class`.
@@ -75,6 +76,7 @@ pub enum ViewText<'a> {
     /// Why a setting is refused.
     NoRoot,
     NoList,
+    NoChart,
     DataGone,
     DataNotReceived,
     FileNameEmpty,
@@ -104,6 +106,7 @@ pub enum ViewText<'a> {
     LostButtons,
     LostClass,
     LostBanner,
+    LostSeries,
     LostObjects,
     LostActions {
         actions: &'a str,
@@ -119,6 +122,7 @@ impl ViewText<'_> {
             ViewText::Table => "view-config-table",
             ViewText::Tree => "view-config-tree",
             ViewText::Form => "view-config-form",
+            ViewText::Chart => "view-config-chart",
             ViewText::Empty => "view-config-empty",
             ViewText::Data => "view-config-data",
             ViewText::DataOfSelected { .. } => "view-config-data-of-selected",
@@ -153,6 +157,7 @@ impl ViewText<'_> {
             ViewText::FollowRefused => "view-config-follow-refused",
             ViewText::NoRoot => "view-config-no-root",
             ViewText::NoList => "view-config-no-list",
+            ViewText::NoChart => "view-config-no-chart",
             ViewText::DataGone => "view-config-data-gone",
             ViewText::DataNotReceived => "view-config-data-not-received",
             ViewText::FileNameEmpty => "view-config-file-name-empty",
@@ -173,6 +178,7 @@ impl ViewText<'_> {
             ViewText::LostButtons => "view-config-lost-buttons",
             ViewText::LostClass => "view-config-lost-class",
             ViewText::LostBanner => "view-config-lost-banner",
+            ViewText::LostSeries => "view-config-lost-series",
             ViewText::LostObjects => "view-config-lost-objects",
             ViewText::LostActions { .. } => "view-config-lost-actions",
         }
@@ -218,6 +224,7 @@ impl ViewText<'_> {
             ViewText::Kind,
             ViewText::Table,
             ViewText::Tree,
+            ViewText::Chart,
             ViewText::Form,
             ViewText::Empty,
             ViewText::Data,
@@ -269,6 +276,7 @@ impl ViewText<'_> {
             ViewText::FollowRefused,
             ViewText::NoRoot,
             ViewText::NoList,
+            ViewText::NoChart,
             ViewText::DataGone,
             ViewText::DataNotReceived,
             ViewText::FileNameEmpty,
@@ -295,6 +303,7 @@ impl ViewText<'_> {
             ViewText::LostButtons,
             ViewText::LostClass,
             ViewText::LostBanner,
+            ViewText::LostSeries,
             ViewText::LostObjects,
             ViewText::LostActions {
                 actions: "Ajouter une personne",

@@ -48,7 +48,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.69", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.70", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -108,6 +108,14 @@ fn set(app: &mut Value, pointer: &str, value: Value) {
         }
         _ => panic!("{pointer}"),
     }
+}
+
+/// A chart of the people, received by the channel `c`, whose key `key` is `value`.
+fn chart(key: &str, value: Value) -> Value {
+    let mut widget = json!({ "_type_": "Chart", "data": "/annuaire/personnes", "receive": [ "c" ],
+        "series": [ { "class": "Personne", "x": "naissance", "y": "age" } ] });
+    widget[key] = value;
+    widget
 }
 
 /// The form of the directory with the tree of its people, and its key `fill`.
@@ -280,6 +288,19 @@ fn cases() -> Vec<Case> {
          &["window.content.children[1].widget.followSelection config-key-without-receive"]),
         (vec![("/window/content/children/2/widget/class", json!("X"))],
          &["window.content.children[2].widget.class config-unknown-widget-class"]),
+        // The charts.
+        (vec![("/window/content/children/1/widget", chart("series", json!([])))],
+         &["window.content.children[1].widget.series config-chart-series-count"]),
+        (vec![("/window/content/children/1/widget", chart("series", json!([
+            { "class": "Point", "x": "naissance", "y": "age" } ])))],
+         &["window.content.children[1].widget.series[0].class config-chart-class"]),
+        (vec![("/window/content/children/1/widget", chart("series", json!([
+            { "class": "Personne", "x": "age", "y": "actif" } ])))],
+         &["window.content.children[1].widget.series[0].x config-chart-time",
+           "window.content.children[1].widget.series[0].y config-chart-number"]),
+        (vec![("/window/content/children/1/widget", chart("gaps", json!([
+            { "class": "Personne", "start": "naissance", "end": "x" } ])))],
+         &["window.content.children[1].widget.gaps[0].end config-unknown-chart-attribute"]),
         // The presentations: their class, label and table.
         (vec![("/presentations/items/0/class", json!("X"))],
          &["presentations.items[0].class config-unknown-presentation-class"]),

@@ -33,6 +33,11 @@ impl Message<'static> {
             Message::BoundFrom,
             Message::BoundTo,
             Message::ResetColumns,
+            Message::ChartName {
+                value: "Valeur (°C)",
+                period: "31/12/2026",
+                count: 3,
+            },
             Message::WarningCount { count: 3 },
             Message::PreviewModelErrors { count: 2 },
             Message::PreviewSourceModified {

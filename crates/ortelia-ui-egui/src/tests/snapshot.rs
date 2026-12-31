@@ -117,6 +117,38 @@ fn form_table_styles() {
     harness.snapshot("form_table_styles");
 }
 
+/// Draws a day of measurements with a gap, the pointer near one of them.
+fn chart_snapshot(theme: egui::Theme, step: usize, name: &str) {
+    let _lock = lock_app_tests();
+    let state = crate::chart::tests::day(step);
+    let builder = snapshot_harness().with_theme(theme);
+    let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
+    harness.run();
+    harness.hover_at(egui::pos2(430.0, 200.0));
+    harness.run();
+    harness.snapshot(name);
+}
+
+/// A measurement every five minutes: a line without markers.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn chart() {
+    chart_snapshot(egui::Theme::Dark, 5, "chart");
+}
+
+/// A measurement every hour: a line and its markers, in the light theme.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn chart_light() {
+    chart_snapshot(egui::Theme::Light, 60, "chart_light");
+}
+
 /// The annuaire passed to English by the intent of the menu, as the snapshot `form` (Dupont
 /// shown, the form at 60 % of the width): the columns of the table beyond the third do not fit
 /// at the size of the snapshots, the form shows the values. The menu `View`, the English

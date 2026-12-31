@@ -121,6 +121,30 @@ impl ToUserMessage for ConfigError {
             ConfigError::KeyWithoutReceive { view, key } => m("config-key-without-receive")
                 .text("view", view)
                 .text("key", key),
+            ConfigError::ChartSeriesCount {
+                view,
+                count: series,
+            } => m("config-chart-series-count")
+                .text("view", view)
+                .count("count", *series),
+            ConfigError::ChartClass { view, class, list } => m("config-chart-class")
+                .text("view", view)
+                .text("class", class)
+                .text("list", list),
+            ConfigError::UnknownChartAttribute {
+                view,
+                class,
+                attribute,
+            } => m("config-unknown-chart-attribute")
+                .text("view", view)
+                .text("class", class)
+                .text("attribute", attribute),
+            ConfigError::ChartTime { view, attribute } => m("config-chart-time")
+                .text("view", view)
+                .text("attribute", attribute),
+            ConfigError::ChartNumber { view, attribute } => m("config-chart-number")
+                .text("view", view)
+                .text("attribute", attribute),
             ConfigError::DuplicateChannel { channel } => {
                 m("config-duplicate-channel").text("channel", channel)
             }
@@ -1035,6 +1059,28 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::TreeDataList {
             view: s("arbre"),
             segment: s("personnes"),
+        },
+        ConfigError::ChartSeriesCount {
+            view: s("courbe"),
+            count: 2,
+        },
+        ConfigError::ChartClass {
+            view: s("courbe"),
+            class: s("Station"),
+            list: s("Mesure"),
+        },
+        ConfigError::UnknownChartAttribute {
+            view: s("courbe"),
+            class: s("Mesure"),
+            attribute: s("valeur"),
+        },
+        ConfigError::ChartTime {
+            view: s("courbe"),
+            attribute: s("cause"),
+        },
+        ConfigError::ChartNumber {
+            view: s("courbe"),
+            attribute: s("qualite"),
         },
         ConfigError::ExpandLevels {
             view: s("arbre"),

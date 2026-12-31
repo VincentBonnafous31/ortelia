@@ -201,6 +201,7 @@ Parts mesurées sous Windows, à partir du plan de l'éditeur de liens (`/MAP`),
 |---|---|---|
 | Interface | egui, eframe | mode immédiat, léger, testable sans écran |
 | Disposition | egui_tiles | séparations et onglets ; son glisser-déposer n'est pas utilisé |
+| Courbes | egui_plot | axes, grille et tracé ; les bornes, les graduations et les gestes viennent d'Ortelia ; 0,2 Mo |
 | Icônes | SVG, par usvg et egui_extras | nets à toute échelle, un fichier par icône |
 | Boîte de fichier | rfd | boîte du système, aucun paquet à la compilation |
 | Textes | Fluent | pluriels et paramètres, deux langues |

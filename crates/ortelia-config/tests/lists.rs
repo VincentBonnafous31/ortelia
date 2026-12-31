@@ -166,6 +166,14 @@ fn required_lists_are_not_empty() {
             "choix",
         ),
         (
+            "Chart.series",
+            Box::new(|app| {
+                app["window"]["content"] = json!({ "_type_": "View", "id": "courbe", "widget": {
+                    "_type_": "Chart", "data": "/annuaire/personnes", "series": [] } });
+            }),
+            "courbe",
+        ),
+        (
             "QuantityDef.units",
             Box::new(|app| {
                 app["units"] = json!({ "quantities": [ { "name": "vitesse", "units": [] } ] });

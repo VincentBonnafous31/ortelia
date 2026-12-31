@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.69), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.70), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -34,23 +34,24 @@ mod units;
 mod view_data;
 
 pub use app::{
-    APP_FORMAT_VERSION, ActionDef, Align, AppFile, ChannelDef, ChooserDef, ChooserResult,
-    ColumnDef, Content, CreateActionDef, CreatorDef, CsvSeparator, DEFAULT_EXPAND_LEVELS,
-    DecimalSeparator, DeleteActionDef, Direction, EmptyWidget, ExportCsvActionDef, FeatureDef,
-    FileChooserDef, FileSourceDef, FormWidget, ImageChooserDef, ItemDef, LabelDef, LabelItem,
-    LabelText, LanguageDef, MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH,
-    MIN_WINDOW_SIZE, MenuDef, MenuEntryDef, ModelImportsSourceDef, ModelSection, NoKeys, OriginDef,
-    PreparedFilterDef, PresentationDef, PresentationSetDef, RowHeight, SelectableDef, SortDef,
-    SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef, TabStackDef, TableDef,
-    TableWidget, TreeChildDef, TreeChooserDef, TreeDef, TreeWidget, ValueTextDef, ViewDef, Widget,
-    WindowActionDef, WindowDef,
+    APP_FORMAT_VERSION, ActionDef, Align, AppFile, ChannelDef, ChartWidget, ChooserDef,
+    ChooserResult, ColumnDef, Content, CreateActionDef, CreatorDef, CsvSeparator,
+    DEFAULT_EXPAND_LEVELS, DecimalSeparator, DeleteActionDef, Direction, EmptyWidget,
+    ExportCsvActionDef, FeatureDef, FileChooserDef, FileSourceDef, FormWidget, GapDef,
+    ImageChooserDef, ItemDef, LabelDef, LabelItem, LabelText, LanguageDef, MAX_COLUMN_WIDTH,
+    MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE, MenuDef, MenuEntryDef,
+    ModelImportsSourceDef, ModelSection, NoKeys, OriginDef, PreparedFilterDef, PresentationDef,
+    PresentationSetDef, RowHeight, SelectableDef, SeriesDef, SortDef, SortOrder, SourceActionDef,
+    SourceDef, SourceFormat, SplitDef, TabStackDef, TableDef, TableWidget, TreeChildDef,
+    TreeChooserDef, TreeDef, TreeWidget, ValueTextDef, ViewDef, Widget, WindowActionDef, WindowDef,
 };
 pub use check::{
-    CheckedAction, CheckedActionKind, CheckedApp, CheckedChannel, CheckedColumn, CheckedContent,
-    CheckedLabel, CheckedMenuEntry, CheckedModelImports, CheckedPreparedFilter,
-    CheckedPresentation, CheckedSource, CheckedSplit, CheckedTabStack, CheckedTable,
-    CheckedTableView, CheckedTitle, CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow,
-    ExportFormat, SourceOp, TableDocument, TableOptions, TargetPath, default_weight,
+    CheckedAction, CheckedActionKind, CheckedApp, CheckedChannel, CheckedChartView, CheckedColumn,
+    CheckedContent, CheckedGap, CheckedLabel, CheckedMenuEntry, CheckedModelImports,
+    CheckedPreparedFilter, CheckedPresentation, CheckedSeries, CheckedSource, CheckedSplit,
+    CheckedTabStack, CheckedTable, CheckedTableView, CheckedTitle, CheckedTreeChild,
+    CheckedTreeView, CheckedView, CheckedWindow, ExportFormat, SourceOp, TableDocument,
+    TableOptions, TargetPath, default_weight,
 };
 pub use chooser::{CheckedChooser, ChooserId, ChooserSource, CitedChooser, Origin};
 pub use color::Color;
@@ -92,7 +93,7 @@ pub use units::{
     BUILTIN_UNITS, Conversion, CoordinateUnit, Quantity, QuantityDef, ShownUnitDef, Unit,
     UnitCatalog, UnitDef, UnitId, UnitsDef, decimals_like, round_like,
 };
-pub use view_data::{FilledBy, ProposedAction, ViewData};
+pub use view_data::{ChartProposal, FilledBy, ProposedAction, ViewData};
 
 /// One example of each error, warning and diagnostic of this crate that can be shown, for the
 /// tests of the catalogs in ortelia-presentation (feature `test-support`).

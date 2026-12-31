@@ -144,9 +144,9 @@ fn unknown_container() {
     assert!(message.contains("Tabs"), "{message}");
     let message = parse_error(&with_window(&format!(
         r#"{{ "content": {} }}"#,
-        TABLE_CONTENT.replace(r#""Table""#, r#""Chart""#)
+        TABLE_CONTENT.replace(r#""Table""#, r#""Map""#)
     )));
-    assert!(message.contains("Chart"), "{message}");
+    assert!(message.contains("Map"), "{message}");
 }
 
 /// Scenario "Vue formulaire".

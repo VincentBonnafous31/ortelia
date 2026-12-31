@@ -61,7 +61,7 @@ pub(super) fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
             "texts": [ { "lang": "fr", "text": text }, { "lang": "en", "text": text } ] }));
     }
     let columns: Vec<Json> = names.iter().map(|name| json!({ "path": name })).collect();
-    let mut app = json!({ "formatVersion": "0.69", "id": "t", "name": "T", "styles": {},
+    let mut app = json!({ "formatVersion": "0.70", "id": "t", "name": "T", "styles": {},
         "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },

@@ -19,6 +19,7 @@ use ortelia_service::app::{AppContext, OpenError, SaveError};
 use ortelia_service::icons::LoadedIcon;
 
 use crate::broker::Broker;
+use crate::chart::ChartRef;
 use crate::form::FormRef;
 use crate::images::{ImageFiles, Images};
 use crate::labels::LabelLookup;
@@ -85,6 +86,7 @@ pub enum ViewRef<'a> {
     Table(TableRef<'a>),
     Form(FormRef<'a>),
     Tree(TreeRef<'a>),
+    Chart(ChartRef<'a>),
     /// Nothing to draw.
     Empty,
 }
@@ -545,6 +547,10 @@ impl AppState {
                     .modified(&app.modified_holders)
                     .images(app.images()),
             ),
+            ViewContent::Chart(chart) => {
+                let store = app.context.document().store();
+                ViewRef::Chart(chart.read(store, &self.catalog, self.text_language))
+            }
             ViewContent::Empty => ViewRef::Empty,
         })
     }

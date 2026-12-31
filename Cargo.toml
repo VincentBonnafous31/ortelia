@@ -35,6 +35,8 @@ egui_kittest = "0.37.0"
 # Containers of the window (splits, tabs, drag and drop). Without `serde`: the layout
 # is saved by the presentation, never as egui_tiles trees.
 egui_tiles = { version = "0.18.0", default-features = false }
+# The axes, the grid and the lines of a chart. The version made for egui 0.37.
+egui_plot = { version = "0.38.0", default-features = false }
 # The file chooser dialog of the system (see `docs/developpement.md`): its default
 # features, the XDG desktop portal and Wayland on Linux, need no system package to build.
 rfd = "0.18.0"
