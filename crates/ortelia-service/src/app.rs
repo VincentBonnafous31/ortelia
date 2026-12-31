@@ -24,7 +24,7 @@ use ortelia_model::analysis::ImportLinks;
 use ortelia_model::builder::{LoadErrorKind, LoadFailure};
 use ortelia_model::document::{Change, Document, IntegrateError, Target};
 use ortelia_model::message::{ToUserMessage, UserMessage, file_line, io_message};
-use ortelia_model::metamodel::{Model, ModelLoadError, ReadError, ReadFile, RefId};
+use ortelia_model::metamodel::{ImportGraph, Model, ModelLoadError, ReadError, ReadFile, RefId};
 use ortelia_model::store::{LinkRef, ObjectId, Position, Store};
 use tracing::{info, warn};
 
@@ -34,7 +34,7 @@ pub use rebuild::{Configuration, RebuildError, Rebuilt};
 pub use start::{DesignFile, DesignFiles, declared_on_disk, repairable_files};
 
 use crate::builtin;
-use crate::fs::{create_with, write_atomically};
+use crate::fs::{create_with, same_file, write_atomically};
 use crate::icons::{IconError, LoadedIcon, load_icons};
 use crate::json::{read_json, write_json};
 
@@ -201,28 +201,54 @@ impl SourceError {
     }
 }
 
-/// Why a source could not be written: an error of the system on its file or on the temporary
-/// file beside it. The file of the source is then unchanged.
+/// Why a source or an export could not be written. The file is then unchanged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveError {
     pub file: PathBuf,
-    pub kind: io::ErrorKind,
-    /// The text of the system, for the log and for the kinds without a message of their own.
-    pub message: String,
+    pub cause: SaveCause,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SaveCause {
+    /// An error of the system on the file or on the temporary file beside it.
+    System {
+        kind: io::ErrorKind,
+        /// The text of the system, for the log and for the kinds without a message of their own.
+        message: String,
+    },
+    /// The file of an export is one of the application.
+    OwnFile,
+}
+
+impl SaveCause {
+    pub(crate) fn of(error: &io::Error) -> SaveCause {
+        SaveCause::System {
+            kind: error.kind(),
+            message: error.to_string(),
+        }
+    }
 }
 
 impl fmt::Display for SaveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.file.display(), self.message)
+        let cause = match &self.cause {
+            SaveCause::System { message, .. } => message,
+            SaveCause::OwnFile => "a file of the application",
+        };
+        write!(f, "{}: {cause}", self.file.display())
     }
 }
 
 impl std::error::Error for SaveError {}
 
 impl ToUserMessage for SaveError {
-    /// The same messages as an error of the system met while reading a source.
+    /// For an error of the system, the same messages as while reading a source.
     fn user_message(&self) -> UserMessage {
-        file_line(&self.file, io_message(self.kind, &self.message))
+        let cause = match &self.cause {
+            SaveCause::System { kind, message } => io_message(*kind, message),
+            SaveCause::OwnFile => UserMessage::new("service-export-own-file"),
+        };
+        file_line(&self.file, cause)
     }
 }
 
@@ -616,6 +642,35 @@ impl AppContext {
         })
     }
 
+    /// `true` if `path` is a file that the application reads: its `app.json`, a file of its model or
+    /// of those that a source loads, the file of a source, the one declared included.
+    pub(crate) fn is_own_file(&self, path: &Path) -> bool {
+        let model = self.model_paths();
+        let sources = (self.sources.iter())
+            .flat_map(|source| [&source.location, &source.default_file])
+            .flatten();
+        let imported = (self.model_imports.iter()).flat_map(|state| &state.entries);
+        (std::iter::once(&self.app_file).chain(sources).chain(&model))
+            .map(PathBuf::as_path)
+            .chain(imported.map(|entry| Path::new(&entry.key)))
+            .any(|own| same_file(path, own))
+    }
+
+    /// The files that its model imports now, from file to file, that of the model included: read
+    /// again, for the design mode may have changed them since the opening.
+    fn model_paths(&self) -> Vec<PathBuf> {
+        let Some(section) = &self.file.model else {
+            return Vec::new();
+        };
+        let mut paths = Vec::new();
+        let mut read = |importer: Option<&str>, import: &str| {
+            paths.push(model_path(&self.folder, importer, import));
+            read_model_file(&self.folder, importer, import).map_err(|(_, error)| read_error(&error))
+        };
+        ImportGraph::walk(None, &[Some(&section.file)], &mut read);
+        paths
+    }
+
     /// The sources, in the order of `app.json`.
     pub fn sources(&self) -> &[SourceState] {
         &self.sources
@@ -893,8 +948,7 @@ impl AppContext {
                 warn!(source = %id, file = %path.display(), "source not saved: {error}");
                 return Err(SaveError {
                     file: path,
-                    kind: error.kind(),
-                    message: error.to_string(),
+                    cause: SaveCause::of(&error),
                 });
             }
         };
@@ -1202,6 +1256,15 @@ fn in_branch(store: &Store, obj: ObjectId, target: Target) -> bool {
     false
 }
 
+/// The path of the model file that `importer` imports as `import` (see [`read_model_file`]).
+fn model_path(folder: &Path, importer: Option<&str>, import: &str) -> PathBuf {
+    let base = match importer {
+        Some(importer) => Path::new(importer).parent().unwrap_or(Path::new("")),
+        None => folder,
+    };
+    base.join(import)
+}
+
 /// Reads the model file that `importer` (the name of a file read before, the path as the user
 /// wrote it; `None` for the root, cited by `app.json` in `folder`) imports as `import`. Its key is its
 /// canonical path, so that two paths to the same file designate it once; its name is the path
@@ -1211,11 +1274,7 @@ fn read_model_file(
     importer: Option<&str>,
     import: &str,
 ) -> Result<ReadFile, (PathBuf, std::io::Error)> {
-    let base = match importer {
-        Some(importer) => Path::new(importer).parent().unwrap_or(Path::new("")),
-        None => folder,
-    };
-    let path = base.join(import);
+    let path = model_path(folder, importer, import);
     let key = model_file_key(&path).map_err(|error| (path.clone(), error))?;
     let text = builtin::read_to_string(&path).map_err(|error| (path.clone(), error))?;
     Ok(ReadFile {

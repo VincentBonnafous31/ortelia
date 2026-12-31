@@ -151,10 +151,10 @@ impl Serialize for ObjectRef<'_> {
 }
 
 /// A value, in the form the reader accepts.
-struct ValueRef<'a> {
-    model: &'a Model,
-    attr_type: AttrType,
-    value: Value<'a>,
+pub(crate) struct ValueRef<'a> {
+    pub(crate) model: &'a Model,
+    pub(crate) attr_type: AttrType,
+    pub(crate) value: Value<'a>,
 }
 
 impl Serialize for ValueRef<'_> {

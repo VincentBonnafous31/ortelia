@@ -55,6 +55,15 @@ pub enum ActionDef {
     /// selected. Applies to an object `Model` of the metamodel, selected alone: never in an
     /// application that does not edit models.
     ImportModel(WindowActionDef),
+    /// Writes what the table that proposes it shows to a file chosen in a dialog, for a
+    /// spreadsheet: in CSV, with the texts shown.
+    ExportCsv(ExportCsvActionDef),
+    /// Writes what the table that proposes it shows to a file chosen in a dialog, for another
+    /// program: in JSON, with the names and the values of the model.
+    ExportJson(WindowActionDef),
+    /// Writes what the table that proposes it shows to a file chosen in a dialog, for another
+    /// program: in XML, with the names and the values of the model.
+    ExportXml(WindowActionDef),
 }
 
 impl ActionDef {
@@ -67,7 +76,10 @@ impl ActionDef {
             | ActionDef::ToggleDesign(action)
             | ActionDef::SyncLabels(action)
             | ActionDef::SyncPresentations(action)
-            | ActionDef::ImportModel(action) => &action.id,
+            | ActionDef::ImportModel(action)
+            | ActionDef::ExportJson(action)
+            | ActionDef::ExportXml(action) => &action.id,
+            ActionDef::ExportCsv(action) => &action.id,
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -88,6 +100,9 @@ impl ActionDef {
             | ActionDef::SyncLabels(_)
             | ActionDef::SyncPresentations(_)
             | ActionDef::ImportModel(_)
+            | ActionDef::ExportCsv(_)
+            | ActionDef::ExportJson(_)
+            | ActionDef::ExportXml(_)
             // Their source, declared, needs a root.
             | ActionDef::NewSource(_)
             | ActionDef::OpenSource(_)
@@ -108,7 +123,10 @@ impl ActionDef {
             | ActionDef::ToggleDesign(action)
             | ActionDef::SyncLabels(action)
             | ActionDef::SyncPresentations(action)
-            | ActionDef::ImportModel(action) => action.label.as_deref(),
+            | ActionDef::ImportModel(action)
+            | ActionDef::ExportJson(action)
+            | ActionDef::ExportXml(action) => action.label.as_deref(),
+            ActionDef::ExportCsv(action) => action.label.as_deref(),
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -126,7 +144,10 @@ impl ActionDef {
             | ActionDef::ToggleDesign(action)
             | ActionDef::SyncLabels(action)
             | ActionDef::SyncPresentations(action)
-            | ActionDef::ImportModel(action) => action.shortcut.as_deref(),
+            | ActionDef::ImportModel(action)
+            | ActionDef::ExportJson(action)
+            | ActionDef::ExportXml(action) => action.shortcut.as_deref(),
+            ActionDef::ExportCsv(action) => action.shortcut.as_deref(),
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -173,6 +194,49 @@ pub struct SourceActionDef {
     /// is that of the objects selected in the widget that proposes the action.
     #[serde(default)]
     pub source: Option<String>,
+}
+
+/// The export of a table in CSV.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ExportCsvActionDef {
+    /// The identifier of the action, unique among the actions, cited by the menus.
+    pub id: String,
+    /// The key of the label of the action (in `labels`). By default, the text of Ortelia:
+    /// « Exporter en CSV… », in the current language.
+    #[serde(default)]
+    pub label: Option<String>,
+    /// The keyboard shortcut, as for the other actions.
+    #[serde(default)]
+    pub shortcut: Option<String>,
+    /// What separates the cells. By default, that of the current language: a semicolon in French,
+    /// a comma in English.
+    #[serde(default)]
+    pub separator: Option<CsvSeparator>,
+    /// What separates the decimals of a number. By default, that of the current language: a comma
+    /// in French, a point in English.
+    #[serde(default)]
+    pub decimal_separator: Option<DecimalSeparator>,
+}
+
+/// What separates the cells of a CSV file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum CsvSeparator {
+    Semicolon,
+    Comma,
+    Tab,
+}
+
+/// What separates the decimals of a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum DecimalSeparator {
+    Comma,
+    Point,
 }
 
 /// An entry of a menu, chosen by `_type_`: in the menu bar, the toolbar of a table, a context

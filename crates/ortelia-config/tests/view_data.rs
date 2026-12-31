@@ -5,7 +5,8 @@ mod common;
 
 use common::{check_with, compile, directory_model, test_file};
 use ortelia_config::{
-    CheckedActionKind, CheckedApp, CheckedContent, CheckedView, FilledBy, SetId, ViewData,
+    CheckedActionKind, CheckedApp, CheckedContent, CheckedView, ExportFormat, FilledBy, SetId,
+    ViewData,
 };
 use ortelia_model::metamodel::Model;
 use serde_json::{Value, json};
@@ -26,7 +27,7 @@ fn data(model: &Model, app: &CheckedApp, path: &str) -> ViewData {
 /// An application of the model `model`, of root `root`, with the sources and the content given.
 fn app(root: &str, sources: Value, content: Value) -> Value {
     json!({
-        "formatVersion": "0.64", "id": "a", "name": "A",
+        "formatVersion": "0.65", "id": "a", "name": "A",
         "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "model": { "file": "a.model.json", "root": root },
         "sources": sources,
@@ -303,6 +304,7 @@ fn written(model: &Model, kinds: &[CheckedActionKind]) -> Vec<String> {
                 format!("{}.{list} + {}", name(owner), name(class))
             }
             CheckedActionKind::Delete { class } => format!("- {}", class.map_or("*", name)),
+            CheckedActionKind::Export(format) => format!("> {}", format.extension()),
             other => panic!("{other:?}"),
         })
         .collect()
@@ -349,6 +351,13 @@ fn actions_proposed() {
                         "label": "l", "class": name(class) }),
                     None => json!({ "_type_": "Delete", "id": format!("a{i}"), "label": "l" }),
                 },
+                CheckedActionKind::Export(format) => json!({
+                    "_type_": match format {
+                        ExportFormat::Csv { .. } => "ExportCsv",
+                        ExportFormat::Json => "ExportJson",
+                        ExportFormat::Xml => "ExportXml",
+                    },
+                    "id": format!("a{i}") }),
                 other => panic!("{other:?}"),
             })
             .collect();
@@ -363,19 +372,23 @@ fn actions_proposed() {
         written(model, &kinds)
     };
     let model = directory_model();
-    for path in ["/", "/annuaire", "/annuaire/personnes"] {
-        assert_eq!(
-            proposed(&model, "Racine", path),
-            ["Annuaire.personnes + Personne", "- Personne"]
-        );
+    let persons = ["Annuaire.personnes + Personne", "- Personne"];
+    for path in ["/", "/annuaire"] {
+        assert_eq!(proposed(&model, "Racine", path), persons);
     }
+    let exports = ["> csv", "> json", "> xml"];
+    let of_table = [&persons[..], &exports].concat();
+    assert_eq!(proposed(&model, "Racine", "/annuaire/personnes"), of_table);
     let model = compile(LISTS);
     assert_eq!(
         proposed(&model, "Racine", "/groupes"),
         [
             "Racine.groupes + Service",
             "Racine.groupes + Club",
-            "- Groupe"
+            "- Groupe",
+            "> csv",
+            "> json",
+            "> xml"
         ]
     );
     assert_eq!(

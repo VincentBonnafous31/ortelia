@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The export in CSV: a table, and an arrow that leaves it. Drawn for Ortelia. -->
+  <path d="M1.5 2.5h9v11h-9z" fill="#fff" stroke="#1f3f73" stroke-linejoin="round"/>
+  <path d="M1.5 2.5h9v3h-9z" fill="#5a8fd6" stroke="#1f3f73" stroke-linejoin="round"/>
+  <path d="M1.5 9.5h9M5 5.5v8" fill="none" stroke="#1f3f73" stroke-width=".8"/>
+  <path d="M7.5 8.7h4V6.3l3.7 3.7-3.7 3.7v-2.4h-4z" fill="#f6c945" stroke="#7b5211" stroke-linejoin="round"/>
+</svg>

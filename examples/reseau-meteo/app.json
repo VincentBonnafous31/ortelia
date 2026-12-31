@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.64",
+  "formatVersion": "0.65",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -223,6 +223,7 @@
         "key": "action-ajouter-etalonnage",
         "texts": [{ "lang": "fr", "text": "Ajouter : Étalonnage" }]
       },
+      { "_type_": "TextLabel", "key": "menu-exporter", "texts": [{ "lang": "fr", "text": "Exporter" }] },
       { "_type_": "TextLabel", "key": "action-supprimer", "texts": [{ "lang": "fr", "text": "Supprimer" }] },
       { "_type_": "TextLabel", "key": "titre", "texts": [{ "lang": "fr", "text": "Réseau de stations météo" }] },
       { "_type_": "TextLabel", "key": "filtre-en-service", "texts": [{ "lang": "fr", "text": "En service" }] },
@@ -342,7 +343,10 @@
         "reference": "interventions",
         "label": "action-ajouter-etalonnage"
       },
-      { "_type_": "Delete", "id": "supprimer", "label": "action-supprimer", "shortcut": "Delete" }
+      { "_type_": "Delete", "id": "supprimer", "label": "action-supprimer", "shortcut": "Delete" },
+      { "_type_": "ExportCsv", "id": "exporter-csv" },
+      { "_type_": "ExportJson", "id": "exporter-json" },
+      { "_type_": "ExportXml", "id": "exporter-xml" }
     ]
   },
   "presentations": {
@@ -682,7 +686,16 @@
                         "receive": ["selection"],
                         "toolbar": [
                           { "_type_": "Item", "action": "ajouter-station" },
-                          { "_type_": "Item", "action": "supprimer" }
+                          { "_type_": "Item", "action": "supprimer" },
+                          {
+                            "_type_": "Menu",
+                            "label": "menu-exporter",
+                            "entries": [
+                              { "_type_": "Item", "action": "exporter-csv" },
+                              { "_type_": "Item", "action": "exporter-json" },
+                              { "_type_": "Item", "action": "exporter-xml" }
+                            ]
+                          }
                         ],
                         "contextMenu": [
                           { "_type_": "Item", "action": "ajouter-station" },
@@ -718,7 +731,18 @@
                         "from": "Capteur",
                         "data": "/mesures",
                         "send": "selection",
-                        "receive": ["selection"]
+                        "receive": ["selection"],
+                        "toolbar": [
+                          {
+                            "_type_": "Menu",
+                            "label": "menu-exporter",
+                            "entries": [
+                              { "_type_": "Item", "action": "exporter-csv" },
+                              { "_type_": "Item", "action": "exporter-json" },
+                              { "_type_": "Item", "action": "exporter-xml" }
+                            ]
+                          }
+                        ]
                       }
                     },
                     {
@@ -735,7 +759,16 @@
                           { "_type_": "Item", "action": "ajouter-maintenance" },
                           { "_type_": "Item", "action": "ajouter-panne" },
                           { "_type_": "Item", "action": "ajouter-etalonnage" },
-                          { "_type_": "Item", "action": "supprimer" }
+                          { "_type_": "Item", "action": "supprimer" },
+                          {
+                            "_type_": "Menu",
+                            "label": "menu-exporter",
+                            "entries": [
+                              { "_type_": "Item", "action": "exporter-csv" },
+                              { "_type_": "Item", "action": "exporter-json" },
+                              { "_type_": "Item", "action": "exporter-xml" }
+                            ]
+                          }
                         ],
                         "contextMenu": [
                           { "_type_": "Item", "action": "ajouter-maintenance" },

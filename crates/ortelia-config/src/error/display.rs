@@ -1003,6 +1003,11 @@ impl fmt::Display for ConfigError {
                 "view `{view}`: the action `{action}` creates in a reference that the tree does \
                  not show"
             ),
+            ConfigError::TreeExport { view, action } => write!(
+                f,
+                "view `{view}`: the action `{action}` exports a table, and cannot be proposed by \
+                 a tree"
+            ),
             ConfigError::DuplicateShortcut { view, shortcut } => write!(
                 f,
                 "view `{view}`: two actions have the shortcut `{shortcut}`"

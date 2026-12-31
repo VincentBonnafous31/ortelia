@@ -143,6 +143,8 @@ pub struct AppState {
     pub(crate) waiting: Option<(FileRequest, sources::Pending)>,
     /// The folder of the last image imported, where the next file request for an image starts.
     pub(crate) import_folder: Option<PathBuf>,
+    /// The folder of the last export, where the next one starts.
+    pub(crate) export_folder: Option<PathBuf>,
     /// The settings of the library of icons, kept from one dialog of images to the next.
     library: image_chooser::LibrarySettings,
     /// The application of design, while the design mode is on.

@@ -196,6 +196,7 @@ config-menu-bar-not-menu = barre de menus : une entrée `{ $entry }` est à son 
 config-menu-bar-widget-action = barre de menus : l'action `{ $action }` demande la sélection d'un widget, et ne peut pas être dans la barre de menus
 config-table-action-mismatch = vue `{ $view }` : l'action `{ $action }` ne peut jamais s'appliquer à la liste de la table
 config-tree-action-hidden = vue `{ $view }` : l'action `{ $action }` crée dans une référence que l'arbre ne montre pas
+config-tree-export = vue `{ $view }` : l'action `{ $action }` exporte une table, un arbre ne peut pas la proposer
 config-duplicate-shortcut = vue `{ $view }` : deux actions ont le raccourci `{ $shortcut }`
 
 ## Warnings

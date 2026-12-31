@@ -278,11 +278,11 @@ L'interface SHALL dessiner le bandeau et la configuration tels que les donne la 
 - **THEN** le champ de l'identifiant est au-dessus des genres
 
 ### Requirement: Actions proposées
-La configuration d'une table ou d'un arbre SHALL proposer des actions d'après ses données : pour une table, une création par classe concrète que sa liste accepte, puis une suppression ; pour un arbre, une création par classe concrète de chaque liste qu'il montre, puis une suppression. Un arbre sans liste SHALL NOT avoir d'action proposée, ni une liste qu'une source en lecture seule remplit. Une table des problèmes, un formulaire et une vue vide n'ont pas d'actions. Deux créations de la même classe SHALL être distinguées par la classe du contenant et la liste.
+La configuration d'une table ou d'un arbre SHALL proposer des actions d'après ses données : pour une table, une création par classe concrète que sa liste accepte, puis une suppression, puis un export dans chaque format ; pour un arbre, une création par classe concrète de chaque liste qu'il montre, puis une suppression. Un arbre sans liste SHALL NOT avoir d'action proposée, ni une liste qu'une source en lecture seule remplit, sauf les exports d'une table. Une table des problèmes, un formulaire et une vue vide n'ont pas d'actions. Deux créations de la même classe SHALL être distinguées par la classe du contenant et la liste.
 
 #### Scenario: Actions de l'annuaire
 - **WHEN** les vues `personnes` et `arbre` montrent leur configuration
-- **THEN** chacune propose `Ajouter : Personne` puis `Supprimer`, cochées dans le menu, et cochées aussi dans le bandeau pour la table ; l'arbre n'a pas de case de bandeau
+- **THEN** chacune propose `Ajouter : Personne` puis `Supprimer`, cochées dans le menu, et cochées aussi dans le bandeau pour la table ; la table propose ensuite `Exporter en CSV…`, `Exporter en JSON…` et `Exporter en XML…`, décochées ; l'arbre n'a ni case de bandeau, ni export
 
 #### Scenario: Plusieurs classes et plusieurs listes
 - **WHEN** la classe `Annuaire` a une seconde liste, `services`, dont le type a une sous-classe concrète
@@ -294,7 +294,7 @@ La configuration d'une table ou d'un arbre SHALL proposer des actions d'après s
 
 #### Scenario: Données en lecture seule
 - **WHEN** la source `personnes` est en lecture seule, et qu'on ajoute une table de ses données
-- **THEN** sa configuration ne propose aucune action, et celle de l'arbre de l'annuaire, sans autre liste, non plus
+- **THEN** sa configuration ne propose que les trois exports, et celle de l'arbre de l'annuaire, sans autre liste, ne propose aucune action
 
 ### Requirement: Cases d'une action
 Une case SHALL être cochée quand la vue cite l'action à cet endroit, sous-menus compris. Pour une vue vide ou un autre genre que le sien, toutes SHALL être décochées. Une action que la vue cite sans qu'elle soit proposée SHALL avoir sa ligne, à son libellé, après les autres. Changer le genre ou les données SHALL oublier les cases changées ; une case changée dont la ligne disparaît SHALL être oubliée aussi.
@@ -305,7 +305,7 @@ Une case SHALL être cochée quand la vue cite l'action à cet endroit, sous-men
 
 #### Scenario: Autre action citée
 - **WHEN** le menu de `personnes` cite aussi une action `SaveAll` sans libellé
-- **THEN** une troisième ligne, `Enregistrer`, est cochée dans le menu seul
+- **THEN** une dernière ligne, `Enregistrer`, est cochée dans le menu seul
 
 #### Scenario: Case remise
 - **WHEN** on décoche puis recoche une case
@@ -316,10 +316,10 @@ Une case SHALL être cochée quand la vue cite l'action à cet endroit, sous-men
 - **THEN** la case changée est oubliée ; choisir de nouveau les mêmes la garde
 
 ### Requirement: Action réutilisée
-Cocher une case SHALL utiliser l'action de l'application qui fait déjà ce que la ligne propose, celle que la vue cite d'abord. Une création convient si elle crée la même classe dans la même liste, pour ce contenant ; une suppression, si elle accepte tous les objets que la ligne supprime. Une ligne SHALL dire, en infobulle, l'action qui existe, ou qu'elle sera créée.
+Cocher une case SHALL utiliser l'action de l'application qui fait déjà ce que la ligne propose, celle que la vue cite d'abord. Une création convient si elle crée la même classe dans la même liste, pour ce contenant ; une suppression, si elle accepte tous les objets que la ligne supprime ; un export, s'il écrit le même format, quelles que soient ses options. Une ligne SHALL dire, en infobulle, l'action qui existe, ou qu'elle sera créée.
 
 #### Scenario: Seconde table
-- **WHEN** on ajoute une table de `/annuaire/personnes` dans l'annuaire, qu'on coche ses quatre cases et qu'on applique
+- **WHEN** on ajoute une table de `/annuaire/personnes` dans l'annuaire, qu'on coche les quatre cases de la création et de la suppression, et qu'on applique
 - **THEN** son bandeau et son menu citent `ajouter-personne` et `supprimer-personne`, et la configuration n'a pas d'action de plus
 
 #### Scenario: Case décochée
@@ -331,10 +331,10 @@ Cocher une case SHALL utiliser l'action de l'application qui fait déjà ce que 
 - **THEN** le sous-menu est retiré
 
 ### Requirement: Action créée
-Quand aucune action ne convient, Appliquer SHALL la créer, une fois pour les deux cases, avec un identifiant libre fait du verbe et de la classe, dans la langue des textes d'Ortelia, et un texte neuf, de clé `action-` suivie de l'identifiant, rempli dans chaque langue de l'application. Une suppression SHALL être limitée à la classe de la liste d'une table, ou à celle des listes d'un arbre s'il n'y en a qu'une ; sinon elle accepte tout objet. Un texte de cette clé que rien ne cite SHALL être repris tel quel. Une case cochée puis décochée avant Appliquer ne crée rien.
+Quand aucune action ne convient, Appliquer SHALL la créer, une fois pour les deux cases, avec un identifiant libre fait du verbe et de la classe, dans la langue des textes d'Ortelia, et un texte neuf, de clé `action-` suivie de l'identifiant, rempli dans chaque langue de l'application. Une suppression SHALL être limitée à la classe de la liste d'une table, ou à celle des listes d'un arbre s'il n'y en a qu'une ; sinon elle accepte tout objet. Un export SHALL être créé sans libellé, donc avec le texte d'Ortelia, et sans option, avec un identifiant fait du verbe et du format. Un texte de cette clé que rien ne cite SHALL être repris tel quel. Une case cochée puis décochée avant Appliquer ne crée rien.
 
 #### Scenario: Actions de l'annuaire refaites
-- **WHEN** l'annuaire n'a pas d'action, qu'on coche les quatre cases de `personnes`, puis qu'on applique
+- **WHEN** l'annuaire n'a pas d'action, qu'on coche les quatre cases de la création et de la suppression de `personnes`, puis qu'on applique
 - **THEN** en une transaction, la configuration a les actions `ajouter-personne` (contenant `Annuaire`, référence `personnes`, Ctrl+N) et `supprimer-personne` (classe `Personne`, Suppr), de textes `Ajouter : Personne` et `Supprimer` en français, `Add: Person` et `Delete` en anglais, et elle est sans erreur
 
 #### Scenario: Personne ajoutée et supprimée
@@ -345,8 +345,16 @@ Quand aucune action ne convient, Appliquer SHALL la créer, une fois pour les de
 - **WHEN** la liste accepte `Service` et sa sous-classe `Agence`, et qu'on coche la création de chacune
 - **THEN** l'action de `Agence` déclare sa classe, et celle de `Service` n'en déclare pas
 
+#### Scenario: Export créé
+- **WHEN** on coche `Exporter en CSV…` dans le bandeau de `personnes`, et qu'on applique
+- **THEN** la configuration a l'action `exporter-csv`, de genre `ExportCsv`, sans autre clé, citée par le bandeau, et elle est sans erreur
+
+#### Scenario: Export réutilisé
+- **WHEN** l'application a déjà une action `ExportCsv` de séparateur `tab`, et qu'on coche `Exporter en CSV…` pour une autre table
+- **THEN** cette table cite l'action existante
+
 ### Requirement: Raccourci d'une action créée
-Une création SHALL recevoir le premier de Ctrl+N et Ctrl+Maj+N qu'aucune action de l'application n'utilise ; une suppression SHALL recevoir Suppr, si aucune action de la vue ni de la fenêtre ne l'utilise ; sinon aucun raccourci. Si les cases cochées donnaient le même raccourci à deux actions de la vue, Appliquer SHALL être grisé, avec sa raison.
+Une création SHALL recevoir le premier de Ctrl+N et Ctrl+Maj+N qu'aucune action de l'application n'utilise ; une suppression SHALL recevoir Suppr, si aucune action de la vue ni de la fenêtre ne l'utilise ; sinon aucun raccourci, comme un export. Si les cases cochées donnaient le même raccourci à deux actions de la vue, Appliquer SHALL être grisé, avec sa raison.
 
 #### Scenario: Raccourcis pris
 - **WHEN** une table propose trois créations, et qu'on les coche toutes dans une application sans action

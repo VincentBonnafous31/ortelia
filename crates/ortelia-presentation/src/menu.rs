@@ -348,6 +348,7 @@ fn intent_of(action: &CheckedAction, view: Option<&str>) -> Intent {
         CheckedActionKind::Create { .. }
         | CheckedActionKind::Delete { .. }
         | CheckedActionKind::ImportModel
+        | CheckedActionKind::Export(_)
         | CheckedActionKind::Source { source: None, .. } => {
             Intent::action(view.unwrap_or_default(), &action.id)
         }
@@ -387,6 +388,7 @@ pub(crate) fn window_action_applies(kind: CheckedActionKind, app: &OpenedApp) ->
         CheckedActionKind::Create { .. }
         | CheckedActionKind::Delete { .. }
         | CheckedActionKind::ImportModel
+        | CheckedActionKind::Export(_)
         | CheckedActionKind::Source { source: None, .. } => false,
     }
 }

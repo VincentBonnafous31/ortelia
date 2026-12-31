@@ -830,6 +830,7 @@ impl<'de> Visitor<'de> for LinkSeed<'_> {
 }
 
 mod write;
+pub(crate) use write::ValueRef;
 pub use write::write_json;
 
 #[cfg(test)]

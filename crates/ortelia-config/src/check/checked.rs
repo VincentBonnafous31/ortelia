@@ -8,7 +8,9 @@ use ortelia_model::fragment::Shape;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 
 use super::paths::crosses_list;
-use crate::app::{Align, Content, Direction, RowHeight, SortOrder, SourceFormat};
+use crate::app::{
+    Align, Content, CsvSeparator, DecimalSeparator, Direction, RowHeight, SortOrder, SourceFormat,
+};
 use crate::features::CheckedFeature;
 use crate::form::CheckedGrid;
 use crate::icon::{CheckedColumnIcon, CheckedIconSection, IconId};
@@ -114,6 +116,50 @@ pub enum CheckedActionKind {
     SyncPresentations,
     /// Adds to the model selected a package that describes the file chosen.
     ImportModel,
+    /// Writes what the table that proposes it shows to a file chosen in a dialog.
+    Export(ExportFormat),
+}
+
+/// The format of the file of an export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    /// The separators of the cells and of the decimals; `None`: that of the current language.
+    Csv {
+        separator: Option<CsvSeparator>,
+        decimal: Option<DecimalSeparator>,
+    },
+    Json,
+    Xml,
+}
+
+impl ExportFormat {
+    /// The three formats, without option.
+    pub const ALL: [ExportFormat; 3] = [
+        ExportFormat::Csv {
+            separator: None,
+            decimal: None,
+        },
+        ExportFormat::Json,
+        ExportFormat::Xml,
+    ];
+
+    /// Its name, the same in every language.
+    pub fn name(self) -> &'static str {
+        match self {
+            ExportFormat::Csv { .. } => "CSV",
+            ExportFormat::Json => "JSON",
+            ExportFormat::Xml => "XML",
+        }
+    }
+
+    /// The extension of its files, without the dot.
+    pub fn extension(self) -> &'static str {
+        match self {
+            ExportFormat::Csv { .. } => "csv",
+            ExportFormat::Json => "json",
+            ExportFormat::Xml => "xml",
+        }
+    }
 }
 
 /// What an action on a source does.
@@ -133,14 +179,15 @@ pub enum SourceOp {
 
 impl CheckedActionKind {
     /// `true` for an action that acts on the selection of the widget that proposes it (a
-    /// creation, a deletion, a package from a file, an action on the source of the selection): it
-    /// cannot be in the menu bar. The actions of the window need no widget: saving all, quitting, and an action
+    /// creation, a deletion, a package from a file, an action on the source of the selection), or on
+    /// its rows (an export): it cannot be in the menu bar. The actions of the window need no widget: saving all, quitting, and an action
     /// on a source that it names.
     pub fn needs_widget(&self) -> bool {
         match self {
             CheckedActionKind::Create { .. }
             | CheckedActionKind::Delete { .. }
-            | CheckedActionKind::ImportModel => true,
+            | CheckedActionKind::ImportModel
+            | CheckedActionKind::Export(_) => true,
             CheckedActionKind::Source { source, .. } => source.is_none(),
             CheckedActionKind::SaveAll
             | CheckedActionKind::Quit

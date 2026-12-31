@@ -177,6 +177,8 @@ Tout fichier passe par le module `builtin`, qui rend un contenu inclus dans l'ex
 - **Lecture** (`json`) : en flux, sans arbre intermédiaire, sauf pour un objet dont `_type_` n'est pas en tête. L'architecture prévoit trois étages : lecteur de format, correspondance, constructeur. La correspondance est aujourd'hui l'identité (une clé est le nom d'une propriété).
 - **Écriture** (`json::write`) : symétrique, en flux, dans une forme stable : indentée, une clé par ligne, dans l'ordre du modèle, `_type_` en premier. Toute écriture passe par un fichier temporaire renommé (`fs::write_atomically`) ; la première écriture d'un fichier neuf n'en écrase jamais un autre (`fs::create_with`).
 
+- **Export** (`export`) : des lignes, reçues une à une, écrites en CSV, en JSON ou en XML. Ce module ne connaît ni table ni colonne : la présentation lui donne les noms et les valeurs. L'écriture passe aussi par un fichier temporaire, et refuse un fichier de l'application, dont les données seraient perdues.
+
 ### L'état d'une source
 
 Le service garde pour chaque source son emplacement courant, son fichier d'origine, si elle a pu être lue, et la révision de sa dernière lecture ou écriture. Une source est *modifiée* si le journal montre un changement dans sa branche depuis cette révision, ou si un lien de sa branche écrirait un autre nom. Enregistrer n'écrit que les sources modifiées, et jamais une source en échec.
@@ -261,6 +263,13 @@ Les deux partagent la sélection (`selection` : clic, Ctrl, Maj, flèches), et l
 - **Libellé et icône d'un objet** (`object_label`, `object_icon`) : préparés en une règle par classe, à l'ouverture et au changement de langue, et utilisés partout : arbre, listes, bandeaux, boîtes. Un libellé est un texte et ses intervalles en italique, que seuls les arbres dessinent.
 - **Style d'une cellule** (`cell_style`) : celui de sa ligne, donné par la section `style` de la classe, complété par celui de sa colonne. La présentation rend un aspect résolu (`CellStyle`) : sans couleur sur une ligne sélectionnée, et avec un texte lisible sur le fond. Une section qui choisit par des conditions, icône ou style, suit le même mécanisme (`sections`) : elle n'est évaluée que pour les lignes dessinées, sauf si elle compare un objet à ses voisins ; elle l'est alors pour toutes, une fois par révision. Dans un formulaire, les conditions lisent la copie de travail (`form/looks.rs`).
 - **Couleur d'une cellule** : une valeur texte est une couleur si le formulaire de sa classe la montre par un `ColorField`. La cellule porte alors la couleur et le texte ; le tri et le filtre lisent le texte. La palette (`palette`) se calcule depuis les couleurs de la bibliothèque d'icônes.
+
+### Exporter une table
+
+Les actions `ExportCsv`, `ExportJson` et `ExportXml` écrivent ce que montre la table qui les propose : ses colonnes visibles, dans leur ordre, et ses lignes filtrées et triées, même non sélectionnées. Elles demandent un fichier (`FileRequest`), puis la table (`table/export.rs`) donne ses lignes au service pendant qu'il les écrit.
+
+- **CSV**, pour un tableur : les en-têtes et les textes montrés. Les dates sont écrites `2026-12-31`, que tout tableur reconnaît. Le séparateur des cellules et celui des décimales sont des options de l'action, à défaut ceux de la langue courante.
+- **JSON et XML**, pour un autre programme : les noms et les valeurs du modèle, comme dans un fichier de données. Un objet ne contient que les colonnes, et une référence le nom de sa cible : ce fichier n'est pas une source.
 
 ### Actions et menus
 

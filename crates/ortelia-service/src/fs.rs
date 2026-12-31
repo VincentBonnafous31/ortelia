@@ -13,10 +13,18 @@ pub fn real_path(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
-/// `true` if two paths name the same file: as written, else once resolved. A file that does not
-/// exist is only itself.
+/// `true` if two paths name the same file: as written, else once resolved. For a file that does
+/// not exist yet, its folder is resolved.
 pub fn same_file(a: &Path, b: &Path) -> bool {
-    a == b || matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+    let resolved = |path: &Path| {
+        // With its folder, for a name alone.
+        let path = std::path::absolute(path)?;
+        fs::canonicalize(&path).or_else(|error| match (path.parent(), path.file_name()) {
+            (Some(folder), Some(name)) => Ok(fs::canonicalize(folder)?.join(name)),
+            _ => Err(error),
+        })
+    };
+    a == b || matches!((resolved(a), resolved(b)), (Ok(a), Ok(b)) if a == b)
 }
 
 /// Writes the file `path` by `write`, through a temporary file of the same folder renamed

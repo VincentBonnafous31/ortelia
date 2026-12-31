@@ -196,6 +196,7 @@ config-menu-bar-not-menu = menu bar: an entry `{ $entry }` is at its first level
 config-menu-bar-widget-action = menu bar: the action `{ $action }` needs the selection of a widget, and cannot be in the menu bar
 config-table-action-mismatch = view `{ $view }`: the action `{ $action }` can never apply to the list of the table
 config-tree-action-hidden = view `{ $view }`: the action `{ $action }` creates in a reference that the tree does not show
+config-tree-export = view `{ $view }`: the action `{ $action }` exports a table, a tree cannot propose it
 config-duplicate-shortcut = view `{ $view }`: two actions have the shortcut `{ $shortcut }`
 
 ## Warnings

@@ -109,6 +109,7 @@ impl Message<'static> {
             Message::SaveSourceFirstText { source: "Modèle" },
             Message::SourceOpenFailed,
             Message::FilesOf { extension: "JSON" },
+            Message::ExportAction { format: "CSV" },
             Message::SourceFileMissing {
                 file: "/tmp/autre.model.json",
                 source: "modele",

@@ -164,6 +164,15 @@ Le plus simple est de cocher les actions proposées dans la configuration d'une 
 
 Nœud **Actions** : toutes les actions, leur libellé et leur raccourci. Les entrées d'un bandeau, d'un menu contextuel ou de la barre se rangent en arbre, dans le formulaire de la vue ou de la fenêtre. **Barre par défaut** écrit dans la configuration la barre qu'Ortelia montre d'elle-même, pour la modifier.
 
+### Exporter une table
+
+Dans la configuration d'une table, cocher **Exporter en CSV…**, **Exporter en JSON…** ou **Exporter en XML…**. Le bouton écrit dans un fichier ce que la table montre : les colonnes visibles, dans leur ordre, et toutes les lignes que les filtres gardent, dans l'ordre du tri. Pour ne pas exporter une colonne, la masquer ; pour n'exporter que quelques lignes, filtrer.
+
+- **CSV** est pour un tableur. En français, les cellules sont séparées par des points-virgules et les nombres s'écrivent `1,72` ; en anglais, par des virgules et `1.72`. Pour un autre choix, nœud **Actions**, sélectionner l'action : **Séparateur** (point-virgule, virgule ou tabulation) et **Séparateur décimal** (virgule ou point). Le même choix sert alors dans toutes les langues. Pour proposer deux formats, déclarer deux actions.
+- **JSON** et **XML** sont pour un autre programme : ils portent les noms du modèle, et non les libellés.
+
+Un tableur calcule une cellule dont le texte commence par `=` : n'ouvrir ainsi que des données dont l'origine est sûre.
+
 ### Réparer une application
 
 Une application qui ne s'ouvre pas donne ses erreurs dans une boîte. **Ouvrir en mode design** permet de les corriger là où elles sont, si ses fichiers se lisent encore.
@@ -439,6 +448,9 @@ Fenêtre principale.
 4. Nœud **Onglets : onglets-1** : cocher **Montrer l'onglet de l'objet sélectionné**. Appliquer. Un clic sur une zone d'alerte dans l'arbre fait passer devant l'onglet `Alertes`, un clic sur un capteur l'onglet `Mesures`, qui montre les siennes.
 5. Clic droit sur **Application**, **Nouveau jeu de présentations** : nom `toutes-interventions`. Sur la ligne `Intervention` de sa table, cocher **Table**. Appliquer, puis ouvrir cette présentation par un double-clic, onglet **Table**. Dans **Options**, cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes**. Dans **Colonnes**, ne garder que `date` et `technicien`, puis ajouter une colonne, de **Conteneur** `Station` et sans chemin, et la monter en tête. Dans **Tri**, un critère : `date`, **Décroissant**. Appliquer.
 6. Nœud **Vue : interventions** : **Jeu de présentations** `toutes-interventions`. Appliquer. Chaque ligne commence par sa station. Le formulaire d'une station garde, lui, les réglages de la présentation par défaut.
+
+7. Nœud **Actions** : ajouter **Exporter en CSV**, **Exporter en JSON** et **Exporter en XML**, identifiants `exporter-csv`, `exporter-json` et `exporter-xml`. Appliquer.
+8. Nœud **Vue : stations**, onglet **Bandeau** : ajouter un **Menu**, dont le libellé est un nouveau texte de clé `menu-exporter`, `Exporter`, et sous lui une entrée par export. Appliquer, puis de même pour **Vue : mesures** et **Vue : interventions**.
 
 ### 8. Enregistrer et essayer
 

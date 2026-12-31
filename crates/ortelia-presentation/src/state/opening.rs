@@ -287,6 +287,7 @@ impl AppState {
             open_failure: None,
             waiting: None,
             import_folder: None,
+            export_folder: None,
             library: image_chooser::LibrarySettings::default(),
             design: None,
             is_design: false,

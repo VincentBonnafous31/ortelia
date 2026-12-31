@@ -34,6 +34,13 @@ impl Conventions {
         }
     }
 
+    /// The pattern of a date (`with_time` false) or of a date-time in a file, in every language:
+    /// `2026-12-31`, `2026-12-31 08:30:00`.
+    pub(crate) fn file_pattern(with_time: bool) -> &'static DatePattern {
+        // That of the display in English too.
+        Conventions::English.default_pattern(with_time)
+    }
+
     /// The default pattern of a date (`with_time` false) or of a date-time.
     pub fn default_pattern(self, with_time: bool) -> &'static DatePattern {
         // Parsed once, at the first use (`LazyLock`, like a static initialised on demand in
@@ -213,7 +220,33 @@ pub struct ValueFormat {
     pub is_color: bool,
 }
 
+/// What the values of a CSV file have of their own.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CsvTexts<'a> {
+    /// The texts of `true` and of `false`.
+    pub(crate) booleans: [&'a str; 2],
+    /// What separates the decimals of a number.
+    pub(crate) decimal: char,
+}
+
 impl ValueFormat {
+    /// The text of `value` for a spreadsheet, its lines kept: a date in the only form that all of
+    /// them read, `2026-12-31` or `2026-12-31 08:30:00`, in UTC.
+    pub(crate) fn csv_text(&self, value: Value<'_>, texts: &CsvTexts<'_>) -> String {
+        if let Some(text) = self.described_text(value) {
+            return text.to_owned();
+        }
+        match value {
+            Value::Bool(true) => texts.booleans[0].to_owned(),
+            Value::Bool(false) => texts.booleans[1].to_owned(),
+            Value::Float(number) => number.to_string().replace('.', &texts.decimal.to_string()),
+            _ => {
+                let with_time = matches!(value, Value::DateTime(_));
+                self.text_in(Conventions::file_pattern(with_time), value, true)
+            }
+        }
+    }
+
     /// The cell of a value, on one line.
     pub fn cell(&self, value: Value<'_>) -> Cell {
         match value {

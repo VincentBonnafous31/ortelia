@@ -7,7 +7,9 @@
 
 use std::collections::HashMap;
 
-use ortelia_config::{CheckedActionKind, CheckedMenuEntry, SetId, Shortcut, ShortcutKey, ViewData};
+use ortelia_config::{
+    CheckedActionKind, CheckedMenuEntry, ExportFormat, SetId, Shortcut, ShortcutKey, ViewData,
+};
 use ortelia_model::document::Edit;
 use ortelia_model::metamodel::ClassId;
 use ortelia_model::store::{ObjectId, StoreError};
@@ -17,7 +19,7 @@ use super::{
     has_id, reference, set_text,
 };
 use crate::AppState;
-use crate::actions::shortcut_text;
+use crate::actions::{default_text, shortcut_text};
 use crate::label_sync::create_text;
 use crate::labels::LabelLookup;
 use crate::menu_entries::remove_entries;
@@ -33,6 +35,8 @@ pub enum ActionKey {
         class: String,
     },
     Delete,
+    /// Writes the rows in this format.
+    Export(ExportFormat),
     /// Another action that the view cites, by its identifier.
     Cited(String),
 }
@@ -104,7 +108,7 @@ struct NewAction {
     id: String,
     kind: NewKind,
     shortcut: Option<Shortcut>,
-    /// Its text in each language.
+    /// Its text in each language; none for that of Ortelia.
     texts: Vec<(String, String)>,
 }
 
@@ -120,6 +124,7 @@ enum NewKind {
     Delete {
         class: Option<String>,
     },
+    Export(ExportFormat),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -173,10 +178,10 @@ impl Proposal {
 }
 
 /// `ajouter` and `BaseType` give `ajouter-base-type`.
-fn action_stem(verb: &str, class: Option<&str>) -> String {
+fn action_stem(verb: &str, object: Option<&str>) -> String {
     let mut stem = verb.to_owned();
     let mut after_lower = true;
-    for c in class.unwrap_or_default().chars() {
+    for c in object.unwrap_or_default().chars() {
         if stem.len() == verb.len() || (c.is_uppercase() && after_lower) {
             stem.push('-');
         }
@@ -362,6 +367,10 @@ impl Scope<'_> {
                 reference: model.reference(*reference).name().to_owned(),
                 class: model.full_name(*class),
             },
+            Proposal::Proposed {
+                kind: CheckedActionKind::Export(format),
+                ..
+            } => ActionKey::Export(*format),
             Proposal::Proposed { .. } => ActionKey::Delete,
             Proposal::Cited(index) => ActionKey::Cited(self.checked.actions[*index].id.clone()),
         }
@@ -396,7 +405,11 @@ impl Scope<'_> {
                     list: &lookup.reference_or_name(*owner, *reference),
                 })
             }
-            Proposal::Proposed { .. } => text(ViewText::Delete),
+            Proposal::Proposed { kind, .. } => match default_text(*kind) {
+                // Created without a text of its own.
+                Some(message) => (self.catalog).text(TextLanguage::of(lang), &message),
+                None => text(ViewText::Delete),
+            },
             // Its label is known: an entry cites it.
             Proposal::Cited(index) => self.app.actions[*index].label.clone(),
         }
@@ -414,7 +427,8 @@ impl Scope<'_> {
             return None;
         };
         let model = self.app.context.model();
-        let (verb, class, shortcut, kind) = match *kind {
+        let class_name = |class| model.class(class).name();
+        let (verb, object, shortcut, kind) = match *kind {
             CheckedActionKind::Create {
                 owner,
                 reference,
@@ -427,21 +441,37 @@ impl Scope<'_> {
                     class: (list.target() != class).then(|| model.full_name(class)),
                 };
                 let shortcut = self.creation_shortcut(shortcuts);
-                (ViewText::AddPrefix, Some(class), shortcut, kind)
+                (ViewText::AddPrefix, Some(class_name(class)), shortcut, kind)
             }
             CheckedActionKind::Delete { class } => {
                 let kind = NewKind::Delete {
                     class: class.map(|class| model.full_name(class)),
                 };
                 let shortcut = self.deletion_shortcut(shortcuts);
-                (ViewText::DeletePrefix, class, shortcut, kind)
+                (
+                    ViewText::DeletePrefix,
+                    class.map(class_name),
+                    shortcut,
+                    kind,
+                )
+            }
+            CheckedActionKind::Export(format) => {
+                let object = Some(format.extension());
+                (
+                    ViewText::ExportPrefix,
+                    object,
+                    None,
+                    NewKind::Export(format),
+                )
             }
             _ => return None,
         };
-        let stem = action_stem(
-            &self.text(verb),
-            class.map(|class| model.class(class).name()),
-        );
+        let stem = action_stem(&self.text(verb), object);
+        // An export has the text of Ortelia, in every language.
+        let languages = match kind {
+            NewKind::Export(_) => &[][..],
+            _ => &self.file.labels.languages[..],
+        };
         let is_taken = |id: &str| {
             self.checked.actions.iter().any(|action| action.id == id)
                 || created.iter().any(|action| action.id == id)
@@ -450,7 +480,7 @@ impl Scope<'_> {
             id: free_name(&stem, is_taken),
             kind,
             shortcut,
-            texts: (self.file.labels.languages.iter())
+            texts: (languages.iter())
                 .map(|language| {
                     let text = self.action_label(proposal, &language.code);
                     (language.code.clone(), text)
@@ -503,6 +533,7 @@ impl ActionsPlan {
             let (owner, class) = match &action.kind {
                 NewKind::Create { owner, class, .. } => (Some(owner), class.as_ref()),
                 NewKind::Delete { class } => (None, class.as_ref()),
+                NewKind::Export(_) => (None, None),
             };
             owner.into_iter().chain(class)
         })
@@ -550,11 +581,16 @@ impl NewAction {
         let name = match self.kind {
             NewKind::Create { .. } => "Create",
             NewKind::Delete { .. } => "Delete",
+            NewKind::Export(ExportFormat::Csv { .. }) => "ExportCsv",
+            NewKind::Export(ExportFormat::Json) => "ExportJson",
+            NewKind::Export(ExportFormat::Xml) => "ExportXml",
         };
         let action = create_action(edit, actions, name, &self.id, self.shortcut)?;
-        let text = create_text(edit, &format!("action-{}", self.id), &self.texts)?;
-        let label = reference(edit.store(), action, "label");
-        edit.set_link(action, label, text)?;
+        if !self.texts.is_empty() {
+            let text = create_text(edit, &format!("action-{}", self.id), &self.texts)?;
+            let label = reference(edit.store(), action, "label");
+            edit.set_link(action, label, text)?;
+        }
         let designate = |edit: &mut Edit<'_>, name: &str, class: Option<&String>| {
             let link = reference(edit.store(), action, name);
             let class = class.and_then(|class| classes.get(class).copied());
@@ -571,6 +607,7 @@ impl NewAction {
                 set_text(edit, action, "reference", reference)
             }
             NewKind::Delete { class } => designate(edit, "class", class.as_ref()),
+            NewKind::Export(_) => Ok(()),
         }
     }
 }

@@ -29,8 +29,8 @@ Le formulaire de ce nœud SHALL montrer les actions en table, une ligne par acti
 - **THEN** seule la ligne `supprimer-personne` reste
 
 #### Scenario: Une icône par genre
-- **WHEN** l'on ajoute une action de chacun des onze genres
-- **THEN** leurs onze lignes ont onze icônes différentes
+- **WHEN** l'on ajoute une action de chacun des genres proposés
+- **THEN** leurs lignes ont toutes une icône différente, les trois exports compris
 
 ### Requirement: Réglages d'une action
 Sous la table, le formulaire de l'action sélectionnée SHALL dire son genre et montrer toutes ses propriétés, avec les mêmes boîtes de choix qu'ailleurs dans la fenêtre de design. La table est en textes (voir `form-contents`) : une action se règle dans ce seul formulaire.

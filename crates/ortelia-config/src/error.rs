@@ -649,6 +649,8 @@ pub enum ConfigError {
     TableActionMismatch { view: String, action: String },
     /// A creation proposed by a tree creates in a reference that the tree does not show.
     TreeActionHidden { view: String, action: String },
+    /// A tree proposes an export, which writes the rows of a table.
+    TreeExport { view: String, action: String },
     /// Two actions proposed by the widget of a view have the same shortcut.
     DuplicateShortcut { view: String, shortcut: String },
 }

@@ -12,7 +12,6 @@ Les trois applications jalons sont terminées : l'annuaire, l'éditeur de modèl
 - [Plugins](#plugins)
 - [Fenêtres et vues](#fenêtres-et-vues)
 - [Ergonomie](#ergonomie)
-- [Table](#table)
 - [Formulaire](#formulaire)
 - [Arbre à colonnes](#arbre-à-colonnes)
 - [Autres widgets](#autres-widgets)
@@ -37,7 +36,6 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-4. **Table** : les vues Mesures et Interventions, et tout ce qu'une table doit savoir faire ([détail](#table)).
 5. **Unités** : conversion, et choix de l'unité affichée ou saisie.
 6. **Courbe** : axe du temps, seuils, sélection partagée.
 7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
@@ -111,10 +109,6 @@ Bien plus tard :
    - peu de niveaux imbriqués ;
    - un champ sans objet rendu non modifiable plutôt que masqué (aujourd'hui, une condition ne sait que masquer) ;
    - une taille minimale qui montre tout le texte.
-
-## Table
-
-Étape 4 de l'application en cours, dernier changement : **export** en CSV, XML et JSON, par une action.
 
 ## Formulaire
 

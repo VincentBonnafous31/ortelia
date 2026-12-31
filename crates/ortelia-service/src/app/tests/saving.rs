@@ -159,7 +159,7 @@ fn invalid_data_written() {
 fn read_only_folder() {
     use std::os::unix::fs::PermissionsExt;
 
-    use crate::app::SaveError;
+    use crate::app::{SaveCause, SaveError};
 
     let _lock = lock();
     let dir = directory();
@@ -173,7 +173,8 @@ fn read_only_folder() {
     // Writable again, so that the folder can be removed, before any assertion.
     fs::set_permissions(dir.path(), mode(0o755)).expect("writable");
     let Err(SaveError {
-        kind, file: failed, ..
+        file: failed,
+        cause: SaveCause::System { kind, .. },
     }) = result
     else {
         panic!("{result:?}")

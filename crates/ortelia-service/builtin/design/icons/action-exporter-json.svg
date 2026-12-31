@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The export in JSON: braces, and an arrow that leaves them. Drawn for Ortelia. -->
+  <path d="M5 2.2C3.4 2.2 3 3 3 4.4v1.8C3 7.3 2.6 8 1.4 8 2.6 8 3 8.7 3 9.8v1.8c0 1.4.4 2.2 2 2.2" fill="none" stroke="#5a8fd6" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M7.4 2.2c1.6 0 2 .8 2 2.2" fill="none" stroke="#5a8fd6" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M7.5 8.7h4V6.3l3.7 3.7-3.7 3.7v-2.4h-4z" fill="#f6c945" stroke="#7b5211" stroke-linejoin="round"/>
+</svg>

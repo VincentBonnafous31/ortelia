@@ -7,8 +7,8 @@ use std::collections::HashSet;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 
 use crate::check::{
-    CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedTableView, ShownData, crosses_list,
-    repeated_shortcuts, resolve_target, tree_shows, widget_accepts,
+    CheckedActionKind, CheckedApp, CheckedMenuEntry, CheckedTableView, ExportFormat, ShownData,
+    crosses_list, repeated_shortcuts, resolve_target, tree_shows, widget_accepts,
 };
 use crate::sets::SetId;
 use crate::shortcut::Shortcut;
@@ -237,9 +237,9 @@ impl CheckedApp {
 
     /// The actions useful to a view of `data`, a table for a list, else a tree of the set `set`,
     /// which it accepts: a creation for each concrete class of each list shown, then one deletion,
-    /// of the class of these lists if they have the same. None for a tree without list, nor for
-    /// data from the root that a read-only source fills. `cited`: the actions of the view, taken
-    /// first.
+    /// of the class of these lists if they have the same; for a table, an export in each format
+    /// last. None for a tree without list; only the exports for data from the root that a read-only
+    /// source fills. `cited`: the actions of the view, taken first.
     pub fn proposed_actions(
         &self,
         model: &Model,
@@ -247,17 +247,15 @@ impl CheckedApp {
         set: SetId,
         cited: &[usize],
     ) -> Vec<ProposedAction> {
-        if data.from.is_none()
-            && (self.read_only_targets()).any(|target| data.refs.starts_with(target))
-        {
-            return Vec::new();
-        }
+        let is_read_only = data.from.is_none()
+            && (self.read_only_targets()).any(|target| data.refs.starts_with(target));
         let shown = if data.is_list {
             self.shown_list(model, data)
         } else {
             ShownData::Tree(set)
         };
         let lists = match shown {
+            _ if is_read_only => Vec::new(),
             ShownData::List { list, holder } => (holder.into_iter())
                 .map(|owner| ShownList {
                     owner,
@@ -283,6 +281,9 @@ impl CheckedApp {
         if let Some(first) = targets.next() {
             let class = targets.all(|target| target == first).then_some(first);
             kinds.push(CheckedActionKind::Delete { class });
+        }
+        if data.is_list {
+            kinds.extend(ExportFormat::ALL.map(CheckedActionKind::Export));
         }
 
         let mut proposed: Vec<ProposedAction> = Vec::new();
@@ -345,6 +346,11 @@ impl CheckedApp {
                 .or_else(|| first(&|kind| kind == wanted))
                 .or_else(|| first(&suits))
             }
+            // Whatever its options.
+            CheckedActionKind::Export(format) => first(&|kind| match kind {
+                CheckedActionKind::Export(declared) => declared.extension() == format.extension(),
+                _ => false,
+            }),
             _ => None,
         }
     }

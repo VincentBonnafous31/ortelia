@@ -1007,7 +1007,151 @@
             "_type_",
             "id"
           ]
+        },
+        {
+          "description": "Writes what the table that proposes it shows to a file chosen in a dialog, for a\nspreadsheet: in CSV, with the texts shown.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ExportCsv"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, the text of Ortelia:\n« Exporter en CSV… », in the current language.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "separator": {
+              "description": "What separates the cells. By default, that of the current language: a semicolon in French,\na comma in English.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/CsvSeparator"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decimalSeparator": {
+              "description": "What separates the decimals of a number. By default, that of the current language: a comma\nin French, a point in English.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/DecimalSeparator"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
+        },
+        {
+          "description": "Writes what the table that proposes it shows to a file chosen in a dialog, for another\nprogram: in JSON, with the names and the values of the model.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ExportJson"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, the text of Ortelia:\n« Enregistrer » or « Quitter », in the current language.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions. It acts wherever the focus is, and no\nother action may have it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
+        },
+        {
+          "description": "Writes what the table that proposes it shows to a file chosen in a dialog, for another\nprogram: in XML, with the names and the values of the model.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "ExportXml"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, the text of Ortelia:\n« Enregistrer » or « Quitter », in the current language.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions. It acts wherever the focus is, and no\nother action may have it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id"
+          ]
         }
+      ]
+    },
+    "CsvSeparator": {
+      "description": "What separates the cells of a CSV file.",
+      "type": "string",
+      "enum": [
+        "semicolon",
+        "comma",
+        "tab"
+      ]
+    },
+    "DecimalSeparator": {
+      "description": "What separates the decimals of a number.",
+      "type": "string",
+      "enum": [
+        "comma",
+        "point"
       ]
     },
     "PresentationsDef": {

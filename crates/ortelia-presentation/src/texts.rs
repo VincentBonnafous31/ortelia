@@ -368,6 +368,10 @@ pub enum Message<'a> {
     },
     /// The action `ImportModel`; for its dialog, see [`ImportText`].
     ImportModelAction,
+    /// An action that exports a table: `format` is `CSV`, `JSON` or `XML`.
+    ExportAction {
+        format: &'a str,
+    },
     /// The names, for the accessibility, of the buttons of the calendar.
     Calendar,
     PreviousMonth,
@@ -641,6 +645,7 @@ impl Message<'_> {
             Message::SyncPresentationsStray { .. } => "sync-presentations-stray",
             Message::SyncPresentationsAmbiguous { .. } => "sync-presentations-ambiguous",
             Message::ImportModelAction => "action-import-model",
+            Message::ExportAction { .. } => "action-export",
             Message::Calendar => "calendar-open",
             Message::PreviousMonth => "calendar-previous-month",
             Message::NextMonth => "calendar-next-month",
@@ -780,6 +785,7 @@ impl Message<'_> {
                 args.set("source", source);
             }
             Message::FilesOf { extension } => args.set("extension", extension),
+            Message::ExportAction { format } => args.set("format", format),
             Message::SourceFileMissing { file, source } => {
                 args.set("file", file);
                 args.set("source", source);

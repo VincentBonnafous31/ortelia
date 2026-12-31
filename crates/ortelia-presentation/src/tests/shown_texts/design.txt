@@ -163,7 +163,7 @@ view problemes
     menu ["Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau sélecteur de fichier", "Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.64") []
+      Text("0.65") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -204,7 +204,7 @@ view problemes
     menu ["Supprimer"]
     banner Some("Actions")
       label Actions
-      content ["Créer", "Supprimer", "Nouvelle source", "Ouvrir une source", "Recharger une source", "Enregistrer une source", "Enregistrer une source sous", "Tout enregistrer", "Quitter", "Mode design", "Synchroniser les libellés", "Synchroniser les présentations", "Créer un modèle depuis un fichier"]
+      content ["Créer", "Supprimer", "Nouvelle source", "Ouvrir une source", "Recharger une source", "Enregistrer une source", "Enregistrer une source sous", "Tout enregistrer", "Quitter", "Mode design", "Synchroniser les libellés", "Synchroniser les présentations", "Créer un modèle depuis un fichier", "Exporter en CSV", "Exporter en JSON", "Exporter en XML"]
         Identifiant: Text("enregistrer") []
         Libellé: 
         Raccourci: Text("Ctrl+S") []
@@ -439,7 +439,7 @@ view problemes
     menu ["New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New file chooser", "New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.64") []
+      Text("0.65") []
       label Identifier
       Text("essai") []
       label Name
@@ -480,7 +480,7 @@ view problemes
     menu ["Delete"]
     banner Some("Actions")
       label Actions
-      content ["Create", "Delete", "New source", "Open a source", "Reload a source", "Save a source", "Save a source as", "Save all", "Quit", "Design mode", "Synchronize labels", "Synchronize presentations", "Create a model from a file"]
+      content ["Create", "Delete", "New source", "Open a source", "Reload a source", "Save a source", "Save a source as", "Save all", "Quit", "Design mode", "Synchronize labels", "Synchronize presentations", "Create a model from a file", "Export to CSV", "Export to JSON", "Export to XML"]
         Identifier: Text("enregistrer") []
         Label: 
         Shortcut: Text("Ctrl+S") []
