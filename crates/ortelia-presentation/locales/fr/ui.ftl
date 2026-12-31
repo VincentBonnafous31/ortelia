@@ -226,6 +226,16 @@ validation-banner-line = { $feature } : { $message }
 menu-file = Fichier
 menu-view = Affichage
 menu-language = Langue
+# The menu of a quantity: those of Ortelia, then any other by its name.
+quantity-name = { $name ->
+    [angle] Angle
+    [distance] Distance
+    [temperature] Température
+    [duration] Durée
+    [area] Surface
+   *[other] { $name }
+}
+menu-unit-of-model = Celle du modèle
 
 ## Saving
 

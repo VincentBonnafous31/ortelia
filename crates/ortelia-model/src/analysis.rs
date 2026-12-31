@@ -808,6 +808,7 @@ impl<'s> Reader<'s> {
         Some(DataTypeDef {
             name: self.text(data_type, "name")?,
             base_type: self.link(data_type, "baseType")?,
+            unit: self.text(data_type, "unit"),
             pattern: self.text(data_type, "pattern"),
             min: self.float(data_type, "min"),
             max: self.float(data_type, "max"),

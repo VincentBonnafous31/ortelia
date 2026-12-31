@@ -1150,6 +1150,20 @@ fn design_icons() {
     harness.snapshot("design_icons");
 }
 
+/// Scenario "Nœud des unités conforme" (`ui-snapshots`): a quantity of the application with its
+/// units under it, and the units shown at first in another tab.
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn design_units() {
+    let _lock = lock_app_tests();
+    let builder = snapshot_harness().with_size([1120.0, 900.0]);
+    let (_dir, mut harness) = crate::tests::design::units_shown(builder);
+    harness.snapshot("design_units");
+}
+
 /// Scenario "Boîte de synchronisation conforme" (`ui-snapshots`): the three groups of gaps.
 #[test]
 #[cfg_attr(

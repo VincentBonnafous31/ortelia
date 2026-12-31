@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use ortelia_config::Labels;
 use ortelia_model::draft::Draft;
-use ortelia_model::metamodel::{AttrId, ClassId, RefId};
+use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 use ortelia_model::store::Store;
 use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate_object};
 
@@ -18,6 +18,7 @@ use super::table::TableCell;
 use super::{FormRef, content};
 use crate::labels::LabelLookup;
 use crate::texts::{Catalog, TextLanguage};
+use crate::units::UnitsInForce;
 use crate::validation;
 use crate::validation::ValidationState;
 
@@ -107,8 +108,7 @@ impl<'a> FormProblemSet<'a> {
     /// The lines of `problems` in the banner: the label of their property, and their message.
     fn lines(&self, problems: &[(&Store, &Problem)]) -> Option<Vec<String>> {
         let ((catalog, language), validation) = (self.texts?, self.validation?);
-        let model = self.store.model();
-        let mut lookup = LabelLookup::quiet(validation.labels, model, validation.lang);
+        let mut lookup = validation.lookup(self.store.model());
         let lines = (problems.iter())
             .map(|(store, p)| validation::banner_line(catalog, language, &mut lookup, store, p))
             .collect();
@@ -264,8 +264,7 @@ impl<'a> FormProblemSet<'a> {
     fn described(&self, problems: &[&Problem]) -> Option<CellProblems> {
         let ((catalog, language), validation) = (self.texts?, self.validation?);
         let severity = validation::most_severe(problems.iter().map(|p| p.severity))?;
-        let model = self.store.model();
-        let mut lookup = LabelLookup::quiet(validation.labels, model, validation.lang);
+        let mut lookup = validation.lookup(self.store.model());
         Some(CellProblems {
             severity,
             lines: problems
@@ -283,22 +282,32 @@ pub(super) struct FormValidation<'a> {
     pub(super) state: &'a ValidationState,
     labels: &'a Labels,
     lang: &'a str,
+    units: UnitsInForce<'a>,
+}
+
+impl<'a> FormValidation<'a> {
+    /// The texts of the problems. Quiet: they are looked up at each frame.
+    fn lookup(&self, model: &'a Model) -> LabelLookup<'a> {
+        LabelLookup::quiet(self.labels, model, self.lang).with_units(self.units)
+    }
 }
 
 impl<'a> FormRef<'a> {
-    /// The same form, which reads the problems of the document in `state` and names the
-    /// properties by the labels of `lang`.
+    /// The same form, which reads the problems of the document in `state`, names the properties by
+    /// the labels of `lang`, and gives the bounds in `units`.
     pub(crate) fn validation(
         self,
         state: &'a ValidationState,
         labels: &'a Labels,
         lang: &'a str,
+        units: UnitsInForce<'a>,
     ) -> FormRef<'a> {
         FormRef {
             validation: Some(FormValidation {
                 state,
                 labels,
                 lang,
+                units,
             }),
             ..self
         }

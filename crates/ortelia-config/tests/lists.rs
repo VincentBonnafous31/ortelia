@@ -166,6 +166,13 @@ fn required_lists_are_not_empty() {
             "choix",
         ),
         (
+            "QuantityDef.units",
+            Box::new(|app| {
+                app["units"] = json!({ "quantities": [ { "name": "vitesse", "units": [] } ] });
+            }),
+            "vitesse",
+        ),
+        (
             "And.conditions",
             Box::new(condition(json!({ "_type_": "And", "conditions": [] }))),
             "icon.rules[0].when",

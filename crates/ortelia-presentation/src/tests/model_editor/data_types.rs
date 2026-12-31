@@ -16,7 +16,14 @@ const STRING_FORM: [&str; 6] = [
     "Longueur maximale",
 ];
 
-const NUMBER_FORM: [&str; 5] = ["Nom", "Type de base", "[Nombre]", "Minimum", "Maximum"];
+const NUMBER_FORM: [&str; 6] = [
+    "Nom",
+    "Type de base",
+    "[Nombre]",
+    "Unité",
+    "Minimum",
+    "Maximum",
+];
 
 /// Scenarios "Type de donnée de base String", "Type de base changé avant Appliquer" and "Type
 /// de base sans facette".
@@ -53,6 +60,7 @@ fn facet_without_object_stays_shown() {
             "Longueur minimale",
             "Longueur maximale",
             "[Nombre]",
+            "Unité",
             "Minimum",
             "Maximum"
         ]

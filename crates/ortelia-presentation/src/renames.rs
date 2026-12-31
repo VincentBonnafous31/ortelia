@@ -5,8 +5,11 @@
 //! A path is followed when the choice dialog would show it: its objects are found by the same
 //! walk. Only a chooser whose source is found from the object of the field counts (`origins`,
 //! or a path from the root): `.` and `..` start from the object that a form shows.
+//!
+//! An object renamed in a content of a form is followed too, but only by the values that are its
+//! identifier alone (answer `Identifier`).
 
-use ortelia_config::{CheckedApp, ChooserId, ChooserSource};
+use ortelia_config::{CheckedApp, ChooserId, ChooserResult, ChooserSource};
 use ortelia_model::metamodel::{AttrId, ClassId};
 use ortelia_model::naming::join;
 use ortelia_model::store::{ObjectId, Store};
@@ -52,6 +55,8 @@ pub(crate) struct Follower<'a> {
     pub(crate) choosers: &'a PathChoosers,
     pub(crate) validation: &'a ValidationState,
     pub(crate) renaming: &'a Renaming,
+    /// The object is in a content of the form: only the values of answer `Identifier` follow.
+    pub(crate) in_content: bool,
 }
 
 impl Follower<'_> {
@@ -87,6 +92,7 @@ impl Follower<'_> {
             chooser.source,
             ChooserSource::Shown | ChooserSource::Container
         ) || !chooser::writable(chooser.result, &self.renaming.name)
+            || (self.in_content && chooser.result != ChooserResult::Identifier)
         {
             return None;
         }
@@ -98,6 +104,15 @@ impl Follower<'_> {
         }
         let mut row = source(&chooser.source)?;
         let walker = Walker::new(self.app, self.store, self.trees, id, self.validation);
+        if chooser.result == ChooserResult::Identifier {
+            // Alone in the whole tree, before and after.
+            let alone = match &walker.rows_named(row, text, 2)[..] {
+                [path] => path.last() == Some(&renamed),
+                _ => false,
+            };
+            let new = &self.renaming.name;
+            return (alone && walker.rows_named(row, new, 1).is_empty()).then(|| new.clone());
+        }
         let found = walker.find_path(row, &names);
         if found.len() != names.len() || !found.contains(&renamed) {
             return None;

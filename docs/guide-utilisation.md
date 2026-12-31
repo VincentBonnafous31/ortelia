@@ -152,6 +152,19 @@ Le même champ sert à toute application : pour un attribut texte, choisir le wi
 
 Les styles valent dans les tables des vues et dans celles des formulaires. Une ligne sélectionnée garde les couleurs de la sélection.
 
+### Unités
+
+Le champ **Unité** d'un attribut numérique, ou d'un type de donnée, dit dans quelle unité sont les valeurs des fichiers. Son bouton `…` montre les grandeurs qu'Ortelia connaît (angle, distance, température, durée, surface) et leurs unités. Une unité absente de la liste se saisit : elle suit le libellé, comme `Pression (hPa)`, mais ne se convertit pas.
+
+Pour laisser l'utilisateur choisir, ajouter l'entrée **Choix des unités** à un menu de la fenêtre. Elle donne un sous-menu par grandeur du modèle. Champs, tables, filtres et export CSV montrent alors l'unité choisie, et ce que l'on saisit se lit dans cette unité. Les données ne changent pas : les fichiers restent dans l'unité du modèle. Le choix est gardé d'une session à l'autre.
+
+Une valeur convertie s'affiche avec six chiffres significatifs. Le libellé d'un objet, dans un arbre par exemple, n'est jamais converti.
+
+Clic droit sur **Application**, **Unités de l'application** ajoute un nœud **Unités**, à deux onglets :
+
+- **Grandeurs** : une grandeur nouvelle, comme `vitesse`, ou une unité de plus pour une grandeur d'Ortelia, dont on reprend le nom. **Facteur** et **Décalage** convertissent vers l'unité de référence de la grandeur, celle de facteur 1 et de décalage 0 : `référence = valeur × facteur + décalage`. Un pied (`ft`) a pour facteur `0,3048`.
+- **Unités affichées** : celles de l'ouverture, tant que l'utilisateur n'a rien choisi.
+
 ### Choisir un fichier
 
 Le bouton `…` du champ **Fichier** d'une source ouvre la boîte de fichier du système. Le chemin écrit est relatif au dossier de l'application si le fichier y est, absolu sinon. Un fichier qui n'existe pas encore se saisit au clavier.
@@ -337,7 +350,7 @@ Les vues ajoutées ensuite montrent aussitôt ces données : douze stations et c
 Un schéma ne dit ni les identifiants ni les unités. Appliquer après chaque élément.
 
 1. Classes `Station` et `ZoneAlerte`, attribut `code` : cocher **Identifiant**.
-2. Donner leur **Unité** à ces attributs. C'est facultatif et peut attendre : pour l'instant, l'unité ne fait que suivre le libellé, comme dans `Altitude (m)`.
+2. Donner leur **Unité** à ces attributs, par le bouton `…` du champ. Elle suit le libellé, comme dans `Altitude (m)`, et permettra de choisir l'unité affichée.
 
 | Classe | Attribut et unité |
 |---|---|
@@ -443,7 +456,7 @@ Fenêtre principale.
 ### 7. Finir la fenêtre
 
 1. Nœud **Application** : nom `Réseau de stations météo`. Appliquer.
-2. Nœud **Fenêtre** : bouton `+` du titre, clé `titre`, texte `Réseau de stations météo` ; largeur `1300`, hauteur `800`. Appliquer.
+2. Nœud **Fenêtre** : bouton `+` du titre, clé `titre`, texte `Réseau de stations météo` ; largeur `1300`, hauteur `800`. Bouton **Barre par défaut**, puis, sous le menu Affichage, ajouter un **Menu**, dont le libellé est un nouveau texte de clé `menu-unites`, `Unités`, et sous lui **Choix des unités**. Appliquer. **Affichage > Unités** propose alors chaque grandeur du modèle : avec `km` pour les distances, l'altitude de Brest-Guipavas, 94 m, se montre `0,094`.
 3. Nœuds **Vue : stations**, **Vue : alertes**, **Vue : mesures** et **Vue : interventions** : bouton `+` de **Titre de l'onglet**, clés `onglet-stations`, `onglet-alertes`, `onglet-mesures` et `onglet-interventions`, textes `Stations`, `Alertes`, `Mesures` et `Interventions`. Appliquer après chacun.
 4. Nœud **Onglets : onglets-1** : cocher **Montrer l'onglet de l'objet sélectionné**. Appliquer. Un clic sur une zone d'alerte dans l'arbre fait passer devant l'onglet `Alertes`, un clic sur un capteur l'onglet `Mesures`, qui montre les siennes.
 5. Clic droit sur **Application**, **Nouveau jeu de présentations** : nom `toutes-interventions`. Sur la ligne `Intervention` de sa table, cocher **Table**. Appliquer, puis ouvrir cette présentation par un double-clic, onglet **Table**. Dans **Options**, cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes**. Dans **Colonnes**, ne garder que `date` et `technicien`, puis ajouter une colonne, de **Conteneur** `Station` et sans chemin, et la monter en tête. Dans **Tri**, un critère : `date`, **Décroissant**. Appliquer.

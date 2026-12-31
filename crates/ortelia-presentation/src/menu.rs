@@ -1,7 +1,7 @@
 //! The menus of the window: the menu bar, the toolbar of a table and the context menus, with one
 //! structure of entries from `app.json` to the interface.
 //!
-//! The entries of `app.json` (a menu, the entry of an action, a separator, the languages) are
+//! The entries of `app.json` (a menu, the entry of an action, a separator, the languages, the units) are
 //! kept as checked by `ortelia-config` ([`CheckedMenuEntry`]), with their actions by index. At
 //! each frame, the presentation turns them into [`MenuNode`]: the labels in the current language,
 //! whether each entry can be chosen, and the intent of a click. Two ways to show what does not
@@ -26,6 +26,7 @@ use crate::labels::LabelLookup;
 use crate::state::OpenedApp;
 use crate::sync::SyncSubject;
 use crate::texts::Message;
+use crate::units::UnitMenu;
 use crate::{AppState, Intent, UiTexts, language, sources, sync};
 
 // The keys of the labels of the menus of the default menu bar, texts of Ortelia. `app.json`
@@ -211,8 +212,9 @@ pub enum MenuNode<'a> {
     },
     /// A line: horizontal in a menu, vertical in a toolbar.
     Separator,
-    /// A language: its name in that language itself, `selected` for the current one.
-    Language {
+    /// One choice among several, `selected` for the current one: a language, by its name in that
+    /// language itself, or a unit.
+    Choice {
         name: String,
         selected: bool,
         enabled: bool,
@@ -226,7 +228,7 @@ impl MenuNode<'_> {
         match self {
             MenuNode::Menu { enabled, .. }
             | MenuNode::Item { enabled, .. }
-            | MenuNode::Language { enabled, .. } => *enabled,
+            | MenuNode::Choice { enabled, .. } => *enabled,
             MenuNode::Separator => false,
         }
     }
@@ -300,12 +302,15 @@ impl<'a> NodeBuilder<'a> {
                 CheckedMenuEntry::Separator => nodes.push(MenuNode::Separator),
                 CheckedMenuEntry::Languages => {
                     let enabled = self.active && self.languages.len() > 1;
-                    nodes.extend(self.languages.iter().map(|code| MenuNode::Language {
+                    nodes.extend(self.languages.iter().map(|code| MenuNode::Choice {
                         name: language::name(code),
                         selected: code == self.current,
                         enabled,
                         intent: Intent::SetLanguage(code.clone()),
                     }));
+                }
+                CheckedMenuEntry::UnitMenus => {
+                    nodes.extend(self.app.unit_menus.iter().map(|menu| self.unit_menu(menu)));
                 }
             }
         }
@@ -318,6 +323,25 @@ impl<'a> NodeBuilder<'a> {
                 .filter(|node| matches!(node, MenuNode::Separator) || node.can_be_chosen())
                 .collect(),
         )
+    }
+
+    /// The menu of a quantity: its units, the one shown selected.
+    fn unit_menu(&self, menu: &'a UnitMenu) -> MenuNode<'a> {
+        let entries = menu.entries.iter().map(|entry| MenuNode::Choice {
+            name: entry.text.clone(),
+            selected: entry.shown,
+            enabled: self.active,
+            intent: Intent::SetUnit {
+                quantity: menu.quantity.clone(),
+                unit: entry.unit.clone(),
+            },
+        });
+        MenuNode::Menu {
+            label: Cow::Borrowed(&menu.label),
+            enabled: self.active,
+            entries: entries.collect(),
+            outline: None,
+        }
     }
 
     /// The text of the label `key` of a menu: a text of Ortelia for those of the default menu

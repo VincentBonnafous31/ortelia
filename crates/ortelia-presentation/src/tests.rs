@@ -36,4 +36,5 @@ mod shown_texts;
 mod style_editor;
 mod table_columns;
 mod text_tables;
+mod unit_editor;
 mod validation;

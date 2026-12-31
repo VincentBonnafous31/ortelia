@@ -44,7 +44,7 @@ use crate::Intent;
 use crate::format::Conventions;
 use crate::grid::CellSpec;
 use crate::kept_lists::KeptLists;
-use crate::labels::LabelLookup;
+use crate::labels::{LabelLookup, with_unit};
 use crate::prefill::{self, Prefilled};
 use crate::validation::ValidationState;
 
@@ -289,6 +289,8 @@ pub struct RowField {
     pub label: String,
     /// Its label alone, for a column that it shares with a field of another unit.
     pub(super) bare_label: String,
+    /// Its unit, in which its value is shown.
+    pub(super) unit: Option<String>,
     /// The key of the label declared by the field: two classes share a column by it.
     pub(super) key: Option<String>,
     /// A [`FormCell::Widget`] or a [`FormCell::Link`].
@@ -725,9 +727,12 @@ impl Builder<'_, '_> {
             Shown::Attribute(attr) => FormCell::Widget(self.field(field, attr, 0)),
             Shown::Link(reference) => FormCell::Link(self.link(field, reference, 0)),
         };
+        let bare_label = self.bare_label(field);
+        let unit = self.lookup.unit(field.shown.feature()).symbol;
         RowField {
-            label: self.label(field),
-            bare_label: self.bare_label(field),
+            label: with_unit(bare_label.clone(), unit),
+            bare_label,
+            unit: unit.map(str::to_owned),
             key: field.label.clone(),
             cell,
             visible,

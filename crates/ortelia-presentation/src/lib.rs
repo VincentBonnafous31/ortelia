@@ -54,6 +54,7 @@ pub mod table;
 mod texts;
 pub mod tree;
 mod ui_texts;
+mod units;
 mod validation;
 mod view_config;
 mod view_moves;

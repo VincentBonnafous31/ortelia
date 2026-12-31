@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.65",
+  "formatVersion": "0.66",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -137,6 +137,9 @@
       { "_type_": "ElementLabel", "element": "DataType.baseType", "texts": [
           { "lang": "fr", "text": "Type de base" },
           { "lang": "en", "text": "Base type" } ] },
+      { "_type_": "ElementLabel", "element": "DataType.unit", "texts": [
+          { "lang": "fr", "text": "Unité" },
+          { "lang": "en", "text": "Unit" } ] },
       { "_type_": "ElementLabel", "element": "DataType.pattern", "texts": [
           { "lang": "fr", "text": "Motif" },
           { "lang": "en", "text": "Pattern" } ] },
@@ -527,6 +530,9 @@
       { "_type_": "ElementLabel", "element": "Application.styles", "texts": [
           { "lang": "fr", "text": "Styles" },
           { "lang": "en", "text": "Styles" } ] },
+      { "_type_": "ElementLabel", "element": "Application.units", "texts": [
+          { "lang": "fr", "text": "Unités" },
+          { "lang": "en", "text": "Units" } ] },
       { "_type_": "ElementLabel", "element": "Application.model", "texts": [
           { "lang": "fr", "text": "Modèle de données" },
           { "lang": "en", "text": "Data model" } ] },
@@ -647,6 +653,72 @@
       { "_type_": "ElementLabel", "element": "Style.monospace", "texts": [
           { "lang": "fr", "text": "Chasse fixe" },
           { "lang": "en", "text": "Monospace" } ] },
+      { "_type_": "ElementLabel", "element": "Units", "texts": [
+          { "lang": "fr", "text": "Unités" },
+          { "lang": "en", "text": "Units" } ] },
+      { "_type_": "ElementLabel", "element": "Units.quantities", "texts": [
+          { "lang": "fr", "text": "Grandeurs" },
+          { "lang": "en", "text": "Quantities" } ] },
+      { "_type_": "ElementLabel", "element": "Units.shown", "texts": [
+          { "lang": "fr", "text": "Unités affichées" },
+          { "lang": "en", "text": "Units shown" } ] },
+      { "_type_": "ElementLabel", "element": "Quantity", "texts": [
+          { "lang": "fr", "text": "Grandeur" },
+          { "lang": "en", "text": "Quantity" } ] },
+      { "_type_": "ElementLabel", "element": "Quantity.name", "texts": [
+          { "lang": "fr", "text": "Nom" },
+          { "lang": "en", "text": "Name" } ] },
+      { "_type_": "ElementLabel", "element": "Quantity.label", "texts": [
+          { "lang": "fr", "text": "Libellé" },
+          { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "Quantity.units", "texts": [
+          { "lang": "fr", "text": "Unités" },
+          { "lang": "en", "text": "Units" } ] },
+      { "_type_": "ElementLabel", "element": "Unit", "texts": [
+          { "lang": "fr", "text": "Unité" },
+          { "lang": "en", "text": "Unit" } ] },
+      { "_type_": "ElementLabel", "element": "Unit.name", "texts": [
+          { "lang": "fr", "text": "Nom" },
+          { "lang": "en", "text": "Name" } ] },
+      { "_type_": "ElementLabel", "element": "Unit.symbol", "texts": [
+          { "lang": "fr", "text": "Symbole" },
+          { "lang": "en", "text": "Symbol" } ] },
+      { "_type_": "ElementLabel", "element": "Unit.factor", "texts": [
+          { "lang": "fr", "text": "Facteur" },
+          { "lang": "en", "text": "Factor" } ] },
+      { "_type_": "ElementLabel", "element": "Unit.offset", "texts": [
+          { "lang": "fr", "text": "Décalage" },
+          { "lang": "en", "text": "Offset" } ] },
+      { "_type_": "ElementLabel", "element": "ShownUnit", "texts": [
+          { "lang": "fr", "text": "Unité affichée" },
+          { "lang": "en", "text": "Unit shown" } ] },
+      { "_type_": "ElementLabel", "element": "ShownUnit.unit", "texts": [
+          { "lang": "fr", "text": "Unité" },
+          { "lang": "en", "text": "Unit" } ] },
+      { "_type_": "ElementLabel", "element": "KnownUnits", "texts": [
+          { "lang": "fr", "text": "Unités d'Ortelia" },
+          { "lang": "en", "text": "Units of Ortelia" } ] },
+      { "_type_": "ElementLabel", "element": "KnownQuantity", "texts": [
+          { "lang": "fr", "text": "Grandeur d'Ortelia" },
+          { "lang": "en", "text": "Quantity of Ortelia" } ] },
+      { "_type_": "ElementLabel", "element": "KnownQuantity.name", "texts": [
+          { "lang": "fr", "text": "Nom" },
+          { "lang": "en", "text": "Name" } ] },
+      { "_type_": "ElementLabel", "element": "QuantityName.angle", "texts": [
+          { "lang": "fr", "text": "Angle" },
+          { "lang": "en", "text": "Angle" } ] },
+      { "_type_": "ElementLabel", "element": "QuantityName.distance", "texts": [
+          { "lang": "fr", "text": "Distance" },
+          { "lang": "en", "text": "Distance" } ] },
+      { "_type_": "ElementLabel", "element": "QuantityName.temperature", "texts": [
+          { "lang": "fr", "text": "Température" },
+          { "lang": "en", "text": "Temperature" } ] },
+      { "_type_": "ElementLabel", "element": "QuantityName.duration", "texts": [
+          { "lang": "fr", "text": "Durée" },
+          { "lang": "en", "text": "Duration" } ] },
+      { "_type_": "ElementLabel", "element": "QuantityName.area", "texts": [
+          { "lang": "fr", "text": "Surface" },
+          { "lang": "en", "text": "Area" } ] },
       { "_type_": "ElementLabel", "element": "ModelSection", "texts": [
           { "lang": "fr", "text": "Modèle de données" },
           { "lang": "en", "text": "Data model" } ] },
@@ -1487,6 +1559,9 @@
       { "_type_": "ElementLabel", "element": "Languages", "texts": [
           { "lang": "fr", "text": "Choix de la langue" },
           { "lang": "en", "text": "Language choice" } ] },
+      { "_type_": "ElementLabel", "element": "UnitMenus", "texts": [
+          { "lang": "fr", "text": "Choix des unités" },
+          { "lang": "en", "text": "Unit choice" } ] },
       { "_type_": "ElementLabel", "element": "Content", "texts": [
           { "lang": "fr", "text": "Contenu" },
           { "lang": "en", "text": "Content" } ] },
@@ -1649,6 +1724,9 @@
       { "_type_": "ElementLabel", "element": "ChooserResult.DataPath", "texts": [
           { "lang": "fr", "text": "Chemin de données" },
           { "lang": "en", "text": "Data path" } ] },
+      { "_type_": "ElementLabel", "element": "ChooserResult.Identifier", "texts": [
+          { "lang": "fr", "text": "Identifiant" },
+          { "lang": "en", "text": "Identifier" } ] },
       { "_type_": "ElementLabel", "element": "ChooserResult.Objects", "texts": [
           { "lang": "fr", "text": "Objets" },
           { "lang": "en", "text": "Objects" } ] },
@@ -1718,6 +1796,18 @@
       { "_type_": "TextLabel", "key": "action-nouveaux-styles", "texts": [
           { "lang": "fr", "text": "Styles de l'application" },
           { "lang": "en", "text": "Styles of the application" } ] },
+      { "_type_": "TextLabel", "key": "action-nouvelles-unites", "texts": [
+          { "lang": "fr", "text": "Unités de l'application" },
+          { "lang": "en", "text": "Units of the application" } ] },
+      { "_type_": "TextLabel", "key": "onglet-grandeurs", "texts": [
+          { "lang": "fr", "text": "Grandeurs" },
+          { "lang": "en", "text": "Quantities" } ] },
+      { "_type_": "TextLabel", "key": "onglet-unites-affichees", "texts": [
+          { "lang": "fr", "text": "Unités affichées" },
+          { "lang": "en", "text": "Units shown" } ] },
+      { "_type_": "TextLabel", "key": "libelle-unite", "texts": [
+          { "lang": "fr", "text": "{name} <i>({symbol})</i>" },
+          { "lang": "en", "text": "{name} <i>({symbol})</i>" } ] },
       { "_type_": "TextLabel", "key": "onglet-libelle-icone-style-arbre", "texts": [
           { "lang": "fr", "text": "Libellé / Icône / Style / Arbre" },
           { "lang": "en", "text": "Label / Icon / Style / Tree" } ] },
@@ -1800,6 +1890,7 @@
       { "id": "langue", "file": "icons/langue.svg" },
       { "id": "icone", "file": "icons/icone.svg" },
       { "id": "style", "file": "icons/style.svg" },
+      { "id": "unite", "file": "icons/unite.svg" },
       { "id": "source", "file": "icons/source.svg" },
       { "id": "canal", "file": "icons/canal.svg" },
       { "id": "action", "file": "icons/action.svg" },
@@ -1858,6 +1949,14 @@
       "format": "json",
       "file": "base-types.json",
       "target": "/baseTypes/types",
+      "readOnly": true
+    },
+    {
+      "_type_": "File",
+      "id": "unites",
+      "format": "json",
+      "file": "units.json",
+      "target": "/units/quantities",
       "readOnly": true
     },
     {
@@ -1956,6 +2055,8 @@
         "owner": "Application", "reference": "icons" },
       { "_type_": "Create", "id": "nouveaux-styles", "label": "action-nouveaux-styles",
         "owner": "Application", "reference": "styles" },
+      { "_type_": "Create", "id": "nouvelles-unites", "label": "action-nouvelles-unites",
+        "owner": "Application", "reference": "units" },
       { "_type_": "Create", "id": "nouvelle-source-fichier", "label": "action-nouvelle-source-fichier",
         "owner": "Application", "reference": "sources", "class": "File" },
       { "_type_": "Create", "id": "nouvelle-source-imports", "label": "action-nouvelle-source-imports",
@@ -2065,6 +2166,7 @@
     {
       "class": "DataType",
       "label": { "text": "libelle-type-de-donnee" },
+      "features": [ { "path": "unit", "chooser": "unite" } ],
       "icon": { "default": "type-de-donnee" },
       "form": {
         "elements": [
@@ -2091,10 +2193,12 @@
             "visible": { "_type_": "Or", "conditions": [
               { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Int" },
               { "_type_": "Compare", "path": "baseType.name", "op": "EQ", "value": "Float" },
+              { "_type_": "IsSet", "path": "unit" },
               { "_type_": "IsSet", "path": "min" },
               { "_type_": "IsSet", "path": "max" }
             ] },
             "elements": [
+              { "_type_": "Field", "path": "unit" },
               { "_type_": "Field", "path": "min" },
               { "_type_": "Field", "path": "max" }
             ]
@@ -2114,6 +2218,7 @@
     {
       "class": "Attribute",
       "label": { "text": "libelle-attribut" },
+      "features": [ { "path": "unit", "chooser": "unite" } ],
       "icon": {
         "default": "attribut",
         "decorations": [
@@ -2298,8 +2403,8 @@
       "features": [ { "path": "formatVersion", "editable": false } ],
       "icon": { "default": "application" },
       "tree": { "children": [
-        { "path": "labels" }, { "path": "icons" }, { "path": "styles" }, { "path": "sources" },
-        { "path": "channels" }, { "path": "actions" }, { "path": "presentations" },
+        { "path": "labels" }, { "path": "icons" }, { "path": "styles" }, { "path": "units" },
+        { "path": "sources" }, { "path": "channels" }, { "path": "actions" }, { "path": "presentations" },
         { "path": "presentationSets" }, { "path": "choosers" }, { "path": "creators" },
         { "path": "window" }
       ] },
@@ -2412,6 +2517,56 @@
           { "_type_": "Field", "path": "monospace" }
         ]
       }
+    },
+    {
+      "class": "Units",
+      "icon": { "default": "unite" },
+      "tree": { "children": [] },
+      "form": {
+        "elements": [
+          { "_type_": "Tabs", "tabs": [
+            { "label": "onglet-grandeurs", "elements": [
+              { "_type_": "Field", "path": "quantities",
+                "widget": { "_type_": "ContentWithForm",
+                  "viewer": { "_type_": "ContentTable", "buttons": "left" } } }
+            ] },
+            { "label": "onglet-unites-affichees", "elements": [
+              { "_type_": "Field", "path": "shown",
+                "widget": { "_type_": "ContentTable", "buttons": "left" } }
+            ] }
+          ] }
+        ]
+      }
+    },
+    {
+      "class": "Quantity",
+      "label": { "path": "name" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "icon": { "default": "unite" },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "name" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "units",
+            "widget": { "_type_": "ContentTable", "buttons": "left" } }
+        ]
+      }
+    },
+    {
+      "class": "KnownQuantity",
+      "label": { "path": "name" },
+      "icon": { "default": "unite" }
+    },
+    {
+      "class": "Unit",
+      "label": { "text": "libelle-unite" },
+      "icon": { "default": "unite" }
+    },
+    {
+      "class": "ShownUnit",
+      "label": { "path": "unit" },
+      "features": [ { "path": "unit", "chooser": "unite" } ],
+      "icon": { "default": "unite" }
     },
     {
       "class": "ModelSection",
@@ -3067,6 +3222,10 @@
       "icon": { "default": "langue" }
     },
     {
+      "class": "UnitMenus",
+      "icon": { "default": "unite" }
+    },
+    {
       "class": "Content",
       "features": [ { "path": "title", "creator": "nouveau-texte" } ]
     },
@@ -3320,6 +3479,15 @@
       ]
     },
     {
+      "name": "choix-unite",
+      "presentations": [
+        { "class": "Workspace", "tree": { "children": [
+          { "path": "units.quantities" }, { "path": "application.units.quantities" } ] } },
+        { "class": "KnownQuantity", "tree": { "children": [ { "path": "units" } ] } },
+        { "class": "Quantity", "tree": { "children": [ { "path": "units" } ] } }
+      ]
+    },
+    {
       "name": "choix-branche",
       "presentations": [
         {
@@ -3476,6 +3644,8 @@
           "when": { "_type_": "Not", "condition": { "_type_": "Compare", "path": "containment", "op": "EQ", "value": "false" } } }
       ],
       "result": "DataPath" },
+    { "_type_": "TreeChooser", "id": "unite", "presentations": "choix-unite", "source": "/",
+      "selectable": [ { "class": "Unit" } ], "result": "Identifier" },
     { "_type_": "ImageChooser", "id": "icone", "target": "/application/icons/items", "class": "Icon",
       "file": "file", "folder": "icons", "library": "ortelia:icons" },
     { "_type_": "FileChooser", "id": "fichier-json", "extension": "json" }
@@ -3553,6 +3723,7 @@
                   { "_type_": "Item", "action": "nouveaux-libelles" },
                   { "_type_": "Item", "action": "nouvelles-icones" },
                   { "_type_": "Item", "action": "nouveaux-styles" },
+                  { "_type_": "Item", "action": "nouvelles-unites" },
                   { "_type_": "Item", "action": "nouvelle-source-fichier" },
                   { "_type_": "Item", "action": "nouvelle-source-imports" },
                   { "_type_": "Item", "action": "nouveau-canal" },

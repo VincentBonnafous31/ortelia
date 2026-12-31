@@ -1,4 +1,4 @@
-//! The model file format (`*.model.json`, format 0.10), as read by serde.
+//! The model file format (`*.model.json`, format 0.11), as read by serde.
 //!
 //! These structs mirror the file one to one; `compile.rs` turns them into a [`Model`].
 //! `deny_unknown_fields` rejects a misspelt key (serde_json's error then names the key, with its
@@ -101,7 +101,9 @@ pub struct AttributeDef {
     /// value.
     #[serde(default)]
     pub default_value: Option<String>,
-    /// The unit of the values (`m`, `kg`…), shown after the label in the headers of tables.
+    /// The unit of the values (`m`, `degC`…), shown after the label. One that Ortelia or the
+    /// application knows can be shown in another unit of the same quantity. Without it, that of
+    /// the data type.
     #[serde(default)]
     pub unit: Option<String>,
     /// `true` for the attribute that identifies an object of the class: a non-containment
@@ -172,6 +174,9 @@ pub struct DataTypeDef {
     /// The name of a base type: `String`, `Int`, `Float`, `Boolean`, `Date` or `DateTime`. Not a
     /// data type, nor an enum.
     pub base_type: String,
+    /// The unit of the attributes of this type which do not declare their own.
+    #[serde(default)]
+    pub unit: Option<String>,
     #[serde(default)]
     pub pattern: Option<String>,
     #[serde(default)]

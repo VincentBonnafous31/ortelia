@@ -870,8 +870,8 @@ pub enum ToolbarFault {
     WidgetAction { action: String },
     /// A menu without entry.
     EmptyMenu { label: String },
-    /// `Languages` out of a menu.
-    LanguagesOutsideMenu,
+    /// `Languages` or `UnitMenus` out of a menu.
+    EntryOutsideMenu { entry: &'static str },
 }
 
 /// A field that shows a content in a table, as declared.

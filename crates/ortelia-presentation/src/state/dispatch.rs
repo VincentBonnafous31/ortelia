@@ -13,6 +13,7 @@ use crate::layout::ViewContent;
 use crate::sources::same_name;
 use crate::sync::Followed;
 use crate::texts::TextLanguage;
+use crate::units::{self, UnitsInForce};
 use crate::{Intent, actions, broker, chooser, configuration, creator, menu, problems, renames};
 
 impl AppState {
@@ -128,19 +129,31 @@ impl AppState {
                     let read_only = shows_read_only(context, form);
                     // The paths through the object renamed are found before it is.
                     let renaming = form.renaming(&intent, context.document().store());
-                    let followed = renaming.map_or(Followed::default(), |renaming| {
+                    let in_contents = if path_choosers.has_identifiers(context.app()) {
+                        form.content_renamings(&intent, context.document().store())
+                    } else {
+                        Vec::new()
+                    };
+                    let mut follow = |renaming: &renames::Renaming, in_content| {
                         let follower = renames::Follower {
                             app: context.app(),
                             store: context.document().store(),
                             trees: chooser_trees,
                             choosers: path_choosers,
                             validation,
-                            renaming: &renaming,
+                            renaming,
+                            in_content,
                         };
                         form.follow_in_copy(&follower);
-                        let paths = renames::followed_paths(context, &follower);
+                        renames::followed_paths(context, &follower)
+                    };
+                    let mut followed = renaming.map_or(Followed::default(), |renaming| {
+                        let paths = follow(&renaming, false);
                         Followed::new(context, &renaming, paths)
                     });
+                    for renaming in &in_contents {
+                        followed.paths.extend(follow(renaming, true));
+                    }
                     form.apply(intent, read_only, context.document_mut(), &followed)
                 } else {
                     None
@@ -260,6 +273,7 @@ impl AppState {
                 self.set_language(&language);
                 self.design_follows_language(&language);
             }
+            Intent::SetUnit { quantity, unit } => self.set_unit(&quantity, unit.as_deref()),
             Intent::Action { view, action } => self.run_action(&view, &action),
             Intent::ConfirmDelete(fate) => self.confirm_deletion(fate),
             Intent::WindowAction { action } => self.run_window_action(&action),
@@ -361,8 +375,41 @@ impl AppState {
             return;
         }
         opened.language = language.to_owned();
+        self.relabel();
+    }
+
+    /// Shows the values of the quantity `quantity` in `unit`, or in that of the model: it becomes
+    /// the choice of the user, saved in the session state. The data do not change.
+    fn set_unit(&mut self, quantity: &str, unit: Option<&str>) {
+        let Some(opened) = &mut self.app else {
+            return;
+        };
+        let app = opened.context.app();
+        let Some(index) = app.units.find_quantity(quantity) else {
+            return;
+        };
+        if unit.is_some_and(|unit| app.units.unit_of(index, unit).is_none()) {
+            return;
+        }
+        let before = UnitsInForce::new(app, &opened.units).shown(index);
+        opened.units.choose(quantity, unit);
+        if UnitsInForce::new(app, &opened.units).shown(index) != before {
+            self.relabel();
+        }
+    }
+
+    /// Computes again all that depends on the current language and on the units shown, by the same
+    /// functions as at the opening. The state of the views stays; a form first reads what is typed
+    /// in it, as it was shown.
+    fn relabel(&mut self) {
+        let Some(opened) = &mut self.app else {
+            return;
+        };
+        let app = opened.context.app();
+        let language = opened.language.as_str();
         let model = opened.context.document().model();
-        let mut lookup = LabelLookup::new(&app.labels, model, language);
+        let mut lookup = LabelLookup::new(&app.labels, model, language)
+            .with_units(UnitsInForce::new(app, &opened.units));
         let text_language = TextLanguage::of(language);
         let problem_labels = problems::labels(&self.catalog, text_language, language);
         opened.layout.relabel(
@@ -375,6 +422,8 @@ impl AppState {
         opened.title = window_title(app, &mut lookup);
         actions::Action::relabel(&mut opened.actions, app, &opened.menu_bar, &mut lookup);
         opened.menu_labels = menu::menu_labels(app, &mut lookup);
+        let texts = (&self.catalog, text_language);
+        opened.unit_menus = units::unit_menus(app, &opened.units, model, &mut lookup, texts);
         chooser::ChooserTree::relabel(&mut opened.chooser_trees, app, model, &mut lookup);
         opened.creators = creator::entries(app, model, &mut lookup);
         if let Some(state) = &mut opened.creator {
@@ -391,7 +440,7 @@ impl AppState {
         self.text_language = text_language;
         self.refresh_texts();
         self.refresh_title();
-        // The texts of the problems in the new language.
+        // The texts of the problems in the new language, and their bounds in the new units.
         self.refresh_problems();
     }
 }

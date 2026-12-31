@@ -328,7 +328,9 @@ fn entry_place(key: &str, entries: &[MenuEntryDef], action: &str) -> Option<Stri
             MenuEntryDef::Menu(menu) => {
                 entry_place(&format!("{place}.entries"), &menu.entries, action)
             }
-            MenuEntryDef::MenuSeparator(_) | MenuEntryDef::Languages(_) => None,
+            MenuEntryDef::MenuSeparator(_)
+            | MenuEntryDef::Languages(_)
+            | MenuEntryDef::UnitMenus(_) => None,
         }
     })
 }
@@ -352,6 +354,22 @@ impl MenuPlace<'_> {
     /// `true` if its actions have no selection to act on.
     fn has_no_selection(self) -> bool {
         !matches!(self, MenuPlace::View(_))
+    }
+
+    /// The error of the entry `entry`, which only a menu can hold, at the first level of the entries
+    /// of a view or of a content; `None` where it has its place.
+    fn outside_menu(self, entry: &'static str, first_level: bool) -> Option<ConfigError> {
+        match self {
+            MenuPlace::View(view) if first_level => Some(ConfigError::EntryOutsideMenu {
+                view: view.to_owned(),
+                entry,
+            }),
+            MenuPlace::Content { class, location } if first_level => {
+                let fault = ToolbarFault::EntryOutsideMenu { entry };
+                Some(content_toolbar(class, location, fault))
+            }
+            _ => None,
+        }
     }
 
     fn unknown_action(self, action: &str) -> ConfigError {
@@ -418,7 +436,7 @@ fn content_toolbar(class: &str, location: &str, fault: ToolbarFault) -> ConfigEr
 
 /// Checks a list of entries at `place`, under the key `key` of the current object, and the menus
 /// it holds, at any depth: each action declared, once in a list (but maybe in two lists), each
-/// menu with an entry, `Languages` in a menu. In the menu bar, `first_level` holds menus only;
+/// menu with an entry, `Languages` and `UnitMenus` in a menu. In the menu bar, `first_level` holds menus only;
 /// there and in a content, no action needs a widget. Gives the entries checked; an entry with an
 /// error is left out.
 pub(super) fn check_entries(
@@ -442,6 +460,7 @@ pub(super) fn check_entries(
                 MenuEntryDef::Item(_) => Some("Item"),
                 MenuEntryDef::MenuSeparator(_) => Some("MenuSeparator"),
                 MenuEntryDef::Languages(_) => Some("Languages"),
+                MenuEntryDef::UnitMenus(_) => Some("UnitMenus"),
             };
             if let Some(entry) = kind {
                 errors.push_here(ConfigError::MenuBarNotMenu { entry });
@@ -483,17 +502,13 @@ pub(super) fn check_entries(
                 });
             }
             MenuEntryDef::MenuSeparator(_) => checked.push(CheckedMenuEntry::Separator),
-            MenuEntryDef::Languages(_) => match place {
-                MenuPlace::View(view) if first_level => {
-                    errors.push_here(ConfigError::LanguagesOutsideMenu {
-                        view: view.to_owned(),
-                    });
-                }
-                MenuPlace::Content { class, location } if first_level => {
-                    let fault = ToolbarFault::LanguagesOutsideMenu;
-                    errors.push_here(content_toolbar(class, location, fault));
-                }
-                _ => checked.push(CheckedMenuEntry::Languages),
+            MenuEntryDef::Languages(_) => match place.outside_menu("Languages", first_level) {
+                Some(error) => errors.push_here(error),
+                None => checked.push(CheckedMenuEntry::Languages),
+            },
+            MenuEntryDef::UnitMenus(_) => match place.outside_menu("UnitMenus", first_level) {
+                Some(error) => errors.push_here(error),
+                None => checked.push(CheckedMenuEntry::UnitMenus),
             },
         }
     }

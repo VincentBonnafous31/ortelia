@@ -128,7 +128,7 @@ fn entries(nodes: &[MenuNode<'_>]) -> Vec<(String, bool)> {
         match node {
             MenuNode::Item { label, enabled, .. } => items.push(((*label).to_owned(), *enabled)),
             MenuNode::Menu { entries: inner, .. } => items.extend(entries(inner)),
-            MenuNode::Separator | MenuNode::Language { .. } => {}
+            MenuNode::Separator | MenuNode::Choice { .. } => {}
         }
     }
     items

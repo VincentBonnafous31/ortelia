@@ -135,7 +135,12 @@ impl KeptBounds {
             return self.keeps_absent();
         }
         let [from, to] = &self.bounds;
-        let order = |bound: &OwnedValue| order(value, &bound.as_value());
+        let order = |bound: &OwnedValue| match (*value, bound.as_value()) {
+            // A bound kept from before a change of unit, which changed how the column compares.
+            (Value::Int(value), Value::Float(bound)) => (value as f64).partial_cmp(&bound),
+            (Value::Float(value), Value::Int(bound)) => value.partial_cmp(&(bound as f64)),
+            (value, bound) => order(&value, &bound),
+        };
         from.as_ref()
             .is_none_or(|from| order(from).is_some_and(Ordering::is_ge))
             && to
@@ -154,10 +159,11 @@ impl Column {
     /// The type of its values if they are filtered by bounds, the same one for all its classes, and
     /// the format in which the bounds are typed, that of the first class; `None` if they are filtered
     /// one by one.
-    fn bounded(&self) -> Option<(AttrType, &ValueFormat)> {
+    pub(super) fn bounded(&self) -> Option<(AttrType, &ValueFormat)> {
         let first = &self.sources[0];
-        let attr_type = first.attr_type.filter(|&attr_type| is_ordered(attr_type))?;
-        let is_shared = (self.sources.iter()).all(|source| source.attr_type == first.attr_type);
+        let compared = first.compared_type();
+        let attr_type = compared.filter(|&attr_type| is_ordered(attr_type))?;
+        let is_shared = (self.sources.iter()).all(|source| source.compared_type() == compared);
         is_shared.then_some((attr_type, &first.format))
     }
 
@@ -174,7 +180,7 @@ impl Column {
     /// text or a class that does not have the property.
     fn written<'s>(&self, store: &'s Store, obj: ObjectId) -> Option<Cow<'s, str>> {
         let source = self.source(store.class_of(obj))?;
-        let value = match source.held(store, obj)? {
+        let value = match source.compared(store, obj)? {
             Held::Value(value) => value,
             Held::Text(text) => return Some(Cow::Owned(text)),
         };
@@ -188,10 +194,11 @@ impl Column {
         }
     }
 
-    /// The value of the row of `obj`; absent for a class that does not have the property.
+    /// The value of the row of `obj`, as [`Source::compared`]; absent for a class that does not have
+    /// the property.
     fn value<'s>(&self, store: &'s Store, obj: ObjectId) -> Value<'s> {
         let source = self.source(store.class_of(obj));
-        match source.and_then(|source| source.held(store, obj)) {
+        match source.and_then(|source| source.compared(store, obj)) {
             Some(Held::Value(value)) => value,
             _ => Value::Unset,
         }

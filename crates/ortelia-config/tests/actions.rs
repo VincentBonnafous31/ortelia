@@ -356,7 +356,7 @@ fn network_errors(keys: Value) -> Vec<ConfigError> {
     for (key, value) in keys.as_object().expect("object") {
         action[key] = value.clone();
     }
-    let app = json!({ "formatVersion": "0.65", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.66", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -389,7 +389,7 @@ fn abstract_class_created() {
                              "owner": "Station", "reference": "equipements",
                              "class": "Thermometre" });
     action["shortcut"] = json!("Insert");
-    let app = json!({ "formatVersion": "0.65", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
+    let app = json!({ "formatVersion": "0.66", "id": "r", "name": "R", "presentations": {}, "icons": {}, "styles": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "reseau.model.json", "root": "Reseau" },
         "actions": { "items": [action] },
         "window": { "content": { "_type_": "View", "id": "stations",
@@ -567,24 +567,28 @@ fn empty_menu() {
     );
 }
 
-/// Scenario "Langues au premier niveau d'un menu contextuel"; in a submenu, they are accepted.
+/// Scenario "Langues au premier niveau d'un menu contextuel", and the same for the units; in a
+/// submenu, they are accepted.
 #[test]
-fn languages_outside_a_menu() {
-    let mut app = directory();
-    tree_widget(&mut app)["contextMenu"] = json!([{ "_type_": "Languages" }]);
-    assert_single(
-        &errors(&app),
-        ConfigError::LanguagesOutsideMenu {
-            view: "arbre".into(),
-        },
-        &["arbre"],
-    );
+fn languages_and_units_outside_a_menu() {
+    for entry in ["Languages", "UnitMenus"] {
+        let mut app = directory();
+        tree_widget(&mut app)["contextMenu"] = json!([{ "_type_": entry }]);
+        assert_single(
+            &errors(&app),
+            ConfigError::EntryOutsideMenu {
+                view: "arbre".into(),
+                entry,
+            },
+            &["arbre", entry],
+        );
 
-    let mut app = directory();
-    tree_widget(&mut app)["contextMenu"] =
-        json!([menu("menu-langue", json!([{ "_type_": "Languages" }]))]);
-    with_menu_labels(&mut app, &["menu-langue"]);
-    check(&app).expect("in a menu");
+        let mut app = directory();
+        tree_widget(&mut app)["contextMenu"] =
+            json!([menu("menu-reglages", json!([{ "_type_": entry }]))]);
+        with_menu_labels(&mut app, &["menu-reglages"]);
+        check(&app).expect("in a menu");
+    }
 }
 
 /// An action cited by a widget whose own check failed is not reported again.
@@ -1186,13 +1190,15 @@ fn declared_menu_bar_checked() {
     assert_eq!(check(&directory()).expect("check").window.menu, None);
 }
 
-/// Scenario "Entrée hors d'un menu", for each kind of entry.
+/// Scenarios "Entrée hors d'un menu" and "Unités au premier niveau de la barre", for each kind of
+/// entry.
 #[test]
 fn entry_outside_a_menu_in_the_menu_bar() {
     for (entry, kind) in [
         (item("quitter"), "Item"),
         (json!({ "_type_": "MenuSeparator" }), "MenuSeparator"),
         (json!({ "_type_": "Languages" }), "Languages"),
+        (json!({ "_type_": "UnitMenus" }), "UnitMenus"),
     ] {
         let mut app = with_window_actions();
         app["window"]["menu"] = json!([entry]);
@@ -1382,7 +1388,7 @@ fn menu_bar_of_the_editor() {
     else {
         panic!("{:?}", tree.context_menu)
     };
-    assert_eq!(creations.len(), 31);
+    assert_eq!(creations.len(), 32);
     let is_item = |entry: &CheckedMenuEntry| matches!(entry, CheckedMenuEntry::Item(_));
     assert!(creations.iter().all(is_item), "{creations:?}");
     assert_eq!(checked.actions[*delete].id, "supprimer");

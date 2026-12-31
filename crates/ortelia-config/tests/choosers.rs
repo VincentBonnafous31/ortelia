@@ -16,7 +16,7 @@ use ortelia_model::metamodel::{ClassId, Model, ModelFile};
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
     { "name": "Package",
       "references": [
         { "name": "main", "type": "Class" },
@@ -48,7 +48,7 @@ fn class(model: &Model, name: &str) -> ClassId {
 /// An application of root `Package` with the choosers `choosers` and the presentations
 /// `presentations`.
 fn app(choosers: Value, presentations: Value) -> Value {
-    json!({ "formatVersion": "0.65", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+    json!({ "formatVersion": "0.66", "id": "m", "name": "M", "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "m.model.json", "root": "Package" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json", "target": "/classes" } ],
         "presentations": { "items": presentations },

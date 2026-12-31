@@ -143,11 +143,11 @@ Une erreur de lecture d'un fichier de modèle SHALL citer ce fichier, avec la li
 - **THEN** la compilation échoue avec une erreur qui cite le fichier importé, la classe, l'attribut et le type `Entier`
 
 ### Requirement: Version du format des fichiers de modèle
-La valeur de `formatVersion` d'un fichier de modèle MUST être `0.9`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` d'un fichier de modèle MUST être `0.11`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Version inconnue
-- **WHEN** un fichier de modèle déclare `"formatVersion": "0.8"`
-- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.8` et `0.9`
+- **WHEN** un fichier de modèle déclare `"formatVersion": "0.10"`
+- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.10` et `0.11`
 
 ### Requirement: Bornes cohérentes
 La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'attribut est obligatoire. Pour une référence, la borne inférieure MUST être positive ou nulle, la borne supérieure (`upperBound`) MUST valoir -1 (sans limite) ou au moins 1, et la borne inférieure MUST NOT dépasser une borne supérieure limitée. Sinon, la compilation échoue avec une erreur qui cite la classe, l'attribut ou la référence, et les bornes.
@@ -459,3 +459,14 @@ Le métamodèle SHALL déclarer la classe abstraite `ModelElement`, d'attribut i
 #### Scenario: Écriture des modèles inchangée
 - **WHEN** `annuaire.model.json` est lu comme des données puis écrit
 - **THEN** ses classes et ses littéraux n'ont pas de clé `_type_`, et `name` y est leur première clé
+
+### Requirement: Unité d'un type de donnée
+Un type de donnée SHALL pouvoir déclarer une unité (`unit`). Un attribut de ce type SHALL avoir cette unité, sauf s'il déclare la sienne.
+
+#### Scenario: Unité héritée du type
+- **WHEN** le type `Temperature`, de type de base `Float`, déclare l'unité `degC`, et que l'attribut `mini` est de ce type, sans unité
+- **THEN** l'unité de `mini` est `degC`
+
+#### Scenario: Unité propre à l'attribut
+- **WHEN** l'attribut `maxi`, de ce type, déclare l'unité `K`
+- **THEN** son unité est `K`

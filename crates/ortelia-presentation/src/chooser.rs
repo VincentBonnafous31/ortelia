@@ -135,6 +135,12 @@ impl PathChoosers {
         self.0.iter().all(Vec::is_empty)
     }
 
+    /// `true` if one of them answers an identifier alone.
+    pub(crate) fn has_identifiers(&self, app: &CheckedApp) -> bool {
+        (self.0.iter().flatten())
+            .any(|&(_, chooser)| app.chooser(chooser).result == ChooserResult::Identifier)
+    }
+
     /// Those of the objects of the class `class`.
     pub(crate) fn of(&self, class: ClassId) -> &[(AttrId, ChooserId)] {
         &self.0[class.index()]
@@ -439,7 +445,7 @@ impl<'a> Walker<'a> {
 
     /// `true` if the row of `path` can be chosen: its object of a selectable class, or of a
     /// subclass, that meets the condition of that entry; for a path, each object below the source
-    /// with an identifier that the path can write. The source is only chosen as a path of data, `/`.
+    /// with an identifier that the path can write; for an identifier, that of its object. The source is only chosen as a path of data, `/`.
     fn selectable(&self, path: &[ObjectId]) -> bool {
         let Some((&obj, above)) = path.split_last() else {
             return false;
@@ -455,12 +461,40 @@ impl<'a> Walker<'a> {
                     .as_ref()
                     .is_none_or(|when| holds(when, self.store, obj, &Edits::default()))
         });
+        let written = match self.chooser.result {
+            ChooserResult::Objects => &[],
+            ChooserResult::Identifier => &path[path.len() - 1..],
+            ChooserResult::Path | ChooserResult::DataPath => &path[1..],
+        };
         accepted
-            && (self.chooser.result == ChooserResult::Objects
-                || path[1..].iter().all(|&o| {
-                    (self.store.identifier_of(o))
-                        .is_some_and(|name| writable(self.chooser.result, name))
-                }))
+            && written.iter().all(|&o| {
+                (self.store.identifier_of(o))
+                    .is_some_and(|name| writable(self.chooser.result, name))
+            })
+    }
+
+    /// The rows below `source` that can be chosen and whose object has the identifier `name`, at
+    /// any depth, up to `limit` of them: depth first, each object once.
+    pub(crate) fn rows_named(&self, source: ObjectId, name: &str, limit: usize) -> Vec<RowPath> {
+        let mut found = Vec::new();
+        let mut seen = HashSet::from([source]);
+        let mut stack: Vec<RowPath> = vec![vec![source]];
+        while let Some(path) = stack.pop() {
+            let obj = *path.last().expect("a path has its source");
+            if self.store.identifier_of(obj) == Some(name) && self.selectable(&path) {
+                found.push(path.clone());
+                if found.len() == limit {
+                    break;
+                }
+            }
+            // In reverse, so that the first child is the next one taken.
+            for child in self.children(obj).into_iter().rev() {
+                if seen.insert(child) {
+                    stack.push([&path[..], &[child]].concat());
+                }
+            }
+        }
+        found
     }
 }
 
@@ -538,33 +572,36 @@ impl PathFilter {
 }
 
 /// The text of the path of the row of `path` for the answer `result`: the identifiers of its
-/// objects below the source.
+/// objects below the source, or that of its object alone.
 fn row_text(result: ChooserResult, store: &Store, path: &[ObjectId]) -> String {
     let names = path[1..].iter().filter_map(|&obj| store.identifier_of(obj));
     path_text(result, &names.collect::<Vec<_>>())
 }
 
 /// `true` if `name` can be a segment of a path of the answer `result`: not empty, and without
-/// its separator, which would cut it in two.
+/// its separator, which would cut it in two. An identifier alone has no separator.
 pub(crate) fn writable(result: ChooserResult, name: &str) -> bool {
     let separator = match result {
-        ChooserResult::DataPath => '/',
-        ChooserResult::Path | ChooserResult::Objects => '.',
+        ChooserResult::DataPath => Some('/'),
+        ChooserResult::Path | ChooserResult::Objects => Some('.'),
+        ChooserResult::Identifier => None,
     };
-    !name.is_empty() && !name.contains(separator)
+    !name.is_empty() && !separator.is_some_and(|separator| name.contains(separator))
 }
 
 /// The text of the path of segments `names` for the answer `result`: `type.nom`, or
-/// `/annuaire/personnes`, and `/` without segment.
+/// `/annuaire/personnes`, and `/` without segment; the last segment alone for an identifier.
 pub(crate) fn path_text(result: ChooserResult, names: &[&str]) -> String {
     match result {
         ChooserResult::DataPath => format!("/{}", names.join("/")),
         ChooserResult::Path | ChooserResult::Objects => names.join("."),
+        ChooserResult::Identifier => names.last().copied().unwrap_or_default().to_owned(),
     }
 }
 
 /// The segments of the text `text` of a path of the answer `result` (see [`path_text`]);
-/// `None` for an empty text, or a path of data without its first `/`.
+/// `None` for an empty text, or a path of data without its first `/`. That of an identifier is the
+/// text itself, whose row may be at any depth.
 pub(crate) fn path_segments(result: ChooserResult, text: &str) -> Option<Vec<&str>> {
     match result {
         ChooserResult::DataPath if text == "/" => Some(Vec::new()),
@@ -572,6 +609,7 @@ pub(crate) fn path_segments(result: ChooserResult, text: &str) -> Option<Vec<&st
         ChooserResult::Path | ChooserResult::Objects => {
             (!text.is_empty()).then(|| text.split('.').collect())
         }
+        ChooserResult::Identifier => (!text.is_empty()).then(|| vec![text]),
     }
 }
 
@@ -634,12 +672,20 @@ impl ChooserState {
     }
 
     /// Unfolds the rows of the current value, and selects its last one if all are found: each
-    /// segment of a path (see [`Walker::find_path`]); for a target, its containers from the source down,
-    /// each a child of the row before it.
+    /// segment of a path (see [`Walker::find_path`]); for an identifier, the first row that has it
+    /// (see [`Walker::rows_named`]); for a target, its containers from the source down, each a
+    /// child of the row before it.
     fn find_current(&mut self, walker: &Walker<'_>, current: &CurrentValue) {
         // The objects found below the source, one per row, as long as each is found.
         let mut found: Vec<ObjectId> = Vec::new();
         let complete = match current {
+            CurrentValue::Text(name) if walker.chooser.result == ChooserResult::Identifier => {
+                let Some(path) = walker.rows_named(self.source, name, 1).pop() else {
+                    return;
+                };
+                found.extend(&path[1..]);
+                true
+            }
             CurrentValue::Text(text) => {
                 let Some(names) = path_segments(walker.chooser.result, text) else {
                     return;

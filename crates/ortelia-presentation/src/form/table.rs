@@ -30,7 +30,7 @@ use super::{
 };
 use crate::Intent;
 use crate::fold::{FilterWords, fold, push_cell};
-use crate::format::Cell;
+use crate::format::{Cell, converted_number};
 use crate::labels::with_unit;
 use crate::menu::MenuNode;
 use crate::selection::next_row;
@@ -982,9 +982,10 @@ impl FormView {
         let rows: Vec<&RowLine> = rows.collect();
         let criteria: Vec<(Vec<SortKey<'_>>, SortOrder)> = (sort.iter())
             .map(|&(column, order)| {
+                let in_shown_unit = form.compares_in_shown_unit(column);
                 let key = |&row: &&RowLine| {
                     let cell = form.column_cell(field, row, column);
-                    cell.map_or(SortKey::Absent, |cell| cell.sort_key())
+                    cell.map_or(SortKey::Absent, |cell| cell.sort_key(in_shown_unit))
                 };
                 (rows.iter().map(key).collect(), order)
             })
@@ -1072,7 +1073,7 @@ fn plan_columns<'a>(
         let feature = field.feature()?;
         Some(ColumnPlan {
             label: &field.bare_label,
-            unit: feature.unit(model),
+            unit: field.unit.as_deref(),
             key: field.key.as_deref(),
             feature,
             name: None,
@@ -1504,6 +1505,30 @@ impl<'a> FormRef<'a> {
         })
     }
 
+    /// `true` if the classes of `column` have different units in the model, and are shown in one:
+    /// their numbers compare in this one.
+    fn compares_in_shown_unit(&self, column: &TableColumn) -> bool {
+        if column.check {
+            return false;
+        }
+        let mut units = (column.members.iter()).filter_map(|&(class, index)| {
+            let field = (self.row_form(class)?).column_field(index, column.key.is_some())?;
+            let conversion = match &field.cell {
+                FormCell::Widget(widget) => widget.format.conversion,
+                _ => None,
+            };
+            Some((field.unit.as_deref(), conversion))
+        });
+        let Some((symbol, conversion)) = units.next() else {
+            return false;
+        };
+        let mut differ = false;
+        units.all(|(other, converted)| {
+            differ |= converted != conversion;
+            other == symbol
+        }) && differ
+    }
+
     /// The widgets that the cells of `column` may have, one per class that shows it.
     pub fn column_widgets(&self, column: &TableColumn) -> Vec<&'a FormCell> {
         (column.members.iter())
@@ -1562,11 +1587,17 @@ impl TableColumn {
 }
 
 impl<'a> TableCell<'a> {
-    /// What the cell gives to the sort of its column: its value, or its text folded.
-    fn sort_key(&self) -> SortKey<'a> {
+    /// What the cell gives to the sort of its column: its value, or its text folded. With
+    /// `in_shown_unit`, a number is given in the unit shown, whatever its type.
+    fn sort_key(&self, in_shown_unit: bool) -> SortKey<'a> {
         if let FormCell::Widget(field) = self.cell {
             let shown = self.form.shown_field(field);
-            match self.form.field_value(shown) {
+            let value = self.form.field_value(shown);
+            if in_shown_unit && let Some(number) = converted_number(value, shown.format.conversion)
+            {
+                return SortKey::Value(Value::Float(number), AttrType::Float);
+            }
+            match value {
                 Value::Str(_) => {}
                 value => return SortKey::of(value, shown.attr_type),
             }

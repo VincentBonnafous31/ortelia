@@ -20,7 +20,8 @@ fn unknown_built_in_file() {
     assert!(!is_builtin(Path::new("examples/annuaire/app.json")));
 }
 
-/// Every file of `builtin/design/` is in the table: a file added there is not forgotten.
+/// Every file of `builtin/design/` is in the table: a file added there is not forgotten. The units
+/// come from the crate that reads them for the conversions.
 #[test]
 fn every_design_file_listed() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("builtin/design");
@@ -41,6 +42,7 @@ fn every_design_file_listed() {
             );
         }
     }
+    on_disk.push("units.json".to_owned());
     on_disk.sort();
     let mut listed: Vec<String> = DESIGN_FILES.iter().map(|(n, _)| (*n).to_owned()).collect();
     listed.sort();

@@ -211,6 +211,7 @@ Crate `ortelia-config`. `app.json` est lu par serde (`AppFile`), puis vérifié 
 | `labels` | les langues, et les textes de chacune |
 | `icons` | les icônes, par identifiant |
 | `styles` | les aspects d'une cellule de table, par nom |
+| `units` | facultative : des grandeurs et des unités de plus, et les unités affichées à l'ouverture |
 | `channels` | les canaux de sélection |
 | `actions` | les actions citées par les menus |
 | `presentations`, `presentationSets` | comment chaque classe se montre |
@@ -289,9 +290,18 @@ Les problèmes sont aussi rangés dans un document à part, du modèle `ortelia:
 - Les textes d'Ortelia sont des messages Fluent (`locales/`), en français et en anglais.
 - Les couches basses ne connaissent pas la langue : leurs erreurs donnent un identifiant et des paramètres (`ToUserMessage`), que la présentation rend. Leur `Display` anglais va au journal et ne cite jamais une valeur des données.
 
+### Unités
+
+Un attribut, ou son type de donnée, dit l'unité de ses valeurs. Si elle est dans le catalogue (`UnitCatalog` d'`ortelia-config` : les grandeurs d'Ortelia, lues dans `builtin/units.json`, et celles de l'application), ses valeurs peuvent se montrer dans une autre unité de la même grandeur.
+
+- **Une unité affichée par grandeur** (module `units`) : le choix de l'utilisateur, sinon l'unité que déclare `app.json`, sinon celle du modèle, propre à chaque attribut. En changer refait les libellés et les formats, comme un changement de langue.
+- **La conversion est dans `ValueFormat`** : une cellule, un champ, une borne de filtre et un export CSV passent par lui. Tout le reste (tri, conditions, contraintes, fichiers, exports JSON et XML) lit les valeurs du document, qui ne changent pas. Un facteur est toujours positif : l'ordre des valeurs est le même dans toutes les unités.
+- **Arrondis** : six chiffres significatifs à l'affichage, douze à la saisie. Un champ que l'on quitte sans l'avoir changé n'est pas relu : son arrondi ne va jamais dans les données.
+- Les libellés d'objets ne sont pas convertis : un gabarit peut contenir l'unité en toutes lettres.
+
 ### État de session
 
-Les réglages de l'utilisateur (taille de la fenêtre, colonnes, tri, parts des splits, onglets, tailles des listes d'un formulaire, langue, emplacements des sources) sont dans `app.session.json`, à côté de `app.json`, qui n'est jamais écrit en utilisation normale. Une vue y est retrouvée par son identifiant, et un réglage qui ne correspond plus à rien, ou que l'application ne laisse plus changer, est ignoré. Une table peut ne pas garder les siens (`keepSettings`) : ils durent alors tant que l'application est ouverte.
+Les réglages de l'utilisateur (taille de la fenêtre, colonnes, tri, parts des splits, onglets, tailles des listes d'un formulaire, langue, unités, emplacements des sources) sont dans `app.session.json`, à côté de `app.json`, qui n'est jamais écrit en utilisation normale. Une vue y est retrouvée par son identifiant, et un réglage qui ne correspond plus à rien, ou que l'application ne laisse plus changer, est ignoré. Une table peut ne pas garder les siens (`keepSettings`) : ils durent alors tant que l'application est ouverte.
 
 ### Quitter, ouvrir, perdre des modifications
 
@@ -352,7 +362,7 @@ Quand un formulaire reçoit un objet qu'il ne montre pas lui-même mais que l'un
 
 Quatre boîtes sont déclarées dans `app.json` et citées par les descripteurs de propriété. Toutes répondent par les intentions du champ qui les a ouvertes : elles n'ont pas de voie d'écriture à elles, et la saisie en cours du formulaire est gardée. Une réponse est ignorée si le formulaire montre entre-temps un autre objet.
 
-- **Choix dans un arbre** (`TreeChooser`, module `chooser`) : un arbre depuis une origine relative à l'objet du champ. La réponse est un chemin pointé, un chemin de données ou un objet. Ses lignes sont identifiées par le chemin parcouru, car un même objet peut y paraître deux fois. Il ne propose que des cibles visibles par les imports du modèle.
+- **Choix dans un arbre** (`TreeChooser`, module `chooser`) : un arbre depuis une origine relative à l'objet du champ. La réponse est un chemin pointé, un chemin de données, un identifiant ou un objet. Ses lignes sont identifiées par le chemin parcouru, car un même objet peut y paraître deux fois. Il ne propose que des cibles visibles par les imports du modèle.
 - **Choix d'une image** (`ImageChooser`, module `image_chooser`) : les images d'un dossier, et la bibliothèque d'icônes. Choisir un fichier que rien ne désigne déclare l'icône. Importer copie tout de suite un fichier dans le dossier : c'est une exception voulue à « rien n'est écrit avant Enregistrer », car la boîte montre un dossier.
 - **Choix d'un fichier** (`FileChooser`) : la boîte du système, demandée par une `FileRequest`. Le champ, un attribut de texte, reçoit le chemin du fichier, relatif au dossier de la source qui tient l'objet si le fichier y est. Le fichier n'est ni lu ni copié.
 - **Création** (`creators`, module `creator`) : le formulaire d'un objet neuf, ajouté à une liste dans sa propre transaction puis choisi dans le champ. Annuler ensuite le formulaire laisse l'objet créé.

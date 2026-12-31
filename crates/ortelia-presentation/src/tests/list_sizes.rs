@@ -15,7 +15,7 @@ use crate::{AppState, FormIntent, Intent};
 
 const VIEW: &str = "fiche";
 
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
     { "name": "Reseau", "references": [
         { "name": "stations", "type": "Station", "upperBound": -1 } ] },
     { "name": "Station", "attributes": [ { "name": "nom", "type": "String" } ], "references": [
@@ -32,7 +32,7 @@ fn list(path: &str, side: &str) -> Json {
 
 /// Two stations of two interventions; the form of `Station` has the elements `elements`.
 pub(crate) fn stations_with(elements: &Json) -> TempDir {
-    let app = json!({ "formatVersion": "0.65", "id": "t", "name": "T", "icons": {}, "styles": {},
+    let app = json!({ "formatVersion": "0.66", "id": "t", "name": "T", "icons": {}, "styles": {},
         "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Reseau" },

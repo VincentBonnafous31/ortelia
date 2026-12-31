@@ -22,7 +22,7 @@ view problemes
     menu ["Nouvel import", "Nouveau package", "Nouveau package depuis un fichier JSON ou JSON Schema…"]
     banner Some("Modèle")
       label Version du format
-      Text("0.10") []
+      Text("0.11") []
   row 2 Package : p
     menu ["Nouveau package", "Nouvelle classe", "Nouvel énuméré", "Nouveau type de donnée", "---", "Supprimer"]
     banner Some("Package : p")
@@ -155,15 +155,17 @@ view problemes
       label Longueur maximale
       Text("3") []
       group Some("Nombre")
+      label Unité
+      Text("") []
       label Minimum
       Text("") []
       label Maximum
       Text("") []
   row 1 Application : Essai
-    menu ["Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau sélecteur de fichier", "Nouveau créateur"]
+    menu ["Unités de l'application", "Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau sélecteur de fichier", "Nouveau créateur"]
     banner Some("Application : Essai")
       label Version du format
-      Text("0.65") []
+      Text("0.66") []
       label Identifiant
       Text("essai") []
       label Nom
@@ -226,7 +228,7 @@ view problemes
       label Hauteur
       Text("") []
       label Barre de menus
-      content ["Menu", "Entrée d'action", "Séparateur de menu", "Choix de la langue"]
+      content ["Menu", "Entrée d'action", "Séparateur de menu", "Choix de la langue", "Choix des unités"]
   row 3 Vue : vide
     menu ["Supprimer"]
     banner Some("Vue : vide")
@@ -298,7 +300,7 @@ view problemes
     menu ["New import", "New package", "New package from a JSON or JSON Schema file…"]
     banner Some("Model")
       label Format version
-      Text("0.10") []
+      Text("0.11") []
   row 2 Package: p
     menu ["New package", "New class", "New enum", "New data type", "---", "Delete"]
     banner Some("Package: p")
@@ -431,15 +433,17 @@ view problemes
       label Maximum length
       Text("3") []
       group Some("Number")
+      label Unit
+      Text("") []
       label Minimum
       Text("") []
       label Maximum
       Text("") []
   row 1 Application: Essai
-    menu ["New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New file chooser", "New creator"]
+    menu ["Units of the application", "New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New file chooser", "New creator"]
     banner Some("Application: Essai")
       label Format version
-      Text("0.65") []
+      Text("0.66") []
       label Identifier
       Text("essai") []
       label Name
@@ -502,7 +506,7 @@ view problemes
       label Height
       Text("") []
       label Menu bar
-      content ["Menu", "Action entry", "Menu separator", "Language choice"]
+      content ["Menu", "Action entry", "Menu separator", "Language choice", "Unit choice"]
   row 3 View: vide
     menu ["Delete"]
     banner Some("View: vide")

@@ -98,6 +98,8 @@ impl Message<'static> {
             Message::MenuFile,
             Message::MenuView,
             Message::MenuLanguage,
+            Message::QuantityName { name: "distance" },
+            Message::UnitOfModel,
             Message::Save,
             Message::NewSourceAction,
             Message::OpenSourceAction,

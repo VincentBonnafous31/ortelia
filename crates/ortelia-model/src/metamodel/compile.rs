@@ -256,9 +256,11 @@ pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
         let file = decls.data_type_paths[index].file;
         // A base type is in every scope: a name declared by a file not imported is not one.
         let resolved = match names.type_entry(file, &d.base_type) {
-            Lookup::One(TypeEntry::Base(base)) => {
-                Some((base, (!facets.is_empty()).then(|| Arc::new(facets))))
-            }
+            Lookup::One(TypeEntry::Base(base)) => Some(layout::ResolvedType {
+                attr_type: base,
+                facets: (!facets.is_empty()).then(|| Arc::new(facets)),
+                unit: d.unit.clone(),
+            }),
             Lookup::Ambiguous(candidates) => {
                 let error = ModelError::AmbiguousName {
                     name: d.base_type.clone(),

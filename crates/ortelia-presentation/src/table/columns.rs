@@ -2,7 +2,8 @@
 //! their properties of the same name, where each row shows the property of its class.
 
 use ortelia_config::{
-    Align, CheckedApp, CheckedColumn, CheckedTable, CheckedWidget, ColumnShown, SetId, Shown,
+    Align, CheckedApp, CheckedColumn, CheckedTable, CheckedWidget, ColumnShown, Conversion, SetId,
+    Shown,
 };
 use ortelia_model::metamodel::{AttrType, ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
@@ -13,7 +14,9 @@ use super::filters::ColumnFilter;
 use super::{CELL_ICON_ROOM, CellLayout, SortCriteria, first_sort};
 use crate::cell_style::ListStyles;
 use crate::fold::fold;
-use crate::format::{Cell, Conventions, ValueFormat, default_align, default_width};
+use crate::format::{
+    Cell, Conventions, ValueFormat, converted_number, default_align, default_width,
+};
 use crate::labels::{LabelLookup, with_unit};
 use crate::object_icon::CellIcons;
 use crate::object_label::ObjectLabels;
@@ -71,6 +74,16 @@ pub(super) struct Source {
     pub(super) format: ValueFormat,
     /// `true`: its cells show their icon only.
     pub(super) hide_value: bool,
+    /// See [`Source::compared`]; `None`: its values are compared as they are.
+    aligned: Option<Aligned>,
+}
+
+/// How the numbers of a source compare to those of the others, when the classes of a column have
+/// different units in the model and one is shown: all of them in the unit of the first class.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Aligned {
+    /// From the unit of the source to that of the first class; `None` if it is the same.
+    to_first: Option<Conversion>,
 }
 
 /// What a source reads for a row.
@@ -120,14 +133,15 @@ impl Column {
     }
 
     /// Computes its texts in the language of `lookup`; those of the values described come from
-    /// the presentations of `set`, if there is one.
+    /// the presentations of `set`, if there is one. `true` if its values compare in another way than
+    /// before, because of the units shown.
     pub(super) fn relabel(
         &mut self,
         app: &CheckedApp,
         model: &Model,
         set: Option<SetId>,
         lookup: &mut LabelLookup<'_>,
-    ) {
+    ) -> bool {
         let conventions = Conventions::of(lookup.lang());
         for source in &mut self.sources {
             if let ColumnShown::Container { class, shown: None } = source.shown {
@@ -140,10 +154,11 @@ impl Column {
                     app.feature_of(model, set, source.class, Feature::Attribute(attr))
                 });
                 source.format.texts = lookup.value_texts(feature);
+                source.format.conversion = lookup.unit(Feature::Attribute(attr)).conversion;
             }
             source.format.conventions = conventions;
         }
-        let unit = |source: &Source| source.shown.property()?.feature().unit(model);
+        let unit = |source: &Source| lookup.unit(source.shown.property()?.feature()).symbol;
         let first = unit(&self.sources[0]);
         let is_shared = self.sources.iter().all(|source| unit(source) == first);
         let label = (self.shown.property()).map(|shown| {
@@ -155,6 +170,31 @@ impl Column {
             (Some(class), Some(label)) => conventions.of_class(&class, &label),
             (class, label) => class.or(label).unwrap_or_default(),
         };
+        self.align_units(is_shared)
+    }
+
+    /// Brings [`Source::aligned`] up to date with the conversions; `true` if it changed. `is_shared`:
+    /// all its classes are shown in one unit.
+    fn align_units(&mut self, is_shared: bool) -> bool {
+        let first = self.sources[0].format.conversion;
+        let differ = (self.sources.iter()).any(|source| source.format.conversion != first);
+        let aligned = |source: &Source| {
+            (is_shared && differ).then(|| Aligned {
+                to_first: Conversion::between(source.format.conversion, first),
+            })
+        };
+        if (self.sources.iter()).all(|source| source.aligned == aligned(source)) {
+            return false;
+        }
+        let was_bounded = self.bounded().is_some();
+        for source in &mut self.sources {
+            source.aligned = aligned(source);
+        }
+        // A filter of the other kind could not be shown.
+        if self.bounded().is_some() != was_bounded {
+            self.filter = None;
+        }
+        true
     }
 
     /// `true` if it shows the labels of the containers, which depend on the language.
@@ -189,6 +229,27 @@ impl Source {
         (!text.is_empty()).then_some(Held::Text(text))
     }
 
+    /// What the sort and the filters compare for the row of `obj`: what it reads, but for the numbers
+    /// of a column whose classes have different units in the model, in the unit of the first one.
+    #[inline]
+    pub(super) fn compared<'s>(&self, store: &'s Store, obj: ObjectId) -> Option<Held<'s>> {
+        let held = self.held(store, obj)?;
+        if let (Some(aligned), Held::Value(value)) = (self.aligned, &held)
+            && let Some(number) = converted_number(*value, aligned.to_first)
+        {
+            return Some(Held::Value(Value::Float(number)));
+        }
+        Some(held)
+    }
+
+    /// The type of what [`Source::compared`] gives.
+    pub(super) fn compared_type(&self) -> Option<AttrType> {
+        match self.attr_type {
+            Some(AttrType::Int) if self.aligned.is_some() => Some(AttrType::Float),
+            attr_type => attr_type,
+        }
+    }
+
     /// `true` if it can hold text for the filter: not check boxes.
     pub(super) fn filterable(&self) -> bool {
         self.attr_type != Some(AttrType::Boolean)
@@ -213,10 +274,10 @@ impl Source {
     /// What `obj` gives to the sort without [`Source::folded_text`].
     pub(super) fn sort_key<'s>(&self, store: &'s Store, obj: ObjectId) -> SortKey<'s> {
         // A text without folded text is absent: not read again.
-        let Some(attr_type) = self.attr_type else {
+        let Some(attr_type) = self.compared_type() else {
             return SortKey::Absent;
         };
-        match self.held(store, obj) {
+        match self.compared(store, obj) {
             Some(Held::Value(value)) => SortKey::of(value, attr_type),
             _ => SortKey::Absent,
         }
@@ -378,8 +439,10 @@ fn column(
                 literals: Vec::new(),
                 texts: Vec::new(),
                 is_color: field.is_some_and(|(field, _)| field.widget == CheckedWidget::Color),
+                conversion: None,
             },
             hide_value: spec.hide_value,
+            aligned: None,
         });
     }
     let shown = sources[0].shown;

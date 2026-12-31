@@ -211,6 +211,8 @@ pub enum CheckedMenuEntry {
     Separator,
     /// One entry per language; always in a menu.
     Languages,
+    /// One menu per quantity of the model; always in a menu.
+    UnitMenus,
 }
 
 impl CheckedMenuEntry {
@@ -228,7 +230,9 @@ fn collect_actions(entries: &[CheckedMenuEntry], actions: &mut Vec<usize>) {
         match entry {
             CheckedMenuEntry::Item(index) => actions.push(*index),
             CheckedMenuEntry::Menu { entries, .. } => collect_actions(entries, actions),
-            CheckedMenuEntry::Separator | CheckedMenuEntry::Languages => {}
+            CheckedMenuEntry::Separator
+            | CheckedMenuEntry::Languages
+            | CheckedMenuEntry::UnitMenus => {}
         }
     }
 }

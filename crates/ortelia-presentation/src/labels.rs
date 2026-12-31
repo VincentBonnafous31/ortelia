@@ -9,7 +9,10 @@ use ortelia_config::{CheckedFeature, Labels, Shown};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::elements::Element;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, EnumId, Model, RefId};
+use ortelia_model::validation::Feature;
 use tracing::warn;
+
+use crate::units::{ShownUnit, UnitsInForce};
 
 /// Looks labels up in one language, and gathers the keys it did not find.
 #[derive(Debug)]
@@ -17,6 +20,8 @@ pub struct LabelLookup<'a> {
     labels: &'a Labels,
     model: &'a Model,
     lang: &'a str,
+    /// The units shown; `None`: those of the model, as they are written.
+    units: Option<UnitsInForce<'a>>,
     missing: Vec<String>,
     /// `true`: a missing key is neither logged nor gathered (see [`LabelLookup::quiet`]).
     quiet: bool,
@@ -28,6 +33,7 @@ impl<'a> LabelLookup<'a> {
             labels,
             model,
             lang,
+            units: None,
             missing: Vec::new(),
             quiet: false,
         }
@@ -40,6 +46,28 @@ impl<'a> LabelLookup<'a> {
         LabelLookup {
             quiet: true,
             ..LabelLookup::new(labels, model, lang)
+        }
+    }
+
+    /// The same lookup, which shows the values in the units `units`: for all that shows values or
+    /// their units. Not needed for the labels of objects, which keep the unit of the model.
+    #[must_use]
+    pub(crate) fn with_units(self, units: UnitsInForce<'a>) -> LabelLookup<'a> {
+        LabelLookup {
+            units: Some(units),
+            ..self
+        }
+    }
+
+    /// The unit in which the values of `feature` are shown; none for a reference.
+    pub(crate) fn unit(&self, feature: Feature) -> ShownUnit<'a> {
+        let Feature::Attribute(attr) = feature else {
+            return ShownUnit::default();
+        };
+        let attribute = self.model.attribute(attr);
+        match self.units {
+            Some(units) => units.of(attribute),
+            None => ShownUnit::of_model(attribute),
         }
     }
 

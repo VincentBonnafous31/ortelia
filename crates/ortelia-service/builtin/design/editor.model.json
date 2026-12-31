@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.10",
+  "formatVersion": "0.11",
   "imports": [
     {
       "model": "ortelia:metamodel"
@@ -18,7 +18,8 @@
             { "name": "model", "type": "Model", "lowerBound": 1 },
             { "name": "application", "type": "Application" },
             { "name": "baseTypes", "type": "BaseTypes", "lowerBound": 1 },
-            { "name": "imported", "type": "ImportedModels", "lowerBound": 1 }
+            { "name": "imported", "type": "ImportedModels", "lowerBound": 1 },
+            { "name": "units", "type": "KnownUnits", "lowerBound": 1 }
           ]
         },
         {
@@ -31,6 +32,33 @@
           "name": "ImportedModels",
           "references": [
             { "name": "models", "type": "Model", "upperBound": -1 }
+          ]
+        },
+        {
+          "name": "KnownUnits",
+          "references": [
+            { "name": "quantities", "type": "KnownQuantity", "upperBound": -1 }
+          ]
+        },
+        {
+          "name": "KnownQuantity",
+          "attributes": [
+            { "name": "name", "type": "QuantityName" }
+          ],
+          "references": [
+            { "name": "units", "type": "Unit", "upperBound": -1 }
+          ]
+        }
+      ],
+      "enums": [
+        {
+          "name": "QuantityName",
+          "literals": [
+            { "name": "angle" },
+            { "name": "distance" },
+            { "name": "temperature" },
+            { "name": "duration" },
+            { "name": "area" }
           ]
         }
       ]

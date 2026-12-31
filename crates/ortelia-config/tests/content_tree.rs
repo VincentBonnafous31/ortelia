@@ -11,7 +11,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::{Value, json};
 
 /// A page of blocks: a text, or a box that contains blocks and designates one.
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "page", "type": "Page" } ] },
     { "name": "Page", "attributes": [ { "name": "titre", "type": "String" } ],
       "references": [ { "name": "blocs", "type": "Bloc", "upperBound": -1 },
@@ -27,7 +27,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "
 
 /// An application whose form view reads the presentations `presentations`.
 fn app(presentations: Value) -> Value {
-    json!({ "formatVersion": "0.65", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
+    json!({ "formatVersion": "0.66", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "TextLabel", "key": "manquants",
               "texts": [ { "lang": "fr", "text": "Manquants" } ] } ] },

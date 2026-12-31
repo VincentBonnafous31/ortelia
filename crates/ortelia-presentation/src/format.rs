@@ -11,7 +11,10 @@ use std::sync::LazyLock;
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::Offset;
-use ortelia_config::{Align, Color, DatePattern, Field, PatternItem, folded_value_text};
+use ortelia_config::{
+    Align, Color, Conversion, DatePattern, Field, PatternItem, decimals_like, folded_value_text,
+    round_like,
+};
 use ortelia_model::document::{OwnedValue, same_value};
 use ortelia_model::metamodel::AttrType;
 use ortelia_model::value::Value;
@@ -218,7 +221,14 @@ pub struct ValueFormat {
     pub texts: Vec<(OwnedValue, String)>,
     /// `true` for a text that holds the code of a colour: its cells have a swatch.
     pub is_color: bool,
+    /// For numbers shown in another unit than that of the model: how to convert them. The values
+    /// described by `texts` are not converted.
+    pub conversion: Option<Conversion>,
 }
+
+/// The significant digits of a number shown in another unit than its own: those of a measurement,
+/// without the endless decimals of a conversion.
+const SHOWN_DIGITS: i32 = 6;
 
 /// What the values of a CSV file have of their own.
 #[derive(Debug, Clone, Copy)]
@@ -236,10 +246,14 @@ impl ValueFormat {
         if let Some(text) = self.described_text(value) {
             return text.to_owned();
         }
+        let of_number = |number: f64| number.to_string().replace('.', &texts.decimal.to_string());
+        if let Some(number) = self.converted(value) {
+            return of_number(number);
+        }
         match value {
             Value::Bool(true) => texts.booleans[0].to_owned(),
             Value::Bool(false) => texts.booleans[1].to_owned(),
-            Value::Float(number) => number.to_string().replace('.', &texts.decimal.to_string()),
+            Value::Float(number) => of_number(number),
             _ => {
                 let with_time = matches!(value, Value::DateTime(_));
                 self.text_in(Conventions::file_pattern(with_time), value, true)
@@ -299,6 +313,9 @@ impl ValueFormat {
                 one_line(text)
             };
         }
+        if let Some(number) = self.converted(value) {
+            return format_float(number, self.conventions);
+        }
         match value {
             Value::Unset | Value::Bool(_) => String::new(),
             Value::Str(text) if keep_lines => text.to_owned(),
@@ -316,6 +333,29 @@ impl ValueFormat {
                 let civil = Offset::UTC.to_datetime(instant);
                 render(pattern, self.conventions, civil.date(), Some(civil))
             }
+        }
+    }
+
+    /// The number shown for `value` in another unit than that of the model; `None` if it is not
+    /// converted.
+    fn converted(&self, value: Value<'_>) -> Option<f64> {
+        converted_number(value, Some(self.conversion?)).map(shown_number)
+    }
+
+    /// Reads `text`, a number in the unit shown, as a value of type `attr_type` in the unit of the
+    /// model.
+    fn read_converted(
+        &self,
+        conversion: Conversion,
+        attr_type: AttrType,
+        text: &str,
+    ) -> Option<OwnedValue> {
+        let number = conversion
+            .inverse()
+            .convert(read_float(text, self.conventions)?);
+        match attr_type {
+            AttrType::Int => nearest_int(number.round()).map(OwnedValue::Int),
+            _ => number.is_finite().then_some(OwnedValue::Float(number)),
         }
     }
 
@@ -345,7 +385,9 @@ impl ValueFormat {
     /// removes the value. The text of a value described by the attribute gives this value,
     /// before any other reading. A date is read in the pattern of the format if it is reversible
     /// ([`is_reversible`]), else in the default pattern of the language. A text is taken as is,
-    /// and only an empty text removes it. A boolean and an enum are not typed: unreadable.
+    /// and only an empty text removes it. A boolean and an enum are not typed: unreadable. A number
+    /// is read in the unit shown, and an integer is rounded to the nearest one in that of the
+    /// model.
     pub fn read(&self, attr_type: AttrType, text: &str) -> Read {
         if let AttrType::String = attr_type {
             return if text.is_empty() {
@@ -360,6 +402,11 @@ impl ValueFormat {
         }
         if let Some(value) = self.described_value(text) {
             return Read::Value(value.clone());
+        }
+        if let (Some(conversion), AttrType::Int | AttrType::Float) = (self.conversion, attr_type) {
+            return self
+                .read_converted(conversion, attr_type, text)
+                .map_or(Read::Unreadable, Read::Value);
         }
         let value = match attr_type {
             AttrType::Int => read_int(text).map(OwnedValue::Int),
@@ -385,12 +432,21 @@ impl ValueFormat {
     /// Reads a text typed for a bound of values of type `attr_type`, as [`ValueFormat::read`]; a
     /// date-time may be given by its day alone, in the format of the column or in that of the
     /// language. The upper bound (`to`) of a date-time is the last instant written as it: the end
-    /// of its day, of its minute or of its second.
+    /// of its day, of its minute or of its second. A number typed in another unit than that of the
+    /// model takes in all the values shown as it.
     pub fn read_bound(&self, attr_type: AttrType, text: &str, to: bool) -> Read {
         let typed = text.trim();
-        let is_instant = attr_type == AttrType::DateTime;
-        if !is_instant || typed.is_empty() || self.described_value(typed).is_some() {
+        if typed.is_empty() || self.described_value(typed).is_some() {
             return self.read(attr_type, text);
+        }
+        match (attr_type, self.conversion) {
+            (AttrType::DateTime, _) => {}
+            (AttrType::Int | AttrType::Float, Some(conversion)) => {
+                let bound = read_float(typed, self.conventions)
+                    .and_then(|number| converted_bound(conversion, attr_type, number, to));
+                return bound.map_or(Read::Unreadable, Read::Value);
+            }
+            _ => return self.read(attr_type, text),
         }
         let pattern = self.reading_pattern(true);
         let day = pattern.day_part();
@@ -419,6 +475,76 @@ impl ValueFormat {
             Some(pattern) if is_reversible(pattern, with_time) => pattern,
             _ => self.conventions.default_pattern(with_time),
         }
+    }
+}
+
+/// The number `value` converted by `conversion`, not rounded, whatever its type; `None` for a value
+/// that is not a number.
+#[inline]
+pub(crate) fn converted_number(value: Value<'_>, conversion: Option<Conversion>) -> Option<f64> {
+    let number = match value {
+        // Exact up to 2^53: far beyond the digits shown.
+        Value::Int(number) => number as f64,
+        Value::Float(number) => number,
+        _ => return None,
+    };
+    Some(conversion.map_or(number, |conversion| conversion.convert(number)))
+}
+
+/// `number`, converted, as it is shown: rounded, but for its integer part.
+fn shown_number(number: f64) -> f64 {
+    round_like(number, number, SHOWN_DIGITS)
+}
+
+/// The step between two numbers shown as large as `number`.
+fn shown_step(number: f64) -> f64 {
+    10_f64.powi(-i32::try_from(decimals_like(number, SHOWN_DIGITS)).unwrap_or(0))
+}
+
+/// The bound `bound` of the model, the greatest value if `is_max`, else the least one, as a message
+/// quotes it in the unit shown: rounded to the side that is accepted when it is typed.
+pub(crate) fn quoted_bound(conversion: Conversion, bound: f64, is_max: bool) -> f64 {
+    let quoted = shown_number(conversion.convert(bound));
+    let typed = conversion.inverse().convert(quoted);
+    let step = shown_step(quoted);
+    if is_max && typed > bound {
+        shown_number(quoted - step)
+    } else if !is_max && typed < bound {
+        shown_number(quoted + step)
+    } else {
+        quoted
+    }
+}
+
+/// An integer held by an `f64`; `None` beyond the integers that it holds exactly.
+fn nearest_int(number: f64) -> Option<i64> {
+    const EXACT: f64 = 9_007_199_254_740_992.0;
+    // Within the bounds: the conversion only drops a fraction.
+    (number.abs() <= EXACT).then_some(number as i64)
+}
+
+/// The bound of values of type `attr_type` in the unit of the model, for the bound `number` typed
+/// in the unit shown; `to`: the upper one. A number with as many digits as those shown may be a
+/// value rounded: the bound then takes in all the values shown as it. A shorter one is exact.
+fn converted_bound(
+    conversion: Conversion,
+    attr_type: AttrType,
+    number: f64,
+    to: bool,
+) -> Option<OwnedValue> {
+    let shorter = round_like(number, number, SHOWN_DIGITS - 1);
+    let is_rounded = shown_number(number) == number
+        && (shorter != number || number.abs() >= 10_f64.powi(SHOWN_DIGITS - 1));
+    let mut bound = number;
+    if is_rounded {
+        // Half a step; the half itself may be shown as the next number.
+        bound += if to { 0.499_99 } else { -0.499_99 } * shown_step(number);
+    }
+    let bound = conversion.inverse().convert(bound);
+    match attr_type {
+        AttrType::Int if to => nearest_int(bound.floor()).map(OwnedValue::Int),
+        AttrType::Int => nearest_int(bound.ceil()).map(OwnedValue::Int),
+        _ => bound.is_finite().then_some(OwnedValue::Float(bound)),
     }
 }
 

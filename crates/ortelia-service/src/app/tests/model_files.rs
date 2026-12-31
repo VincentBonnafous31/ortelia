@@ -15,14 +15,17 @@ use super::*;
 
 /// An application whose model is the metamodel with the classes of the editor, whose first
 /// source, of target `/model`, is the text `data` (`model.json`), whose second one, in
-/// read-only mode, the base types of the editor, and whose third one the models it imports.
+/// read-only mode, the base types of the editor, and whose last ones the units and the models it
+/// imports.
 fn model_app_with(data: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.65", "id": "models", "name": "Models", "presentations": {}, "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "en" }] },
+    let app = r#"{ "formatVersion": "0.66", "id": "models", "name": "Models", "presentations": {}, "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "en" }] },
         "model": { "file": "editor.model.json", "root": "Workspace" },
         "sources": [
             { "_type_": "File", "id": "model", "format": "json", "file": "model.json", "target": "/model" },
             { "_type_": "File", "id": "base", "format": "json", "file": "base-types.json",
               "target": "/baseTypes/types", "readOnly": true },
+            { "_type_": "File", "id": "units", "format": "json", "file": "units.json",
+              "target": "/units/quantities", "readOnly": true },
             { "_type_": "ModelImports", "id": "imports", "of": "model",
               "target": "/imported/models" } ],
         "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Empty" } } } }"#;
@@ -36,6 +39,7 @@ fn model_app_with(data: &str) -> TempDir {
             "base-types.json",
             &crate::test_apps::design_text("base-types.json"),
         ),
+        ("units.json", &crate::test_apps::design_text("units.json")),
         ("model.json", data),
     ])
 }
@@ -72,7 +76,7 @@ fn directory_model_as_data() {
     let store = context.document().store();
     let root = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, root), "Model");
-    assert_eq!(text(store, root, "formatVersion"), "0.10");
+    assert_eq!(text(store, root, "formatVersion"), "0.11");
     let package = child(store, root, "packages");
     assert_eq!(text(store, package, "name"), "annuaire");
     let classes = children(store, package, "classes");

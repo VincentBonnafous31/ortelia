@@ -15,7 +15,7 @@ use crate::{AppState, FormIntent, Intent, TreeDetail, TreeIntent};
 
 const VIEW: &str = "racine";
 
-const MODEL: &str = r#"{ "formatVersion": "0.10", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.11", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "avant", "type": "Detail", "upperBound": -1 },
         { "name": "themes", "type": "Theme", "upperBound": -1 },
@@ -55,7 +55,7 @@ fn application_of(
     notes: Json,
     edit: impl FnOnce(&mut Json),
 ) -> (TempDir, AppState) {
-    let mut app = json!({ "formatVersion": "0.65", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let mut app = json!({ "formatVersion": "0.66", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "s", "format": "json", "file": "s.json",

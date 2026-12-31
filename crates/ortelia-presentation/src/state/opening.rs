@@ -18,6 +18,7 @@ use crate::session::{
     ViewSession, WindowSession,
 };
 use crate::texts::{Catalog, TextLanguage};
+use crate::units::{self, UnitChoices};
 use crate::{UiTexts, design, image_chooser, language, layout, session};
 
 impl AppState {
@@ -43,7 +44,6 @@ impl AppState {
     pub fn open_with_session(path: &Path, system: &[String]) -> AppState {
         let file = session::file_for(path);
         let saved = session::load(&file);
-        let saved_language = saved.as_ref().and_then(|s| s.language.as_deref());
         // The locations of the sources, read in place of their `file`.
         let locations: Vec<SourceLocation> = saved
             .iter()
@@ -53,7 +53,7 @@ impl AppState {
                 file: s.file.clone(),
             })
             .collect();
-        let mut state = AppState::open_in(path, saved_language, system, &locations);
+        let mut state = AppState::open_in(path, saved.as_ref(), system, &locations);
         state.system_languages = system.to_vec();
         if state.app.is_some() {
             if let Some(saved) = &saved {
@@ -67,18 +67,20 @@ impl AppState {
         state
     }
 
-    /// Opens the application at `path` in the language of `saved`, else of `system`, its
+    /// Opens the application at `path` in the language and the units of `saved`, else of `system`, its
     /// sources read from `locations` when given there.
     fn open_in(
         path: &Path,
-        saved: Option<&str>,
+        saved: Option<&SessionFile>,
         system: &[String],
         locations: &[SourceLocation],
     ) -> AppState {
+        let units = saved.map_or(&[][..], |saved| &saved.units);
+        let saved = saved.and_then(|saved| saved.language.as_deref());
         match AppContext::open_with(path, locations) {
             Ok(context) => {
                 let initial = language::initial(&context.app().languages, saved, system);
-                AppState::opened(context, initial)
+                AppState::opened_with(context, initial, UnitChoices::restored(units))
             }
             Err(error) => {
                 let texts = language::texts_without_app(saved, system);
@@ -186,6 +188,7 @@ impl AppState {
             // The choice of the user only: a language of the system is not saved, so that the
             // application keeps following the system.
             language: (app.wanted.chosen).then(|| app.wanted.language.clone()),
+            units: app.units.session(),
             sources: source_sessions(chosen_locations(&app.context)),
             design: self.design_session(),
             ..layout_state(&app.layout, model, self.reported_window_size())
@@ -234,9 +237,14 @@ impl AppState {
 
     /// The state of an opened application, in the language `initial`.
     pub(crate) fn opened(context: AppContext, initial: Initial) -> AppState {
+        AppState::opened_with(context, initial, UnitChoices::default())
+    }
+
+    /// [`AppState::opened`], with the units `units` that the user chose.
+    fn opened_with(context: AppContext, initial: Initial, units: UnitChoices) -> AppState {
         let catalog = Catalog::new();
         let text_language = TextLanguage::of(&initial.language);
-        let app = OpenedApp::new(context, initial, &catalog);
+        let app = OpenedApp::new(context, initial, units, &catalog);
         let window = &app.context.app().window;
         let window = WindowViewModel {
             title: app.title.clone(),
@@ -351,7 +359,10 @@ pub(crate) fn declared_state(
     model: &Model,
     layout: &WindowLayout,
 ) -> SessionFile {
-    layout_state(layout, model, declared_size(&app.window))
+    SessionFile {
+        units: units::declared(app),
+        ..layout_state(layout, model, declared_size(&app.window))
+    }
 }
 
 /// The part of the session state that `app.json` declares too: the size of the window, kept
@@ -363,6 +374,7 @@ fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32
     SessionFile {
         format_version: session::FORMAT_VERSION.to_owned(),
         language: None,
+        units: Vec::new(),
         window: Some(WindowSession {
             width: Some(bounded_window_size(width)),
             height: Some(bounded_window_size(height)),

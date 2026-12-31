@@ -110,12 +110,13 @@ impl AppState {
             validation,
             problems: Some(current),
             language,
+            units,
             ..
         }) = &mut self.app
         else {
             return;
         };
-        if !current.is_stale(validation.validations, language) {
+        if !current.is_stale(validation.validations, language, units) {
             return;
         }
         let rebuilt = current.rebuild(&problems::Sources {
@@ -123,6 +124,7 @@ impl AppState {
             store: context.document().store(),
             validation,
             language,
+            units,
             catalog: &self.catalog,
             text_language: self.text_language,
         });
@@ -168,7 +170,8 @@ impl AppState {
         let model = store.model();
         let checked = app.context.app();
         // Quiet: rendered again at each revision while the dialog is open.
-        let mut lookup = LabelLookup::quiet(&checked.labels, model, &app.language);
+        let mut lookup = LabelLookup::quiet(&checked.labels, model, &app.language)
+            .with_units(app.units_in_force());
         let problems = app.validation.problems();
         let shown = &problems[..problems.len().min(MAX_VALIDATION_LINES)];
         let mut classes: Vec<_> = shown.iter().map(|p| store.class_of(p.object)).collect();

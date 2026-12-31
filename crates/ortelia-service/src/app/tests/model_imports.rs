@@ -10,7 +10,7 @@ use super::*;
 /// A workspace that holds an edited model and the models it imports; it imports the metamodel
 /// built into Ortelia.
 const WORKSPACE: &str = r#"{
-  "formatVersion": "0.10",
+  "formatVersion": "0.11",
   "imports": [ { "model": "ortelia:metamodel" } ],
   "packages": [ { "name": "ws", "classes": [
     { "name": "Workspace", "references": [
@@ -22,7 +22,7 @@ const WORKSPACE: &str = r#"{
 }"#;
 
 const APP: &str = r#"{
-  "formatVersion": "0.65", "id": "ws", "name": "WS", "presentations": {}, "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+  "formatVersion": "0.66", "id": "ws", "name": "WS", "presentations": {}, "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
   "model": { "file": "ws.model.json", "root": "Workspace" },
   "sources": [
     { "_type_": "File", "id": "modele", "format": "json", "file": "edite.model.json",
@@ -46,7 +46,7 @@ fn model_with(imports: &[&str], package: &str, class: &str, features: &str) -> S
         .map(|import| format!(r#"{{ "model": "{import}" }}"#))
         .collect();
     format!(
-        r#"{{ "formatVersion": "0.10", "imports": [ {} ],
+        r#"{{ "formatVersion": "0.11", "imports": [ {} ],
             "packages": [ {{ "name": "{package}",
                 "classes": [ {{ "name": "{class}" {features} }} ] }} ] }}"#,
         imports.join(", ")

@@ -431,6 +431,19 @@ impl ToUserMessage for ConfigError {
             ConfigError::InvalidColor { style, code } => m("config-invalid-color")
                 .text("style", style)
                 .text("code", code),
+            ConfigError::EmptyUnitName => m("config-empty-unit-name"),
+            ConfigError::DuplicateQuantity { quantity } => {
+                m("config-duplicate-quantity").text("quantity", quantity)
+            }
+            ConfigError::EmptyQuantity { quantity } => {
+                m("config-empty-quantity").text("quantity", quantity)
+            }
+            ConfigError::DuplicateUnit { unit } => m("config-duplicate-unit").text("unit", unit),
+            ConfigError::UnitFactor { unit } => m("config-unit-factor").text("unit", unit),
+            ConfigError::UnknownUnit { unit } => m("config-unknown-unit").text("unit", unit),
+            ConfigError::TwoShownUnits { quantity } => {
+                m("config-two-shown-units").text("quantity", quantity)
+            }
             ConfigError::UnknownStyle {
                 class,
                 location,
@@ -582,7 +595,9 @@ impl ToUserMessage for ConfigError {
                     ToolbarFault::EmptyMenu { label } => {
                         m("config-content-toolbar-empty-menu").text("label", label)
                     }
-                    ToolbarFault::LanguagesOutsideMenu => m("config-content-toolbar-languages"),
+                    ToolbarFault::EntryOutsideMenu { entry } => {
+                        m("config-content-toolbar-entry").text("entry", entry)
+                    }
                 };
                 message.text("class", class).text("location", location)
             }
@@ -808,9 +823,9 @@ impl ToUserMessage for ConfigError {
             ConfigError::EmptyMenu { view, label } => m("config-empty-menu")
                 .text("view", view)
                 .text("label", label),
-            ConfigError::LanguagesOutsideMenu { view } => {
-                m("config-languages-outside-menu").text("view", view)
-            }
+            ConfigError::EntryOutsideMenu { view, entry } => m("config-entry-outside-menu")
+                .text("view", view)
+                .text("entry", entry),
             ConfigError::MenuBarUnknownAction { action } => {
                 m("config-menu-bar-unknown-action").text("action", action)
             }
@@ -1303,6 +1318,19 @@ pub fn samples() -> Vec<UserMessage> {
         },
         ConfigError::EmptyStyleName,
         ConfigError::DuplicateStyle { style: s("alerte") },
+        ConfigError::EmptyUnitName,
+        ConfigError::DuplicateQuantity {
+            quantity: s("vitesse"),
+        },
+        ConfigError::EmptyQuantity {
+            quantity: s("vitesse"),
+        },
+        ConfigError::DuplicateUnit { unit: s("km") },
+        ConfigError::UnitFactor { unit: s("ft") },
+        ConfigError::UnknownUnit { unit: s("ft") },
+        ConfigError::TwoShownUnits {
+            quantity: s("distance"),
+        },
         ConfigError::InvalidColor {
             style: s("alerte"),
             code: s("red"),
@@ -1463,7 +1491,7 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::ContentToolbar {
             class: class.clone(),
             location: location.clone(),
-            fault: ToolbarFault::LanguagesOutsideMenu,
+            fault: ToolbarFault::EntryOutsideMenu { entry: "Languages" },
         },
         ConfigError::ContentTreeChild {
             class: class.clone(),
@@ -1655,7 +1683,10 @@ pub fn samples() -> Vec<UserMessage> {
             view: s("personnes"),
             label: s("menu.plus"),
         },
-        ConfigError::LanguagesOutsideMenu { view: s("arbre") },
+        ConfigError::EntryOutsideMenu {
+            view: s("arbre"),
+            entry: "Languages",
+        },
         ConfigError::MenuBarUnknownAction {
             action: s("enregistrer"),
         },

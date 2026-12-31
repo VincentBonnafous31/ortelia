@@ -182,6 +182,8 @@ pub struct TableView {
     /// The document shown: that of the application, or that of the problems, whose model gives
     /// `data` and the columns.
     document: TableDocument,
+    /// The language of its texts.
+    lang: String,
     /// The set of presentations of its columns and of the texts of its values; `None` for the
     /// document of the problems, which has no presentation.
     set: Option<SetId>,
@@ -290,6 +292,7 @@ impl TableView {
         let mut table = TableView {
             id: view.id.clone(),
             document: view.document,
+            lang: String::new(),
             set,
             kept_lists: set
                 .map(|set| KeptLists::new(app, model, set))
@@ -335,22 +338,30 @@ impl TableView {
         table
     }
 
-    /// Computes the texts of the columns in the language of `lookup`: the headers, the labels
+    /// Computes the texts of the columns in the language and the units of `lookup`: the headers, the labels
     /// of the literals, the texts of the values described and the conventions of the values.
     /// The columns keep their place, width and alignment; the sort, the filters and the
     /// selection stay, but for the filter of a column of labels, which keeps texts of the former
     /// language. The filter open is closed: its texts are those of the former language. The
     /// texts of the filter are prepared again in the new language, at the next `prepare`; the sort
-    /// too if a column shows labels: otherwise it does not depend on the language (folded raw
-    /// values, literals in the order of the model, stored values rather than their texts).
+    /// too if a column shows labels, or if the units change how one compares: otherwise it depends
+    /// on neither (folded raw values, literals in the order of the model, stored values rather than
+    /// their texts).
     pub fn relabel(&mut self, app: &CheckedApp, model: &Model, lookup: &mut LabelLookup<'_>) {
         for column in &mut self.columns {
-            column.relabel(app, model, self.set, lookup);
+            if column.relabel(app, model, self.set, lookup) {
+                self.sorted_for = None;
+            }
         }
         self.prepared.relabel(lookup);
         self.open_filter = None;
         self.filter_texts = None;
         self.rows_for = None;
+        // Not for a change of unit: the labels keep that of the model.
+        if self.lang == lookup.lang() {
+            return;
+        }
+        lookup.lang().clone_into(&mut self.lang);
         for column in self.columns.iter_mut().filter(|c| c.shows_labels()) {
             column.filter = None;
             self.text_keys.clear();

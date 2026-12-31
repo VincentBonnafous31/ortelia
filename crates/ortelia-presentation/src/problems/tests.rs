@@ -220,6 +220,7 @@ fn problem_without_a_property() {
             store: app.context.document().store(),
             validation: &app.validation,
             language: &app.language,
+            units: &app.units,
             catalog: &state.catalog,
             text_language: state.text_language,
         },

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.65",
+  "formatVersion": "0.66",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -223,6 +223,10 @@
         "key": "action-ajouter-etalonnage",
         "texts": [{ "lang": "fr", "text": "Ajouter : Étalonnage" }]
       },
+      { "_type_": "TextLabel", "key": "menu-fichier", "texts": [{ "lang": "fr", "text": "Fichier" }] },
+      { "_type_": "TextLabel", "key": "menu-affichage", "texts": [{ "lang": "fr", "text": "Affichage" }] },
+      { "_type_": "TextLabel", "key": "menu-langue", "texts": [{ "lang": "fr", "text": "Langue" }] },
+      { "_type_": "TextLabel", "key": "menu-unites", "texts": [{ "lang": "fr", "text": "Unités" }] },
       { "_type_": "TextLabel", "key": "menu-exporter", "texts": [{ "lang": "fr", "text": "Exporter" }] },
       { "_type_": "TextLabel", "key": "action-supprimer", "texts": [{ "lang": "fr", "text": "Supprimer" }] },
       { "_type_": "TextLabel", "key": "titre", "texts": [{ "lang": "fr", "text": "Réseau de stations météo" }] },
@@ -271,6 +275,9 @@
   "channels": [{ "id": "selection" }],
   "actions": {
     "items": [
+      { "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" },
+      { "_type_": "Quit", "id": "quitter" },
+      { "_type_": "ToggleDesign", "id": "mode-design", "shortcut": "Ctrl+Shift+D" },
       {
         "_type_": "Create",
         "id": "ajouter-station",
@@ -629,6 +636,22 @@
     "title": "titre",
     "width": 1300,
     "height": 800,
+    "menu": [
+      {
+        "_type_": "Menu",
+        "label": "menu-fichier",
+        "entries": [{ "_type_": "Item", "action": "enregistrer" }, { "_type_": "Item", "action": "quitter" }]
+      },
+      {
+        "_type_": "Menu",
+        "label": "menu-affichage",
+        "entries": [
+          { "_type_": "Item", "action": "mode-design" },
+          { "_type_": "Menu", "label": "menu-langue", "entries": [{ "_type_": "Languages" }] },
+          { "_type_": "Menu", "label": "menu-unites", "entries": [{ "_type_": "UnitMenus" }] }
+        ]
+      }
+    ],
     "content": {
       "_type_": "Split",
       "id": "split-1",

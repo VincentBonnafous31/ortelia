@@ -191,6 +191,7 @@ fn base_types_in_read_only_mode() {
         [
             ("modele", false),
             ("types-de-base", true),
+            ("unites", true),
             ("application", false)
         ]
     );
@@ -255,6 +256,6 @@ fn root_selected() {
     select(&mut state, "Modèle");
     let shown = form(&state, FORM);
     assert!(shown.editable());
-    assert_eq!(value(&state, "Version du format"), text("0.10"));
+    assert_eq!(value(&state, "Version du format"), text("0.11"));
     assert!(!shown.field_editable(field(&state, "Version du format")));
 }
