@@ -29,6 +29,7 @@ fn type_and_leave(state: &mut AppState, attr: AttrId, text: &str) {
         FormIntent::Type {
             attr,
             text: text.to_owned(),
+            format: None,
         },
     );
     form_intent(state, FormIntent::Commit { attr });

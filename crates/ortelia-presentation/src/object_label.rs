@@ -224,6 +224,7 @@ impl ObjectLabels {
                     is_color: false,
                     // A label may hold the unit in full: it keeps that of the model.
                     conversion: None,
+                    decimals: None,
                 },
             },
             Shown::Link(reference) => ShownFormat::Link(reference),

@@ -1083,7 +1083,7 @@ fn plan_columns<'a>(
             label: &field.bare_label,
             unit: field.unit.as_deref(),
             units: match &field.cell {
-                FormCell::Widget(widget) => widget.units.as_ref(),
+                FormCell::Widget(widget) => widget.units(),
                 _ => None,
             },
             key: field.key.as_deref(),

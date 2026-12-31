@@ -302,6 +302,30 @@ pub enum ConfigError {
     },
     /// A column that is neither a date nor a date-time has a format.
     FormatNotDate { class: String, path: String },
+    /// A column that does not show a number has the option `option` of a number.
+    NotNumber {
+        class: String,
+        path: String,
+        option: String,
+    },
+    /// The unit of a field or of a column does not measure the quantity of its attribute.
+    OtherQuantity {
+        class: String,
+        path: String,
+        unit: String,
+    },
+    /// A field or a column gives a unit to an attribute that reads its own in the data.
+    UnitOfData {
+        class: String,
+        path: String,
+        unit: String,
+    },
+    /// The number of decimals of a field or of a column is out of its range.
+    Decimals {
+        class: String,
+        path: String,
+        decimals: u32,
+    },
     /// The format of a date column is not a valid pattern.
     InvalidPattern {
         class: String,

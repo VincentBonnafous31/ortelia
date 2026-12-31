@@ -239,7 +239,9 @@ fn draw_table(
                     cell_style::begin(ui, &painter, &style);
                     draw_cell(ui, &cell, (def.header(), def.cell_layout()), &style);
                 });
-                if let Some(text) = cell.hidden {
+                if response.contains_pointer()
+                    && let Some(text) = table.cell_hint(index, column)
+                {
                     response.on_hover_text(text);
                 }
             }

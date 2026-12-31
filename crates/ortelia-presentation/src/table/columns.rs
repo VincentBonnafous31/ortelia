@@ -25,7 +25,7 @@ use crate::session::ColumnName;
 use crate::shown::link_text;
 use crate::sort_key::SortKey;
 use crate::tree::nearest_container;
-use crate::units::{DataUnit, UnitSource};
+use crate::units::{DataUnit, Symbols, UnitSource};
 
 /// A column of a table.
 #[derive(Debug, Clone)]
@@ -79,6 +79,10 @@ pub(super) struct Source {
     aligned: Option<Aligned>,
     /// The units of its values, if they are read in the data: each cell shows its own.
     pub(super) units: Option<UnitSource>,
+    /// The name of the unit that the column declares.
+    imposed: Option<String>,
+    /// The symbols of its unit, if it is not read in the data.
+    symbols: Symbols,
 }
 
 /// How the numbers of a source compare to those of the others, when the classes of a column have
@@ -158,17 +162,18 @@ impl Column {
                     app.feature_of(model, set, source.class, Feature::Attribute(attr))
                 });
                 source.format.texts = lookup.value_texts(feature);
-                source.format.conversion = lookup.unit(Feature::Attribute(attr)).conversion;
+                let unit = lookup.unit(Feature::Attribute(attr), source.imposed.as_deref());
+                source.format.conversion = unit.conversion;
+                source.symbols = unit.symbols();
                 source.units = lookup.unit_source(Feature::Attribute(attr));
             }
             source.format.conventions = conventions;
         }
-        let unit = |source: &Source| lookup.unit(source.shown.property()?.feature()).symbol;
-        let first = unit(&self.sources[0]);
-        let is_shared = self.sources.iter().all(|source| unit(source) == first);
+        let first = self.sources[0].symbols.shown.clone();
+        let is_shared = (self.sources.iter()).all(|source| source.symbols.shown == first);
         let label = (self.shown.property()).map(|shown| {
             let label = lookup.shown(self.label_class, shown);
-            with_unit(label, first.filter(|_| is_shared))
+            with_unit(label, first.as_deref().filter(|_| is_shared))
         });
         let class = (self.shown.container()).map(|class| lookup.class_label(class));
         self.header = match (class, label) {
@@ -312,6 +317,17 @@ impl Source {
             Some(Held::Text(text)) => Cell::Text(text),
         }
     }
+
+    /// What the tooltip of the cell of `obj` tells of a number converted or rounded.
+    pub(super) fn hint(&self, store: &Store, obj: ObjectId) -> Option<String> {
+        let Held::Value(value) = self.held(store, obj)? else {
+            return None;
+        };
+        match self.unit(store, obj) {
+            Some(unit) => self.format.hint(value, unit.shown()),
+            None => (self.format).hint(value, self.symbols.with(self.format.conversion)),
+        }
+    }
 }
 
 /// The columns of a list of objects of `list_class`, without their texts, which [`Column::relabel`]
@@ -425,6 +441,9 @@ fn column(
     // The first class that declares them.
     let width = specs.iter().find_map(|(_, spec)| spec.width);
     let align = specs.iter().find_map(|(_, spec)| spec.align);
+    // Its header shows one unit, and its filter reads one kind of numbers.
+    let decimals = specs.iter().find_map(|(_, spec)| spec.look.decimals);
+    let imposed = specs.iter().find_map(|(_, spec)| spec.look.unit.clone());
     let visible = specs.iter().any(|(_, spec)| !spec.hidden);
     let icons = specs.iter().any(|(_, spec)| spec.icon.is_some());
     let icons = set.filter(|_| icons).map(|set| {
@@ -461,7 +480,10 @@ fn column(
                 texts: Vec::new(),
                 is_color: field.is_some_and(|(field, _)| field.widget == CheckedWidget::Color),
                 conversion: None,
+                decimals,
             },
+            imposed: imposed.clone(),
+            symbols: Symbols::default(),
             hide_value: spec.hide_value,
             aligned: None,
             units: None,

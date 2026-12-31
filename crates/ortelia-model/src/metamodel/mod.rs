@@ -116,6 +116,14 @@ pub enum AttrType {
     Enum(EnumId),
 }
 
+impl AttrType {
+    /// `true` for an integer or a decimal: only their values have decimals, and convert into
+    /// another unit.
+    pub fn is_number(self) -> bool {
+        matches!(self, AttrType::Int | AttrType::Float)
+    }
+}
+
 /// The names of the base types, available in every model without declaration.
 pub const BASE_TYPES: [(&str, AttrType); 6] = [
     ("String", AttrType::String),

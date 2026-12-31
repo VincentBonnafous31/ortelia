@@ -19,7 +19,9 @@ use ortelia_model::analysis::{Analysis, EditedModel, VisibleModels, analyze_with
 use ortelia_model::message::{ToUserMessage, UserMessage};
 use ortelia_model::metamodel::{ClassId, Model, RefId, UnitFrom};
 use ortelia_model::store::{ObjectId, Store};
-use ortelia_model::validation::{Feature, Problem, ProblemKind, Severity, validate_with};
+use ortelia_model::validation::{
+    Feature, Problem, ProblemKind, Severity, bound_message, validate_with,
+};
 
 use ortelia_service::app::AppContext;
 
@@ -374,28 +376,27 @@ pub(crate) fn message<'n>(
     }
 }
 
-/// The message of Ortelia for `problem`: a bound is given in the unit shown by `lookup`, as the
-/// value that breaks it, and accepted when it is typed. `unit`: see [`message`].
+/// The message of Ortelia for `problem`: a bound is given in the unit shown by `lookup`, with its
+/// symbol, and accepted when it is typed in this unit. `unit`: see [`message`].
 pub(crate) fn user_message<'n>(
     lookup: &LabelLookup<'_>,
     problem: &Problem,
     unit: impl FnOnce(UnitFrom) -> Option<&'n str>,
 ) -> UserMessage {
-    let conversion = || lookup.bound_conversion(problem.feature?, unit);
-    let shown = |bound: f64, is_max| Some(format::quoted_bound(conversion()?, bound, is_max));
-    let kind = match problem.kind {
-        ProblemKind::Min { min } => shown(min, false).map(|min| ProblemKind::Min { min }),
-        ProblemKind::Max { max } => shown(max, true).map(|max| ProblemKind::Max { max }),
-        _ => None,
+    let (bound, is_max) = match problem.kind {
+        ProblemKind::Min { min } => (min, false),
+        ProblemKind::Max { max } => (max, true),
+        _ => return problem.user_message(),
     };
-    match kind {
-        Some(kind) => Problem {
-            kind,
-            ..problem.clone()
-        }
-        .user_message(),
-        None => problem.user_message(),
-    }
+    let shown = problem.feature.map(|feature| {
+        let name = lookup.unit_from(feature).and_then(unit);
+        lookup.bound_unit(feature, name)
+    });
+    let shown = shown.unwrap_or_default();
+    let bound = (shown.conversion).map_or(bound, |conversion| {
+        format::quoted_bound(conversion, bound, is_max)
+    });
+    bound_message(bound, is_max, shown.symbol)
 }
 
 /// The line of `problem` in the banner of a form: the label of its property, if it has one,

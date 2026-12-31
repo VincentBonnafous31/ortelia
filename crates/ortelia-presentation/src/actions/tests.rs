@@ -190,6 +190,7 @@ fn type_first_name(state: &mut AppState, text: &str) {
             FormIntent::Type {
                 attr: prenom,
                 text: text.to_owned(),
+                format: None,
             },
         ),
     );

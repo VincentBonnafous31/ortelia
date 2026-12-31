@@ -219,6 +219,22 @@ impl fmt::Display for Problem {
     }
 }
 
+/// The message of the bound `bound` not respected, the greatest value if `is_max`, in the unit of
+/// symbol `unit`.
+pub fn bound_message(bound: f64, is_max: bool, unit: Option<&str>) -> UserMessage {
+    let (id, name) = match (is_max, unit.is_some()) {
+        (false, false) => ("validation-min", "min"),
+        (false, true) => ("validation-min-unit", "min"),
+        (true, false) => ("validation-max", "max"),
+        (true, true) => ("validation-max-unit", "max"),
+    };
+    let message = UserMessage::new(id).decimal(name, bound);
+    match unit {
+        Some(unit) => message.text("unit", unit),
+        None => message,
+    }
+}
+
 impl ToUserMessage for Problem {
     fn user_message(&self) -> UserMessage {
         // A length is never negative in practice; a negative one reads as 0.
@@ -230,8 +246,8 @@ impl ToUserMessage for Problem {
             ProblemKind::Pattern { pattern } => {
                 UserMessage::new("validation-pattern").text("pattern", pattern)
             }
-            ProblemKind::Min { min } => UserMessage::new("validation-min").decimal("min", *min),
-            ProblemKind::Max { max } => UserMessage::new("validation-max").decimal("max", *max),
+            ProblemKind::Min { min } => bound_message(*min, false, None),
+            ProblemKind::Max { max } => bound_message(*max, true, None),
             ProblemKind::MinLength { min } => {
                 UserMessage::new("validation-min-length").count("min", count(*min))
             }

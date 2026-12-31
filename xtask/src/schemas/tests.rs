@@ -617,6 +617,17 @@ fn polymorphic_elements_of_a_form() {
             "ContentWithForm"
         ]
     );
+    // Scenario "Place inconnue" of the units: no other value than these three.
+    let number = &definitions["FieldWidget"]["oneOf"][2];
+    assert_eq!(keys(number), ["_type_", "unit", "decimals", "unitPlace"]);
+    assert_eq!(number["required"], serde_json::json!(["_type_"]));
+    assert_eq!(number["additionalProperties"], false);
+    let places: Vec<&serde_json::Value> = (definitions["UnitPlace"]["oneOf"].as_array())
+        .expect("three places")
+        .iter()
+        .map(|place| &place["const"])
+        .collect();
+    assert_eq!(places, ["label", "after", "list"]);
     // Scenario "Widget décrit": `ColorField` has no option.
     let color = &definitions["FieldWidget"]["oneOf"][8];
     assert_eq!(keys(color), ["_type_"]);
@@ -974,6 +985,8 @@ fn table_of_a_presentation() {
         serde_json::json!(["name", "label", "when"])
     );
     assert_eq!(filter["additionalProperties"], false);
+    let column = keys(&schema["definitions"]["ColumnDef"]);
+    assert!(column.contains(&"unit") && column.contains(&"decimals"));
     let hidden = &schema["definitions"]["ColumnDef"]["properties"]["hidden"];
     assert_eq!(hidden["type"], "boolean");
     // Scenario "Colonne et tri".

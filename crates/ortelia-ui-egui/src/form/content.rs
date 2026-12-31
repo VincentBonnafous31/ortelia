@@ -339,7 +339,7 @@ pub(super) fn row_field_width(ui: &egui::Ui, form: FormRef<'_>, cell: &FormCell)
 }
 
 /// The width a closed list adds to its text: its margins and its triangle.
-fn combo_extra(ui: &egui::Ui) -> f32 {
+pub(super) fn combo_extra(ui: &egui::Ui) -> f32 {
     let spacing = ui.spacing();
     2.0 * spacing.button_padding.x
         + spacing.icon_spacing

@@ -56,6 +56,7 @@ use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::{Edits, Problem, Severity};
 
 use crate::broker::Event;
+use crate::format::ValueFormat;
 use crate::images::Images;
 use crate::kept_lists::KeptLists;
 use crate::labels::LabelLookup;
@@ -84,6 +85,7 @@ pub use tree::{
     TreeDetail, TreePointer,
 };
 pub(crate) use typing::{TypingContext, TypingTexts};
+pub use units::{UnitAfter, UnitChoice};
 
 pub use calendar::{CalendarDay, CalendarViewModel};
 pub use cells::{FieldCell, FieldKind, FieldValue, FormCell, FormGrid, LinkCell, UnitLabel};
@@ -112,7 +114,7 @@ pub struct FormView {
     link_edits: Vec<(RefId, Option<ObjectId>)>,
     /// The text being typed in a number, date or date-time field, as typed, with the owner of
     /// the field: read when the field loses the focus. One field has the focus at a time.
-    typing: Option<(Owner, AttrId, String)>,
+    typing: Option<Typing>,
     /// The cell of a content in columns whose value was removed: once it is left, its object is
     /// removed too (see [`FormView::leave_cell`]).
     emptied: Option<Owner>,
@@ -192,6 +194,8 @@ pub struct FormView {
     tables: Vec<table::TableState>,
     /// The sizes that the user gave to the lists shown with the form of their row.
     sizes: sizes::ListSizes,
+    /// The units that the user chose for a field alone.
+    units: units::FieldUnits,
     /// `true` if a filter or a sort changed since the last refresh: out of the copy, it changes
     /// neither the lines nor the columns, only the rows that the tables show.
     tables_changed: bool,
@@ -261,13 +265,26 @@ pub struct Banner {
     pub marked: Option<Severity>,
 }
 
+/// The text being typed in a field of `attr` of `owner`, not read yet.
+#[derive(Debug)]
+struct Typing {
+    owner: Owner,
+    attr: AttrId,
+    text: String,
+    /// See [`FormIntent::Type`].
+    format: Option<Box<ValueFormat>>,
+}
+
 /// What an interaction with a form asks, applied by the form of its view.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FormIntent {
-    /// The text of a field changed: kept as typed (number, date), or set at once (text).
+    /// The text of a field changed: kept as typed (number, date), or set at once (text). `format`
+    /// is that of the field where it is typed, which reads it: an attribute may have several
+    /// fields, in different units. `None`: that of the first one.
     Type {
         attr: AttrId,
         text: String,
+        format: Option<Box<ValueFormat>>,
     },
     /// The field lost the focus, or Enter: the text typed is read.
     Commit {
@@ -342,6 +359,13 @@ pub enum FormIntent {
         reference: RefId,
         side: FormSide,
         size: Option<f32>,
+    },
+    /// Shows the value of `attr` in the unit of name `unit` in the fields of this view that have a
+    /// list of units, instead of `former`, the one chosen before; `None`: the unit by default.
+    ChooseUnit {
+        attr: AttrId,
+        former: Option<String>,
+        unit: Option<String>,
     },
     /// Selects the row of key `row` ([`RowLine::key`]) of the table of `path`; with `reveal`, the
     /// interface scrolls to it.
@@ -505,6 +529,7 @@ impl FormView {
             columns: Vec::new(),
             tables: Vec::new(),
             sizes: sizes::ListSizes::default(),
+            units: units::FieldUnits::default(),
             tables_changed: false,
             text_typed: false,
             received: None,

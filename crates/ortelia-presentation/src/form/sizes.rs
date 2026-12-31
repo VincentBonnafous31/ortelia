@@ -58,7 +58,7 @@ impl ListSizes {
 }
 
 impl FormView {
-    /// The sizes chosen, for the session state; `None` if every list has the one it starts with.
+    /// The sizes chosen, and the units of the fields, for the session state; `None` without choice.
     /// The identifiers of `model` last as long as it does: the names go to the file.
     pub(crate) fn session(&self, model: &Model) -> Option<FormSession> {
         let lists: Vec<ListSession> = (self.sizes.0.iter())
@@ -70,11 +70,14 @@ impl FormView {
                 width: list.width,
             })
             .collect();
-        (!lists.is_empty()).then_some(FormSession { lists })
+        let units = self.units.session(model);
+        (!lists.is_empty() || !units.is_empty()).then_some(FormSession { lists, units })
     }
 
-    /// Takes the sizes of `saved`, but those of the lists that `model` does not have.
+    /// Takes the choices of `saved`, but those of the lists and of the fields that `model` does not
+    /// have.
     pub(crate) fn restore(&mut self, saved: &FormSession, model: &Model) {
+        self.units.restore(&saved.units, model);
         for list in &saved.lists {
             let class = model.class_id(&list.class);
             let reference = class.and_then(|class| model.class(class).reference(&list.reference));

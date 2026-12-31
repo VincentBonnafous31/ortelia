@@ -39,6 +39,7 @@ fn type_in(state: &mut AppState, name: &str, text: &str) {
         FormIntent::Type {
             attr,
             text: text.to_owned(),
+            format: None,
         },
     );
 }

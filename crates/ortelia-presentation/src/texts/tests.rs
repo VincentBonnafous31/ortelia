@@ -101,6 +101,8 @@ impl Message<'static> {
             Message::MenuLanguage,
             Message::QuantityName { name: "distance" },
             Message::UnitOfModel,
+            Message::UnitDefault,
+            Message::UnitList,
             Message::Save,
             Message::NewSourceAction,
             Message::OpenSourceAction,

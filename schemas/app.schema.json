@@ -1927,6 +1927,24 @@
           ],
           "default": null
         },
+        "unit": {
+          "description": "For a number, the name of the unit in which it is shown, of the same quantity as that of the\nmodel. By default, the unit chosen in the menu of the units, else that of the model. Not for\nan attribute that reads its unit in the data (`unitFrom`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "decimals": {
+          "description": "For a number, the number of decimals shown, from 0 to 10, zeros included. By default, those\nthat the value needs.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "default": null
+        },
         "icon": {
           "description": "The icon of its cells, at their left edge. By default, none.",
           "anyOf": [
@@ -2531,6 +2549,32 @@
             "_type_": {
               "type": "string",
               "const": "NumberField"
+            },
+            "unit": {
+              "description": "The name of the unit in which the value is shown and typed, of the same quantity as that of\nthe model. By default, the unit chosen in the menu of the units, else that of the model. Not\nfor an attribute that reads its unit in the data (`unitFrom`).",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "decimals": {
+              "description": "The number of decimals shown, from 0 to 10, zeros included. The field shows them all while\nit is edited. By default, those that the value needs.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0,
+              "default": null
+            },
+            "unitPlace": {
+              "description": "Where the unit is shown. In a table or in a row, always in the header or in the label.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/UnitPlace"
+                }
+              ]
             }
           },
           "additionalProperties": false,
@@ -2816,6 +2860,26 @@
             "_type_",
             "viewer"
           ]
+        }
+      ]
+    },
+    "UnitPlace": {
+      "description": "Where a field shows the unit of its value.",
+      "oneOf": [
+        {
+          "description": "After its label, between parentheses.",
+          "type": "string",
+          "const": "label"
+        },
+        {
+          "description": "After its value.",
+          "type": "string",
+          "const": "after"
+        },
+        {
+          "description": "In a list after its value, where the user chooses another unit for this field alone.",
+          "type": "string",
+          "const": "list"
         }
       ]
     },

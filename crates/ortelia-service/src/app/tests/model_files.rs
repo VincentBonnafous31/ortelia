@@ -18,7 +18,7 @@ use super::*;
 /// read-only mode, the base types of the editor, and whose last ones the units and the models it
 /// imports.
 fn model_app_with(data: &str) -> TempDir {
-    let app = r#"{ "formatVersion": "0.67", "id": "models", "name": "Models", "presentations": {}, "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "en" }] },
+    let app = r#"{ "formatVersion": "0.68", "id": "models", "name": "Models", "presentations": {}, "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "en" }] },
         "model": { "file": "editor.model.json", "root": "Workspace" },
         "sources": [
             { "_type_": "File", "id": "model", "format": "json", "file": "model.json", "target": "/model" },

@@ -156,11 +156,27 @@ pub struct ViewSession {
     pub form: Option<FormSession>,
 }
 
-/// What the user chose in a form: the sizes of its lists.
+/// What the user chose in a form: the sizes of its lists, and the units of its fields.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FormSession {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lists: Vec<ListSession>,
+    /// Missing in the files written before these lists: a new and optional key.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<FieldUnitSession>,
+}
+
+/// The unit chosen in the list of a field, for the attribute that it shows; at most one for each
+/// quantity.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FieldUnitSession {
+    /// The class that declares the attribute, then this one.
+    pub class: String,
+    pub attribute: String,
+    /// The name of the unit.
+    pub unit: String,
 }
 
 /// The size of a list shown with the form of its row, in points: its height with this form under

@@ -149,7 +149,14 @@ fn input_read_when_the_tab_is_hidden() {
     let class = model.class(model.class_id("Personne").expect("Personne"));
     let attr = class.attribute("nombre_enfants").expect("nombre_enfants");
     let text = "x".to_owned();
-    state.dispatch(Intent::form("proprietes", FormIntent::Type { attr, text }));
+    state.dispatch(Intent::form(
+        "proprietes",
+        FormIntent::Type {
+            attr,
+            text,
+            format: None,
+        },
+    ));
     assert!(form(&state, "proprietes").modified());
     // Unreadable: given up.
     show(&mut state, "fiches", "personnes");

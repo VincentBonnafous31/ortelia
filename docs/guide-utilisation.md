@@ -160,7 +160,15 @@ L'unité peut aussi changer d'un objet à l'autre : les relevés d'un thermomèt
 
 Pour laisser l'utilisateur choisir, ajouter l'entrée **Choix des unités** à un menu de la fenêtre. Elle donne un sous-menu par grandeur du modèle, ou un pour chaque grandeur connue si une unité se lit sur un conteneur. Champs, tables, filtres et export CSV montrent alors l'unité choisie, et ce que l'on saisit se lit dans cette unité. Les données ne changent pas : les fichiers restent dans l'unité du modèle. Le choix est gardé d'une session à l'autre.
 
-Une valeur convertie s'affiche avec six chiffres significatifs. Le libellé d'un objet, dans un arbre par exemple, n'est jamais converti.
+Un champ et une colonne ont aussi leurs propres réglages. Ce sont ceux du widget **Nombre** d'un champ, et ceux de la fiche d'une colonne :
+
+- **Unité** : une unité de la même grandeur, que le menu ne change pas. Une altitude peut ainsi rester en mètres quand les distances sont en milles. Elle ne se choisit pas pour une valeur qui lit son unité sur un conteneur ;
+- **Décimales** : le nombre exact de décimales, de 0 à 10, zéros compris. Un champ montre la valeur complète tant que l'on y saisit. Tri, conditions et fichiers gardent la valeur réelle ; un export CSV aussi, dans l'unité de la colonne ;
+- **Place de l'unité**, pour un champ : dans le libellé, après le champ, ou dans une liste. Cette liste change l'unité de ce champ seul, dans cette vue ; **Unité par défaut** revient à celle du réglage ou du menu. Le choix est gardé d'une session à l'autre.
+
+Au survol, une valeur convertie ou arrondie montre sa valeur complète et celle du modèle : `1,234 km (1234 m)`.
+
+Sans **Décimales**, une valeur convertie s'affiche avec six chiffres significatifs. Le libellé d'un objet, dans un arbre par exemple, n'est jamais converti.
 
 Clic droit sur **Application**, **Unités de l'application** ajoute un nœud **Unités**, à deux onglets :
 
@@ -406,6 +414,7 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
    - **Arbre** : supprimer `interventions` des enfants.
 2. Onglet **Formulaire**.
    - Sélectionner `Champ : latitude`, ajouter un **Groupe** ; bouton `+` de son libellé : clé `groupe-position`, texte `Position`. Y glisser `latitude`, `longitude` et `altitude`, dans cet ordre.
+   - `Champ : altitude` : widget **Nombre**, **Place de l'unité** : **Dans une liste**.
    - Sélectionner `Champ : description`, ajouter un **Champ** de chemin `interventions`. Widget **Contenu et fiche**, **Liste** : **Table du contenu**. **Place de la fiche** : **En dessous**, ou **À droite** pour essayer. La séparation entre la table et la fiche se tire à la souris, et un double-clic lui rend sa place de départ ; elle est la même pour toutes les stations, et retrouvée à l'ouverture suivante. Les colonnes viennent de la présentation d'`Intervention`, ci-dessous ; une intervention se modifie dans sa fiche.
    - `Champ : description` : widget **Zone de texte** de `3` lignes.
 3. Onglet **Table**, puis **Options** : cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes** ; le filtre et le nombre d'éléments le sont déjà. Onglet **Colonnes** : cocher **Masquée** pour `latitude` et `longitude`, de largeur `100`, et supprimer `description` : un clic droit sur un en-tête les proposera toutes les trois. Colonne `code` : cocher **Style**, de style par défaut `code`. Onglet **Tri** : ajouter un critère, `code`. Onglet **Filtres préparés**, en ajouter trois ; le libellé se crée par son bouton `+` :
@@ -419,6 +428,8 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
 **`Intervention`**, onglet **Table** : cocher **Table** ; dans **Options**, cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes**, et décocher **Filtre** ; dans **Colonnes**, ne garder que `date` et `technicien`. Les trois sortes d'intervention en héritent. La vue des interventions de toutes les stations aura ses propres réglages, à l'étape 7.
 
 **`Mesure`**, onglet **Table** : cocher **Table** ; dans **Options**, cocher **Filtre par colonne** et **Choisir les colonnes** ; dans **Colonnes**, supprimer toutes les colonnes. Il reste le filtre et le nombre d'éléments ; les colonnes sont celles des relevés et des lacunes. Deux filtres préparés, de condition **Instance d'une classe** : `releves`, `Relevés`, pour `Releve`, et `lacunes`, `Lacunes`, pour `Lacune`.
+
+**`Releve`**, onglet **Table** : cocher **Table** ; dans **Colonnes**, ne garder que `instant`, `valeur` et `qualite`, et donner `1` aux **Décimales** de `valeur`. Les options restent celles de `Mesure`.
 
 **`Equipement`** : cocher **Libellé**, qui propose `numero_serie`, et **Arbre**. Les capteurs et la caméra en héritent.
 

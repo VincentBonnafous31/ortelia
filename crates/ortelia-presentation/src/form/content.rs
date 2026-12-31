@@ -18,8 +18,8 @@ use std::sync::Arc;
 
 use ortelia_config::{
     ButtonsPlace, CheckedApp, CheckedColumn, CheckedContentField, CheckedContentWidget,
-    CheckedElement, CheckedField, CheckedGrid, CheckedStyleSection, CheckedWidget, SetId, Shown,
-    default_widget, default_widget_of,
+    CheckedElement, CheckedField, CheckedGrid, CheckedStyleSection, CheckedWidget, NumberLook,
+    SetId, Shown, default_widget, default_widget_of,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
@@ -39,7 +39,7 @@ use super::layout::{Around, Placer};
 use super::row_texts::ColumnLook;
 use super::table::{ColumnsContent, designated};
 use super::tree::{TreeFill, TreeHead};
-use super::{CalendarState, FormCell, FormGrid, FormIntent, FormRef, FormView, form_of};
+use super::{CalendarState, FormCell, FormGrid, FormIntent, FormRef, FormView, Typing, form_of};
 use crate::Intent;
 use crate::format::Conventions;
 use crate::grid::CellSpec;
@@ -725,15 +725,15 @@ impl Builder<'_, '_> {
     /// A field of a row, shown under the conditions `visible`.
     fn row_field(&mut self, field: &CheckedField, visible: Vec<Arc<CheckedCondition>>) -> RowField {
         let cell = match field.shown {
-            Shown::Attribute(attr) => FormCell::Widget(self.field(field, attr, 0)),
+            Shown::Attribute(attr) => FormCell::Widget(self.field(field, attr, 0).in_row()),
             Shown::Link(reference) => FormCell::Link(self.link(field, reference, 0)),
         };
         let bare_label = self.bare_label(field);
-        let unit = self.lookup.unit(field.shown.feature()).symbol;
+        let unit = self.unit(field).symbols().shown;
         RowField {
-            label: with_unit(bare_label.clone(), unit),
+            label: with_unit(bare_label.clone(), unit.as_deref()),
             bare_label,
-            unit: unit.map(str::to_owned),
+            unit,
             key: field.label.clone(),
             cell,
             visible,
@@ -763,6 +763,11 @@ impl Builder<'_, '_> {
                 (&column.format, &mut field.widget)
             {
                 *pattern = Some(format.clone());
+            }
+            if let CheckedWidget::NumberField { look, .. } = &mut field.widget {
+                let NumberLook { unit, decimals } = column.look.clone();
+                look.unit = unit.or(look.unit.take());
+                look.decimals = decimals.or(look.decimals);
             }
             let visible = visible.into_iter().cloned().map(Arc::new).collect();
             let mut field = self.row_field(&field, visible);
@@ -1144,7 +1149,7 @@ impl FormView {
     /// Forgets the text being typed in a row of the contents `fields`, whose drafts are given up.
     pub(super) fn forget_owners(&mut self, fields: &[RefId]) {
         let gone = |owner: Owner| (owner.content_field()).is_some_and(|f| fields.contains(&f));
-        if (self.typing.as_ref()).is_some_and(|&(owner, ..)| gone(owner)) {
+        if (self.typing.as_ref()).is_some_and(|typing| gone(typing.owner)) {
             self.typing = None;
         }
         if self.emptied.is_some_and(gone) {
@@ -1206,8 +1211,9 @@ impl FormView {
             }
             // The text being typed and the calendar of a row now name the copy of its object.
             (true, None) => {
-                if let Some((owner, attr, text)) = self.typing.take() {
-                    self.typing = Some((self.retarget(owner, field), attr, text));
+                if let Some(typing) = self.typing.take() {
+                    let owner = self.retarget(typing.owner, field);
+                    self.typing = Some(Typing { owner, ..typing });
                 }
                 if let Some(calendar) = self.calendar {
                     self.calendar = Some(CalendarState {

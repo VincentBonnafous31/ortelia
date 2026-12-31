@@ -290,6 +290,7 @@ fn input_of_the_window_of_design_kept() {
         FormIntent::Type {
             attr: weight,
             text: "70".into(),
+            format: None,
         },
     ));
     add(&mut state, "arbre", Side::Left);
@@ -585,7 +586,11 @@ fn input_of_an_object_moved() {
     arrange(&mut state, ArrangeIntent::Configure { content });
     let attr = attr(editor(&mut state), "View", "id");
     let text = "typed".to_owned();
-    let intent = FormIntent::Type { attr, text };
+    let intent = FormIntent::Type {
+        attr,
+        text,
+        format: None,
+    };
     editor(&mut state).dispatch(Intent::form("proprietes", intent));
     add(&mut state, "personnes", Side::Left);
     let design = state.design().expect("design");

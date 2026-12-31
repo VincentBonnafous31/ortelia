@@ -14,6 +14,7 @@ use crate::app::{
 use crate::features::CheckedFeature;
 use crate::form::CheckedGrid;
 use crate::icon::{CheckedColumnIcon, CheckedIconSection, IconId};
+use crate::number::NumberLook;
 use crate::pattern::DatePattern;
 use crate::sets::SetId;
 use crate::shortcut::Shortcut;
@@ -417,6 +418,8 @@ pub struct CheckedColumn {
     pub align: Option<Align>,
     /// Only for a date or a date-time.
     pub format: Option<DatePattern>,
+    /// Only for a number.
+    pub look: NumberLook,
     pub icon: Option<CheckedColumnIcon>,
     /// Shared, as that of a presentation.
     pub style: Option<Arc<CheckedStyleSection>>,
@@ -434,6 +437,7 @@ impl CheckedColumn {
             width: None,
             align: None,
             format: None,
+            look: NumberLook::default(),
             icon: None,
             style: None,
             hide_value: false,

@@ -20,7 +20,7 @@ use ortelia_model::document::{OwnedValue, same_value};
 use ortelia_model::metamodel::AttrType;
 use ortelia_model::value::Value;
 
-use crate::units::DataUnit;
+use crate::units::{DataUnit, ShownUnit};
 
 /// The conventions of a language for numbers and dates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +37,14 @@ impl Conventions {
             Conventions::French
         } else {
             Conventions::English
+        }
+    }
+
+    /// `text`, a number written with a point, with the decimal separator of the language.
+    fn of_number(self, text: String) -> String {
+        match self {
+            Conventions::French => text.replace('.', ","),
+            Conventions::English => text,
         }
     }
 
@@ -227,6 +235,9 @@ pub struct ValueFormat {
     /// For numbers shown in another unit than that of the model: how to convert them. The values
     /// described by `texts` are not converted.
     pub conversion: Option<Conversion>,
+    /// The number of decimals of the numbers, zeros included; `None`: those that they need. A
+    /// number typed, or written in a file, keeps them all.
+    pub decimals: Option<usize>,
 }
 
 /// The significant digits of a number shown in another unit than its own: those of a measurement,
@@ -256,7 +267,9 @@ impl ValueFormat {
             return text.to_owned();
         }
         let of_number = |number: f64| number.to_string().replace('.', &texts.decimal.to_string());
-        if let Some(number) = shown_in(conversion.or(self.conversion), value) {
+        if let Some(conversion) = conversion.or(self.conversion)
+            && let Some(number) = self.complete(Some(conversion), value)
+        {
             return of_number(number);
         }
         match value {
@@ -268,6 +281,68 @@ impl ValueFormat {
                 self.text_in(Conventions::file_pattern(with_time), value, true)
             }
         }
+    }
+
+    /// The number of `value` converted by `conversion`, without the rounding of the decimals: with
+    /// as many digits as a cell shows, unless the format declares its decimals. `None` for another
+    /// value.
+    pub(crate) fn complete(&self, conversion: Option<Conversion>, value: Value<'_>) -> Option<f64> {
+        let number = converted_number(value, conversion)?;
+        Some(match (conversion, self.decimals) {
+            (Some(_), None) => shown_number(number),
+            _ => number,
+        })
+    }
+
+    /// The text of the number of `value`, converted by `conversion` and rounded to the decimals of
+    /// the format; `None` for another value.
+    fn number_text(&self, conversion: Option<Conversion>, value: Value<'_>) -> Option<String> {
+        let Some(decimals) = self.decimals else {
+            return self.complete_text(conversion, value);
+        };
+        let text = match (value, conversion) {
+            // Exact, however large.
+            (Value::Int(number), None) if decimals == 0 => number.to_string(),
+            (Value::Int(number), None) => format!("{number}.{:0<decimals$}", ""),
+            _ => rounded_text(self.complete(conversion, value)?, decimals),
+        };
+        Some(self.conventions.of_number(text))
+    }
+
+    /// [`ValueFormat::number_text`] with all its decimals.
+    fn complete_text(&self, conversion: Option<Conversion>, value: Value<'_>) -> Option<String> {
+        match (value, conversion) {
+            (Value::Int(number), None) => Some(number.to_string()),
+            _ => {
+                let number = self.complete(conversion, value)?;
+                Some(format_float(number, self.conventions))
+            }
+        }
+    }
+
+    /// What the tooltip of `value` tells, if it is not shown as it is: the number with all its
+    /// decimals, then, if `conversion` converts it, that of the model. `symbols`: those of the unit
+    /// shown and of that of the model.
+    pub(crate) fn hint(&self, value: Value<'_>, unit: ShownUnit<'_>) -> Option<String> {
+        let conversion = unit.conversion;
+        if self.described_text(value).is_some() {
+            return None;
+        }
+        let number = converted_number(value, conversion)?;
+        let is_rounded = (self.decimals).is_some_and(|d| rounded_to(number, d) != number);
+        if conversion.is_none() && !is_rounded {
+            return None;
+        }
+        let with_unit = |text: String, symbol: Option<&str>| match symbol {
+            Some(symbol) => format!("{text} {symbol}"),
+            None => text,
+        };
+        let complete = with_unit(format_float(number, self.conventions), unit.symbol);
+        if conversion.is_none() {
+            return Some(complete);
+        }
+        let of_model = with_unit(self.complete_text(None, value)?, unit.own);
+        Some(format!("{complete} ({of_model})"))
     }
 
     /// The cell of a value, on one line.
@@ -303,8 +378,8 @@ impl ValueFormat {
         if self.described_text(value).is_some() {
             return self.cell(value);
         }
-        let cell = match shown_in(unit.conversion(), value) {
-            Some(number) => Cell::Text(format_float(number, self.conventions)),
+        let cell = match self.number_text(unit.conversion(), value) {
+            Some(text) => Cell::Text(text),
             None => self.cell(value),
         };
         match (cell, unit.symbol()) {
@@ -330,17 +405,24 @@ impl ValueFormat {
         let with_time = matches!(value, Value::DateTime(_));
         let default = || self.conventions.default_pattern(with_time);
         let pattern = self.pattern.as_ref().unwrap_or_else(default);
+        if self.decimals.is_some()
+            && self.described_text(value).is_none()
+            && let Some(text) = self.number_text(self.conversion, value)
+        {
+            return text;
+        }
         self.text_in(pattern, value, keep_lines)
     }
 
     /// The text of `value` as it is typed: read back by [`ValueFormat::read`], whatever the pattern
-    /// of the format.
+    /// of the format, a number with all its decimals.
     pub fn typed_text(&self, value: Value<'_>) -> String {
         let with_time = matches!(value, Value::DateTime(_));
         self.text_in(self.reading_pattern(with_time), value, false)
     }
 
-    /// [`ValueFormat::text`], a date being written in `pattern`.
+    /// [`ValueFormat::text`], a date being written in `pattern`, and a number with all its
+    /// decimals.
     fn text_in(&self, pattern: &DatePattern, value: Value<'_>, keep_lines: bool) -> String {
         if let Some(text) = self.described_text(value) {
             return if keep_lines {
@@ -349,15 +431,14 @@ impl ValueFormat {
                 one_line(text)
             };
         }
-        if let Some(number) = shown_in(self.conversion, value) {
-            return format_float(number, self.conventions);
+        if let Some(text) = self.complete_text(self.conversion, value) {
+            return text;
         }
         match value {
-            Value::Unset | Value::Bool(_) => String::new(),
+            // The numbers are written above.
+            Value::Unset | Value::Bool(_) | Value::Int(_) | Value::Float(_) => String::new(),
             Value::Str(text) if keep_lines => text.to_owned(),
             Value::Str(text) => one_line(text),
-            Value::Int(i) => i.to_string(),
-            Value::Float(f) => format_float(f, self.conventions),
             Value::Enum(index) => usize::try_from(index)
                 .ok()
                 .and_then(|i| self.literals.get(i))
@@ -386,6 +467,20 @@ impl ValueFormat {
         match attr_type {
             AttrType::Int => nearest_int(number.round()).map(OwnedValue::Int),
             _ => number.is_finite().then_some(OwnedValue::Float(number)),
+        }
+    }
+
+    /// The text `text` of an integer, without the zeros that [`ValueFormat::decimals`] adds.
+    fn without_zeros<'t>(&self, text: &'t str) -> &'t str {
+        let separators: &[char] = match self.conventions {
+            Conventions::French => &[',', '.'],
+            Conventions::English => &['.'],
+        };
+        match text.split_once(separators) {
+            Some((whole, zeros)) if self.decimals.is_some() && zeros.bytes().all(|b| b == b'0') => {
+                whole
+            }
+            _ => text,
         }
     }
 
@@ -439,7 +534,7 @@ impl ValueFormat {
                 .map_or(Read::Unreadable, Read::Value);
         }
         let value = match attr_type {
-            AttrType::Int => read_int(text).map(OwnedValue::Int),
+            AttrType::Int => read_int(self.without_zeros(text)).map(OwnedValue::Int),
             AttrType::Float => read_float(text, self.conventions).map(OwnedValue::Float),
             AttrType::Date => {
                 read_date(self.reading_pattern(false), self.conventions, text).map(|(date, _)| {
@@ -462,8 +557,8 @@ impl ValueFormat {
     /// Reads a text typed for a bound of values of type `attr_type`, as [`ValueFormat::read`]; a
     /// date-time may be given by its day alone, in the format of the column or in that of the
     /// language. The upper bound (`to`) of a date-time is the last instant written as it: the end
-    /// of its day, of its minute or of its second. A number typed in another unit than that of the
-    /// model takes in all the values shown as it.
+    /// of its day, of its minute or of its second. A number typed as the values are shown,
+    /// converted or rounded, takes in all those shown as it.
     pub fn read_bound(&self, attr_type: AttrType, text: &str, to: bool) -> Read {
         let typed = text.trim();
         if typed.is_empty() || self.described_value(typed).is_some() {
@@ -471,9 +566,14 @@ impl ValueFormat {
         }
         match (attr_type, self.conversion) {
             (AttrType::DateTime, _) => {}
-            (AttrType::Int | AttrType::Float, Some(conversion)) => {
-                let bound = read_float(typed, self.conventions)
-                    .and_then(|number| converted_bound(conversion, attr_type, number, to));
+            (AttrType::Int | AttrType::Float, conversion)
+                if conversion.is_some() || self.decimals.is_some() =>
+            {
+                let bound = read_float(typed, self.conventions).and_then(|number| {
+                    let half = self.half_step(typed, number);
+                    let bound = number + if to { half } else { -half };
+                    model_bound(conversion, attr_type, bound, to)
+                });
                 return bound.map_or(Read::Unreadable, Read::Value);
             }
             _ => return self.read(attr_type, text),
@@ -498,6 +598,49 @@ impl ValueFormat {
             .map_or(Read::Unreadable, |i| Read::Value(OwnedValue::DateTime(i)))
     }
 
+    /// How far from `number`, a bound typed as `typed`, the values shown as it may be. A bound that
+    /// is not written as they are is exact.
+    fn half_step(&self, typed: &str, number: f64) -> f64 {
+        let Some(decimals) = self.decimals else {
+            // A number with as many digits as those shown may be a value rounded.
+            let shorter = round_like(number, number, SHOWN_DIGITS - 1);
+            let is_rounded = shown_number(number) == number
+                && (shorter != number || number.abs() >= 10_f64.powi(SHOWN_DIGITS - 1));
+            // The half itself may be shown as the next number.
+            return if is_rounded {
+                0.499_99 * shown_step(number)
+            } else {
+                0.0
+            };
+        };
+        let typed_decimals = (typed.split_once([',', '.'])).map_or(0, |(_, after)| after.len());
+        // The half itself may be shown as this number: rather too many rows than one too few.
+        if typed_decimals == decimals {
+            0.500_001 * decimal_step(decimals)
+        } else {
+            0.0
+        }
+    }
+
+    /// The text of `bound`, a bound of values of type `attr_type`, as it may be typed: with the
+    /// decimals of the format if it is then read as the same bound.
+    pub(crate) fn bound_text(&self, attr_type: AttrType, bound: Value<'_>, to: bool) -> String {
+        let complete = self.typed_text(bound);
+        let (Some(decimals), Some(number)) =
+            (self.decimals, converted_number(bound, self.conversion))
+        else {
+            return complete;
+        };
+        // The bound is half a step away from the number typed.
+        let half = 0.5 * decimal_step(decimals);
+        let number = rounded_to(number + if to { -half } else { half }, decimals);
+        let rounded = self.conventions.of_number(rounded_text(number, decimals));
+        match self.read_bound(attr_type, &rounded, to) {
+            Read::Value(read) if read.as_value() == bound => rounded,
+            _ => complete,
+        }
+    }
+
     /// The pattern a date is read in: the pattern of the format if it is reversible, else the
     /// default of the language.
     fn reading_pattern(&self, with_time: bool) -> &DatePattern {
@@ -506,11 +649,6 @@ impl ValueFormat {
             _ => self.conventions.default_pattern(with_time),
         }
     }
-}
-
-/// The number shown for `value` converted by `conversion`; `None` if it is not converted.
-pub(crate) fn shown_in(conversion: Option<Conversion>, value: Value<'_>) -> Option<f64> {
-    converted_number(value, Some(conversion?)).map(shown_number)
 }
 
 /// The number `value` converted by `conversion`, not rounded, whatever its type; `None` for a value
@@ -531,9 +669,39 @@ fn shown_number(number: f64) -> f64 {
     round_like(number, number, SHOWN_DIGITS)
 }
 
+/// `number` rounded to `decimals` decimals; never `-0`.
+fn rounded_to(number: f64, decimals: usize) -> f64 {
+    rounded_text(number, decimals).parse().unwrap_or(number)
+}
+
+/// The text of `number` rounded to `decimals` decimals, with a point: a half is rounded away from
+/// zero, as one does by hand, and nothing has the sign of a zero.
+fn rounded_text(number: f64, decimals: usize) -> String {
+    let written = number.to_string();
+    let is_half = (written.split_once('.'))
+        .is_some_and(|(_, after)| after.len() == decimals + 1 && after.ends_with('5'));
+    // The formatting rounds the exact value, just under or over the half that is written, and an
+    // exact half to the even digit: the next number leaves no doubt.
+    let number = match (is_half, number > 0.0) {
+        (false, _) => number,
+        (true, true) => number.next_up(),
+        (true, false) => number.next_down(),
+    };
+    let text = format!("{number:.decimals$}");
+    match text.strip_prefix('-') {
+        Some(zero) if zero.bytes().all(|digit| matches!(digit, b'0' | b'.')) => zero.to_owned(),
+        _ => text,
+    }
+}
+
 /// The step between two numbers shown as large as `number`.
 fn shown_step(number: f64) -> f64 {
-    10_f64.powi(-i32::try_from(decimals_like(number, SHOWN_DIGITS)).unwrap_or(0))
+    decimal_step(decimals_like(number, SHOWN_DIGITS))
+}
+
+/// The step between two numbers of `decimals` decimals.
+fn decimal_step(decimals: usize) -> f64 {
+    10_f64.powi(-i32::try_from(decimals).unwrap_or(0))
 }
 
 /// The bound `bound` of the model, the greatest value if `is_max`, else the least one, as a message
@@ -558,24 +726,15 @@ fn nearest_int(number: f64) -> Option<i64> {
     (number.abs() <= EXACT).then_some(number as i64)
 }
 
-/// The bound of values of type `attr_type` in the unit of the model, for the bound `number` typed
-/// in the unit shown; `to`: the upper one. A number with as many digits as those shown may be a
-/// value rounded: the bound then takes in all the values shown as it. A shorter one is exact.
-fn converted_bound(
-    conversion: Conversion,
+/// The bound `bound`, in the unit shown, as a value of type `attr_type` in that of the model; `to`:
+/// the upper one.
+fn model_bound(
+    conversion: Option<Conversion>,
     attr_type: AttrType,
-    number: f64,
+    bound: f64,
     to: bool,
 ) -> Option<OwnedValue> {
-    let shorter = round_like(number, number, SHOWN_DIGITS - 1);
-    let is_rounded = shown_number(number) == number
-        && (shorter != number || number.abs() >= 10_f64.powi(SHOWN_DIGITS - 1));
-    let mut bound = number;
-    if is_rounded {
-        // Half a step; the half itself may be shown as the next number.
-        bound += if to { 0.499_99 } else { -0.499_99 } * shown_step(number);
-    }
-    let bound = conversion.inverse().convert(bound);
+    let bound = conversion.map_or(bound, |conversion| conversion.inverse().convert(bound));
     match attr_type {
         AttrType::Int if to => nearest_int(bound.floor()).map(OwnedValue::Int),
         AttrType::Int => nearest_int(bound.ceil()).map(OwnedValue::Int),
@@ -769,11 +928,7 @@ pub(crate) fn one_line(text: &str) -> String {
 /// of `f64` does just that (`1.68`, `2`, `0.0000001`). The decimal separator follows the
 /// language.
 fn format_float(value: f64, conventions: Conventions) -> String {
-    let text = value.to_string();
-    match conventions {
-        Conventions::French => text.replace('.', ","),
-        Conventions::English => text,
-    }
+    conventions.of_number(value.to_string())
 }
 
 /// Renders a pattern for a date, and for its time if it is a date-time.

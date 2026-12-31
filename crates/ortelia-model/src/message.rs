@@ -137,7 +137,7 @@ pub fn samples() -> Vec<UserMessage> {
     use crate::json_error::{JsonError, JsonErrorKind, SyntaxFault};
     use crate::metamodel::{ModelError, ModelLoadError, ModelLoadErrorKind};
     use crate::store::StoreError;
-    use crate::validation::{Feature, Problem, ProblemKind};
+    use crate::validation::{Feature, Problem, ProblemKind, bound_message};
 
     let text = |s: &str| s.to_owned();
     let names = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
@@ -483,6 +483,12 @@ pub fn samples() -> Vec<UserMessage> {
             .user_message(),
         );
     }
+
+    // The same bounds, with their unit.
+    samples.extend([
+        bound_message(0.0, false, Some("m")),
+        bound_message(20.0, true, Some("m")),
+    ]);
 
     // Errors of the conditions: every kind.
     samples.extend(

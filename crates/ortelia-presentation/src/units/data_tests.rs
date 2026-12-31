@@ -18,14 +18,14 @@ use crate::tests::content::run;
 use crate::{AppState, FilterIntent, Intent, TableIntent};
 
 /// The measurements of all the sensors, and the form of the one selected.
-const TABLE: &str = "releves";
-const FORM: &str = "releve";
+pub(super) const TABLE: &str = "releves";
+pub(super) const FORM: &str = "releve";
 /// The sensors, and the form of the one selected.
-const SENSORS: &str = "capteurs";
+pub(super) const SENSORS: &str = "capteurs";
 const SENSOR: &str = "capteur";
 
 /// The column of the values.
-const VALUE: usize = 1;
+pub(super) const VALUE: usize = 1;
 
 const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p",
     "dataTypes": [ { "name": "Valeur", "baseType": "Float", "max": 1000 } ],
@@ -40,7 +40,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p",
         { "name": "valeur", "type": "Valeur", "unitFrom": { "of": "Capteur", "path": "unite" } } ] }
     ] } ] }"#;
 
-fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
+pub(super) fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
     let view = |id: &str, widget: Json| json!({ "_type_": "View", "id": id, "widget": widget });
     let mut labels: Vec<Json> = [
         "Capteur.nom",
@@ -58,7 +58,7 @@ fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
     .collect();
     labels.push(json!({ "_type_": "TextLabel", "key": "menu",
         "texts": [ { "lang": "fr", "text": "Unités" } ] }));
-    let mut app = json!({ "formatVersion": "0.67", "id": "t", "name": "T", "styles": {},
+    let mut app = json!({ "formatVersion": "0.68", "id": "t", "name": "T", "styles": {},
         "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },
@@ -138,7 +138,7 @@ fn column(state: &AppState, column: usize) -> Vec<String> {
         .collect()
 }
 
-fn values(state: &AppState) -> Vec<String> {
+pub(super) fn values(state: &AppState) -> Vec<String> {
     column(state, VALUE)
 }
 
@@ -150,7 +150,7 @@ fn text_filter(state: &mut AppState, text: &str) {
     in_table(state, TableIntent::SetFilter(text.into()));
 }
 
-fn filter(state: &mut AppState, intent: FilterIntent) {
+pub(super) fn filter(state: &mut AppState, intent: FilterIntent) {
     in_table(state, TableIntent::Filter(intent));
 }
 
@@ -160,7 +160,7 @@ fn sort(state: &mut AppState) {
 }
 
 /// Selects the row whose first column is `name` in the table `view`.
-fn select(state: &mut AppState, view: &str, name: &str) {
+pub(super) fn select(state: &mut AppState, view: &str, name: &str) {
     let table = table_view(state, view);
     let row = (0..table.row_count())
         .find(|&row| table.cell(row, 0).value == Cell::Text(name.to_owned()))
@@ -174,7 +174,11 @@ fn select(state: &mut AppState, view: &str, name: &str) {
 }
 
 /// The field that follows the label `label` in the form `view`.
-fn field<'a>(state: &'a AppState, view: &str, label: &str) -> (FormRef<'a>, &'a FieldCell) {
+pub(super) fn field<'a>(
+    state: &'a AppState,
+    view: &str,
+    label: &str,
+) -> (FormRef<'a>, &'a FieldCell) {
     match cell_labelled(state, view, label) {
         (form, FormCell::Widget(field)) => (form, field),
         (_, cell) => panic!("{cell:?}"),
@@ -182,7 +186,7 @@ fn field<'a>(state: &'a AppState, view: &str, label: &str) -> (FormRef<'a>, &'a 
 }
 
 /// The text of a field, or of the entry chosen in a list.
-fn text_of(state: &AppState, view: &str, label: &str) -> String {
+pub(super) fn text_of(state: &AppState, view: &str, label: &str) -> String {
     let (form, field) = field(state, view, label);
     match form.value(field) {
         FieldValue::Text(text) | FieldValue::Choice { text, .. } => text,
@@ -230,7 +234,7 @@ fn stored(state: &AppState, code: &str) -> Option<f64> {
 }
 
 /// The table of the measurements of the sensor shown, with the header of their values.
-fn table_of_sensor(state: &AppState) -> (FormRef<'_>, &ContentCell, String) {
+pub(super) fn table_of_sensor(state: &AppState) -> (FormRef<'_>, &ContentCell, String) {
     let (form, cell) = content_table(state, SENSOR);
     let columns = form.content_columns(cell).expect("a table");
     (form, cell, columns[VALUE].label.clone())

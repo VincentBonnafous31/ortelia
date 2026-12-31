@@ -169,6 +169,10 @@ pub enum Message<'a> {
     },
     /// The entry of that menu that shows each value in the unit of the model.
     UnitOfModel,
+    /// The entry of the list of the units of a field that follows the menu, and the name of this
+    /// list.
+    UnitDefault,
+    UnitList,
     /// The entry of the menu and the button that save the data.
     Save,
     DontSave,
@@ -598,6 +602,8 @@ impl Message<'_> {
             Message::MenuLanguage => "menu-language",
             Message::QuantityName { .. } => "quantity-name",
             Message::UnitOfModel => "menu-unit-of-model",
+            Message::UnitDefault => "unit-default",
+            Message::UnitList => "unit-list",
             Message::UnappliedChanges => "dialog-unapplied-changes",
             Message::UnappliedChangesText => "dialog-unapplied-changes-text",
             Message::ContentChanged => "dialog-content-changed",
@@ -886,6 +892,8 @@ impl Message<'_> {
             | Message::UnsavedChangesText
             | Message::MenuLanguage
             | Message::UnitOfModel
+            | Message::UnitDefault
+            | Message::UnitList
             | Message::UnappliedChanges
             | Message::UnappliedChangesText
             | Message::ContentChanged

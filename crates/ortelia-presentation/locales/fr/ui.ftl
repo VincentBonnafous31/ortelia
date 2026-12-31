@@ -238,6 +238,8 @@ quantity-name = { $name ->
    *[other] { $name }
 }
 menu-unit-of-model = Celle du modèle
+unit-default = Unité par défaut
+unit-list = Unité
 
 ## Saving
 

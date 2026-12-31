@@ -88,6 +88,18 @@ impl RowTexts<'_> {
     }
 }
 
+impl TableCell<'_> {
+    /// The tooltip of its text: what tells a number (see [`FormRef::hint`]), else `hidden`, the
+    /// value that its icon replaces.
+    pub fn hint(&self, hidden: Option<String>) -> Option<String> {
+        let number = match self.cell {
+            FormCell::Widget(field) => self.form.hint(field),
+            _ => None,
+        };
+        number.or(hidden)
+    }
+}
+
 impl FormView {
     /// How the cells of the column of `plan` are placed: as in a view of the same list.
     pub(super) fn text_layout(&self, plan: &ColumnPlan<'_>) -> CellLayout {

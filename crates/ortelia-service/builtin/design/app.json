@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.67",
+  "formatVersion": "0.68",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -1085,6 +1085,12 @@
       { "_type_": "ElementLabel", "element": "Column.format", "texts": [
           { "lang": "fr", "text": "Format" },
           { "lang": "en", "text": "Format" } ] },
+      { "_type_": "ElementLabel", "element": "Column.unit", "texts": [
+          { "lang": "fr", "text": "Unité" },
+          { "lang": "en", "text": "Unit" } ] },
+      { "_type_": "ElementLabel", "element": "Column.decimals", "texts": [
+          { "lang": "fr", "text": "Décimales" },
+          { "lang": "en", "text": "Decimals" } ] },
       { "_type_": "ElementLabel", "element": "Column.hideValue", "texts": [
           { "lang": "fr", "text": "Valeur masquée" },
           { "lang": "en", "text": "Value hidden" } ] },
@@ -1232,6 +1238,15 @@
       { "_type_": "ElementLabel", "element": "NumberField", "texts": [
           { "lang": "fr", "text": "Nombre" },
           { "lang": "en", "text": "Number" } ] },
+      { "_type_": "ElementLabel", "element": "NumberField.unit", "texts": [
+          { "lang": "fr", "text": "Unité" },
+          { "lang": "en", "text": "Unit" } ] },
+      { "_type_": "ElementLabel", "element": "NumberField.decimals", "texts": [
+          { "lang": "fr", "text": "Décimales" },
+          { "lang": "en", "text": "Decimals" } ] },
+      { "_type_": "ElementLabel", "element": "NumberField.unitPlace", "texts": [
+          { "lang": "fr", "text": "Place de l'unité" },
+          { "lang": "en", "text": "Place of the unit" } ] },
       { "_type_": "ElementLabel", "element": "CheckBox", "texts": [
           { "lang": "fr", "text": "Case à cocher" },
           { "lang": "en", "text": "Check box" } ] },
@@ -1313,6 +1328,15 @@
       { "_type_": "ElementLabel", "element": "ContentViewer.buttons", "texts": [
           { "lang": "fr", "text": "Place des boutons" },
           { "lang": "en", "text": "Place of the buttons" } ] },
+      { "_type_": "ElementLabel", "element": "UnitPlace.label", "texts": [
+          { "lang": "fr", "text": "Dans le libellé" },
+          { "lang": "en", "text": "In the label" } ] },
+      { "_type_": "ElementLabel", "element": "UnitPlace.after", "texts": [
+          { "lang": "fr", "text": "Après le champ" },
+          { "lang": "en", "text": "After the field" } ] },
+      { "_type_": "ElementLabel", "element": "UnitPlace.list", "texts": [
+          { "lang": "fr", "text": "Dans une liste" },
+          { "lang": "en", "text": "In a list" } ] },
       { "_type_": "ElementLabel", "element": "ButtonsPlace.above", "texts": [
           { "lang": "fr", "text": "Au-dessus" },
           { "lang": "en", "text": "Above" } ] },
@@ -3012,8 +3036,20 @@
       "label": { "text": "libelle-config-column" },
       "features": [
         { "path": "of", "chooser": "classe" },
-        { "path": "path", "chooser": "propriete-montree" }
+        { "path": "path", "chooser": "propriete-montree" },
+        { "path": "unit", "chooser": "unite" }
       ],
+      "table": {
+        "columns": [
+          { "path": "of" },
+          { "path": "path" },
+          { "path": "width" },
+          { "path": "align" },
+          { "path": "format" },
+          { "path": "hideValue" },
+          { "path": "hidden" }
+        ]
+      },
       "form": {
         "elements": [
           { "_type_": "Field", "path": "of" },
@@ -3021,6 +3057,8 @@
           { "_type_": "Field", "path": "width" },
           { "_type_": "Field", "path": "align" },
           { "_type_": "Field", "path": "format" },
+          { "_type_": "Field", "path": "unit" },
+          { "_type_": "Field", "path": "decimals" },
           { "_type_": "Field", "path": "hideValue" },
           { "_type_": "Field", "path": "hidden" },
           { "_type_": "Field", "path": "icon" },
@@ -3383,6 +3421,10 @@
           { "_type_": "Field", "path": "viewer" }
         ]
       }
+    },
+    {
+      "class": "NumberField",
+      "features": [ { "path": "unit", "chooser": "unite" } ]
     },
     {
       "class": "ContentFill",

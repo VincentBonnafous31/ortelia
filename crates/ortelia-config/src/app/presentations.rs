@@ -316,6 +316,15 @@ pub struct ColumnDef {
     /// For a date or a date-time, an LDML pattern: `dd/MM/yyyy`, `d MMMM yyyy HH:mm`…
     #[serde(default)]
     pub format: Option<String>,
+    /// For a number, the name of the unit in which it is shown, of the same quantity as that of the
+    /// model. By default, the unit chosen in the menu of the units, else that of the model. Not for
+    /// an attribute that reads its unit in the data (`unitFrom`).
+    #[serde(default)]
+    pub unit: Option<String>,
+    /// For a number, the number of decimals shown, from 0 to 10, zeros included. By default, those
+    /// that the value needs.
+    #[serde(default)]
+    pub decimals: Option<u32>,
     /// The icon of its cells, at their left edge. By default, none.
     #[serde(default)]
     pub icon: Option<ColumnIconDef>,

@@ -8,16 +8,19 @@ use std::path::Path;
 use serde_json::{Value as Json, json};
 
 use crate::chooser::tests::{children_of, row_at, rows, selected, toggle};
-use crate::test_support::{click_box, form, headers, outline, show_tab, table};
+use crate::form::FormCell;
+use crate::test_support::{cells_of, click_box, form, headers, outline, show_tab, table};
 use crate::tests::config_paths::{
-    At, add, applied, apply, button, choose_row, design, directory, directory_with, link,
-    no_problem, open, row, text, type_at,
+    At, add, applied, apply, button, choose_entry, choose_row, design, directory, directory_with,
+    fill, link, no_problem, open, row, text, type_at,
 };
 use crate::tests::content::run;
-use crate::tests::design_config::{APPLICATION, add_element, elements, select_element};
+use crate::tests::design_config::{
+    APPLICATION, FORM_TAB, PERSON, TABLE, add_element, elements, select_element, show_presentation,
+};
 use crate::tests::label_editor::{both_windows, saved};
 use crate::tests::model_editor::{FORM, choose, create_in, rename, select, unfold};
-use crate::{AppState, Intent};
+use crate::{AppState, Intent, UnitAfter};
 
 const UNIT: &str = "Unité";
 const SIZE: &str = "Attribut taille : Float";
@@ -275,4 +278,63 @@ fn entry_of_the_units() {
     let place = shown.iter().position(|entry| entry == "  Distance");
     let place = place.unwrap_or_else(|| panic!("{shown:?}"));
     assert_eq!(shown[place + 1], "    Celle du modèle *");
+}
+
+/// Scenario "Unité d'un champ choisie": in the same dialog as that of an attribute.
+#[test]
+fn unit_of_a_field() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, FORM_TAB);
+    add_element(editor, "Champ");
+    type_at(editor, At::Shown, "Chemin", "taille");
+    fill(editor, "widget", 0, "NumberField");
+    let widget = At::Row("widget", "NumberField", 0);
+    open(editor, widget, UNIT);
+    toggle(editor, &["distance"]);
+    choose_row(editor, &["distance", "km"]);
+    choose_entry(editor, widget, "Place de l'unité", "Dans une liste");
+    type_at(editor, widget, "Décimales", "4");
+    applied(&mut state);
+    let (form, cell) = (cells_of(form(&state, "proprietes")).into_iter())
+        .filter_map(|(form, cell)| match cell {
+            FormCell::Widget(field) => Some((form, field)),
+            _ => None,
+        })
+        .next_back()
+        .expect("the field added");
+    assert_eq!(form.unit_after(cell), UnitAfter::List("km"));
+}
+
+/// Scenario "Colonne arrondie", with a unit.
+#[test]
+fn numbers_of_a_column() {
+    let (_dir, mut state) = directory();
+    let editor = design(&mut state);
+    show_presentation(editor, PERSON, TABLE);
+    let size = (0..)
+        .map(|n| At::Row("columns", "Column", n))
+        .find(|&at| text(editor, at, "Chemin") == "taille")
+        .expect("the column of the size");
+    open(editor, size, UNIT);
+    toggle(editor, &["distance"]);
+    choose_row(editor, &["distance", "cm"]);
+    type_at(editor, size, "Décimales", "1");
+    applied(&mut state);
+    assert_eq!(size_header(&state), "Taille (cm)");
+    let shown = table(&state);
+    let column = (headers(shown).iter()).position(|header| *header == "Taille (cm)");
+    let texts: Vec<String> = (0..shown.row_count())
+        .filter_map(|row| {
+            shown
+                .cell(row, column.expect("shown"))
+                .value
+                .text()
+                .map(str::to_owned)
+        })
+        .collect();
+    assert!(
+        !texts.is_empty() && texts.iter().all(|text| text.ends_with(",0")),
+        "{texts:?}"
+    );
 }

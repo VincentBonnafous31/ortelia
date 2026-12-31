@@ -29,7 +29,7 @@ fn plain() -> (TempDir, AppState) {
     };
     let channel = r#""send": "personne", "receive": ["personne"]"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.67", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.68", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
             "model": {{ "file": "{MODEL}", "root": "Racine" }},
             "sources": [ {{ "_type_": "File", "id": "personnes", "format": "json",
                 "file": "{PERSONS}", "target": "/annuaire/personnes" }} ],
@@ -222,6 +222,7 @@ fn type_first_name(state: &mut AppState, view: &str, text: &str) {
     let intent = FormIntent::Type {
         attr,
         text: text.to_owned(),
+        format: None,
     };
     state.dispatch(Intent::form(view, intent));
     assert!(form(state, view).modified());
@@ -254,6 +255,7 @@ fn typing_in_the_window_of_design() {
     let typed = FormIntent::Type {
         attr: name,
         text: "Individu".to_owned(),
+        format: None,
     };
     state.dispatch(in_design(Intent::form("proprietes", typed)));
     assert!(form(state.design().expect("design"), "proprietes").modified());

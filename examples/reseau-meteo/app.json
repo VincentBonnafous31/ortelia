@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.67",
+  "formatVersion": "0.68",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -440,7 +440,11 @@
               "elements": [
                 { "_type_": "Field", "path": "latitude" },
                 { "_type_": "Field", "path": "longitude" },
-                { "_type_": "Field", "path": "altitude" }
+                {
+                  "_type_": "Field",
+                  "path": "altitude",
+                  "widget": { "_type_": "NumberField", "unitPlace": "list" }
+                }
               ]
             },
             { "_type_": "Field", "path": "mise_en_service", "widget": { "_type_": "DateField" } },
@@ -639,7 +643,10 @@
         "class": "Capteur"
       },
       {
-        "class": "Releve"
+        "class": "Releve",
+        "table": {
+          "columns": [{ "path": "instant" }, { "path": "valeur", "decimals": 1 }, { "path": "qualite" }]
+        }
       },
       {
         "class": "Lacune"

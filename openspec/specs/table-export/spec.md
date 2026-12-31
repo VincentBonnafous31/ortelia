@@ -102,3 +102,10 @@ Le fichier choisi SHALL être remplacé en entier ou pas du tout. Un fichier de 
 #### Scenario: Performances d'un export
 - **WHEN** `table-bench` exporte 100 000 personnes
 - **THEN** il donne le temps de chaque format
+
+### Requirement: Nombres d'une colonne réglée
+L'export CSV SHALL écrire les nombres d'une colonne qui déclare `unit` dans cette unité, que montre l'en-tête, et SHALL NOT tenir compte de `decimals`.
+
+#### Scenario: Colonne en kilomètres
+- **WHEN** la colonne `altitude`, en `m` dans le modèle, déclare `"unit": "km"` et `"decimals": 1`, et que l'on exporte l'altitude 1234 avec la virgule comme séparateur décimal
+- **THEN** le champ du fichier est `1,234`

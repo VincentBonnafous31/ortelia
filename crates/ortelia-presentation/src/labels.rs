@@ -8,7 +8,7 @@
 use std::cell::OnceCell;
 use std::sync::Arc;
 
-use ortelia_config::{CheckedFeature, Conversion, Labels, Quantity, Shown};
+use ortelia_config::{CheckedFeature, Labels, Quantity, Shown};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::elements::Element;
 use ortelia_model::metamodel::{AttrId, AttrType, ClassId, EnumId, Model, RefId, UnitFrom};
@@ -16,7 +16,7 @@ use ortelia_model::validation::Feature;
 use tracing::warn;
 
 use crate::texts::{Catalog, Message, TextLanguage};
-use crate::units::{KnownUnits, ShownUnit, UnitList, UnitSource, UnitsInForce};
+use crate::units::{KnownUnits, ShownUnit, UnitList, UnitPick, UnitSource, UnitsInForce};
 
 /// Looks labels up in one language, and gathers the keys it did not find.
 #[derive(Debug)]
@@ -99,31 +99,37 @@ impl<'a> LabelLookup<'a> {
         })
     }
 
-    /// How a bound of `feature` is converted to be shown, for an object whose unit has the name
-    /// that `name` gives if it is read in the data.
-    pub(crate) fn bound_conversion<'n>(
-        &self,
-        feature: Feature,
-        name: impl FnOnce(UnitFrom) -> Option<&'n str>,
-    ) -> Option<Conversion> {
-        let Feature::Attribute(attr) = feature else {
-            return None;
-        };
-        match self.model.attribute(attr).unit_from() {
-            Some(from) => self.units?.conversion_of(name(from)?),
-            None => self.unit(feature).conversion,
+    /// Where the unit of the values of `feature` is read, if it is in the data.
+    pub(crate) fn unit_from(&self, feature: Feature) -> Option<UnitFrom> {
+        match feature {
+            Feature::Attribute(attr) => self.model.attribute(attr).unit_from(),
+            Feature::Reference(_) => None,
         }
     }
 
-    /// The unit in which the values of `feature` are shown; none for a reference.
-    pub(crate) fn unit(&self, feature: Feature) -> ShownUnit<'a> {
+    /// The unit in which a bound of `feature` is shown, for an object whose unit has the name
+    /// `name` if it is read in the data.
+    pub(crate) fn bound_unit<'s>(
+        &'s self,
+        feature: Feature,
+        name: Option<&'s str>,
+    ) -> ShownUnit<'s> {
+        if self.unit_from(feature).is_none() {
+            return self.unit(feature, None);
+        }
+        (self.units.zip(name)).map_or_else(ShownUnit::default, |(units, name)| units.named(name))
+    }
+
+    /// The unit in which the values of `feature` are shown, `imposed` being the name of the one
+    /// that a field or a column declares; none for a reference.
+    pub(crate) fn unit(&self, feature: Feature, imposed: Option<&str>) -> ShownUnit<'a> {
         let Feature::Attribute(attr) = feature else {
             return ShownUnit::default();
         };
         let attribute = self.model.attribute(attr);
         match self.units {
-            Some(units) => units.of(attribute),
-            None => ShownUnit::of_model(attribute),
+            Some(units) => units.of(attribute, imposed),
+            None => ShownUnit::as_written(attribute.unit()),
         }
     }
 
@@ -134,12 +140,27 @@ impl<'a> LabelLookup<'a> {
             return None;
         };
         let units = self.units?;
-        UnitSource::new(self.model.attribute(attr), || {
-            let known = self
-                .known_units
-                .get_or_init(|| Arc::new(units.known_units()));
-            Arc::clone(known)
+        UnitSource::new(self.model.attribute(attr), || self.known_units(units))
+    }
+
+    /// The units among which the user chooses that of the values of `attr`, for a field alone, and
+    /// the name of its own; `None` if the catalogue does not know it, or if it is read in the data.
+    pub(crate) fn unit_pick(&self, attr: AttrId) -> Option<UnitPick> {
+        let units = self.units?;
+        let attribute = self.model.attribute(attr);
+        let own = attribute.unit().filter(|own| {
+            attribute.attr_type().is_number() && units.catalog().find(own).is_some()
+        })?;
+        Some(UnitPick {
+            own: own.to_owned(),
+            known: self.known_units(units),
         })
+    }
+
+    /// Computed once for all the attributes.
+    fn known_units(&self, units: UnitsInForce<'_>) -> Arc<KnownUnits> {
+        let known = (self.known_units).get_or_init(|| Arc::new(units.known_units()));
+        Arc::clone(known)
     }
 
     /// The label of an attribute shown with `class`: the one that `class` gives it, else that of

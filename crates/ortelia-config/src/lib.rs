@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.67), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.68), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -22,6 +22,7 @@ mod image_chooser;
 mod labels;
 mod location;
 mod message;
+mod number;
 mod object_list;
 mod pattern;
 mod sets;
@@ -76,6 +77,7 @@ pub use location::{Located, Location, Step};
 pub use style::{CheckedStyle, CheckedStyleSection, StyleDef, StyleRuleDef, StyleSectionDef};
 pub use template::rename_in_template;
 // The conditions are defined, checked and evaluated by the model; re-exported for `app.json`.
+pub use number::{DECIMALS, NumberFieldDef, NumberLook, UnitPlace};
 pub use ortelia_model::condition::{
     AmongDef, CheckedCondition, CompareAttributesDef, CompareDef, CompareOp, ConditionDef,
     ConditionError, ConditionErrorKind, ConditionListDef, CycleDef, InstanceOfDef, IsSetDef,

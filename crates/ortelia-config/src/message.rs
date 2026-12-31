@@ -11,6 +11,7 @@ use crate::app::{
 use crate::error::{ConfigError, ConfigWarning, DeclarationKind};
 use crate::form::{ContentRefusal, FillFault, Prefill, RowPerFault, TEXT_AREA_ROWS, ToolbarFault};
 use crate::image_chooser::ImageLibrary;
+use crate::number::DECIMALS;
 use crate::pattern::PatternError;
 
 /// A number of the file (a size, a width, a number of lines) as a count, for the plural forms
@@ -333,6 +334,32 @@ impl ToUserMessage for ConfigError {
             ConfigError::FormatNotDate { class, path } => m("config-format-not-date")
                 .text("class", class)
                 .text("path", path),
+            ConfigError::NotNumber {
+                class,
+                path,
+                option,
+            } => m("config-not-number")
+                .text("class", class)
+                .text("path", path)
+                .text("option", option),
+            ConfigError::OtherQuantity { class, path, unit } => m("config-other-quantity")
+                .text("class", class)
+                .text("path", path)
+                .text("unit", unit),
+            ConfigError::UnitOfData { class, path, unit } => m("config-unit-of-data")
+                .text("class", class)
+                .text("path", path)
+                .text("unit", unit),
+            ConfigError::Decimals {
+                class,
+                path,
+                decimals,
+            } => m("config-decimals")
+                .text("class", class)
+                .text("path", path)
+                .count("decimals", count(*decimals))
+                .count("min", count(*DECIMALS.start()))
+                .count("max", count(*DECIMALS.end())),
             ConfigError::InvalidPattern {
                 class,
                 path,
@@ -1231,6 +1258,26 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::FormatNotDate {
             class: class.clone(),
             path: path.clone(),
+        },
+        ConfigError::NotNumber {
+            class: class.clone(),
+            path: path.clone(),
+            option: s("decimals"),
+        },
+        ConfigError::OtherQuantity {
+            class: class.clone(),
+            path: s("taille"),
+            unit: s("K"),
+        },
+        ConfigError::UnitOfData {
+            class: class.clone(),
+            path: s("taille"),
+            unit: s("K"),
+        },
+        ConfigError::Decimals {
+            class: class.clone(),
+            path: s("taille"),
+            decimals: 11,
         },
         ConfigError::InvalidPattern {
             class: class.clone(),

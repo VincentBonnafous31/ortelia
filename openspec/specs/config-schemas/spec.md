@@ -411,3 +411,10 @@ Le schéma d'un modèle SHALL décrire `unitFrom`, dont `of` et `path` sont obli
 #### Scenario: Widget dans le schéma
 - **WHEN** on génère le schéma de `app.json`
 - **THEN** le widget d'un champ y accepte `{ "_type_": "UnitField" }`
+
+### Requirement: Réglages d'unité dans le schéma
+Le schéma de `app.json` SHALL décrire `unit`, `decimals` et `unitPlace` pour le widget `NumberField`, `unit` et `decimals` pour une colonne, et énumérer les valeurs de `unitPlace`.
+
+#### Scenario: Place inconnue
+- **WHEN** on valide avec le schéma un `app.json` dont un widget `NumberField` déclare `"unitPlace": "before"`
+- **THEN** la validation échoue

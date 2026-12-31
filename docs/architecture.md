@@ -294,10 +294,11 @@ Les problèmes sont aussi rangés dans un document à part, du modèle `ortelia:
 
 Un attribut, ou son type de donnée, dit l'unité de ses valeurs. Si elle est dans le catalogue (`UnitCatalog` d'`ortelia-config` : les grandeurs d'Ortelia, lues dans `builtin/units.json`, et celles de l'application), ses valeurs peuvent se montrer dans une autre unité de la même grandeur.
 
-- **Une unité affichée par grandeur** (module `units`) : le choix de l'utilisateur, sinon l'unité que déclare `app.json`, sinon celle du modèle, propre à chaque attribut. En changer refait les libellés et les formats, comme un changement de langue.
+- **Une unité affichée par grandeur** (module `units`) : le choix de l'utilisateur, sinon l'unité que déclare `app.json`, sinon celle du modèle, propre à chaque attribut. Un champ ou une colonne peut imposer la sienne (`NumberLook`), qui passe avant. En changer refait les libellés et les formats, comme un changement de langue.
 - **La conversion est dans `ValueFormat`** : une cellule, un champ, une borne de filtre et un export CSV passent par lui. Tout le reste (tri, conditions, contraintes, fichiers, exports JSON et XML) lit les valeurs du document, qui ne changent pas. Un facteur est toujours positif : l'ordre des valeurs est le même dans toutes les unités.
 - **Une unité lue dans les données** (`unitFrom` : un attribut du plus proche conteneur d'une classe) ne peut pas être dans un format, commun à toute une colonne. `UnitSource` la lit pour chaque objet : la cellule la montre après le nombre, le tri compare d'abord les grandeurs, puis les valeurs converties, et une borne de filtre garde l'unité dans laquelle elle est saisie. Dans un formulaire, elle se lit dans la copie de travail, et le libellé la porte.
-- **Arrondis** : six chiffres significatifs à l'affichage, douze à la saisie. Un champ que l'on quitte sans l'avoir changé n'est pas relu : son arrondi ne va jamais dans les données.
+- **Une unité choisie dans un champ** (`unitPlace` à `list`) est un état de la vue, par attribut, comme la taille de ses listes : elle ne change ni les données, ni les autres champs, et ne refait pas le formulaire, qui en tient compte à la lecture.
+- **Arrondis** : à l'affichage, le nombre de décimales déclaré, sinon six chiffres significatifs pour une valeur convertie. La saisie garde tout : un champ qui a le focus montre le nombre complet, et un champ que l'on quitte sans l'avoir changé n'est pas relu. Une borne de filtre saisie comme les cellules se montrent garde les lignes affichées comme elle.
 - Les libellés d'objets ne sont pas convertis : un gabarit peut contenir l'unité en toutes lettres.
 
 ### État de session

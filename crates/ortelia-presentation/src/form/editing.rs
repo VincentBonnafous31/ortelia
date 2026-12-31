@@ -10,7 +10,7 @@ use super::choosing::Place;
 use super::content::Owner;
 use super::table::TablePlaces;
 use super::tree::{TreeAction, TreePlaces};
-use super::{FormIntent, FormView, Pending, Resolution, typing};
+use super::{FormIntent, FormView, Pending, Resolution, Typing, typing};
 use crate::format::Read;
 use crate::menu_entries::LostEntries;
 use crate::renames::{Follower, Renaming};
@@ -71,6 +71,12 @@ impl FormView {
                 size,
             } => {
                 self.sizes.set(reference, side, size);
+                return None;
+            }
+            FormIntent::ChooseUnit { attr, former, unit } => {
+                // The number being typed is in the former unit.
+                self.leave_field(store);
+                self.units.choose(attr, former.as_deref(), unit);
                 return None;
             }
             FormIntent::ShowTab { key, tab } => {
@@ -181,12 +187,20 @@ impl FormView {
             self.copy_changes += 1;
         }
         match intent {
-            FormIntent::Type { attr, text } => self.type_text(owner, attr, text, store),
+            FormIntent::Type { attr, text, format } => {
+                let typed = Typing {
+                    owner,
+                    attr,
+                    text,
+                    format,
+                };
+                self.type_text(typed, store);
+            }
             FormIntent::Commit { attr } => {
                 if self
                     .typing
                     .as_ref()
-                    .is_some_and(|(o, a, _)| *o == owner && *a == attr)
+                    .is_some_and(|typing| (typing.owner, typing.attr) == (owner, attr))
                 {
                     self.commit(store);
                 }
@@ -259,6 +273,7 @@ impl FormView {
             | FormIntent::Tree { .. }
             | FormIntent::ShowTab { .. }
             | FormIntent::ResizeList { .. }
+            | FormIntent::ChooseUnit { .. }
             | FormIntent::ContentClass { .. }
             | FormIntent::ContentAdd { .. }
             | FormIntent::ContentRemove { .. }
@@ -268,14 +283,15 @@ impl FormView {
         None
     }
 
-    /// A text typed in the field of `attr` of `owner`: kept as typed for a number or a date,
+    /// A text typed in a field: kept as typed for a number or a date,
     /// set at once for a text. A text typed in another field than the one being typed first
     /// commits it.
-    fn type_text(&mut self, owner: Owner, attr: AttrId, text: String, store: &Store) {
+    fn type_text(&mut self, typed: Typing, store: &Store) {
+        let (owner, attr) = (typed.owner, typed.attr);
         if self
             .typing
             .as_ref()
-            .is_some_and(|(o, a, _)| (*o, *a) != (owner, attr))
+            .is_some_and(|typing| (typing.owner, typing.attr) != (owner, attr))
         {
             self.commit(store);
         }
@@ -293,14 +309,17 @@ impl FormView {
             };
             match field.reads_on_commit() {
                 true => None,
-                false => Some(match form.format(field).read(field.attr_type, &text) {
-                    Read::Value(value) => value,
-                    Read::Empty | Read::Unreadable => OwnedValue::Unset,
-                }),
+                false => {
+                    let format = form.typing_format(&typed, field);
+                    Some(match format.read(field.attr_type, &typed.text) {
+                        Read::Value(value) => value,
+                        Read::Empty | Read::Unreadable => OwnedValue::Unset,
+                    })
+                }
             }
         };
         match value {
-            None => self.typing = Some((owner, attr, text)),
+            None => self.typing = Some(Typing { owner, ..typed }),
             Some(value) => self.set_value(owner, attr, value, store),
         }
     }
@@ -325,9 +344,10 @@ impl FormView {
     }
 
     fn read_typing(&mut self, store: &Store) {
-        let Some((owner, attr, text)) = self.typing.take() else {
+        let Some(typing) = self.typing.take() else {
             return;
         };
+        let (owner, attr) = (typing.owner, typing.attr);
         let read = {
             let form = self.read(store).owned(owner);
             let Some(field) = form.field(attr) else {
@@ -335,11 +355,11 @@ impl FormView {
             };
             // The text of the copy put back unchanged is not read again: a pattern without the
             // seconds would otherwise change the value.
-            let format = form.format(field);
-            if text == format.text(form.field_value(field), false) {
+            let format = form.typing_format(&typing, field);
+            if typing.text == format.typed_text(form.field_value(field)) {
                 return;
             }
-            format.read(field.attr_type, &text)
+            format.read(field.attr_type, &typing.text)
         };
         match read {
             Read::Value(value) => self.set_value(owner, attr, value, store),
