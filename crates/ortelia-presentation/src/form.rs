@@ -196,6 +196,9 @@ pub struct FormView {
     sizes: sizes::ListSizes,
     /// The units that the user chose for a field alone.
     units: units::FieldUnits,
+    /// `true` if the unit of the coordinates changed: the texts are made again at the end of the
+    /// intent, by [`FormView::relabel`].
+    stale_texts: bool,
     /// `true` if a filter or a sort changed since the last refresh: out of the copy, it changes
     /// neither the lines nor the columns, only the rows that the tables show.
     tables_changed: bool,
@@ -361,7 +364,8 @@ pub enum FormIntent {
         size: Option<f32>,
     },
     /// Shows the value of `attr` in the unit of name `unit` in the fields of this view that have a
-    /// list of units, instead of `former`, the one chosen before; `None`: the unit by default.
+    /// list of units, instead of `former`, the one chosen before; `None`: the unit by default. For a
+    /// coordinate, all those of the view.
     ChooseUnit {
         attr: AttrId,
         former: Option<String>,
@@ -530,6 +534,7 @@ impl FormView {
             tables: Vec::new(),
             sizes: sizes::ListSizes::default(),
             units: units::FieldUnits::default(),
+            stale_texts: false,
             tables_changed: false,
             text_typed: false,
             received: None,
@@ -563,13 +568,21 @@ impl FormView {
         lookup: &mut LabelLookup<'_>,
     ) {
         self.commit(store);
+        lookup.show_coordinates(self.units.coordinates());
         self.build_forms(app, model, lookup);
+        lookup.show_coordinates(None);
+        self.stale_texts = false;
         // Computed again by the next refresh, with the analysis and the texts of the language.
         self.layout_key = None;
         self.drafts_key = None;
         if let Some(names) = &mut self.names {
             names.relabel(app, model, lookup);
         }
+    }
+
+    /// `true` if [`FormView::relabel`] is to be called: the coordinates are shown in another unit.
+    pub(crate) fn has_stale_texts(&self) -> bool {
+        self.stale_texts
     }
 
     /// The concrete classes whose objects the view names, or shows by their icon: those it shows,

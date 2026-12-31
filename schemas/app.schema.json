@@ -372,6 +372,17 @@
           "items": {
             "$ref": "#/definitions/ShownUnitDef"
           }
+        },
+        "coordinates": {
+          "description": "How the latitudes and the longitudes are shown until the user chooses another way. By\ndefault, in the unit of the model.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CoordinateUnit"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -381,7 +392,7 @@
       "type": "object",
       "properties": {
         "name": {
-          "description": "Its name, distinct from those of the other quantities of the application.",
+          "description": "Its name, distinct from those of the other quantities of the application; not `coordinate`,\nthat of the latitudes and of the longitudes.",
           "type": "string"
         },
         "label": {
@@ -451,6 +462,26 @@
       "additionalProperties": false,
       "required": [
         "unit"
+      ]
+    },
+    "CoordinateUnit": {
+      "description": "A unit in which geographic coordinates are shown.",
+      "oneOf": [
+        {
+          "description": "Decimal degrees.",
+          "type": "string",
+          "const": "deg"
+        },
+        {
+          "description": "Radians.",
+          "type": "string",
+          "const": "rad"
+        },
+        {
+          "description": "Degrees, minutes and seconds, with the hemisphere.",
+          "type": "string",
+          "const": "dms"
+        }
       ]
     },
     "ModelSection": {

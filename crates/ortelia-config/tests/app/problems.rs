@@ -30,7 +30,7 @@ fn table_of_the_problems() {
 #[test]
 fn class_problem_of_the_application() {
     let model = compile(
-        r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
             { "name": "Racine", "references": [
                 { "name": "annuaire", "type": "Problem" } ] },
             { "name": "Problem", "references": [
@@ -207,7 +207,7 @@ fn table_that_follows_the_selection() {
 }
 
 /// A model where the measures are those of a sensor, an abstract class.
-const SENSORS: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
+const SENSORS: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
         { "name": "stations", "type": "Station", "upperBound": -1 } ] },
     { "name": "Station", "references": [

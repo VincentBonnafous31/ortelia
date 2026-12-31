@@ -10,7 +10,7 @@ use crate::test_support::{folder, open_dir, open_with_session, send_to_table, ta
 use crate::tests::label_editor::edit_json;
 use crate::{AppState, TableIntent};
 
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "r", "enums": [
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "r", "enums": [
     { "name": "Qualite", "literals": [ { "name": "BON" }, { "name": "DOUTEUX" } ] },
     { "name": "Cause", "literals": [ { "name": "PANNE" }, { "name": "GEL" } ] } ], "classes": [
     { "name": "Capteur", "references": [
@@ -45,7 +45,7 @@ pub(super) fn open_with_styles(styles: Json, presentations: Json) -> (TempDir, A
             "widget": { "_type_": "Table", "data": format!("/{list}") } })
     };
     let icon = |id: &str| json!({ "id": id, "file": "i.svg" });
-    let app = json!({ "formatVersion": "0.68", "id": "r", "name": "R",
+    let app = json!({ "formatVersion": "0.69", "id": "r", "name": "R",
         "styles": { "items": styles }, "icons": { "items": [ icon("a"), icon("b") ] },
         "channels": [], "actions": { "items": [] },
         "labels": { "languages": [ { "code": "fr" } ], "items": [] },

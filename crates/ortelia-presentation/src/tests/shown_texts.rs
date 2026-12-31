@@ -16,7 +16,7 @@ use crate::*;
 /// A model whose constraints and conditions show the labels of the conditions, with the mistakes
 /// that the constraints of the metamodel report.
 const MODEL: &str = r#"{
-  "formatVersion": "0.12",
+  "formatVersion": "0.13",
   "packages": [ { "name": "p",
     "dataTypes": [ { "name": "Code", "baseType": "Int", "maxLength": 3 } ],
     "enums": [ { "name": "Etat", "literals": [ { "name": "OUVERT" }, { "name": "CLOS" } ] } ],
@@ -218,7 +218,7 @@ fn texts_of_the_directory() {
 }
 
 /// The configuration edited with `MODEL`: an object of most kinds.
-const CONFIGURATION: &str = r#"{ "formatVersion": "0.68", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {},
+const CONFIGURATION: &str = r#"{ "formatVersion": "0.69", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {},
     "labels": { "languages": [ { "code": "fr" } ], "items": [
         { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "Essai" } ] } ] },
     "model": { "file": "essai.model.json" },

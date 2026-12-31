@@ -27,7 +27,7 @@ const SENSOR: &str = "capteur";
 /// The column of the values.
 pub(super) const VALUE: usize = 1;
 
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
     "dataTypes": [ { "name": "Valeur", "baseType": "Float", "max": 1000 } ],
     "classes": [
     { "name": "Root", "references": [ { "name": "capteurs", "type": "Capteur", "upperBound": -1 } ] },
@@ -58,7 +58,7 @@ pub(super) fn files(edit: impl FnOnce(&mut Json)) -> TempDir {
     .collect();
     labels.push(json!({ "_type_": "TextLabel", "key": "menu",
         "texts": [ { "lang": "fr", "text": "Unités" } ] }));
-    let mut app = json!({ "formatVersion": "0.68", "id": "t", "name": "T", "styles": {},
+    let mut app = json!({ "formatVersion": "0.69", "id": "t", "name": "T", "styles": {},
         "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": labels },
         "model": { "file": "t.model.json", "root": "Root" },

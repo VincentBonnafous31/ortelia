@@ -235,6 +235,7 @@ quantity-name = { $name ->
     [duration] Durée
     [area] Surface
     [speed] Vitesse
+    [coordinate] Coordonnées
    *[other] { $name }
 }
 menu-unit-of-model = Celle du modèle

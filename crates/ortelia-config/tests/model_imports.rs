@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 /// A workspace that holds an edited model, the models it imports and base types: it imports
 /// the metamodel built into Ortelia, whose classes `Model` and `BaseType` it uses.
 const WORKSPACE: &str = r#"{
-  "formatVersion": "0.12",
+  "formatVersion": "0.13",
   "imports": [ { "model": "ortelia:metamodel" } ],
   "packages": [ { "name": "ws", "classes": [
     { "name": "Workspace", "references": [
@@ -30,7 +30,7 @@ fn workspace_model() -> Model {
 /// view.
 fn app(sources: Value) -> Value {
     json!({
-        "formatVersion": "0.68",
+        "formatVersion": "0.69",
         "id": "ws",
         "name": "WS",
         "presentations": {}, "icons": {}, "styles": {}, "actions": {},

@@ -729,7 +729,7 @@ impl Builder<'_, '_> {
             Shown::Link(reference) => FormCell::Link(self.link(field, reference, 0)),
         };
         let bare_label = self.bare_label(field);
-        let unit = self.unit(field).symbols().shown;
+        let unit = self.unit(field).suffix().map(str::to_owned);
         RowField {
             label: with_unit(bare_label.clone(), unit.as_deref()),
             bare_label,

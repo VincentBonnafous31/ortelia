@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.68",
+  "formatVersion": "0.69",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -438,8 +438,16 @@
               "_type_": "Group",
               "label": "groupe-position",
               "elements": [
-                { "_type_": "Field", "path": "latitude" },
-                { "_type_": "Field", "path": "longitude" },
+                {
+                  "_type_": "Field",
+                  "path": "latitude",
+                  "widget": { "_type_": "NumberField", "unitPlace": "list" }
+                },
+                {
+                  "_type_": "Field",
+                  "path": "longitude",
+                  "widget": { "_type_": "NumberField", "unitPlace": "list" }
+                },
                 {
                   "_type_": "Field",
                   "path": "altitude",

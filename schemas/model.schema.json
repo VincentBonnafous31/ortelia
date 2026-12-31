@@ -674,6 +674,17 @@
           ],
           "default": null
         },
+        "coordinate": {
+          "description": "The values are latitudes or longitudes: decimal numbers (`baseType` `Float`) in `deg` or in\n`rad`. They may be shown in degrees, minutes and seconds, and change of unit together.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Coordinate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "pattern": {
           "type": [
             "string",
@@ -718,6 +729,21 @@
       "required": [
         "name",
         "baseType"
+      ]
+    },
+    "Coordinate": {
+      "description": "What a geographic coordinate tells.",
+      "oneOf": [
+        {
+          "description": "From the equator, positive to the north.",
+          "type": "string",
+          "const": "latitude"
+        },
+        {
+          "description": "From the reference meridian, positive to the east.",
+          "type": "string",
+          "const": "longitude"
+        }
       ]
     }
   }

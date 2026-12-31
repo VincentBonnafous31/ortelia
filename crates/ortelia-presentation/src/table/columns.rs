@@ -15,7 +15,8 @@ use super::{CELL_ICON_ROOM, CellLayout, SortCriteria, first_sort};
 use crate::cell_style::ListStyles;
 use crate::fold::fold;
 use crate::format::{
-    Cell, Conventions, ValueFormat, converted_number, default_align, default_width,
+    COORDINATE_WIDTH, Cell, Conventions, ValueFormat, converted_number, default_align,
+    default_width,
 };
 use crate::labels::{LabelLookup, with_unit};
 use crate::object_icon::CellIcons;
@@ -164,16 +165,19 @@ impl Column {
                 source.format.texts = lookup.value_texts(feature);
                 let unit = lookup.unit(Feature::Attribute(attr), source.imposed.as_deref());
                 source.format.conversion = unit.conversion;
+                source.format.coordinate = unit.coordinate;
                 source.symbols = unit.symbols();
                 source.units = lookup.unit_source(Feature::Attribute(attr));
             }
             source.format.conventions = conventions;
         }
-        let first = self.sources[0].symbols.shown.clone();
-        let is_shared = (self.sources.iter()).all(|source| source.symbols.shown == first);
+        let first = &self.sources[0];
+        let is_shared = (self.sources.iter()).all(|s| s.symbols.shown == first.symbols.shown);
+        let unit = first.symbols.with(first.format.conversion).suffix();
+        let unit = unit.filter(|_| is_shared);
         let label = (self.shown.property()).map(|shown| {
             let label = lookup.shown(self.label_class, shown);
-            with_unit(label, first.as_deref().filter(|_| is_shared))
+            with_unit(label, unit)
         });
         let class = (self.shown.container()).map(|class| lookup.class_label(class));
         self.header = match (class, label) {
@@ -480,6 +484,7 @@ fn column(
                 texts: Vec::new(),
                 is_color: field.is_some_and(|(field, _)| field.widget == CheckedWidget::Color),
                 conversion: None,
+                coordinate: None,
                 decimals,
             },
             imposed: imposed.clone(),
@@ -506,8 +511,14 @@ fn column(
         true => CELL_ICON_ROOM,
         false => 0.0,
     };
+    let is_coordinate = (sources[0].shown.property().and_then(Shown::attribute))
+        .is_some_and(|attr| model.attribute(attr).coordinate().is_some());
+    let by_default = match is_coordinate {
+        true => COORDINATE_WIDTH,
+        false => default_width(like),
+    };
     // At most 2 000 points (checked): exact as a float.
-    let width = width.map_or(default_width(like) + icon_room, |w| w as f32);
+    let width = width.map_or(by_default + icon_room, |w| w as f32);
     Column {
         shown,
         header: String::new(),

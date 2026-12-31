@@ -27,7 +27,7 @@ use super::{
 };
 use crate::naming::{NameIndex, join};
 use constraints::{compile_constraints, compile_defaults};
-use layout::{Context, Layout, Own, display_of};
+use layout::{Context, Layout, Own, display_of, is_angle};
 use names::{Declarations, Lookup, Names, TypeEntry};
 
 pub(crate) use constraints::location_steps;
@@ -261,13 +261,34 @@ pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
             max_length: d.max_length,
         };
         let file = decls.data_type_paths[index].file;
+        // Faulty coordinates are ordinary numbers.
+        let mut coordinate = d.coordinate;
+        if coordinate.is_some() && d.unit.as_deref().is_some_and(|unit| !is_angle(unit)) {
+            let name = d.name.clone();
+            report(
+                &mut errors,
+                &site,
+                "unit",
+                ModelError::CoordinateUnit { name },
+            );
+            coordinate = None;
+        }
         // A base type is in every scope: a name declared by a file not imported is not one.
         let resolved = match names.type_entry(file, &d.base_type) {
-            Lookup::One(TypeEntry::Base(base)) => Some(layout::ResolvedType {
-                attr_type: base,
-                facets: (!facets.is_empty()).then(|| Arc::new(facets)),
-                unit: d.unit.clone(),
-            }),
+            Lookup::One(TypeEntry::Base(base)) => {
+                if coordinate.is_some() && base != AttrType::Float {
+                    let data_type = d.name.clone();
+                    let error = ModelError::CoordinateType { data_type };
+                    report(&mut errors, &site, "coordinate", error);
+                    coordinate = None;
+                }
+                Some(layout::ResolvedType {
+                    attr_type: base,
+                    facets: (!facets.is_empty()).then(|| Arc::new(facets)),
+                    unit: d.unit.clone(),
+                    coordinate,
+                })
+            }
             Lookup::Ambiguous(candidates) => {
                 let error = ModelError::AmbiguousName {
                     name: d.base_type.clone(),

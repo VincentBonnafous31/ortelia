@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.12",
+  "formatVersion": "0.13",
   "packages": [
     {
       "name": "reseau",
@@ -17,8 +17,8 @@
           "attributes": [
             { "name": "code", "lowerBound": 1, "identifier": true, "type": "Code" },
             { "name": "nom", "lowerBound": 1, "type": "String" },
-            { "name": "latitude", "unit": "deg", "type": "Latitude" },
-            { "name": "longitude", "unit": "deg", "type": "Longitude" },
+            { "name": "latitude", "type": "Latitude" },
+            { "name": "longitude", "type": "Longitude" },
             { "name": "altitude", "unit": "m", "type": "Int" },
             { "name": "mise_en_service", "type": "Date" },
             { "name": "active", "defaultValue": "true", "type": "Boolean" },
@@ -161,8 +161,8 @@
         {
           "name": "Point",
           "attributes": [
-            { "name": "lat", "unit": "deg", "type": "Latitude" },
-            { "name": "lon", "unit": "deg", "type": "Longitude" }
+            { "name": "lat", "type": "Latitude" },
+            { "name": "lon", "type": "Longitude" }
           ]
         },
         {
@@ -218,8 +218,8 @@
       ],
       "dataTypes": [
         { "name": "Code", "pattern": "^[A-Z0-9-]+$", "maxLength": 16, "baseType": "String" },
-        { "name": "Latitude", "min": -90, "max": 90, "baseType": "Float" },
-        { "name": "Longitude", "min": -180, "max": 180, "baseType": "Float" }
+        { "name": "Latitude", "unit": "deg", "coordinate": "latitude", "min": -90, "max": 90, "baseType": "Float" },
+        { "name": "Longitude", "unit": "deg", "coordinate": "longitude", "min": -180, "max": 180, "baseType": "Float" }
       ]
     }
   ]

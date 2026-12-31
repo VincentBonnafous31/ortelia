@@ -517,3 +517,10 @@ Le formulaire d'un attribut SHALL permettre de déclarer `unitFrom` : sa classe 
 #### Scenario: Attribut renommé
 - **WHEN** on renomme `unite` en `unite_mesure`
 - **THEN** le modèle n'a pas d'erreur, et `unitFrom` cite `unite_mesure`
+
+### Requirement: Coordonnée dans l'éditeur de modèle
+Le formulaire d'un type de donnée SHALL proposer sa coordonnée, « Latitude » ou « Longitude », parmi ses propriétés de nombre.
+
+#### Scenario: Type déclaré latitude
+- **WHEN** on choisit « Latitude » pour le type `Latitude`, de base `Float` et d'unité `deg`, et que l'on applique
+- **THEN** le modèle enregistré donne à ce type `"coordinate": "latitude"`, sans erreur

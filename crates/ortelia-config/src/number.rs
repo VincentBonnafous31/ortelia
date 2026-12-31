@@ -68,7 +68,7 @@ pub(crate) fn check_look(
     if let Some(name) = unit {
         let (class, path) = named();
         let unit = name.to_owned();
-        let own = attribute.unit().and_then(|own| units.find(own));
+        let own = units.of_attribute(attribute);
         if attribute.unit_from().is_some() {
             errors.push("unit", ConfigError::UnitOfData { class, path, unit });
         } else if own.is_none_or(|own| units.unit_of(own.quantity, name).is_none()) {

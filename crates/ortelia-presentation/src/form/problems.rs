@@ -312,7 +312,7 @@ impl<'a> FormRef<'a> {
                 state,
                 labels,
                 lang,
-                units,
+                units: units.with_coordinates(self.view.units.coordinates()),
             }),
             ..self
         }

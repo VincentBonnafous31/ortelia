@@ -423,6 +423,8 @@ pub enum ConfigError {
     EmptyUnitName,
     /// Two quantities of the application have the same name.
     DuplicateQuantity { quantity: String },
+    /// A quantity of the application has the name of that of the coordinates.
+    ReservedQuantity { quantity: String },
     /// A quantity has no unit.
     EmptyQuantity { quantity: String },
     /// A unit has the name of another one, of Ortelia or of the application.

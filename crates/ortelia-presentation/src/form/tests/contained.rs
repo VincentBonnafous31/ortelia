@@ -14,7 +14,7 @@ use crate::tests::content::{revision, run};
 
 const VIEW: &str = "tableau";
 
-const MODEL: &str = r#"{ "formatVersion": "0.12", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [ { "name": "boards", "type": "Board", "upperBound": -1 } ] },
     { "name": "Board",
       "attributes": [ { "name": "name", "type": "String", "identifier": true } ],
@@ -78,7 +78,7 @@ fn tabs_json(tabs: &[(&str, Json)]) -> Json {
 fn boards_app(elements: &Json, read_only: bool) -> TempDir {
     let table = json!({ "_type_": "ContentWithForm",
         "viewer": { "_type_": "ContentTable" } });
-    let app = json!({ "formatVersion": "0.68", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
+    let app = json!({ "formatVersion": "0.69", "id": "t", "name": "T", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [{ "code": "fr" }] },
         "model": { "file": "t.model.json", "root": "Root" },
         "sources": [ { "_type_": "File", "id": "boards", "format": "json", "file": "boards.json",

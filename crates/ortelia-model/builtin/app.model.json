@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.12",
+  "formatVersion": "0.13",
   "imports": [ { "model": "ortelia:metamodel" } ],
   "packages": [
     {
@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.68" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.69" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -89,6 +89,9 @@
             },
             {
               "name": "Units",
+              "attributes": [
+                { "name": "coordinates", "type": "CoordinateUnit" }
+              ],
               "references": [
                 { "name": "quantities", "type": "Quantity", "upperBound": -1 },
                 { "name": "shown", "type": "ShownUnit", "upperBound": -1, "ordered": false }
@@ -947,6 +950,10 @@
             {
               "name": "UnitPlace",
               "literals": [{ "name": "label" }, { "name": "after" }, { "name": "list" }]
+            },
+            {
+              "name": "CoordinateUnit",
+              "literals": [{ "name": "deg" }, { "name": "rad" }, { "name": "dms" }]
             },
             {
               "name": "RowHeight",

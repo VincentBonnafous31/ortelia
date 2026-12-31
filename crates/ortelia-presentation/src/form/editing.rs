@@ -76,7 +76,12 @@ impl FormView {
             FormIntent::ChooseUnit { attr, former, unit } => {
                 // The number being typed is in the former unit.
                 self.leave_field(store);
-                self.units.choose(attr, former.as_deref(), unit);
+                if store.model().attribute(attr).coordinate().is_some() {
+                    self.units.choose_coordinates(unit);
+                    self.stale_texts = true;
+                } else {
+                    self.units.choose(attr, former.as_deref(), unit);
+                }
                 return None;
             }
             FormIntent::ShowTab { key, tab } => {

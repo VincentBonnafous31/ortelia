@@ -31,7 +31,7 @@ pub use builtin::BuiltinModel;
 pub(crate) use compile::{
     CompileError, DeclPath, FeatureList, FileInfo, Site, compile, location_steps,
 };
-pub use file::ModelFile;
+pub use file::{Coordinate, ModelFile};
 pub use load::{GraphFile, ImportGraph, ImportOutcome, ReadError, ReadFile, Reader};
 
 /// Identifier of a class in a compiled [`Model`].
@@ -213,6 +213,7 @@ pub struct Attribute {
     required: bool,
     unit: Option<String>,
     unit_from: Option<UnitFrom>,
+    coordinate: Option<Coordinate>,
     identifier: bool,
     /// `None` for an attribute of a base type or of an enum, or of a data type without facet.
     facets: Option<Arc<Facets>>,
@@ -245,6 +246,11 @@ impl Attribute {
     /// ([`Attribute::unit`]).
     pub fn unit_from(&self) -> Option<UnitFrom> {
         self.unit_from
+    }
+
+    /// What the values tell if they are geographic coordinates, in `deg` or in `rad`.
+    pub fn coordinate(&self) -> Option<Coordinate> {
+        self.coordinate
     }
 
     /// `true` for the identifier attribute of its class (`identifier` in the model file).
@@ -813,7 +819,7 @@ pub enum NameError {
 }
 
 /// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.12";
+pub const MODEL_FORMAT_VERSION: &str = "0.13";
 
 /// `true` if `packages` or a package nested in them is named like the package reserved to the
 /// metamodel built into Ortelia.
@@ -1051,6 +1057,11 @@ pub enum ModelError {
     TooLarge { what: &'static str },
     /// The pattern of a data type is not a valid regular expression.
     InvalidPattern { data_type: String, pattern: String },
+    /// A data type of coordinates whose base type is not `Float`.
+    CoordinateType { data_type: String },
+    /// Coordinates whose unit is neither `deg` nor `rad`: `name` is the data type, or the
+    /// attribute with its class.
+    CoordinateUnit { name: String },
     /// The condition of a constraint does not check against its class. Boxed: the error of the
     /// condition would make the error too large to return by value (clippy `result_large_err`).
     Constraint {
@@ -1193,6 +1204,13 @@ impl fmt::Display for ModelError {
                 "`{reference}`: identifier `{target}.{attribute}` is not a text"
             ),
             ModelError::TooLarge { what } => write!(f, "too many {what} in the model"),
+            ModelError::CoordinateType { data_type } => write!(
+                f,
+                "data type `{data_type}`: a coordinate needs the base type `Float`"
+            ),
+            ModelError::CoordinateUnit { name } => {
+                write!(f, "`{name}`: the unit of a coordinate is `deg` or `rad`")
+            }
             ModelError::InvalidPattern { data_type, pattern } => write!(
                 f,
                 "data type `{data_type}`: `{pattern}` is not a valid regular expression"
@@ -1362,6 +1380,12 @@ impl ToUserMessage for ModelError {
             // `what` is `classes`, `enums`, `attributes` or `references`: the catalogs select
             // their word on it.
             ModelError::TooLarge { what } => UserMessage::new("model-too-large").text("what", what),
+            ModelError::CoordinateType { data_type } => {
+                UserMessage::new("model-coordinate-type").text("data_type", data_type)
+            }
+            ModelError::CoordinateUnit { name } => {
+                UserMessage::new("model-coordinate-unit").text("name", name)
+            }
             ModelError::InvalidPattern { data_type, pattern } => {
                 UserMessage::new("model-invalid-pattern")
                     .text("data_type", data_type)

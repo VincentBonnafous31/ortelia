@@ -26,8 +26,9 @@ pub struct LabelLookup<'a> {
     lang: &'a str,
     /// The units shown; `None`: those of the model, as they are written.
     units: Option<UnitsInForce<'a>>,
-    /// Those that the data may name, made for the first attribute that reads its unit there.
-    known_units: OnceCell<Arc<KnownUnits>>,
+    /// Those that the data may name, then those of the coordinates, made for the first attribute that
+    /// needs them.
+    known_units: [OnceCell<Arc<KnownUnits>>; 2],
     /// The texts of Ortelia, for the labels of its quantities.
     texts: Option<(&'a Catalog, TextLanguage)>,
     missing: Vec<String>,
@@ -42,7 +43,7 @@ impl<'a> LabelLookup<'a> {
             model,
             lang,
             units: None,
-            known_units: OnceCell::new(),
+            known_units: Default::default(),
             texts: None,
             missing: Vec::new(),
             quiet: false,
@@ -67,6 +68,12 @@ impl<'a> LabelLookup<'a> {
             units: Some(units),
             ..self
         }
+    }
+
+    /// Shows the coordinates in the unit of name `name` from now on, whatever the units say; `None`:
+    /// as they say.
+    pub(crate) fn show_coordinates(&mut self, name: Option<&str>) {
+        self.units = self.units.map(|units| units.with_coordinates(name));
     }
 
     /// The same lookup, which knows the labels of the quantities of Ortelia: for a menu or a list
@@ -140,7 +147,9 @@ impl<'a> LabelLookup<'a> {
             return None;
         };
         let units = self.units?;
-        UnitSource::new(self.model.attribute(attr), || self.known_units(units))
+        UnitSource::new(self.model.attribute(attr), || {
+            self.known_units(units, false)
+        })
     }
 
     /// The units among which the user chooses that of the values of `attr`, for a field alone, and
@@ -148,18 +157,18 @@ impl<'a> LabelLookup<'a> {
     pub(crate) fn unit_pick(&self, attr: AttrId) -> Option<UnitPick> {
         let units = self.units?;
         let attribute = self.model.attribute(attr);
-        let own = attribute.unit().filter(|own| {
-            attribute.attr_type().is_number() && units.catalog().find(own).is_some()
-        })?;
+        units.catalog().of_attribute(attribute)?;
+        let own = attribute.unit()?;
         Some(UnitPick {
             own: own.to_owned(),
-            known: self.known_units(units),
+            known: self.known_units(units, attribute.coordinate().is_some()),
         })
     }
 
-    /// Computed once for all the attributes.
-    fn known_units(&self, units: UnitsInForce<'_>) -> Arc<KnownUnits> {
-        let known = (self.known_units).get_or_init(|| Arc::new(units.known_units()));
+    /// Those of the coordinates, or the others: computed once for all the attributes.
+    fn known_units(&self, units: UnitsInForce<'_>, coordinates: bool) -> Arc<KnownUnits> {
+        let known = &self.known_units[usize::from(coordinates)];
+        let known = known.get_or_init(|| Arc::new(units.known_units(coordinates)));
         Arc::clone(known)
     }
 

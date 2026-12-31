@@ -46,6 +46,7 @@ config-empty-style-name = styles : un style a un nom vide
 config-duplicate-style = styles : `{ $style }` est déclaré deux fois
 config-invalid-color = style `{ $style }` : `{ $code }` n'est pas une couleur : il faut `#` suivi de six chiffres hexadécimaux
 config-empty-unit-name = units : une grandeur ou une unité a un nom vide
+config-reserved-quantity = units : la grandeur `{ $quantity }` est réservée à Ortelia
 config-duplicate-quantity = units : la grandeur `{ $quantity }` est déclarée deux fois
 config-empty-quantity = units : la grandeur `{ $quantity }` n'a pas d'unité
 config-duplicate-unit = units : une autre unité a déjà le nom `{ $unit }`

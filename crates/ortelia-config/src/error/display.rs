@@ -577,6 +577,9 @@ impl fmt::Display for ConfigError {
             ConfigError::DuplicateQuantity { quantity } => {
                 write!(f, "units: the quantity `{quantity}` is declared twice")
             }
+            ConfigError::ReservedQuantity { quantity } => {
+                write!(f, "units: the quantity `{quantity}` is reserved to Ortelia")
+            }
             ConfigError::EmptyQuantity { quantity } => {
                 write!(f, "units: the quantity `{quantity}` has no unit")
             }

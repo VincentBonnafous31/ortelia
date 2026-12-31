@@ -46,6 +46,7 @@ config-empty-style-name = styles: a style has an empty name
 config-duplicate-style = styles: `{ $style }` is declared twice
 config-invalid-color = style `{ $style }`: `{ $code }` is not a colour: `#` then six hexadecimal digits is expected
 config-empty-unit-name = units: a quantity or a unit has an empty name
+config-reserved-quantity = units: the quantity `{ $quantity }` is reserved to Ortelia
 config-duplicate-quantity = units: the quantity `{ $quantity }` is declared twice
 config-empty-quantity = units: the quantity `{ $quantity }` has no unit
 config-duplicate-unit = units: another unit already has the name `{ $unit }`

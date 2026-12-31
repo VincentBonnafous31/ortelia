@@ -26,8 +26,9 @@ use crate::metamodel::file::{
     ReferenceDef, Severity, UnitFromDef,
 };
 use crate::metamodel::{
-    AttrType, ClassId, CompileError, DeclPath, FeatureList, FileInfo, MODEL_FORMAT_VERSION, Model,
-    ModelError, ModelFile, ModelLoadErrorKind, Site, compile, location_steps,
+    AttrType, ClassId, CompileError, Coordinate, DeclPath, FeatureList, FileInfo,
+    MODEL_FORMAT_VERSION, Model, ModelError, ModelFile, ModelLoadErrorKind, Site, compile,
+    location_steps,
 };
 use crate::store::{ObjectId, Store};
 use crate::validation::{Feature, Problem, ProblemKind};
@@ -821,6 +822,7 @@ impl<'s> Reader<'s> {
             name: self.text(data_type, "name")?,
             base_type: self.link(data_type, "baseType")?,
             unit: self.text(data_type, "unit"),
+            coordinate: self.literal(data_type, "coordinate").and_then(coordinate),
             pattern: self.text(data_type, "pattern"),
             min: self.float(data_type, "min"),
             max: self.float(data_type, "max"),
@@ -1009,6 +1011,14 @@ impl<'s> Reader<'s> {
             .into_iter()
             .next()
             .map(Cow::into_owned)
+    }
+}
+
+fn coordinate(literal: &str) -> Option<Coordinate> {
+    match literal {
+        "latitude" => Some(Coordinate::Latitude),
+        "longitude" => Some(Coordinate::Longitude),
+        _ => None,
     }
 }
 

@@ -2,13 +2,19 @@
 //! application adds (`units`), and the conversion from a unit to another one of the same
 //! quantity.
 //!
-//! An attribute only has the name of its unit, which belongs to a single quantity. This layer
-//! checks the declarations and converts numbers; the unit that the user chooses, and the values
-//! shown in it, belong to ortelia-presentation.
+//! An attribute only has the name of its unit, which belongs to a single quantity.
+//!
+//! The geographic coordinates have a quantity of their own, apart from the other angles: the units
+//! `deg` and `rad` of their attributes are looked up in it, with a third one, `dms`, which writes
+//! degrees, minutes and seconds.
+//!
+//! This layer checks the declarations and converts numbers; the unit that the user chooses, and the
+//! values shown in it, belong to ortelia-presentation.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+use ortelia_model::metamodel::Attribute;
 use serde::Deserialize;
 
 use crate::error::ConfigError;
@@ -31,6 +37,34 @@ pub struct UnitsDef {
     /// each quantity. The values of the other quantities are shown in the units of the model.
     #[serde(default)]
     pub shown: Vec<ShownUnitDef>,
+    /// How the latitudes and the longitudes are shown until the user chooses another way. By
+    /// default, in the unit of the model.
+    #[serde(default)]
+    pub coordinates: Option<CoordinateUnit>,
+}
+
+/// A unit in which geographic coordinates are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum CoordinateUnit {
+    /// Decimal degrees.
+    Deg,
+    /// Radians.
+    Rad,
+    /// Degrees, minutes and seconds, with the hemisphere.
+    Dms,
+}
+
+impl CoordinateUnit {
+    /// Its name in the catalogue.
+    fn name(self) -> &'static str {
+        match self {
+            CoordinateUnit::Deg => "deg",
+            CoordinateUnit::Rad => "rad",
+            CoordinateUnit::Dms => "dms",
+        }
+    }
 }
 
 /// A quantity: what several units measure.
@@ -38,7 +72,8 @@ pub struct UnitsDef {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct QuantityDef {
-    /// Its name, distinct from those of the other quantities of the application.
+    /// Its name, distinct from those of the other quantities of the application; not `coordinate`,
+    /// that of the latitudes and of the longitudes.
     pub name: String,
     /// The key of its label (in `labels`), the title of its menu. By default, the text of Ortelia
     /// for a quantity that it supplies, else the name.
@@ -98,6 +133,8 @@ pub struct Unit {
     pub name: String,
     pub symbol: String,
     scale: Scale,
+    /// `true` if the value is written in degrees, minutes and seconds.
+    is_dms: bool,
 }
 
 /// The place of a unit in the catalogue: the indexes of its quantity, and of the unit among those
@@ -115,10 +152,14 @@ struct Scale {
     offset: f64,
 }
 
+/// The name of the quantity of the geographic coordinates.
+const COORDINATES: &str = "coordinate";
+
 /// The quantities that an application knows: those of Ortelia, then its own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UnitCatalog {
     pub quantities: Vec<Quantity>,
+    /// Without the units of the coordinates.
     by_name: HashMap<String, UnitId>,
 }
 
@@ -131,6 +172,10 @@ static BUILTIN: LazyLock<UnitCatalog> = LazyLock::new(|| {
     };
     for def in &defs {
         let quantity = catalog.quantity(def);
+        if def.name == COORDINATES {
+            catalog.add_coordinates(quantity, def);
+            continue;
+        }
         for unit in &def.units {
             catalog.add(quantity, unit);
         }
@@ -146,16 +191,34 @@ impl Default for UnitCatalog {
 }
 
 impl UnitCatalog {
-    /// The unit of name `name`; `None` if neither Ortelia nor the application knows it.
+    /// The unit of name `name`, for another value than a coordinate; `None` if neither Ortelia nor
+    /// the application knows it.
     pub fn find(&self, name: &str) -> Option<UnitId> {
         self.by_name.get(name).copied()
+    }
+
+    /// The unit of the numbers of `attribute`: `None` for another value, or if the catalogue does
+    /// not know its unit.
+    pub fn of_attribute(&self, attribute: &Attribute) -> Option<UnitId> {
+        let name = (attribute.unit()).filter(|_| attribute.attr_type().is_number())?;
+        match attribute.coordinate() {
+            Some(_) => self.coordinate_unit(name),
+            None => self.find(name),
+        }
+    }
+
+    /// The unit of name `name` of the coordinates.
+    pub fn coordinate_unit(&self, name: &str) -> Option<UnitId> {
+        let quantity = self.find_quantity(COORDINATES)?;
+        let unit = self.unit_of(quantity, name)?;
+        Some(UnitId { quantity, unit })
     }
 
     /// The unit of name `name` of the quantity `quantity`, by their indexes; `None` for a unit of
     /// another quantity.
     pub fn unit_of(&self, quantity: usize, name: &str) -> Option<usize> {
-        let id = self.find(name)?;
-        (id.quantity == quantity).then_some(id.unit)
+        let units = &self.quantities[quantity].units;
+        units.iter().position(|unit| unit.name == name)
     }
 
     /// The quantity of name `name`, by its index.
@@ -174,6 +237,7 @@ impl UnitCatalog {
         (from != to).then(|| Conversion {
             from: self.unit(from).scale,
             to: self.unit(to).scale,
+            is_dms: self.unit(to).is_dms,
         })
     }
 
@@ -194,6 +258,15 @@ impl UnitCatalog {
         index
     }
 
+    /// Gives to `quantity`, that of the coordinates, the units of the angles, then those of `def`,
+    /// written in degrees, minutes and seconds.
+    fn add_coordinates(&mut self, quantity: usize, def: &QuantityDef) {
+        let angle = self.find_quantity("angle").expect("a quantity of Ortelia");
+        let mut units = self.quantities[angle].units.clone();
+        units.extend(def.units.iter().map(|def| Unit::new(def, true)));
+        self.quantities[quantity].units = units;
+    }
+
     /// Adds a unit to the quantity `quantity`; `false` if a unit has its name.
     fn add(&mut self, quantity: usize, def: &UnitDef) -> bool {
         if self.by_name.contains_key(&def.name) {
@@ -204,16 +277,31 @@ impl UnitCatalog {
             quantity,
             unit: units.len(),
         };
-        units.push(Unit {
+        units.push(Unit::new(def, false));
+        self.by_name.insert(def.name.clone(), id);
+        true
+    }
+}
+
+impl Unit {
+    fn new(def: &UnitDef, is_dms: bool) -> Unit {
+        Unit {
             name: def.name.clone(),
             symbol: def.symbol.clone().unwrap_or_else(|| def.name.clone()),
             scale: Scale {
                 factor: def.factor,
                 offset: def.offset,
             },
-        });
-        self.by_name.insert(def.name.clone(), id);
-        true
+            is_dms,
+        }
+    }
+}
+
+impl Quantity {
+    /// `true` for that of the latitudes and of the longitudes, whose units are those of no other
+    /// value.
+    pub fn is_coordinates(&self) -> bool {
+        self.name == COORDINATES
     }
 }
 
@@ -232,6 +320,10 @@ pub(crate) fn check_units(def: Option<&UnitsDef>, errors: &mut Errors<'_>) -> Un
             errors.push("name", ConfigError::EmptyUnitName);
         }
         let name = || quantity.name.clone();
+        if quantity.name == COORDINATES {
+            errors.push("name", ConfigError::ReservedQuantity { quantity: name() });
+            continue;
+        }
         if !names.insert(quantity.name.as_str()) {
             errors.push("name", ConfigError::DuplicateQuantity { quantity: name() });
         }
@@ -266,6 +358,10 @@ pub(crate) fn check_units(def: Option<&UnitsDef>, errors: &mut Errors<'_>) -> Un
         }
         quantity.shown = Some(id.unit);
     }
+    let coordinates = def.coordinates;
+    if let Some(id) = coordinates.and_then(|unit| catalog.coordinate_unit(unit.name())) {
+        catalog.quantities[id.quantity].shown = Some(id.unit);
+    }
     catalog
 }
 
@@ -279,11 +375,17 @@ const CONVERTED_DIGITS: i32 = 12;
 pub struct Conversion {
     from: Scale,
     to: Scale,
+    is_dms: bool,
 }
 
 impl Conversion {
+    /// `true` if the value converted, in degrees, is written in degrees, minutes and seconds.
+    pub fn is_dms(self) -> bool {
+        self.is_dms
+    }
+
     pub fn convert(self, value: f64) -> f64 {
-        let Conversion { from, to } = self;
+        let Conversion { from, to, .. } = self;
         let reference = value * from.factor + from.offset;
         let converted = (reference - to.offset) / to.factor;
         // The noise is relative to the largest term of the difference: close to 0 °C, it is that
@@ -302,18 +404,21 @@ impl Conversion {
             (Some(own), Some(other)) => (own.from != other.from).then_some(Conversion {
                 from: own.from,
                 to: other.from,
+                is_dms: false,
             }),
             (own, None) => own,
             (None, Some(other)) => Some(other.inverse()),
         }
     }
 
-    /// The conversion the other way round.
+    /// The conversion the other way round, to the unit of the model: never degrees, minutes and
+    /// seconds.
     #[must_use]
     pub fn inverse(self) -> Conversion {
         Conversion {
             from: self.to,
             to: self.from,
+            is_dms: false,
         }
     }
 }

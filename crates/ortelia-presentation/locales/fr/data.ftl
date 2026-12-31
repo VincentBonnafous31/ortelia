@@ -31,8 +31,6 @@ validation-required = { $lower_bound ->
 validation-pattern = la valeur ne respecte pas le motif `{ $pattern }`
 validation-min = la valeur est inférieure au minimum { $min }
 validation-max = la valeur est supérieure au maximum { $max }
-validation-min-unit = la valeur est inférieure au minimum { $min } { $unit }
-validation-max-unit = la valeur est supérieure au maximum { $max } { $unit }
 validation-min-length = { $min ->
         [one] la valeur doit avoir au moins { $min } caractère
        *[other] la valeur doit avoir au moins { $min } caractères

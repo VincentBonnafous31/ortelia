@@ -70,14 +70,20 @@ impl FormView {
                 width: list.width,
             })
             .collect();
-        let units = self.units.session(model);
-        (!lists.is_empty() || !units.is_empty()).then_some(FormSession { lists, units })
+        let session = FormSession {
+            lists,
+            units: self.units.session(model),
+            coordinates: self.units.coordinates().map(str::to_owned),
+        };
+        (session != FormSession::default()).then_some(session)
     }
 
     /// Takes the choices of `saved`, but those of the lists and of the fields that `model` does not
     /// have.
     pub(crate) fn restore(&mut self, saved: &FormSession, model: &Model) {
         self.units.restore(&saved.units, model);
+        self.units.choose_coordinates(saved.coordinates.clone());
+        self.stale_texts |= saved.coordinates.is_some();
         for list in &saved.lists {
             let class = model.class_id(&list.class);
             let reference = class.and_then(|class| model.class(class).reference(&list.reference));

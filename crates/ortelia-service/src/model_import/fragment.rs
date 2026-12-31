@@ -63,6 +63,7 @@ pub fn package_fragment(package: &PackageDef, model: Arc<Model>) -> Result<Fragm
     writer.list("dataTypes", "DataType", data_types, |writer, def| {
         writer.text("name", &def.name);
         writer.link("baseType", &def.base_type);
+        // Neither unit nor coordinate: a JSON file does not tell them.
         writer.optional_text("pattern", def.pattern.as_deref());
         for (attr, bound) in [("min", def.min), ("max", def.max)] {
             if let Some(bound) = bound {

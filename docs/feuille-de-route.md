@@ -36,7 +36,6 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-5. **Unités**, encore un sujet : les coordonnées, latitude et longitude en degrés décimaux, en radians ou en degrés, minutes et secondes, changées ensemble.
 6. **Courbe** : axe du temps, seuils, sélection partagée.
 7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
 8. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
@@ -113,6 +112,7 @@ Bien plus tard :
 ## Formulaire
 
 - **Texte avec aide à la saisie** : un champ qui propose des valeurs, venues de la configuration ou d'un plugin.
+- **Saisie guidée par un format** : un champ qui connaît la forme de sa valeur et en place lui-même les séparateurs, comme `°`, `'` et `"` d'une coordonnée ou les `/` d'une date. L'utilisateur ne tape que les chiffres.
 - **Énuméré à plusieurs valeurs** : une case par littéral. Demande les attributs multivalués.
 - **Curseur** : un entier choisi entre deux bornes.
 - **Disposition** : reprendre ce qui manque de MigLayout (alignement, groupes de taille, écarts).

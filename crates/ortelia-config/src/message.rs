@@ -462,6 +462,9 @@ impl ToUserMessage for ConfigError {
             ConfigError::DuplicateQuantity { quantity } => {
                 m("config-duplicate-quantity").text("quantity", quantity)
             }
+            ConfigError::ReservedQuantity { quantity } => {
+                m("config-reserved-quantity").text("quantity", quantity)
+            }
             ConfigError::EmptyQuantity { quantity } => {
                 m("config-empty-quantity").text("quantity", quantity)
             }
@@ -1368,6 +1371,9 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::EmptyUnitName,
         ConfigError::DuplicateQuantity {
             quantity: s("vitesse"),
+        },
+        ConfigError::ReservedQuantity {
+            quantity: s("coordinate"),
         },
         ConfigError::EmptyQuantity {
             quantity: s("vitesse"),
