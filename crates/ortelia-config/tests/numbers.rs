@@ -23,7 +23,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "
 
 /// The application with the presentation `presentation`.
 fn app(presentation: &Value) -> Value {
-    json!({ "formatVersion": "0.70", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
+    json!({ "formatVersion": "0.71", "id": "a", "name": "A", "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] },
         "model": { "file": "m.model.json", "root": "Station" },
         "presentations": { "items": [ presentation ] },

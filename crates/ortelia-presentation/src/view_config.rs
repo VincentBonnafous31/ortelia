@@ -78,7 +78,7 @@ impl ViewKind {
     /// `true` if the widget sends its selection. A form has none: it sends the objects opened
     /// from its tables, only if it was asked to.
     fn sends(self) -> bool {
-        matches!(self, ViewKind::Table | ViewKind::Tree)
+        matches!(self, ViewKind::Table | ViewKind::Tree | ViewKind::Chart)
     }
 }
 
@@ -133,7 +133,7 @@ impl From<&str> for DataPath {
     }
 }
 
-/// An element above the rows of a tree or of a table: a button, or the filter.
+/// An element above the rows of a tree or of a table, or above a chart: a button, or the filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewButton {
     ExpandAll,
@@ -152,8 +152,8 @@ impl ViewButton {
                 ViewButton::Filter,
                 ViewButton::Follow,
             ],
-            ViewKind::Table => &[ViewButton::Follow],
-            ViewKind::Form | ViewKind::Chart | ViewKind::Empty => &[],
+            ViewKind::Table | ViewKind::Chart => &[ViewButton::Follow],
+            ViewKind::Form | ViewKind::Empty => &[],
         }
     }
 
@@ -183,12 +183,13 @@ impl ViewButton {
             (Widget::Tree(tree), ViewButton::Filter) => tree.filter,
             (Widget::Tree(tree), ViewButton::Follow) => tree.follow_selection.is_some(),
             (Widget::Table(table), ViewButton::Follow) => table.follow_selection.is_some(),
+            (Widget::Chart(chart), ViewButton::Follow) => chart.follow_selection.is_some(),
             _ => false,
         }
     }
 }
 
-/// The box of a button of a tree or of a table.
+/// The box of a button of a tree, of a table or of a chart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ViewButtonBox {
     pub button: ViewButton,
@@ -215,7 +216,7 @@ pub enum ViewConfigIntent {
     Selection(SharedWith),
     /// The identifier typed.
     Id(String),
-    /// Checks or unchecks the box of a button of a tree or of a table.
+    /// Checks or unchecks the box of a button of a table, of a tree or of a chart.
     Button {
         button: ViewButton,
         is_checked: bool,
@@ -338,7 +339,7 @@ pub struct ViewSettings {
     pub file: Option<FileSetting>,
     pub selection: Option<Choices<SharedWith>>,
     pub id: String,
-    /// The buttons of a tree or of a table; none for another kind.
+    /// The buttons of a table, of a tree or of a chart; none for another kind.
     pub buttons: Vec<ViewButtonBox>,
     /// The actions that the view may propose.
     pub actions: Vec<ActionLine>,
@@ -1271,8 +1272,10 @@ impl Scope<'_> {
                     data: _,
                     series: _,
                     gaps: _,
+                    send: _,
                     receive: _,
-                }) => {}
+                    follow_selection,
+                }) => add(follow_selection.is_some(), ViewText::LostFollow),
             }
         }
         if changes && let Widget::Chart(chart) = &self.view.widget {

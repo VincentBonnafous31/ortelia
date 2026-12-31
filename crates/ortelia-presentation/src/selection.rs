@@ -1,11 +1,11 @@
-//! The selection of a widget of rows, the table or the tree: the objects selected, the anchor
+//! The selection of a widget of rows, a table, a tree or a chart: the objects selected, the anchor
 //! of a Shift+click range, and the current row, moved by the arrows.
 //!
 //! The selection is a set of objects, not of rows: it follows a sort or a fold without
 //! computation, and an object hidden (by the filter of a table, under a folded node of a tree)
 //! stays selected. The rules only need two operations on the rows shown, given by the widget
-//! through [`VisibleRows`]. Each widget builds its event itself: the order of the objects
-//! differs (the order of the list for a table, the order of the tree for a tree).
+//! through [`VisibleRows`]. The order of the objects of its event is that of the list for a table
+//! and for a chart, that of the tree for a tree.
 
 use std::collections::HashSet;
 
@@ -17,7 +17,7 @@ use crate::broker::Event;
 /// The rows shown by a widget, as the selection sees them.
 //
 // A trait object (`&dyn VisibleRows`) rather than a generic parameter, like a Java interface
-// passed as a parameter: one compiled version of the selection for both widgets.
+// passed as a parameter: one compiled version of the selection for all the widgets.
 pub(crate) trait VisibleRows {
     /// The object of the row at `row`; `None` past the last row.
     fn object_at(&self, row: usize) -> Option<ObjectId>;
@@ -215,6 +215,16 @@ impl RowSelection {
         self.select(HashSet::from([obj]))
     }
 
+    /// The event of the selection: its objects in the order of `list`, which gives all those of the
+    /// widget. Not asked for one object or none, the common case (click, arrow).
+    pub(crate) fn event(&self, list: impl FnOnce() -> Vec<ObjectId>) -> Event {
+        if self.selected.len() <= 1 {
+            return Event::select(self.selected.iter().copied().collect());
+        }
+        let list = list().into_iter();
+        Event::select(list.filter(|obj| self.selected.contains(obj)).collect())
+    }
+
     /// Selects `obj` alone, or nothing, after an action (the object created, or the one that
     /// takes the place of the objects deleted): the interface scrolls to it. Unlike
     /// [`RowSelection::select_only`], the widget sends the selection even if it did not change.
@@ -258,8 +268,8 @@ impl RowSelection {
         self.selected = objects.into_iter().collect();
     }
 
-    /// The selection received by a tree that follows it: `objects`, the first of them the anchor
-    /// and the current row, to which the interface scrolls once.
+    /// The selection received by a widget that follows it: `objects`, the first of them the anchor
+    /// and the current row, to which the widget scrolls once.
     pub(crate) fn replace_and_reveal(&mut self, objects: Vec<ObjectId>) {
         self.replace(objects);
         self.cursor_moves += 1;

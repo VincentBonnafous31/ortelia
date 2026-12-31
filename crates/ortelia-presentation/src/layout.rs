@@ -14,7 +14,7 @@ use ortelia_config::{
 use ortelia_model::document::Document;
 use ortelia_model::metamodel::Model;
 use ortelia_model::metamodel::builtin::problems_model;
-use ortelia_model::store::Store;
+use ortelia_model::store::{ObjectId, Store};
 
 use crate::broker::Event;
 use crate::chart::ChartView;
@@ -675,8 +675,8 @@ impl ViewNode {
     /// Brings the widget of the view up to date with its document, at each frame: `document`, or
     /// `problems` for a table of the document of the problems. A table or a chart that is not on the
     /// screen (`is_shown`) computes its rows or its points once it is. Returns the event the widget
-    /// sends, if this changed its selection: only a table or a tree has one, and never a table
-    /// of the problems, whose selection changes only by a rebuild then.
+    /// sends, if this changed its selection: only a table, a tree or a chart has one, and never a
+    /// table of the problems, whose selection changes only by a rebuild then.
     pub(crate) fn prepare(
         &mut self,
         document: &Document,
@@ -695,10 +695,7 @@ impl ViewNode {
                 event.filter(|_| is_app)
             }
             ViewContent::Tree(tree) => tree.prepare(document),
-            ViewContent::Chart(chart) => {
-                chart.prepare(document, is_shown);
-                None
-            }
+            ViewContent::Chart(chart) => chart.prepare(document, is_shown),
             ViewContent::Form(_) | ViewContent::Empty => None,
         }
     }
@@ -724,9 +721,10 @@ impl ViewNode {
     /// the object of a row that is opened ([`crate::broker::open`]).
     pub(crate) fn selection_event(&self, store: &Store) -> Option<Event> {
         match &self.content {
-            ViewContent::Table(table) => Some(table.selection_event()),
+            ViewContent::Table(table) => Some(table.selection_event(store)),
             ViewContent::Tree(tree) => Some(tree.selection_event(store)),
-            ViewContent::Form(_) | ViewContent::Chart(_) | ViewContent::Empty => None,
+            ViewContent::Chart(chart) => Some(chart.selection_event(store)),
+            ViewContent::Form(_) | ViewContent::Empty => None,
         }
     }
 
@@ -739,12 +737,23 @@ impl ViewNode {
         }
     }
 
-    /// The interface scrolls to the current row of the widget, if it has rows.
+    /// The object received whose list the widget shows, if it shows one.
+    pub(crate) fn list_of(&self) -> Option<ObjectId> {
+        match &self.content {
+            ViewContent::Table(table) => table.list_of(),
+            ViewContent::Chart(chart) => chart.list_of(),
+            ViewContent::Form(_) | ViewContent::Tree(_) | ViewContent::Empty => None,
+        }
+    }
+
+    /// The interface shows the current row of the widget, if it has rows: it scrolls to it, or the
+    /// period of a chart moves to it.
     fn reveal_current(&mut self) {
         match &mut self.content {
             ViewContent::Table(table) => table.reveal_current(),
             ViewContent::Tree(tree) => tree.reveal_current(),
-            ViewContent::Form(_) | ViewContent::Chart(_) | ViewContent::Empty => {}
+            ViewContent::Chart(chart) => chart.reveal_current(),
+            ViewContent::Form(_) | ViewContent::Empty => {}
         }
     }
 }

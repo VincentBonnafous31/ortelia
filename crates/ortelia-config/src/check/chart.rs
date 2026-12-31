@@ -19,8 +19,11 @@ pub(super) fn check_chart(
     errors: &mut Errors<'_>,
 ) -> Option<CheckedView> {
     let error_count = errors.len();
-    let from_key = ("from", chart.from.is_some());
-    check_receives(&view, &[from_key], &chart.receive, errors);
+    let keys = [
+        ("followSelection", chart.follow_selection.is_some()),
+        ("from", chart.from.is_some()),
+    ];
+    check_receives(&view, &keys, &chart.receive, errors);
     // A second one would be a line without a name.
     if chart.series.len() != 1 {
         let (view, count) = (view.clone(), chart.series.len());
@@ -48,6 +51,7 @@ pub(super) fn check_chart(
         data,
         series,
         gaps,
+        follow_selection: chart.follow_selection,
     }))
 }
 

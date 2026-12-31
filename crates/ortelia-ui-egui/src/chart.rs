@@ -5,10 +5,12 @@
 
 use egui::{Color32, Pos2, Rect, Role, Stroke, Theme, Tooltip, Vec2, WidgetInfo};
 use egui_plot::{GridMark, Line, Plot, PlotPoint, PlotPoints, PlotTransform, Points, Span};
-use ortelia_presentation::{ChartIntent, ChartRef, Interval, Reading, Tick};
+use ortelia_presentation::{
+    ChartIntent, ChartRef, Interval, Reading, SelectedMarks, Tick, UiTexts,
+};
 
 use crate::form::text_width;
-use crate::scope;
+use crate::{rows, scope};
 
 /// The color of the line, told from the background in both themes, whatever the color vision.
 const LINE_LIGHT: Color32 = Color32::from_rgb(0x25, 0x7d, 0xe0);
@@ -24,9 +26,14 @@ const VALUE_ROOM: f32 = 36.0;
 /// The distance from the pointer to the measurement written beside it.
 const POINTER_GAP: f32 = 14.0;
 
-/// How strong the text color is in the grid, and in the band of a gap.
+/// The radius of the ring around a measurement selected, clear of its marker and of the one under
+/// the pointer.
+const RING_RADIUS: f32 = 7.0;
+
+/// How strong the text color is in the grid, in the band of a gap, and in that of a gap selected.
 const GRID_STRENGTH: f32 = 0.15;
 const GAP_STRENGTH: f32 = 0.1;
+const SELECTED_GAP_STRENGTH: f32 = 0.25;
 
 /// The turn of the wheel, in points, that shows a period `e` times shorter: a notch is about 50
 /// points.
@@ -37,18 +44,15 @@ pub(crate) fn draw_chart_view(
     ui: &mut egui::Ui,
     view: &str,
     chart: ChartRef<'_>,
+    texts: &UiTexts,
 ) -> Vec<ChartIntent> {
-    if chart.is_empty() {
-        ui.weak(chart.no_value());
-        return Vec::new();
+    let mut intents = Vec::new();
+    if draw_header(ui, chart, texts) {
+        intents.push(ChartIntent::ToggleFollow);
     }
-    ui.horizontal_wrapped(|ui| {
-        ui.strong(chart.title());
-        ui.weak(chart.period());
-    });
     let room = ui.available_size();
     let Some(drawn) = chart.plot(room.x, room.y) else {
-        return Vec::new();
+        return intents;
     };
     let color = match ui.theme() {
         Theme::Light => LINE_LIGHT,
@@ -76,9 +80,11 @@ pub(crate) fn draw_chart_view(
     let shown = plot.show(ui, |plot| {
         plot.set_plot_bounds_x(time.from..=time.to);
         plot.set_plot_bounds_y(values.from..=values.to);
-        for gap in &drawn.gaps {
+        let bands = (drawn.gaps.iter().map(|gap| (gap, GAP_STRENGTH)))
+            .chain((drawn.selected.gaps.iter()).map(|gap| (gap, SELECTED_GAP_STRENGTH)));
+        for (gap, strength) in bands {
             let band = Span::new("", gap.from..=gap.to)
-                .fill(text_color.gamma_multiply(GAP_STRENGTH))
+                .fill(text_color.gamma_multiply(strength))
                 .border_width(0.0);
             plot.span(band);
         }
@@ -97,13 +103,52 @@ pub(crate) fn draw_chart_view(
     });
     let response = shown.response;
     response.widget_info(|| WidgetInfo::labeled(Role::GraphicsDocument, true, chart.name()));
+    draw_selected(ui, &shown.transform, &drawn.selected);
     if let Some(pointer) = response.hover_pos().filter(|_| !response.dragged()) {
         let time = shown.transform.value_from_position(pointer).x;
         if let Some(reading) = chart.reading(time) {
             draw_reading(ui, &response, &shown.transform, &reading, color);
         }
     }
-    gestures(ui, &response, &shown.transform)
+    intents.extend(gestures(ui, &response, &shown.transform));
+    intents
+}
+
+/// Draws what is above the plot: the title of the chart and its period, or that it has no value;
+/// the button "Follow selection" at the right, if it has it. `true` if the user clicked on it.
+fn draw_header(ui: &mut egui::Ui, chart: ChartRef<'_>, texts: &UiTexts) -> bool {
+    let line = ui.horizontal_wrapped(|ui| {
+        if chart.is_empty() {
+            ui.weak(chart.no_value());
+        } else {
+            ui.strong(chart.title());
+            ui.weak(chart.period());
+        }
+        rows::draw_filter_bar(ui, None, None, chart.follow(), texts)
+    });
+    line.inner.follow_clicked
+}
+
+/// Marks the measurements selected by a ring, or by a dot if there are too many, and what has
+/// neither value nor end by a line at its instant: in the color of the text, for that of the line
+/// tells the values.
+fn draw_selected(ui: &egui::Ui, transform: &PlotTransform, selected: &SelectedMarks) {
+    let frame = *transform.frame();
+    let painter = ui.painter().with_clip_rect(frame);
+    let color = ui.visuals().text_color();
+    let stroke = Stroke::new(LINE_WIDTH, color);
+    for &at in &selected.instants {
+        let place = transform.position_from_point(&PlotPoint::new(at, 0.0));
+        painter.vline(place.x, frame.y_range(), stroke);
+    }
+    for &at in &selected.points {
+        let place = transform.position_from_point(&PlotPoint::from(at));
+        if selected.is_crowded {
+            painter.circle_filled(place, MARKER_RADIUS, color);
+        } else {
+            painter.circle_stroke(place, RING_RADIUS, stroke);
+        }
+    }
 }
 
 /// The graduations `ticks` of the time, for a plot about `width` wide that shows `shown`: without the
@@ -165,7 +210,7 @@ fn draw_pointed(ui: &egui::Ui, frame: Rect, place: Pos2, color: Color32) {
     painter.circle(place, POINTED_RADIUS, color, ring);
 }
 
-/// What the gestures of this frame ask: the wheel, a drag, a double click.
+/// What the gestures of this frame ask: the wheel, a drag, a click, a double click.
 fn gestures(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -190,6 +235,17 @@ fn gestures(
     }
     if response.double_clicked() {
         intents.push(ChartIntent::ShowAll);
+    } else if response.clicked()
+        // The third click of a hurry would select in the period that the second one changed.
+        && !response.triple_clicked()
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        let modifiers = ui.input(|input| input.modifiers);
+        intents.push(ChartIntent::Click {
+            at: transform.value_from_position(pointer).x,
+            toggle: modifiers.command,
+            range: modifiers.shift,
+        });
     }
     intents
 }

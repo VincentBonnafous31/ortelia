@@ -14,8 +14,8 @@ use crate::labels::LabelLookup;
 use crate::language::Initial;
 use crate::layout::{LayoutNode, ViewContent, ViewNode, WindowLayout};
 use crate::session::{
-    ContainerSession, SessionFile, SourceSession, SplitSession, TabsSession, TreeSession,
-    ViewSession, WindowSession,
+    ContainerSession, FollowSession, SessionFile, SourceSession, SplitSession, TabsSession,
+    ViewSession, WindowSession, saved_follow,
 };
 use crate::texts::{Catalog, TextLanguage};
 use crate::units::{self, UnitChoices};
@@ -117,8 +117,9 @@ impl AppState {
         tracing::info!(path = %file.display(), views, containers, "session state restored");
     }
 
-    /// Restores the tables, the sizes of the lists of the forms, the following of the trees and the
-    /// shares of the splits of `saved`: the numbers of the views and of the splits restored.
+    /// Restores the tables, the sizes of the lists of the forms, the following of the trees and of
+    /// the charts and the shares of the splits of `saved`: the numbers of the views and of the
+    /// splits restored.
     pub(crate) fn restore_views(&mut self, saved: &SessionFile) -> (usize, usize) {
         let mut restored = 0;
         let mut restored_containers = 0;
@@ -130,13 +131,13 @@ impl AppState {
             let model = context.document().model();
             for view in layout.views_mut() {
                 restored += usize::from(restore_form(view, &saved.views, model));
-                // The following of the selection of a tree that still has the button; the first
-                // entry of the identifier counts, as for the tables.
-                let saved_tree = saved.trees.iter().find(|t| t.view == view.id());
-                if let ViewContent::Tree(tree) = &mut view.content
-                    && let Some(saved_tree) = saved_tree
-                {
-                    tree.restore_follow(saved_tree.follow_selection);
+                // The following of the selection of a tree or of a chart that still has the button.
+                let of_tree = saved_follow(&saved.trees, view.id());
+                let of_chart = saved_follow(&saved.charts, view.id());
+                match (&mut view.content, of_tree, of_chart) {
+                    (ViewContent::Tree(tree), Some(active), _) => tree.restore_follow(active),
+                    (ViewContent::Chart(chart), _, Some(active)) => chart.restore_follow(active),
+                    _ => {}
                 }
                 // The first table of the identifier counts: a newer version may describe
                 // another widget of the same view, without `table`, before it.
@@ -366,11 +367,21 @@ pub(crate) fn declared_state(
 }
 
 /// The part of the session state that `app.json` declares too: the size of the window, kept
-/// within bounds, the layout of each table, the shares of each split, the following of each table
-/// and of each tree; and the current tab of each tab stack, which is not declared: the first one
-/// when the application opens.
+/// within bounds, the layout of each table, the shares of each split, the following of each table,
+/// of each tree and of each chart; and the current tab of each tab stack, which is not declared:
+/// the first one when the application opens.
 fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32)) -> SessionFile {
     let views = layout.views();
+    let follows = |follow: &dyn Fn(&ViewContent) -> Option<bool>| -> Vec<FollowSession> {
+        (views.iter())
+            .filter_map(|view| {
+                Some(FollowSession {
+                    view: view.id().to_owned(),
+                    follow_selection: follow(&view.content)?,
+                })
+            })
+            .collect()
+    };
     SessionFile {
         format_version: session::FORMAT_VERSION.to_owned(),
         language: None,
@@ -411,15 +422,14 @@ fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32
             }))
             .collect(),
         sources: Vec::new(),
-        trees: (views.iter())
-            .filter_map(|view| match &view.content {
-                ViewContent::Tree(tree) => Some(TreeSession {
-                    view: view.id().to_owned(),
-                    follow_selection: tree.follow()?,
-                }),
-                _ => None,
-            })
-            .collect(),
+        trees: follows(&|content| match content {
+            ViewContent::Tree(tree) => tree.follow(),
+            _ => None,
+        }),
+        charts: follows(&|content| match content {
+            ViewContent::Chart(chart) => chart.follow(),
+            _ => None,
+        }),
         design: None,
     }
 }

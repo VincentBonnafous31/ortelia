@@ -4110,6 +4110,14 @@
                 "$ref": "#/definitions/GapDef"
               }
             },
+            "send": {
+              "description": "The channel on which the chart sends its selection, at each change.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
             "receive": {
               "description": "The channels whose selections the chart receives, sent by other widgets.",
               "type": "array",
@@ -4117,6 +4125,14 @@
                 "type": "string"
               },
               "default": []
+            },
+            "followSelection": {
+              "description": "Gives the chart a button \"Follow selection\", active if `true`: while it is active, a\nselection received moves the period shown to its first object. The chart must receive a\nchannel.",
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null
             }
           },
           "additionalProperties": false,

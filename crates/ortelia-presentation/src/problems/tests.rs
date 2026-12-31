@@ -612,7 +612,7 @@ fn follow_inactive_then_reopened() {
     let saved = state.session().expect("session");
     assert_eq!(
         saved.trees,
-        [crate::session::TreeSession {
+        [crate::session::FollowSession {
             view: TREE.into(),
             follow_selection: false
         }]

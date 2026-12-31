@@ -21,9 +21,17 @@ pub struct ChartWidget {
     /// The objects of the list that tell that there is no value for a while: the line stops there.
     #[serde(default)]
     pub gaps: Vec<GapDef>,
+    /// The channel on which the chart sends its selection, at each change.
+    #[serde(default)]
+    pub send: Option<String>,
     /// The channels whose selections the chart receives, sent by other widgets.
     #[serde(default)]
     pub receive: Vec<String>,
+    /// Gives the chart a button "Follow selection", active if `true`: while it is active, a
+    /// selection received moves the period shown to its first object. The chart must receive a
+    /// channel.
+    #[serde(default)]
+    pub follow_selection: Option<bool>,
 }
 
 /// A line of a chart: a point for each object of a class that has an instant and a value.

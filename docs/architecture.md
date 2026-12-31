@@ -271,6 +271,7 @@ Une vue `Chart` montre dans le temps les valeurs des objets d'une liste. Son wid
 
 - **Points** (module `chart`) : lus dans la liste une fois par révision, et seulement si la courbe est montrée. Ils sont rangés par instant, en suites que des lignes relient ; un objet sans valeur ou une lacune déclarée ouvre une suite nouvelle. Une mesure absente que rien ne déclare n'interrompt pas la ligne : Ortelia ne devine pas la fréquence d'un capteur.
 - **Dessin** : `ChartRef::plot` donne, pour la place de la vue, les bornes des axes, les graduations, les lignes de la période montrée et les bandes des lacunes. L'interface les trace telles quelles. L'axe des valeurs s'ajuste à ce qui est visible ; seule la période se choisit.
+- **Sélection** (module `selection`) : celle d'une table et d'un arbre, dont les lignes seraient ici les mesures et les lacunes, dans l'ordre du temps. Un clic donne un instant ; la présentation y cherche ce qu'elle montrait sous le pointeur. Les marques sont cherchées une fois par changement, et réduites à une par place de l'écran. Suivre la sélection déplace la période, que la présentation tient seule.
 - **Liste de l'objet reçu** (module `list_path`) : le chemin d'une liste, et l'objet reçu dont il part, sont les mêmes pour une table et pour une courbe.
 
 ### Exporter une table
