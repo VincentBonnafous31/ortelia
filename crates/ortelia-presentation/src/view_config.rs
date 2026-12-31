@@ -1266,12 +1266,13 @@ impl Scope<'_> {
                     add(class.is_some(), ViewText::LostClass);
                     add(*banner == Some(false), ViewText::LostBanner);
                 }
-                // Its series: below, for they are also those of its data.
+                // Its series and its thresholds: below, for they are also those of its data.
                 Widget::Chart(ChartWidget {
                     from: _,
                     data: _,
                     series: _,
                     gaps: _,
+                    thresholds: _,
                     send: _,
                     receive: _,
                     follow_selection,
@@ -1283,6 +1284,7 @@ impl Scope<'_> {
                 !(chart.series.is_empty() && chart.gaps.is_empty()),
                 ViewText::LostSeries,
             );
+            add(!chart.thresholds.is_empty(), ViewText::LostThresholds);
         }
         add(forgets_follow, ViewText::LostFollow);
         let mut lost = Vec::new();

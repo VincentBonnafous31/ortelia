@@ -33,6 +33,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [
         { "name": "Carre", "superClass": "Figure" },
         { "name": "Note", "superClass": "Etiquette" },
         { "name": "Point", "attributes": [ { "name": "x", "type": "Int", "unit": "m" },
+            { "name": "jour", "type": "Date" },
             { "name": "y", "type": "Float", "unitFrom": { "of": "Annuaire", "path": "unite" } } ] },
         { "name": "Personne",
           "attributes": [
@@ -48,7 +49,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.71", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.72", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -301,6 +302,29 @@ fn cases() -> Vec<Case> {
         (vec![("/window/content/children/1/widget", chart("gaps", json!([
             { "class": "Personne", "start": "naissance", "end": "x" } ])))],
          &["window.content.children[1].widget.gaps[0].end config-unknown-chart-attribute"]),
+        (vec![("/window/content/children/1/widget", chart("thresholds", json!([
+            { "_type_": "AttributeThreshold", "of": "Point", "path": "x" },
+            { "_type_": "FixedThreshold", "label": "titre", "value": 1, "unit": "m", "style": "x" },
+            { "_type_": "FixedThreshold", "label": "titre", "value": 1, "unit": "x" } ])))],
+         &["window.content.children[1].widget.thresholds[0].of config-threshold-class",
+           "window.content.children[1].widget.thresholds[1].unit config-other-threshold-unit",
+           "window.content.children[1].widget.thresholds[1].style config-unknown-view-style",
+           "window.content.children[1].widget.thresholds[2].unit config-unknown-threshold-unit"]),
+        (vec![("/window/content/children/1/widget", chart("series", json!([
+                  { "class": "Point", "x": "jour", "y": "y", "style": {} } ]))),
+              ("/window/content/children/1/widget/data", json!("/forme/points")),
+              ("/window/content/children/1/widget/thresholds", json!([
+                  { "_type_": "FixedThreshold", "label": "titre", "value": 1 } ]))],
+         &["window.content.children[1].widget.series[0].style config-empty-view-style",
+           "window.content.children[1].widget.thresholds[0].unit config-threshold-without-unit"]),
+        (vec![("/window/content/children/1/widget", chart("series", json!([
+                  { "class": "Point", "x": "jour", "y": "y", "style": { "rules": [
+                    { "style": "x", "when": condition("z") } ] } } ]))),
+              ("/window/content/children/1/widget/data", json!("/forme/points"))],
+         &["window.content.children[1].widget.series[0].style.rules[0].style \
+            config-unknown-view-style",
+           "window.content.children[1].widget.series[0].style.rules[0].when.path \
+            config-view-condition"]),
         // The presentations: their class, label and table.
         (vec![("/presentations/items/0/class", json!("X"))],
          &["presentations.items[0].class config-unknown-presentation-class"]),

@@ -456,6 +456,7 @@ view-config-lost-buttons = buttons and filter of the band
 view-config-lost-class = class of the form
 view-config-lost-banner = hidden banner
 view-config-lost-series = series and gaps of the chart
+view-config-lost-thresholds = thresholds of the chart
 view-config-lost-actions = Applying will remove these actions, which no longer suit: { $actions }
 view-config-lost-objects = Applying will erase the objects already entered in these data, which are in no file
 

@@ -4,7 +4,7 @@
 use serde::Deserialize;
 
 use super::actions::{MenuEntryDef, Need};
-use super::chart::ChartWidget;
+use super::chart::{ChartWidget, ThresholdDef};
 
 /// The largest number of levels a tree unfolds when it opens (`expandLevels`).
 pub const MAX_EXPAND_LEVELS: u32 = 10;
@@ -176,7 +176,7 @@ pub enum Direction {
 }
 
 /// The widget of a view, chosen by `_type_`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(tag = "_type_", deny_unknown_fields)]
 pub enum Widget {
@@ -230,6 +230,18 @@ impl Widget {
             Widget::Tree(tree) => &tree.context_menu,
             Widget::Empty(_) | Widget::Form(_) | Widget::Chart(_) => &[],
         }
+    }
+
+    /// The keys of the texts that the widget cites, but for those of its menus.
+    pub(crate) fn texts(&self) -> impl Iterator<Item = &str> {
+        let thresholds = match self {
+            Widget::Chart(chart) => chart.thresholds.as_slice(),
+            Widget::Table(_) | Widget::Tree(_) | Widget::Empty(_) | Widget::Form(_) => &[],
+        };
+        thresholds.iter().filter_map(|threshold| match threshold {
+            ThresholdDef::FixedThreshold(fixed) => Some(fixed.label.as_str()),
+            ThresholdDef::AttributeThreshold(_) => None,
+        })
     }
 
     /// The root, if the widget shows the data of the application from it (a tree, a chart, a table

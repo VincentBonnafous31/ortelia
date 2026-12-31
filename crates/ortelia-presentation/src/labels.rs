@@ -152,6 +152,13 @@ impl<'a> LabelLookup<'a> {
         })
     }
 
+    /// The units of the catalogue among which that of the values of `attr` is looked up, whether the
+    /// model or the data tell it; `None` for the labels of objects.
+    pub(crate) fn number_units(&self, attr: AttrId) -> Option<Arc<KnownUnits>> {
+        let is_coordinate = self.model.attribute(attr).coordinate().is_some();
+        Some(self.known_units(self.units?, is_coordinate))
+    }
+
     /// The units among which the user chooses that of the values of `attr`, for a field alone, and
     /// the name of its own; `None` if the catalogue does not know it, or if it is read in the data.
     pub(crate) fn unit_pick(&self, attr: AttrId) -> Option<UnitPick> {
@@ -161,7 +168,7 @@ impl<'a> LabelLookup<'a> {
         let own = attribute.unit()?;
         Some(UnitPick {
             own: own.to_owned(),
-            known: self.known_units(units, attribute.coordinate().is_some()),
+            known: self.number_units(attr)?,
         })
     }
 

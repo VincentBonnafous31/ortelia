@@ -273,7 +273,7 @@ fn model_to_create_named_as_a_file() {
 #[test]
 fn application_without_model() {
     let (_dir, folder) = stock();
-    let app = r#"{ "formatVersion": "0.71", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
+    let app = r#"{ "formatVersion": "0.72", "id": "essai", "name": "Essai", "presentations": {}, "icons": {}, "styles": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {} }"#;
     fs::write(folder.join("app.json"), app).expect("written");
     let mut state = AppState::open(&folder.join("app.json"));

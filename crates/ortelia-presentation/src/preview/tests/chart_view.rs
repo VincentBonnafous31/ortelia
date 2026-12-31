@@ -10,11 +10,13 @@ use super::view_config::{apply, choose, flip, refusal, send, settings, widget};
 use super::*;
 use crate::chart::tests::{chart, choose as select, gap, open_with, plot, reading, runs, sensor};
 use crate::chooser::ChooserIntent;
-use crate::chooser::tests::{apply_intent, row_at, rows};
+use crate::chooser::tests::{apply_intent, row_at, rows, toggle};
 use crate::test_support::{click_with, selected_names, show_tab, widget_of};
 use crate::tests::config_paths::{
-    At, add as add_row, applied, choose_row, design, link, no_problem, open, text, texts,
+    At, add as add_row, applied, choose_row, design, holder, link, no_problem, open, row, text,
+    texts, type_at,
 };
+use crate::tests::creator::create_text;
 use crate::tests::model_editor::{FORM, rename, select as select_node, unfold};
 use crate::{ChartIntent, ViewButton, ViewConfigIntent, ViewKind};
 
@@ -140,10 +142,11 @@ fn chart_made_a_table() {
     assert!(table.get("series").is_none());
 }
 
-/// Other data for a chart: its series are those of these data.
+/// Other data for a chart: its series are those of these data, and its thresholds are lost, scenario
+/// "Autres données" of the thresholds.
 #[test]
 fn other_data() {
-    let (_dir, mut state) = network(|_| ());
+    let (_dir, mut state) = network(with_maximum);
     super::start::remodel(&mut state, |json| {
         let classes = json["packages"][0]["classes"].as_array_mut();
         let classes = classes.expect("the classes");
@@ -166,13 +169,17 @@ fn other_data() {
     assert_eq!(data.selected, data.choices[0].value);
     let visits = data.choices[1].value.clone();
     send(&mut state, VIEW, ViewConfigIntent::Data(visits));
-    assert_eq!(settings(&state, VIEW).lost.len(), 1);
+    let lost = "séries et lacunes de la courbe, seuils de la courbe";
+    let lost = format!("Appliquer supprimera de cette vue : {lost}");
+    assert_eq!(settings(&state, VIEW).lost, [lost]);
     apply(&mut state, VIEW);
     let expected = json!({ "_type_": "Chart", "from": "Station", "data": "/visites",
         "series": [ { "class": "Visite", "x": "jour", "y": "duree" } ], "receive": ["c"] });
     let mut chart = widget(&state, VIEW);
-    if chart["gaps"] == json!([]) {
-        chart.as_object_mut().expect("a widget").remove("gaps");
+    for list in ["gaps", "thresholds"] {
+        if chart[list] == json!([]) {
+            chart.as_object_mut().expect("a widget").remove(list);
+        }
     }
     assert_eq!(chart, expected);
 }
@@ -423,4 +430,116 @@ fn paths_chosen() {
     assert_eq!(rows(editor), ["Capteur", "  mesures"]);
     choose_row(editor, &["mesures"]);
     assert_eq!(text(editor, At::Shown, "Données"), "/mesures");
+}
+
+// --- The thresholds and the colours of the points ---
+
+/// The chart with a threshold at the maximum of each thermometer.
+fn with_maximum(app: &mut Json) {
+    widget_of(app, VIEW)["thresholds"] =
+        json!([ { "_type_": "AttributeThreshold", "of": "Thermometre", "path": "maximum" } ]);
+}
+
+/// The chart whose readings of quality `DOUTEUSE` are red.
+fn with_style(app: &mut Json) {
+    app["styles"] = json!({ "items": [ { "name": "douteux", "color": "#c02020" } ] });
+    widget_of(app, VIEW)["series"][0]["style"] = json!({ "rules": [ { "style": "douteux",
+        "when": { "_type_": "Compare", "path": "qualite", "op": "EQ", "value": "DOUTEUSE" } } ] });
+}
+
+/// A thermometer of maximum 6, with two readings, the second one doubtful; it is selected.
+fn thermometer(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
+    let mut doubtful = reading("09:00", 5.0);
+    doubtful["qualite"] = json!("DOUTEUSE");
+    let mut sensor = sensor("T1", "degC", &[reading("08:00", 1.0), doubtful]);
+    (sensor["_type_"], sensor["maximum"]) = (json!("Thermometre"), json!(6.0));
+    let (dir, mut state) = network_of(&[sensor], edit);
+    select(&mut state, "T1");
+    (dir, state)
+}
+
+/// The texts of the thresholds drawn.
+fn thresholds(state: &AppState) -> Vec<String> {
+    let lines = plot(state).thresholds;
+    lines.into_iter().map(|line| line.text).collect()
+}
+
+/// Scenario "Seuil fixe ajouté".
+#[test]
+fn fixed_threshold_added() {
+    let (_dir, mut state) = thermometer(|_| ());
+    let editor = design(&mut state);
+    select_chart(editor);
+    show_tab(editor, FORM, "Seuils");
+    add_row(editor, "thresholds", 0, "FixedThreshold");
+    let at = At::Row("thresholds", "FixedThreshold", 0);
+    create_text(editor, at, "Texte", "limite");
+    type_at(editor, at, "Valeur", "5");
+    open(editor, at, "Unité");
+    toggle(editor, &["temperature"]);
+    choose_row(editor, &["temperature", "degC"]);
+    applied(&mut state);
+    let expected = json!([ { "_type_": "FixedThreshold", "label": "limite", "value": 5.0,
+        "unit": "degC" } ]);
+    assert_eq!(widget(&state, VIEW)["thresholds"], expected);
+    assert_eq!(thresholds(&state), ["Essai 5 °C"]);
+}
+
+/// Scenario "Attribut d'un seuil choisi".
+#[test]
+fn attribute_of_a_threshold_chosen() {
+    let (_dir, mut state) = thermometer(|_| ());
+    let editor = design(&mut state);
+    select_chart(editor);
+    show_tab(editor, FORM, "Seuils");
+    add_row(editor, "thresholds", 0, "AttributeThreshold");
+    let at = At::Row("thresholds", "AttributeThreshold", 0);
+    link(editor, at, "Conteneur", "Classe : Thermometre <- Capteur");
+    open(editor, at, "Attribut");
+    for attribute in ["maximum", "limite"] {
+        let row = row_at(editor, &[attribute]);
+        let dialog = editor.chooser().expect("a dialog");
+        assert!(dialog.selectable(row), "{attribute}");
+    }
+    choose_row(editor, &["maximum"]);
+    applied(&mut state);
+    assert_eq!(plot(&state).thresholds[0].value, 6.0);
+}
+
+/// Scenarios "Attribut renommé" of a threshold and "Attribut d'une condition renommé".
+#[test]
+fn attributes_of_thresholds_and_colors_renamed() {
+    let (_dir, mut state) = thermometer(|app| {
+        with_maximum(app);
+        with_style(app);
+    });
+    assert_eq!(plot(&state).colored.len(), 1);
+    let editor = design(&mut state);
+    unfold(editor, "Classe : Thermometre <- Capteur");
+    rename(editor, "Attribut maximum : Float", "Feature", "plafond");
+    assert_eq!(texts(editor, "AttributeThreshold", "path"), ["plafond"]);
+    unfold(editor, "Classe : Releve <- Mesure");
+    rename(editor, "Attribut qualite : String", "Feature", "fiabilite");
+    assert_eq!(texts(editor, "Compare", "path"), ["fiabilite"]);
+    no_problem(editor);
+}
+
+/// Scenario "Chemin d'une condition choisi".
+#[test]
+fn path_of_a_color_chosen() {
+    let (_dir, mut state) = thermometer(with_style);
+    let editor = design(&mut state);
+    select_chart(editor);
+    // The conditions are shown with their rule, itself with the series.
+    for (list, class) in [("series", "Series"), ("rules", "StyleRule")] {
+        let (cell, line) = row(editor, (list, class, 0));
+        let intent = holder(editor, list).select_intent(&cell, &line);
+        editor.dispatch(intent);
+        editor.prepare();
+    }
+    let condition = At::Row("when", "Compare", 0);
+    assert_eq!(text(editor, condition, "Chemin"), "qualite");
+    open(editor, condition, "Chemin");
+    let quality = row_at(editor, &["qualite"]);
+    assert!(editor.chooser().expect("a dialog").selectable(quality));
 }

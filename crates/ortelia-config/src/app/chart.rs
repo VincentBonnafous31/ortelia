@@ -2,9 +2,11 @@
 
 use serde::Deserialize;
 
+use crate::style::StyleSectionDef;
+
 /// A chart of the objects of a list over time: a line through the values of a class, interrupted
 /// where a value is missing.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ChartWidget {
@@ -21,6 +23,11 @@ pub struct ChartWidget {
     /// The objects of the list that tell that there is no value for a while: the line stops there.
     #[serde(default)]
     pub gaps: Vec<GapDef>,
+    /// The levels to compare the values to: a line across the chart for each one. The axis of the
+    /// values extends as far as a threshold only if the series keeps half of the height; a farther
+    /// one is not drawn.
+    #[serde(default)]
+    pub thresholds: Vec<ThresholdDef>,
     /// The channel on which the chart sends its selection, at each change.
     #[serde(default)]
     pub send: Option<String>,
@@ -46,6 +53,11 @@ pub struct SeriesDef {
     /// The name of the attribute of the value, an `Int` or a `Float`. The line stops at an object
     /// that has none.
     pub y: String,
+    /// The colour of a point, by conditions on its object: that of the text of the style, else that
+    /// of its background. A point that has one is always drawn. Without it, or for a style without
+    /// colour, the point is that of the line.
+    #[serde(default)]
+    pub style: Option<StyleSectionDef>,
 }
 
 /// The objects that tell a gap in a chart: the line stops at each of them.
@@ -61,4 +73,58 @@ pub struct GapDef {
     /// as far as there.
     #[serde(default)]
     pub end: Option<String>,
+}
+
+/// A level drawn across a chart, by `_type_`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(tag = "_type_", deny_unknown_fields)]
+pub enum ThresholdDef {
+    /// The same value for every chart of its quantity.
+    FixedThreshold(FixedThresholdDef),
+    /// A value of an object that contains the measurements: that of the sensor, for example.
+    AttributeThreshold(AttributeThresholdDef),
+}
+
+impl ThresholdDef {
+    /// The name of the style of its line.
+    pub fn style(&self) -> Option<&str> {
+        match self {
+            ThresholdDef::FixedThreshold(fixed) => fixed.style.as_deref(),
+            ThresholdDef::AttributeThreshold(read) => read.style.as_deref(),
+        }
+    }
+}
+
+/// A level written in the configuration.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct FixedThresholdDef {
+    /// The key of the text written at the end of the line, before the value.
+    pub label: String,
+    pub value: f64,
+    /// The name of the unit of the value: the line is only drawn among values of its quantity. By
+    /// default, that of the values in the model; required if theirs is read in the data.
+    #[serde(default)]
+    pub unit: Option<String>,
+    /// The name of a style, whose colour is that of the line.
+    #[serde(default)]
+    pub style: Option<String>,
+}
+
+/// A level read in the data. The text at the end of the line is the label of the attribute.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct AttributeThresholdDef {
+    /// The name of the class of the object that has the value, abstract or not: the nearest one that
+    /// contains the measurements. No line if there is none.
+    pub of: String,
+    /// The name of the attribute of the value, an `Int` or a `Float`. No line for an object that
+    /// has none. Without unit, the value is in that of the measurements.
+    pub path: String,
+    /// The name of a style, whose colour is that of the line.
+    #[serde(default)]
+    pub style: Option<String>,
 }

@@ -20,13 +20,17 @@ const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "r", "
     { "name": "Station", "attributes": [ { "name": "nom", "type": "String" } ],
       "references": [ { "name": "capteurs", "type": "Capteur", "upperBound": -1 } ] },
     { "name": "Capteur", "attributes": [
-        { "name": "nom", "type": "String" }, { "name": "unite", "type": "String" } ],
+        { "name": "nom", "type": "String" }, { "name": "unite", "type": "String" },
+        { "name": "limite", "type": "Float" } ],
       "references": [ { "name": "mesures", "type": "Mesure", "upperBound": -1 } ] },
+    { "name": "Thermometre", "superClass": "Capteur", "attributes": [
+        { "name": "maximum", "type": "Float", "unit": "degC" } ] },
     { "name": "Mesure", "abstract": true, "attributes": [
         { "name": "nom", "type": "String" }, { "name": "instant", "type": "DateTime" } ] },
     { "name": "Releve", "superClass": "Mesure", "attributes": [
         { "name": "valeur", "type": "Float", "unitFrom": { "of": "Capteur", "path": "unite" } },
         { "name": "jour", "type": "Date" },
+        { "name": "qualite", "type": "String" },
         { "name": "altitude", "type": "Int", "unit": "m" } ] },
     { "name": "Lacune", "superClass": "Mesure", "attributes": [
         { "name": "fin", "type": "DateTime" } ] } ] } ] }"#;
@@ -69,7 +73,7 @@ pub(crate) fn open_with(sensors: &[Json], edit: impl FnOnce(&mut Json)) -> (Temp
         json!({ "_type_": "ElementLabel", "element": element,
                 "texts": [ { "lang": "fr", "text": text } ] })
     };
-    let mut app = json!({ "formatVersion": "0.71", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.72", "id": "r", "name": "R",
         "styles": {}, "icons": {}, "actions": {}, "channels": [ { "id": "c" } ],
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             label("Releve.valeur", "Valeur"), label("Releve.altitude", "Altitude") ] },
@@ -601,6 +605,7 @@ fn measurement_under_the_pointer() {
     let measurement = |time: &str, value: f64, text: &str| {
         Some(Reading {
             at: Some([at(time), value]),
+            color: None,
             value: text.into(),
             time: format!("31/12/2026 {time}:00"),
         })
@@ -623,6 +628,7 @@ fn measurement_under_the_pointer() {
     );
     let gap = Reading {
         at: None,
+        color: None,
         value: "Aucune valeur".into(),
         time: "31/12/2026 09:30:00 – 31/12/2026 11:30:00".into(),
     };

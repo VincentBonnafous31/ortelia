@@ -107,6 +107,7 @@ pub enum ViewText<'a> {
     LostClass,
     LostBanner,
     LostSeries,
+    LostThresholds,
     LostObjects,
     LostActions {
         actions: &'a str,
@@ -179,6 +180,7 @@ impl ViewText<'_> {
             ViewText::LostClass => "view-config-lost-class",
             ViewText::LostBanner => "view-config-lost-banner",
             ViewText::LostSeries => "view-config-lost-series",
+            ViewText::LostThresholds => "view-config-lost-thresholds",
             ViewText::LostObjects => "view-config-lost-objects",
             ViewText::LostActions { .. } => "view-config-lost-actions",
         }
@@ -304,6 +306,7 @@ impl ViewText<'_> {
             ViewText::LostClass,
             ViewText::LostBanner,
             ViewText::LostSeries,
+            ViewText::LostThresholds,
             ViewText::LostObjects,
             ViewText::LostActions {
                 actions: "Ajouter une personne",

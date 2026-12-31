@@ -19,7 +19,7 @@ use crate::pattern::DatePattern;
 use crate::sets::SetId;
 use crate::shortcut::Shortcut;
 use crate::shown::{ColumnShown, Shown};
-use crate::style::CheckedStyleSection;
+use crate::style::{CheckedStyle, CheckedStyleSection};
 use crate::template::CheckedTemplate;
 
 /// A source checked against the model.
@@ -514,7 +514,7 @@ impl CheckedTitle {
 }
 
 /// A view, checked.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum CheckedView {
     Table(CheckedTableView),
     Empty {
@@ -561,7 +561,7 @@ pub struct CheckedTreeView {
 }
 
 /// A view that draws the objects of a list over time.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CheckedChartView {
     pub id: String,
     /// The class of the object received from which `data` starts; `None` for the root.
@@ -571,12 +571,13 @@ pub struct CheckedChartView {
     /// The lines: one for now.
     pub series: Vec<CheckedSeries>,
     pub gaps: Vec<CheckedGap>,
+    pub thresholds: Vec<CheckedThreshold>,
     /// The button "Follow selection", if it has one: `true` if it is active at first.
     pub follow_selection: Option<bool>,
 }
 
 /// A line of a chart.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CheckedSeries {
     /// The class of its objects, or a super class of theirs.
     pub class: ClassId,
@@ -584,6 +585,31 @@ pub struct CheckedSeries {
     pub x: AttrId,
     /// The number shown.
     pub y: AttrId,
+    /// What gives their colour to the points.
+    pub style: Option<CheckedStyleSection>,
+}
+
+/// A level drawn across a chart.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedThreshold {
+    pub level: ThresholdLevel,
+    pub style: Option<CheckedStyle>,
+}
+
+/// Where the value of a threshold comes from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ThresholdLevel {
+    /// Written in the configuration.
+    Fixed {
+        /// The key of its text.
+        label: String,
+        value: f64,
+        /// The name of its unit; `None`: that of the values in the model.
+        unit: Option<String>,
+    },
+    /// Read in the attribute `attr` of the nearest object of the class `of` that contains the
+    /// objects of the list.
+    Attribute { of: ClassId, attr: AttrId },
 }
 
 /// The objects that interrupt a chart.

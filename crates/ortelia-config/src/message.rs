@@ -145,6 +145,19 @@ impl ToUserMessage for ConfigError {
             ConfigError::ChartNumber { view, attribute } => m("config-chart-number")
                 .text("view", view)
                 .text("attribute", attribute),
+            ConfigError::ThresholdClass { view, class, list } => m("config-threshold-class")
+                .text("view", view)
+                .text("class", class)
+                .text("list", list),
+            ConfigError::ThresholdWithoutUnit { view } => {
+                m("config-threshold-without-unit").text("view", view)
+            }
+            ConfigError::UnknownThresholdUnit { view, unit } => m("config-unknown-threshold-unit")
+                .text("view", view)
+                .text("unit", unit),
+            ConfigError::OtherThresholdUnit { view, unit } => m("config-other-threshold-unit")
+                .text("view", view)
+                .text("unit", unit),
             ConfigError::DuplicateChannel { channel } => {
                 m("config-duplicate-channel").text("channel", channel)
             }
@@ -508,6 +521,21 @@ impl ToUserMessage for ConfigError {
                 .text("style", style),
             ConfigError::EmptyStyleSection { class, location } => m("config-empty-style-section")
                 .text("class", class)
+                .text("location", location),
+            ConfigError::UnknownViewStyle {
+                view,
+                location,
+                style,
+            } => m("config-unknown-view-style")
+                .text("view", view)
+                .text("location", location)
+                .text("style", style),
+            ConfigError::ViewCondition { view, error } => m("config-view-condition")
+                .text("view", view)
+                .text("location", &error.location)
+                .message("detail", error.kind.user_message()),
+            ConfigError::EmptyViewStyle { view, location } => m("config-empty-view-style")
+                .text("view", view)
                 .text("location", location),
             ConfigError::EmptyIconSection { class } => {
                 m("config-empty-icon-section").text("class", class)
@@ -1082,6 +1110,20 @@ pub fn samples() -> Vec<UserMessage> {
             view: s("courbe"),
             attribute: s("qualite"),
         },
+        ConfigError::ThresholdClass {
+            view: s("courbe"),
+            class: s("ZoneAlerte"),
+            list: s("Mesure"),
+        },
+        ConfigError::ThresholdWithoutUnit { view: s("courbe") },
+        ConfigError::UnknownThresholdUnit {
+            view: s("courbe"),
+            unit: s("celsius"),
+        },
+        ConfigError::OtherThresholdUnit {
+            view: s("courbe"),
+            unit: s("m/s"),
+        },
         ConfigError::ExpandLevels {
             view: s("arbre"),
             value: 11,
@@ -1442,6 +1484,26 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::EmptyStyleSection {
             class: s("Personne"),
             location: s("style"),
+        },
+        ConfigError::UnknownViewStyle {
+            view: s("courbe"),
+            location: s("thresholds[0].style"),
+            style: s("gele"),
+        },
+        ConfigError::ViewCondition {
+            view: s("courbe"),
+            error: Box::new(ortelia_model::condition::ConditionError {
+                location: s("series[0].style.rules[0].when"),
+                kind: ortelia_model::condition::ConditionErrorKind::UnknownSegment {
+                    path: s("fiabilite"),
+                    segment: s("fiabilite"),
+                    class: s("Releve"),
+                },
+            }),
+        },
+        ConfigError::EmptyViewStyle {
+            view: s("courbe"),
+            location: s("series[0].style"),
         },
         ConfigError::IconImage {
             class: class.clone(),

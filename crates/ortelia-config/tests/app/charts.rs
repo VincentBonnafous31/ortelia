@@ -15,7 +15,7 @@ fn chart_errors(widget: &str) -> Vec<(String, String)> {
 
 fn chart_app(widget: &str) -> AppFile {
     let text = format!(
-        r#"{{ "formatVersion": "0.71", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}},
+        r#"{{ "formatVersion": "0.72", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}},
              "styles": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "channels": [ {{ "id": "c" }} ], "model": {{ "file": "m.model.json", "root": "Reseau" }},
              "window": {{ "content": {{ "_type_": "View", "id": "courbe", "widget": {widget} }} }} }}"#
@@ -64,6 +64,7 @@ fn chart_of_the_measurements() {
             class: class("Releve"),
             x: attribute("Mesure", "instant"),
             y: attribute("Releve", "valeur"),
+            style: None,
         }]
     );
     assert_eq!(
@@ -192,4 +193,224 @@ fn names_of_a_chart() {
     // Both attributes of a series are checked at once.
     let both = SERIES.replace("instant", "a").replace("valeur", "b");
     assert_eq!(chart_errors(&chart(&both, GAP)).len(), 2);
+}
+
+/// The chart of the measurements, with these thresholds, and `style` in its series.
+fn with_thresholds(thresholds: &str, style: &str) -> String {
+    let series = SERIES.replace(" }", &format!("{style} }}"));
+    chart(&series, "").replace(r#""gaps": []"#, &format!(r#""thresholds": [{thresholds}]"#))
+}
+
+/// The model of the network, whose measurements have the unit `unit`: `""`, a key of the model.
+fn measured_in(unit: &str) -> Arc<Model> {
+    let text = test_file("reseau-meteo/reseau.model.json");
+    let value = r#""name": "valeur", "type": "Float""#;
+    assert!(text.contains(value), "the values of the measurements");
+    let text = text.replace(value, &format!("{value}{unit}"));
+    // The unit that a sensor gives to its measurements.
+    let rate = r#"{ "name": "frequence_s", "type": "Int", "unit": "s" }"#;
+    compile(&text.replace(
+        rate,
+        &format!(r#"{rate}, {{ "name": "unite", "type": "String" }}"#),
+    ))
+}
+
+const UNIT_OF_SENSOR: &str = r#", "unitFrom": { "of": "Capteur", "path": "unite" }"#;
+const CELSIUS: &str = r#", "unit": "degC""#;
+
+/// An application whose chart is `widget`, with the text and the style that the thresholds cite.
+fn styled_app(widget: &str) -> AppFile {
+    let mut app = chart_app(widget);
+    let text = r##"{ "items": [ { "name": "gel", "color": "#2f7fd6" } ] }"##;
+    app.styles = serde_json::from_str(text).expect("the styles");
+    let text = r#"[ { "_type_": "TextLabel", "key": "seuil-gel",
+                      "texts": [ { "lang": "fr", "text": "Gel" } ] } ]"#;
+    app.labels.items = serde_json::from_str(text).expect("the texts");
+    app
+}
+
+/// Asserts that the check of `widget` against `model` gives one error, at `at` of the widget, whose
+/// message cites the view and `cited`.
+fn refused(widget: &str, model: &Model, at: &str, cited: &str) {
+    let errors = (styled_app(widget).check_located(model)).expect_err("an error");
+    let [error] = &errors[..] else {
+        panic!("one error expected: {errors:?}");
+    };
+    let message = error.what.to_string();
+    let place = format!("window.content.widget.{at}");
+    assert_eq!(error.at.to_string(), place, "{message}");
+    assert!(message.contains(cited), "{message}");
+    assert!(message.contains("courbe"), "{message}");
+}
+
+const FROST: &str = r#"{ "_type_": "FixedThreshold", "label": "seuil-gel", "value": 0,
+                         "unit": "degC", "style": "gel" }"#;
+const MAXIMUM: &str =
+    r#"{ "_type_": "AttributeThreshold", "of": "Thermometre", "path": "plage_max" }"#;
+
+/// Scenarios "Deux sortes de seuils", "Sous-classe de l'objet reçu" and "Style d'un seuil seul".
+#[test]
+fn thresholds_of_a_chart() {
+    let model = measured_in(UNIT_OF_SENSOR);
+    let app = styled_app(&with_thresholds(&format!("{FROST}, {MAXIMUM}"), ""));
+    let checked = app.check(&model).expect("check");
+    // Neither the text nor the style is reported as unused.
+    let unused =
+        |warning: &ConfigWarning| !matches!(warning, ConfigWarning::ChannelWithoutSender { .. });
+    assert!(
+        !warnings(&checked).iter().any(unused),
+        "{:?}",
+        checked.warnings
+    );
+    let [CheckedView::Chart(view)] = &checked.window.views()[..] else {
+        panic!("a chart");
+    };
+    let sensor = model.class_id("Thermometre").expect("Thermometre");
+    let maximum = model.class(sensor).attribute("plage_max");
+    let [frost, own] = &view.thresholds[..] else {
+        panic!("two thresholds: {:?}", view.thresholds);
+    };
+    assert_eq!(
+        frost.level,
+        ThresholdLevel::Fixed {
+            label: "seuil-gel".into(),
+            value: 0.0,
+            unit: Some("degC".into()),
+        }
+    );
+    let color = frost.style.expect("the style of the frost").color;
+    assert_eq!(color, Some(Color([0x2f, 0x7f, 0xd6])));
+    assert_eq!(
+        own.level,
+        ThresholdLevel::Attribute {
+            of: sensor,
+            attr: maximum.expect("plage_max"),
+        }
+    );
+    assert_eq!(own.style, None);
+}
+
+/// Scenario "Sorte inconnue", and the keys that a threshold must have.
+#[test]
+fn keys_of_a_threshold() {
+    let error = |threshold: &str| {
+        let widget = with_thresholds(threshold, "");
+        content_parse_error(&format!(
+            r#"{{ "_type_": "View", "id": "courbe", "widget": {widget} }}"#
+        ))
+    };
+    let unknown = error(&MAXIMUM.replace("AttributeThreshold", "Threshold"));
+    assert!(unknown.contains("`Threshold`"), "{unknown}");
+    let without_label = error(&FROST.replace(r#""label": "seuil-gel", "#, ""));
+    assert!(without_label.contains("`label`"), "{without_label}");
+    let mixed = error(&MAXIMUM.replace(r#""path""#, r#""value": 0, "path""#));
+    assert!(mixed.contains("`value`"), "{mixed}");
+}
+
+/// Scenarios "Classe qui ne contient pas les mesures" and "Attribut qui n'est pas un nombre", and
+/// unknown names.
+#[test]
+fn attribute_of_a_threshold() {
+    let model = measured_in(UNIT_OF_SENSOR);
+    let widget = |from: &str, to: &str| with_thresholds(&MAXIMUM.replace(from, to), "");
+    let refused = |from: &str, to: &str, at: &str| refused(&widget(from, to), &model, at, to);
+    refused("Thermometre", "ZoneAlerte", "thresholds[0].of");
+    refused("Thermometre", "Thermo", "thresholds[0].of");
+    refused("plage_max", "unite", "thresholds[0].path");
+    refused("plage_max", "maximum", "thresholds[0].path");
+    // A container of the sensor, and an attribute of a super class.
+    let station = widget("Thermometre", "Station").replace("plage_max", "altitude");
+    assert!(styled_app(&station).check(&model).is_ok());
+    let inherited = widget("plage_max", "frequence_s");
+    assert!(styled_app(&inherited).check(&model).is_ok());
+}
+
+/// Scenarios "Unité absente", "Unité inconnue", "Autre grandeur que le modèle" and "Unité du modèle
+/// par défaut".
+#[test]
+fn unit_of_a_threshold() {
+    let frost = |unit: &str| with_thresholds(&FROST.replace(r#""unit": "degC","#, unit), "");
+    let (read, celsius, none) = (
+        measured_in(UNIT_OF_SENSOR),
+        measured_in(CELSIUS),
+        measured_in(""),
+    );
+    let at = "thresholds[0].unit";
+    refused(&frost(""), &read, at, "unit");
+    for model in [&read, &celsius, &none] {
+        refused(&frost(r#""unit": "celsius","#), model, at, "`celsius`");
+    }
+    let speed = frost(r#""unit": "m/s","#);
+    refused(&speed, &celsius, at, "`m/s`");
+    // Read in the data: known when it is drawn.
+    assert!(styled_app(&speed).check(&read).is_ok());
+
+    for unit in ["", r#""unit": "K","#] {
+        assert!(styled_app(&frost(unit)).check(&celsius).is_ok(), "{unit}");
+    }
+    // Numbers without unit.
+    assert!(styled_app(&frost("")).check(&none).is_ok());
+    refused(&frost(r#""unit": "degC","#), &none, at, "`degC`");
+
+    // The unit of an attribute.
+    let own = |path: &str| with_thresholds(&MAXIMUM.replace("plage_max", path), "");
+    let at = "thresholds[0].path";
+    assert!(styled_app(&own("plage_max")).check(&celsius).is_ok());
+    refused(&own("frequence_s"), &celsius, at, "`s`");
+    refused(&own("plage_max"), &none, at, "`degC`");
+}
+
+/// A coordinate and another angle compare: a unit is looked up by its name to be drawn.
+#[test]
+fn threshold_of_coordinates() {
+    let text = test_file("reseau-meteo/reseau.model.json");
+    let replaced = |text: &str, from: &str, to: &str| {
+        assert!(text.contains(from), "{from}");
+        text.replace(from, to)
+    };
+    let types = r#""dataTypes": ["#;
+    let latitude = r#"{ "name": "Latitude", "unit": "deg", "coordinate": "latitude",
+        "baseType": "Float" },"#;
+    let text = replaced(&text, types, &format!("{types}{latitude}"));
+    let model = compile(&replaced(
+        &text,
+        r#""name": "valeur", "type": "Float""#,
+        r#""name": "valeur", "type": "Latitude""#,
+    ));
+    let read = |path: &str| with_thresholds(&MAXIMUM.replace("plage_max", path), "");
+    let station = read("latitude").replace("Thermometre", "Station");
+    assert!(styled_app(&station).check(&model).is_ok());
+    refused(&read("plage_max"), &model, "thresholds[0].path", "`degC`");
+}
+
+/// Scenarios "Style d'un seuil inconnu", "Règle sur la qualité", "Style inconnu", "Condition sur un
+/// attribut inconnu" and "Section vide".
+#[test]
+fn styles_of_a_chart() {
+    let model = measured_in(UNIT_OF_SENSOR);
+    refused(
+        &with_thresholds(&FROST.replace(r#""gel""#, r#""gele""#), ""),
+        &model,
+        "thresholds[0].style",
+        "`gele`",
+    );
+
+    let rule = r#", "style": { "rules": [ { "style": "gel", "when":
+        { "_type_": "Compare", "path": "qualite", "op": "EQ", "value": "DOUTEUSE" } } ] }"#;
+    let checked = (styled_app(&with_thresholds("", rule)).check(&model)).expect("check");
+    let [CheckedView::Chart(view)] = &checked.window.views()[..] else {
+        panic!("a chart");
+    };
+    let style = view.series[0].style.as_ref().expect("the style");
+    assert_eq!((style.default_style, style.rules.len()), (None, 1));
+
+    let empty = with_thresholds("", r#", "style": {}"#);
+    refused(&empty, &model, "series[0].style", "series[0].style");
+    let refused = |from: &str, to: &str, at: &str| {
+        let widget = with_thresholds("", &rule.replace(from, to));
+        let cited = to.trim_matches('"');
+        refused(&widget, &model, &format!("series[0].style.{at}"), cited);
+    };
+    refused(r#""gel""#, r#""douteux""#, "rules[0].style");
+    refused("qualite", "fiabilite", "rules[0].when.path");
 }

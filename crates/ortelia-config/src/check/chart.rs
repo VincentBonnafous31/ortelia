@@ -1,13 +1,20 @@
-//! The check of a chart: its list, the class and the attributes of its series and of its gaps.
+//! The check of a chart: its list, the class and the attributes of its series and of its gaps, the
+//! value and the unit of its thresholds, and the styles of its points and of its lines.
 
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model};
+use ortelia_model::metamodel::{AttrId, AttrType, Attribute, ClassId, Model};
 
-use super::checked::{CheckedChartView, CheckedGap, CheckedSeries, CheckedView};
-use super::paths::Crossing;
-use super::window::{check_list_data, check_receives, check_start, find_widget_class};
-use crate::app::{ChartWidget, GapDef, SeriesDef};
+use super::checked::{
+    CheckedChartView, CheckedGap, CheckedSeries, CheckedThreshold, CheckedView, ThresholdLevel,
+};
+use super::paths::{Crossing, can_contain};
+use super::window::{WindowScope, check_list_data, check_receives, check_start, find_widget_class};
+use crate::app::{
+    AttributeThresholdDef, ChartWidget, FixedThresholdDef, GapDef, SeriesDef, ThresholdDef,
+};
 use crate::error::ConfigError;
 use crate::location::Errors;
+use crate::style::StyleHolder;
+use crate::units::UnitCatalog;
 
 /// Checks a chart. `None` if an error was found, or if its data cannot be followed for lack of a
 /// root (an error already reported).
@@ -16,6 +23,7 @@ pub(super) fn check_chart(
     chart: &ChartWidget,
     model: &Model,
     root: Option<ClassId>,
+    window: &mut WindowScope<'_>,
     errors: &mut Errors<'_>,
 ) -> Option<CheckedView> {
     let error_count = errors.len();
@@ -40,10 +48,18 @@ pub(super) fn check_chart(
         model,
     };
     let series: Vec<CheckedSeries> = (chart.series.iter().enumerate())
-        .filter_map(|(i, series)| scope.series(series, &mut errors.at(&format!("series[{i}]"))))
+        .filter_map(|(i, series)| scope.series(&format!("series[{i}]"), series, window, errors))
         .collect();
     let gaps: Vec<CheckedGap> = (chart.gaps.iter().enumerate())
         .filter_map(|(i, gap)| scope.gap(gap, &mut errors.at(&format!("gaps[{i}]"))))
+        .collect();
+    // Unknown after an error in the series.
+    let values = series.first().map(|series| model.attribute(series.y));
+    let thresholds: Vec<CheckedThreshold> = (chart.thresholds.iter().enumerate())
+        .filter_map(|(i, threshold)| {
+            let place = format!("thresholds[{i}]");
+            scope.threshold(&place, threshold, values, window, errors)
+        })
         .collect();
     (errors.len() == error_count).then_some(CheckedView::Chart(CheckedChartView {
         id: view,
@@ -51,6 +67,7 @@ pub(super) fn check_chart(
         data,
         series,
         gaps,
+        thresholds,
         follow_selection: chart.follow_selection,
     }))
 }
@@ -64,21 +81,128 @@ struct ChartScope<'a> {
 }
 
 impl ChartScope<'_> {
-    fn series(&self, series: &SeriesDef, errors: &mut Errors<'_>) -> Option<CheckedSeries> {
+    /// Checks the series at `place` in the widget, where `errors` is.
+    fn series(
+        &self,
+        place: &str,
+        series: &SeriesDef,
+        window: &mut WindowScope<'_>,
+        errors: &mut Errors<'_>,
+    ) -> Option<CheckedSeries> {
+        let widget = errors;
+        let errors = &mut widget.at(place);
         let class = self.class(&series.class, errors)?;
         // Both are checked, even if the first is wrong.
         let x = self.time(class, "x", &series.x, errors);
-        let not_a_number = ConfigError::ChartNumber {
-            view: self.view.to_owned(),
-            attribute: series.y.clone(),
-        };
-        let suits = (AttrType::is_number as fn(AttrType) -> bool, not_a_number);
-        let y = self.attribute(class, "y", &series.y, errors, suits);
+        let y = self.number(class, "y", &series.y, errors);
+        let holder = StyleHolder::View(self.view);
+        // An error of the style is reported: the check of the chart fails, whatever is given here.
+        let style = series.style.as_ref().and_then(|style| {
+            let place = format!("{place}.style");
+            (window.styles).check_section(holder, self.model, class, style, &place, widget)
+        });
         Some(CheckedSeries {
             class,
             x: x?,
             y: y?,
+            style,
         })
+    }
+
+    /// Checks the threshold at `place` in the widget, where `errors` is, among the values of the
+    /// attribute `values`.
+    fn threshold(
+        &self,
+        place: &str,
+        threshold: &ThresholdDef,
+        values: Option<&Attribute>,
+        window: &mut WindowScope<'_>,
+        errors: &mut Errors<'_>,
+    ) -> Option<CheckedThreshold> {
+        let errors = &mut errors.at(place);
+        let level = match threshold {
+            ThresholdDef::FixedThreshold(fixed) => {
+                self.fixed_level(fixed, values, window.units, errors)
+            }
+            ThresholdDef::AttributeThreshold(read) => {
+                self.read_level(read, values, window.units, errors)
+            }
+        };
+        let style = threshold.style().and_then(|style| {
+            let holder = StyleHolder::View(self.view);
+            (window.styles).cite(holder, place, "style", style, errors)
+        });
+        Some(CheckedThreshold {
+            level: level?,
+            style,
+        })
+    }
+
+    /// The level of a fixed threshold, whose unit is of the quantity of `values` as far as the model
+    /// tells it.
+    fn fixed_level(
+        &self,
+        fixed: &FixedThresholdDef,
+        values: Option<&Attribute>,
+        units: &UnitCatalog,
+        errors: &mut Errors<'_>,
+    ) -> Option<ThresholdLevel> {
+        if let Some(values) = values {
+            let is_read = values.unit_from().is_some();
+            let view = self.view.to_owned();
+            let error = match &fixed.unit {
+                None => is_read.then_some(ConfigError::ThresholdWithoutUnit { view }),
+                Some(name) => {
+                    let unit = name.clone();
+                    let is_known = units.find(name).is_some();
+                    let fits = is_of_quantity(values, name, units) && (is_known || !is_read);
+                    (!fits).then_some(match is_known {
+                        true => ConfigError::OtherThresholdUnit { view, unit },
+                        false => ConfigError::UnknownThresholdUnit { view, unit },
+                    })
+                }
+            };
+            if let Some(error) = error {
+                errors.push("unit", error);
+                return None;
+            }
+        }
+        Some(ThresholdLevel::Fixed {
+            label: fixed.label.clone(),
+            value: fixed.value,
+            unit: fixed.unit.clone(),
+        })
+    }
+
+    /// The level of a threshold read in an object that contains the list.
+    fn read_level(
+        &self,
+        read: &AttributeThresholdDef,
+        values: Option<&Attribute>,
+        units: &UnitCatalog,
+        errors: &mut Errors<'_>,
+    ) -> Option<ThresholdLevel> {
+        let of = find_widget_class(self.view, &read.of, "of", self.model, errors)?;
+        if !can_contain(self.model, of, self.list) {
+            errors.push(
+                "of",
+                ConfigError::ThresholdClass {
+                    view: self.view.to_owned(),
+                    class: read.of.clone(),
+                    list: self.model.class(self.list).name().to_owned(),
+                },
+            );
+            return None;
+        }
+        let attr = self.number(of, "path", &read.path, errors)?;
+        if let (Some(unit), Some(values)) = (self.model.attribute(attr).unit(), values)
+            && !is_of_quantity(values, unit, units)
+        {
+            let (view, unit) = (self.view.to_owned(), unit.to_owned());
+            errors.push("path", ConfigError::OtherThresholdUnit { view, unit });
+            return None;
+        }
+        Some(ThresholdLevel::Attribute { of, attr })
     }
 
     fn gap(&self, gap: &GapDef, errors: &mut Errors<'_>) -> Option<CheckedGap> {
@@ -127,6 +251,27 @@ impl ChartScope<'_> {
         self.attribute(class, key, name, errors, (AttrType::is_time, not_a_time))
     }
 
+    /// The attribute `name` of `class`, a number.
+    fn number(
+        &self,
+        class: ClassId,
+        key: &str,
+        name: &str,
+        errors: &mut Errors<'_>,
+    ) -> Option<AttrId> {
+        let not_a_number = ConfigError::ChartNumber {
+            view: self.view.to_owned(),
+            attribute: name.to_owned(),
+        };
+        self.attribute(
+            class,
+            key,
+            name,
+            errors,
+            (AttrType::is_number, not_a_number),
+        )
+    }
+
     /// The attribute `name` of `class`, if `suits` accepts its type; else `refusal`.
     fn attribute(
         &self,
@@ -153,5 +298,14 @@ impl ChartScope<'_> {
             return None;
         }
         Some(attr)
+    }
+}
+
+/// `true` if the unit `name` is of the quantity of `values`, as far as the model tells it. By its
+/// name alone, as it is looked up to be drawn: a degree is that of an angle and of a latitude.
+fn is_of_quantity(values: &Attribute, name: &str, units: &UnitCatalog) -> bool {
+    match units.of_attribute(values) {
+        Some(own) => units.unit_of(own.quantity, name).is_some(),
+        None => values.unit_from().is_some() || values.unit() == Some(name),
     }
 }

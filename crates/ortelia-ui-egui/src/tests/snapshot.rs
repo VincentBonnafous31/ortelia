@@ -152,6 +152,30 @@ fn chart_light() {
     );
 }
 
+/// A day with two thresholds, one of which has a style, and the readings of a rule in their colour.
+fn thresholds_snapshot(theme: egui::Theme, name: &str) {
+    let thresholds = [("Minimum", 5.0), ("Maximum", 19.0)];
+    chart_snapshot(theme, crate::chart::tests::day_with(20, &thresholds), name);
+}
+
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn chart_thresholds() {
+    thresholds_snapshot(egui::Theme::Dark, "chart_thresholds");
+}
+
+#[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "snapshots are compared on Linux only, with lavapipe"
+)]
+fn chart_thresholds_light() {
+    thresholds_snapshot(egui::Theme::Light, "chart_thresholds_light");
+}
+
 /// Measurements selected, one of them without value, and a gap; the button "Suivre la sélection".
 #[test]
 #[cfg_attr(
