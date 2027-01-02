@@ -1102,7 +1102,7 @@ fn problems_of_new_objects() {
 fn constraint_through_a_link_of_a_new_object() {
     use crate::metamodel::{Model, ModelFile};
     use crate::validation::validate_new;
-    let model = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "people", "type": "Person", "upperBound": -1 } ] },
         { "name": "Person",
           "attributes": [

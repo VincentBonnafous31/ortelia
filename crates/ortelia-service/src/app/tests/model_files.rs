@@ -76,7 +76,7 @@ fn directory_model_as_data() {
     let store = context.document().store();
     let root = child(store, context.document().root(), "model");
     assert_eq!(class_name(store, root), "Model");
-    assert_eq!(text(store, root, "formatVersion"), "0.13");
+    assert_eq!(text(store, root, "formatVersion"), "0.14");
     let package = child(store, root, "packages");
     assert_eq!(text(store, package, "name"), "annuaire");
     let classes = children(store, package, "classes");

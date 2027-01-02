@@ -7,7 +7,9 @@
 //! format left to know.
 
 use ortelia_model::condition::{CheckedCondition, ConditionDef};
-use ortelia_model::metamodel::{AttrId, AttrType, BuiltinModel, ClassId, Model, RefId, Reference};
+use ortelia_model::metamodel::{
+    AttrId, AttrType, Attribute, BuiltinModel, ClassId, Model, RefId, Reference,
+};
 use serde::Deserialize;
 
 use crate::app::{MenuEntryDef, PresentationDef};
@@ -17,6 +19,7 @@ use crate::error::ConfigError;
 use crate::icon::check_condition_at;
 use crate::location::Errors;
 use crate::number::{NumberFieldDef, NumberLook, UnitPlace, check_look};
+use crate::object_list::{is_single_text, not_single};
 use crate::pattern::DatePattern;
 use crate::shown::{Shown, resolve_shown};
 use crate::units::UnitCatalog;
@@ -743,10 +746,13 @@ pub fn default_link_widget(reference: &Reference) -> CheckedWidget {
     }
 }
 
-/// The widget of the field that shows `shown` and declares none.
+/// The widget of the field that shows `shown` and declares none: for a list of values, a text, not
+/// editable.
 pub fn default_widget_of(model: &Model, shown: Shown) -> CheckedWidget {
     match shown {
-        Shown::Attribute(attr) => default_widget(model.attribute(attr).attr_type()),
+        Shown::Attribute(attr) => {
+            (model.attribute(attr).single_type()).map_or(CheckedWidget::TextField, default_widget)
+        }
         Shown::Link(reference) => default_link_widget(model.reference(reference)),
     }
 }
@@ -758,7 +764,15 @@ pub fn accepts_link(widget: &CheckedWidget, reference: &Reference) -> bool {
         || (*widget == CheckedWidget::ComboBox && !reference.is_many())
 }
 
-/// `true` if `widget` can show a value of type `attr_type`. The one rule of compatibility, for
+/// `true` if `widget` can show `attribute`: a list of values is a text, whatever their type.
+fn accepts_attribute(widget: &CheckedWidget, attribute: &Attribute) -> bool {
+    match attribute.single_type() {
+        Some(attr_type) => accepts(widget, attr_type),
+        None => *widget == CheckedWidget::TextField,
+    }
+}
+
+/// `true` if `widget` can show a single value of type `attr_type`. The one rule of compatibility, for
 /// the check and for its test against [`default_widget`].
 pub fn accepts(widget: &CheckedWidget, attr_type: AttrType) -> bool {
     match widget {
@@ -1323,7 +1337,7 @@ impl FormChecker<'_, '_> {
                 // identifiers.
                 let accepted = match shown {
                     Shown::Attribute(attr) => {
-                        accepts(&widget, self.model.attribute(attr).attr_type())
+                        accepts_attribute(&widget, self.model.attribute(attr))
                     }
                     Shown::Link(reference) => {
                         accepts_link(&widget, self.model.reference(reference))
@@ -1555,11 +1569,12 @@ impl FormChecker<'_, '_> {
         };
         let class = find_class(model, &fill.class, "class", errors, unknown);
         let attribute = class.and_then(|class| {
-            let attribute = (model.class(class).attribute(&fill.attribute))
-                .filter(|&a| model.attribute(a).attr_type() == AttrType::String);
+            let found = model.class(class).attribute(&fill.attribute);
+            let attribute = found.filter(|&attr| is_single_text(model, attr));
             if attribute.is_none() {
                 let attribute = format!("{}.{}", model.class(class).name(), fill.attribute);
-                errors.push("attribute", error(FillFault::Attribute { attribute }));
+                let error = error(FillFault::Attribute { attribute });
+                errors.push("attribute", not_single(model, found, error));
             }
             attribute
         });
@@ -1625,8 +1640,12 @@ impl FormChecker<'_, '_> {
     fn report_mismatch(&mut self, shown: Shown, def: &FieldWidget, path: &str, location: &str) {
         let attr_type = match shown {
             Shown::Attribute(attr) => {
-                let attr_type = self.model.attribute(attr).attr_type();
-                self.model.type_name(attr_type).to_owned()
+                let attribute = self.model.attribute(attr);
+                let name = self.model.type_name(attribute.attr_type());
+                match attribute.is_many() {
+                    true => format!("{name} [*]"),
+                    false => name.to_owned(),
+                }
             }
             Shown::Link(reference) => {
                 let target = self.model.reference(reference).target();

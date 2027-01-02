@@ -145,6 +145,9 @@ impl ToUserMessage for ConfigError {
             ConfigError::ChartNumber { view, attribute } => m("config-chart-number")
                 .text("view", view)
                 .text("attribute", attribute),
+            ConfigError::ChartList { view, attribute } => m("config-chart-list")
+                .text("view", view)
+                .text("attribute", attribute),
             ConfigError::ThresholdClass { view, class, list } => m("config-threshold-class")
                 .text("view", view)
                 .text("class", class)
@@ -602,6 +605,13 @@ impl ToUserMessage for ConfigError {
                 .text("class", class)
                 .text("path", path),
             ConfigError::FeatureRemovable { class, path } => m("config-feature-removable")
+                .text("class", class)
+                .text("path", path),
+            ConfigError::FeatureList { class, path, key } => m("config-feature-list")
+                .text("class", class)
+                .text("path", path)
+                .text("key", key),
+            ConfigError::SeveralValues { class, path } => m("config-several-values")
                 .text("class", class)
                 .text("path", path),
             ConfigError::DuplicateTreeChild { class, path } => m("config-duplicate-tree-child")
@@ -1127,6 +1137,10 @@ pub fn samples() -> Vec<UserMessage> {
             view: s("courbe"),
             attribute: s("qualite"),
         },
+        ConfigError::ChartList {
+            view: s("courbe"),
+            attribute: s("seuils"),
+        },
         ConfigError::ThresholdClass {
             view: s("courbe"),
             class: s("ZoneAlerte"),
@@ -1592,6 +1606,15 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::FeatureRemovable {
             class: s("Personne"),
             path: s("nom"),
+        },
+        ConfigError::FeatureList {
+            class: s("Station"),
+            path: s("tags"),
+            key: s("chooser"),
+        },
+        ConfigError::SeveralValues {
+            class: s("Station"),
+            path: s("tags"),
         },
         ConfigError::UnknownSortColumn {
             class: class.clone(),

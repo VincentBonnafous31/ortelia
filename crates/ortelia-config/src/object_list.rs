@@ -20,7 +20,7 @@ pub(crate) fn split_list(target: &[RefId]) -> (&[RefId], RefId) {
 /// or to one of its super classes.
 pub(crate) fn designates(model: &Model, feature: Feature, class: ClassId) -> bool {
     match feature {
-        Feature::Attribute(attr) => model.attribute(attr).attr_type() == AttrType::String,
+        Feature::Attribute(attr) => is_single_text(model, attr),
         Feature::Reference(reference) => {
             let reference = model.reference(reference);
             !reference.is_containment()
@@ -30,11 +30,31 @@ pub(crate) fn designates(model: &Model, feature: Feature, class: ClassId) -> boo
     }
 }
 
-/// `true` if `attr` can hold the path of a file: of type text, but not an identifier, which
+/// `true` if `attr` can hold the path of a file: a single text, but not an identifier, which
 /// refuses the point of a file name.
 pub(crate) fn holds_path(model: &Model, attr: AttrId) -> bool {
-    let attr = model.attribute(attr);
-    attr.attr_type() == AttrType::String && !attr.is_identifier()
+    is_single_text(model, attr) && !model.attribute(attr).is_identifier()
+}
+
+/// `true` if `attr` has a single value, of type text.
+pub(crate) fn is_single_text(model: &Model, attr: AttrId) -> bool {
+    model.attribute(attr).single_type() == Some(AttrType::String)
+}
+
+/// `true` if `attr` is a single boolean, which a check box shows: it has no text.
+pub(crate) fn is_check_box(model: &Model, attr: AttrId) -> bool {
+    model.attribute(attr).single_type() == Some(AttrType::Boolean)
+}
+
+/// The error of `attr` read as a single value, if it has several; else `other`.
+pub(crate) fn not_single(model: &Model, attr: Option<AttrId>, other: ConfigError) -> ConfigError {
+    match attr {
+        Some(attr) if model.attribute(attr).is_many() => ConfigError::SeveralValues {
+            class: model.class(attr.owner()).name().to_owned(),
+            path: model.attribute(attr).name().to_owned(),
+        },
+        _ => other,
+    }
 }
 
 /// A declaration that adds objects to a list, as `app.json` gives it.

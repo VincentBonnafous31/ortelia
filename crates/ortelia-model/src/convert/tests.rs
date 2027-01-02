@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::elements::ModelElements;
-use crate::test_support::{Names, compiled, declared};
+use crate::test_support::{Names, compiled, declared, texts};
 
 /// A document of `model`, of root class `Root`, with the names of its model.
 fn document(model: &Arc<Model>) -> (Document, Names) {
@@ -347,4 +347,62 @@ fn target_left_out() {
     );
     // The target, its identifier, and the link to it.
     assert_eq!(by_names(&old, &new).lost, 3);
+}
+
+/// A root whose attribute `a`, of type `attr_type`, has the upper bound `upper`.
+fn many(attr_type: &str, upper: i32) -> Arc<Model> {
+    compiled(&format!(
+        r#""classes": [ {{ "name": "Root", "attributes": [
+            {{ "name": "a", "type": "{attr_type}", "upperBound": {upper} }} ] }} ],
+           "enums": [ {{ "name": "Etat", "literals": [ {{ "name": "A" }}, {{ "name": "B" }} ] }} ]"#
+    ))
+}
+
+/// Scenarios "Attribut devenu une liste", "Liste devenue une valeur" and "Type d'une liste
+/// changé": the value of `a`, and the count of the values lost.
+#[test]
+fn number_of_values_changed() {
+    let changed = |from: Arc<Model>, value: &OwnedValue, to: Arc<Model>| {
+        let (mut old, names) = document(&from);
+        let root = old.root();
+        old.edit()
+            .set(root, names.attr("Root", "a"), value.as_value())
+            .expect("set");
+        let converted = by_names(&old, &to);
+        let store = converted.document.store();
+        let value = store.get(converted.document.root(), Names::new(&to).attr("Root", "a"));
+        (OwnedValue::from(value), converted.lost)
+    };
+    let text = |text: &str| OwnedValue::Str(text.to_owned());
+    let list = |list: &[&str]| OwnedValue::List(texts(list).into());
+    let (one, several) = (|| many("String", 1), || many("String", -1));
+    assert_eq!(changed(one(), &text("Ana"), several()), (list(&["Ana"]), 0));
+    let tags = list(&["cote", "vent", "port"]);
+    assert_eq!(changed(several(), &tags, one()), (text("cote"), 2));
+    assert_eq!(changed(several(), &tags, several()), (tags.clone(), 0));
+    // Longer than the new bound: whole, and the validation tells.
+    assert_eq!(changed(several(), &tags, many("String", 2)), (tags, 0));
+
+    let codes = list(&["12", "douze", "14"]);
+    let numbers = OwnedValue::List([OwnedValue::Int(12), OwnedValue::Int(14)].into());
+    assert_eq!(changed(several(), &codes, many("Int", -1)), (numbers, 1));
+    let codes = list(&["douze", "12", "14"]);
+    assert_eq!(
+        changed(several(), &codes, many("Int", 1)),
+        (OwnedValue::Int(12), 2)
+    );
+    let none = list(&["un", "deux"]);
+    assert_eq!(
+        changed(several(), &none, many("Int", -1)),
+        (OwnedValue::Unset, 2)
+    );
+    let states = OwnedValue::List([OwnedValue::Enum(1), OwnedValue::Enum(0)].into());
+    assert_eq!(
+        changed(many("Etat", -1), &states, many("Etat", -1)),
+        (states.clone(), 0)
+    );
+    assert_eq!(
+        changed(many("Etat", -1), &states, several()),
+        (list(&["B", "A"]), 0)
+    );
 }

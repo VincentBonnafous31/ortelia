@@ -18,7 +18,7 @@ use crate::{AppState, RowHeight, TreeDetail, TreeIntent};
 
 const VIEW: &str = "proprietes";
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "items", "type": "Bloc", "upperBound": -1, "ordered": false },
         { "name": "page", "type": "Page" } ] },

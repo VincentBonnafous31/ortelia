@@ -57,7 +57,10 @@ Afficher de gros volumes de logs, en lecture seule : une table des lignes (heure
 - **Exporter** un modèle en JSON Schema.
 - **Voir un modèle en diagramme**, à la manière des diagrammes de classes UML, en 3D. À préciser.
 - **Valeur par défaut au sens d'EMF** : un attribut absent vaut sa valeur par défaut, et n'est pas écrit quand il lui est égal. Aujourd'hui, c'est une valeur initiale, posée à la création.
-- **Attributs multivalués**, quand une application en aura besoin.
+- **Listes de valeurs simples** (`"tags": ["cote", "vent"]`) : elles se lisent, se montrent et s'écrivent ; il reste à les modifier (voir [Formulaire](#formulaire)).
+- **Identifiants qui ne sont pas des textes** : aujourd'hui, une référence ne peut pas désigner un objet par `"id": 12`.
+- **Objets à clés libres** (`{ "jan": 3, "fev": 4 }`), l'équivalent d'une `EMap` : un fichier qui en contient ne s'ouvre pas.
+- **Descriptions** des classes, des attributs et des références, montrées en infobulle, et reprises des `description` d'un JSON Schema.
 - **Noms selon les imports** : le Store résout un nom dans tout le document, alors qu'un fichier de modèle ne voit que ses imports directs. Un nom valable pour la compilation peut donc être signalé ambigu dans la fenêtre de design. Correction de fond : résoudre les références d'une branche dans le périmètre de son modèle.
 
 ## Lecture des données
@@ -109,9 +112,9 @@ Bien plus tard :
 
 ## Formulaire
 
+- **Modifier une liste de valeurs** : ajouter, retirer et déplacer une valeur dans le champ. Aujourd'hui, le champ la montre seulement. C'est le prochain changement ; ensuite, une case par littéral pour un énuméré à plusieurs valeurs.
 - **Texte avec aide à la saisie** : un champ qui propose des valeurs, venues de la configuration ou d'un plugin.
 - **Saisie guidée par un format** : un champ qui connaît la forme de sa valeur et en place lui-même les séparateurs, comme `°`, `'` et `"` d'une coordonnée ou les `/` d'une date. L'utilisateur ne tape que les chiffres.
-- **Énuméré à plusieurs valeurs** : une case par littéral. Demande les attributs multivalués.
 - **Curseur** : un entier choisi entre deux bornes.
 - **Disposition** : reprendre ce qui manque de MigLayout (alignement, groupes de taille, écarts).
 - **Application immédiate**, champ par champ, au choix.

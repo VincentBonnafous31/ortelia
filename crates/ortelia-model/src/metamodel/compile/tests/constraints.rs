@@ -98,7 +98,7 @@ fn unknown_attribute_in_a_condition() {
     let text = error.to_string();
     assert!(text.contains("upperBond"), "{text}");
     let text = format!(
-        r#"{{ "formatVersion": "0.13", "packages": [ {} ] }}"#,
+        r#"{{ "formatVersion": "0.14", "packages": [ {} ] }}"#,
         bounded(&BOUNDS.replace("upperBound\"", "upperBond\""), "")
     );
     let errors =
@@ -149,7 +149,7 @@ fn old_feature_key_refused() {
         r#""name": "bornes", "feature": "lowerBound","#,
     );
     let json = format!(
-        r#"{{ "formatVersion": "0.13", "packages": [ {} ] }}"#,
+        r#"{{ "formatVersion": "0.14", "packages": [ {} ] }}"#,
         bounded(&constraint, "")
     );
     let error = ModelFile::parse(&json).expect_err("feature");

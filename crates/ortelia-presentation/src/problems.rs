@@ -283,7 +283,8 @@ fn fragment(
     // Quiet: built again at each revision; the keys of the messages of the constraints are
     // checked when the application opens and changes language.
     let mut lookup = LabelLookup::quiet(&sources.app.labels, app_model, sources.language)
-        .with_units(UnitsInForce::new(sources.app, sources.units));
+        .with_units(UnitsInForce::new(sources.app, sources.units))
+        .with_texts((sources.catalog, sources.text_language));
     // The labels of the faulty objects and of their containers, prepared once per class.
     let mut classes: Vec<ClassId> = keys
         .iter()

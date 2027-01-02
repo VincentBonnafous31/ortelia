@@ -596,8 +596,8 @@ impl Visitor<'_> for KeySeed<'_> {
 }
 
 /// Reads the value of an attribute, and hands it over to the builder according to what the file
-/// holds: a string to convert, a number, a boolean, or null. The builder records a value it
-/// refuses.
+/// holds: a string to convert, a number, a boolean, or null; an array of them for an attribute that
+/// has several values. The builder records a value it refuses.
 struct ValueSeed<'c> {
     builder: &'c mut Builder,
     attr: AttrId,
@@ -651,15 +651,23 @@ impl<'de> Visitor<'de> for ValueSeed<'_> {
         Ok(())
     }
 
-    // An object or an array for an attribute: an error of type, without a value to show.
+    // An object, or an array where a single value is expected: an error of type, without a value to
+    // show.
     fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<(), A::Error> {
         self.builder.report_wrong_type(self.attr, None);
         skip_map(map)
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<(), A::Error> {
-        self.builder.report_wrong_type(self.attr, None);
-        skip_seq(seq)
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        if !self.builder.begin_values(self.attr) {
+            return skip_seq(seq);
+        }
+        while let Some(()) = seq.next_element_seed(ValueSeed {
+            builder: &mut *self.builder,
+            attr: self.attr,
+        })? {}
+        self.builder.end_values();
+        Ok(())
     }
 }
 

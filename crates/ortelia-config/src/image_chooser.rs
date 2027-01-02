@@ -10,7 +10,7 @@ use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 use crate::app::ImageChooserDef;
 use crate::error::{ConfigError, DeclarationKind};
 use crate::location::Errors;
-use crate::object_list::{ObjectList, holds_path, split_list};
+use crate::object_list::{ObjectList, holds_path, not_single, split_list};
 
 /// An image chooser: an index in
 /// [`CheckedApp::image_choosers`](crate::CheckedApp::image_choosers), wrapped like a
@@ -88,17 +88,15 @@ pub(crate) fn check_image_chooser(
     };
     let (target, class) = list.check(model, root, errors);
     let file = class.and_then(|class| {
-        let attr =
-            (model.class(class).attribute(&def.file)).filter(|&attr| holds_path(model, attr));
+        let found = model.class(class).attribute(&def.file);
+        let attr = found.filter(|&attr| holds_path(model, attr));
         if attr.is_none() {
-            errors.push(
-                "file",
-                ConfigError::ImageAttribute {
-                    chooser: def.id.clone(),
-                    file: def.file.clone(),
-                    class: def.class.clone(),
-                },
-            );
+            let error = ConfigError::ImageAttribute {
+                chooser: def.id.clone(),
+                file: def.file.clone(),
+                class: def.class.clone(),
+            };
+            errors.push("file", not_single(model, found, error));
         }
         attr
     });

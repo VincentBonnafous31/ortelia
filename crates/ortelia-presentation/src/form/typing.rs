@@ -18,7 +18,7 @@ use ortelia_config::CheckedApp;
 use ortelia_model::condition::{CompareOp, in_allowed, resolve_attribute};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::draft::Draft;
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, AttrType, Attribute, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::value::{Value, canonical_text, parse_storable};
 
@@ -39,11 +39,13 @@ pub(crate) enum Typed {
     /// `CompareOp` of the model of the application, in the order of the list; and the labels of
     /// all the literals, for an operator the type does not allow, shown without being offered.
     /// `among`: the list ends with the entry « parmi », which changes the comparison into a
-    /// value among (a `Compare` whose type allows an `In`).
+    /// value among (a `Compare` whose type allows an `In`). `implicit`: see
+    /// [`Typed::single_operator`].
     Operators {
         literals: Vec<u32>,
         labels: Vec<String>,
         among: bool,
+        implicit: bool,
     },
 }
 
@@ -109,7 +111,7 @@ impl Typed {
     /// `true` for the list of the operators of a type that allows one operator only, `=`, and
     /// nothing else: the field is not shown, its value being `=`.
     pub(crate) fn single_operator(&self) -> bool {
-        matches!(self, Typed::Operators { literals, among: false, .. } if literals.len() == 1)
+        matches!(self, Typed::Operators { implicit: true, .. })
     }
 
     /// The value to keep in the copy for `value`, given by the typed field: a value of its type
@@ -464,9 +466,9 @@ pub(crate) fn value_unreadable(
 }
 
 /// The operator that replaces `current`, a literal of `CompareOp` of `model` (the model of the
-/// application), when the path of its comparison becomes `path`: `EQ` if the type of the
-/// attribute that `path` designates from `class` of `analysis` does not allow `current`; `None`
-/// if it does, or without type.
+/// application), when the path of its comparison becomes `path`: `EQ`, or `CONTAINS` for a list,
+/// if the attribute that `path` designates from `class` of `analysis` does not allow `current`;
+/// `None` if it does, or without type.
 pub(crate) fn operator_reset(
     model: &Model,
     op: AttrId,
@@ -479,20 +481,23 @@ pub(crate) fn operator_reset(
         return None;
     };
     let names = model.enum_type(id);
-    let attr_type = resolve_attribute(analysis, class, path).ok()?.attr_type;
+    let resolved = resolve_attribute(analysis, class, path).ok()?;
+    let attribute = analysis.attribute(resolved.attribute);
     let allowed = match current {
         Value::Enum(literal) => usize::try_from(literal)
             .ok()
             .and_then(|literal| names.literals().get(literal))
             .and_then(|name| CompareOp::by_name(name))
-            .is_some_and(|op| op.allowed_for(attr_type)),
-        // An operator absent becomes `=` too: its field may be hidden (one operator only).
+            .is_some_and(|op| op.allowed_for(attribute)),
+        // An operator absent is reset too: its field may be hidden (one operator only).
         _ => false,
     };
     if allowed {
         return None;
     }
-    names.literal(CompareOp::Eq.name()).map(OwnedValue::Enum)
+    // `=`, or the only one of a list.
+    let reset = CompareOp::allowed(attribute).next()?;
+    names.literal(reset.name()).map(OwnedValue::Enum)
 }
 
 impl Conditions {
@@ -591,7 +596,8 @@ pub(crate) fn typed_fields<'f>(
                 value_field(field, attr_type, analysis, texts.booleans)
             } else if Some(field.attr) == typed.op {
                 let among = (typed.among && in_allowed(attr_type)).then_some(texts.among);
-                operator_field(field, attr_type, store.model(), among)
+                let attribute = analysis.attribute(resolved.attribute);
+                operator_field(field, attribute, store.model(), among)
             } else {
                 None
             }
@@ -640,11 +646,11 @@ fn value_field(
     })
 }
 
-/// The list of the operators, reduced to those `attr_type` allows; `None` if it allows them
+/// The list of the operators, reduced to those that `attribute` allows; `None` if it allows them
 /// all, or if the operator is not a literal of `CompareOp` of `model`.
 fn operator_field(
     field: &FieldCell,
-    attr_type: AttrType,
+    attribute: &Attribute,
     model: &Model,
     among: Option<&str>,
 ) -> Option<FieldCell> {
@@ -652,7 +658,8 @@ fn operator_field(
         return None;
     };
     let names = model.enum_type(id);
-    let literals: Vec<u32> = CompareOp::allowed(attr_type)
+    let allowed: Vec<CompareOp> = CompareOp::allowed(attribute).collect();
+    let literals: Vec<u32> = (allowed.iter())
         .filter_map(|op| names.literal(op.name()))
         .collect();
     if literals.len() == names.literals().len() && among.is_none() {
@@ -670,6 +677,7 @@ fn operator_field(
             ..field.format.clone()
         },
         typed: Some(Typed::Operators {
+            implicit: among.is_none() && allowed == [CompareOp::Eq],
             literals,
             labels,
             among: among.is_some(),

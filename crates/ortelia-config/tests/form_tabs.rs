@@ -10,7 +10,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::{Value, json};
 
 /// The directory, and a `Noeud` that contains another one.
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
         { "name": "annuaire", "type": "Annuaire" },
         { "name": "noeud", "type": "Noeud" },

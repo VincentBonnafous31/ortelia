@@ -14,7 +14,7 @@ use super::{form, rect, widget};
 use crate::tests::{Recorder, type_text};
 
 /// The items have an order, the notes have none and are of two classes.
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "attributes": [ { "name": "after", "type": "String" } ], "references": [
         { "name": "items", "type": "Item", "upperBound": -1 },
         { "name": "notes", "type": "Note", "upperBound": -1, "ordered": false } ] },

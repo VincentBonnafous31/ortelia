@@ -84,11 +84,14 @@ pub(super) fn class_names(imported: &ImportedModel) -> Vec<&str> {
 /// `name: Type` for the properties of a class; `*` for a list.
 pub(super) fn properties(imported: &ImportedModel, name: &str) -> Vec<String> {
     let class = class(imported, name);
-    let attributes = (class.attributes.iter()).map(|a| format!("{}: {}", a.name, a.type_name));
-    let references = class.references.iter().map(|r| {
-        let many = if r.upper_bound == -1 { "*" } else { "" };
-        format!("{}: {}{many}", r.name, r.type_name)
-    });
+    let property = |name: &str, type_name: &str, upper_bound| {
+        let many = if upper_bound == -1 { "*" } else { "" };
+        format!("{name}: {type_name}{many}")
+    };
+    let attributes =
+        (class.attributes.iter()).map(|a| property(&a.name, &a.type_name, a.upper_bound));
+    let references =
+        (class.references.iter()).map(|r| property(&r.name, &r.type_name, r.upper_bound));
     attributes.chain(references).collect()
 }
 
@@ -392,26 +395,86 @@ fn files_refused() {
     assert!(matches!(error, ImportError::Read(SourceError::Io { .. })));
 }
 
-/// Scenarios "Liste de textes" and "Nombre ou texte", and the other reasons.
+/// Scenarios "Liste de textes" and "Listes de nombres et de codes", and the other types: the lists of
+/// every object count, those that are empty too.
+#[test]
+fn lists_of_values() {
+    let imported = import_all(
+        r#"{ "stations": [
+               { "tags": ["cote", "vent"], "seuils": [1, 2], "niveaux": ["JAUNE", "ORANGE"],
+                 "revisions": ["2026-01-12"], "pannes": ["2026-01-12T10:00:00Z"], "options": [true],
+                 "codes": [1, 2], "niveau": "JAUNE" },
+               { "tags": [], "seuils": [2.5], "niveaux": ["ROUGE", "JAUNE"], "pannes": [] } ] }"#,
+    );
+    assert_eq!(imported.unsure, []);
+    assert_eq!(
+        properties(&imported, "Station"),
+        [
+            "tags: String*",
+            "seuils: Float*",
+            "niveaux: Niveaux*",
+            "revisions: Date*",
+            "pannes: DateTime*",
+            "options: Boolean*",
+            "codes: Int*",
+            "niveau: Niveau"
+        ]
+    );
+    let attributes = &class(&imported, "Station").attributes;
+    assert!(attributes.iter().all(|a| a.lower_bound == 0 && !a.unique));
+    assert_eq!(
+        literals(&imported.package.enums[0]),
+        ["JAUNE", "ORANGE", "ROUGE"]
+    );
+    // A list of values has no class.
+    assert_eq!(class_names(&imported), ["Station"]);
+
+    // Beyond twenty literals, they are texts.
+    let codes: Vec<String> = (b'A'..=b'U')
+        .map(|c| format!("\"X{}\"", c as char))
+        .collect();
+    let imported = import_all(&format!(r#"{{ "p": {{ "c": [{}] }} }}"#, codes.join(",")));
+    assert_eq!(properties(&imported, "P"), ["c: String*"]);
+}
+
+/// A property that each subclass has, as a list in one of them only, is not that of the super class.
+#[test]
+fn list_in_one_subclass() {
+    let imported = import_all(
+        r#"{ "capteurs": [ { "_type_": "Girouette", "nom": "a", "codes": ["x1"] },
+                          { "_type_": "Pluviometre", "nom": "b", "codes": "x1" } ] }"#,
+    );
+    assert_eq!(properties(&imported, "Capteur"), ["nom: String"]);
+    assert_eq!(properties(&imported, "Girouette"), ["codes: String*"]);
+    assert_eq!(properties(&imported, "Pluviometre"), ["codes: String"]);
+}
+
+/// Scenarios "Liste de listes", "Élément nul", "Liste ou valeur seule" and "Nombre ou texte", and
+/// the other reasons.
 #[test]
 fn keys_left_out() {
     let imported = import(
         r#"{ "stations": [
-               { "tags": ["cote"], "numero": 12, "a.b": 1, "wind-speed": 2, "nom": "a",
-                 "grille": [[1]], "q": { "_type_": "a b" }, "r": { "x": 1 }, "r": { "x": 2 } },
-               { "numero": "12 bis", "mixte": [{ "z": 1 }, 3] } ] }"#,
+               { "tags": "cote", "numero": 12, "a.b": 1, "wind-speed": 2, "nom": "a",
+                 "contour": [[1.0, 2.0], [3.0, 4.0]], "seuils": [1.5, null], "q": { "_type_": "a b" },
+                 "r": { "x": 1 }, "r": { "x": 2 } },
+               { "tags": ["cote", "vent"], "numero": "12 bis", "mixte": [{ "z": 1 }, 3],
+                 "valeurs": [1, "a"], "trous": [{ "z": 1 }, null], "seuils": [3] } ] }"#,
     );
     assert_eq!(
         dropped(&imported),
         [
-            ("stations.tags", DropReason::SimpleValues),
+            ("stations.tags", DropReason::MixedKinds),
             ("stations.numero", DropReason::MixedKinds),
             ("stations.a.b", DropReason::KeyName),
             ("stations.wind-speed", DropReason::KeyName),
-            ("stations.grille", DropReason::SimpleValues),
+            ("stations.contour", DropReason::NestedLists),
+            ("stations.seuils", DropReason::NullElement),
             ("stations.q", DropReason::TypeName),
             ("stations.r", DropReason::Repeated),
             ("stations.mixte", DropReason::MixedKinds),
+            ("stations.valeurs", DropReason::MixedKinds),
+            ("stations.trous", DropReason::MixedKinds),
         ]
     );
     // What only a key left out would use is not in the model.
@@ -554,7 +617,9 @@ fn models_read_their_file() {
 /// Writes an object whose keys have a fixed kind each, unless `mixed`.
 fn write_object(random: &mut fastrand::Rng, json: &mut String, depth: usize, mixed: bool) {
     json.push('{');
-    let mut keys = vec!["n", "t", "e", "d", "v", "as", "bs", "cs", "a", "b"];
+    let mut keys = vec![
+        "n", "t", "e", "d", "v", "as", "bs", "cs", "a", "b", "ns", "es", "ts",
+    ];
     random.shuffle(&mut keys);
     keys.truncate(random.usize(0..=5));
     let mut entries: Vec<String> = Vec::new();
@@ -570,6 +635,11 @@ fn write_object(random: &mut fastrand::Rng, json: &mut String, depth: usize, mix
             "e" => ["\"UN\"", "\"DEUX\"", "\"TROIS\""][random.usize(0..3)].to_owned(),
             "d" => ["\"2026-01-02\"", "\"2026-01-02T00:00:00Z\""][random.usize(0..2)].to_owned(),
             "v" => "true".to_owned(),
+            "ns" => ["[1, 2.5]", "[3]", "[]"][random.usize(0..3)].to_owned(),
+            "es" => ["[\"UN\", \"DEUX\"]", "[\"TROIS\"]", "null"][random.usize(0..3)].to_owned(),
+            "ts" => {
+                ["[\"x y\", \"2026-01-02\"]", "[\"2026-01-02\"]"][random.usize(0..2)].to_owned()
+            }
             _ if depth > 3 => "null".to_owned(),
             "a" | "b" => {
                 let mut value = String::new();

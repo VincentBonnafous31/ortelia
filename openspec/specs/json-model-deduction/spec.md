@@ -58,7 +58,7 @@ Un objet qui a une clé `_type_` SHALL être de la classe que nomme cette clé, 
 - **THEN** les deux contenances ont pour type la même classe, et le fichier se lit sans erreur
 
 ### Requirement: Type d'un attribut
-Le type d'un attribut SHALL se déduire de toutes ses valeurs : `Boolean` ; `Int` si tous les nombres sont entiers, sinon `Float` ; `Date` ou `DateTime` si tous les textes se lisent comme tels par le lecteur de données ; sinon `String`. Une valeur `null` SHALL ne rien dire du type. Aucun attribut n'est obligatoire ni identifiant.
+Le type d'un attribut SHALL se déduire de toutes ses valeurs : `Boolean` ; `Int` si tous les nombres sont entiers, sinon `Float` ; `Date` ou `DateTime` si tous les textes se lisent comme tels par le lecteur de données ; sinon `String`. Une valeur `null` SHALL ne rien dire du type. Une clé qui contient des listes de valeurs simples SHALL donner un attribut de borne supérieure -1, dont le type se déduit de même de tous leurs éléments, énuméré compris ; `unique` n'est pas déduit. Aucun attribut n'est obligatoire ni identifiant.
 
 #### Scenario: Types du réseau
 - **WHEN** on déduit le modèle de `test-data/reseau-meteo/reseau-exemple.json`
@@ -71,6 +71,14 @@ Le type d'un attribut SHALL se déduire de toutes ses valeurs : `Boolean` ; `Int
 #### Scenario: Date-heure sans décalage
 - **WHEN** une des valeurs d'une clé est `2026-03-12T10:00:00`, que le lecteur de données refuse comme date-heure
 - **THEN** l'attribut est un `String`
+
+#### Scenario: Liste de textes
+- **WHEN** les stations ont `"tags": ["cote", "vent"]`, puis `"tags": []`
+- **THEN** `tags` est un attribut `String` de `Station`, de borne supérieure -1, et rien n'est écarté
+
+#### Scenario: Listes de nombres et de codes
+- **WHEN** les stations ont `"seuils": [1, 2.5]` et `"niveaux": ["JAUNE", "ORANGE"]`
+- **THEN** `seuils` est une liste de `Float`, et `niveaux` une liste d'un énuméré de littéraux `JAUNE` et `ORANGE`
 
 ### Requirement: Énuméré
 Un attribut texte dont toutes les valeurs s'écrivent en majuscules sans accent et `_`, sur au moins deux caractères et avec une lettre au début, et qui a au plus vingt valeurs différentes, SHALL avoir pour type un énuméré du nom de la clé, dont les littéraux sont ces valeurs, dans l'ordre du fichier.
@@ -106,11 +114,23 @@ Si le fichier contient un objet, cet objet SHALL être de la classe racine. S'il
 - **THEN** la déduction échoue avec une erreur, qui donne la ligne et la colonne pour un JSON mal formé
 
 ### Requirement: Contenu non repris
-Une clé SHALL être écartée, et citée avec son chemin dans le fichier et sa raison, quand le modèle ne sait pas la représenter : liste de valeurs simples ou de listes ; valeurs de genres différents (un objet ici, un texte là ; un nombre ici, un texte là) ; clé qui n'est pas un identifiant (des lettres sans accent, des chiffres et `_`, sans chiffre au début) ; objets dont la clé `_type_` n'est pas un identifiant, ou est le nom d'un type de base ; clé répétée dans un même objet ; classes nommées par `_type_` qui hériteraient l'une de l'autre. Le reste du fichier SHALL être repris.
+Une clé SHALL être écartée, et citée avec son chemin dans le fichier et sa raison, quand le modèle ne sait pas la représenter : liste de listes ; liste de valeurs simples dont un élément est `null` ; valeurs de genres différents, d'un objet à l'autre ou dans une liste (un objet ici, un texte là ; un nombre ici, un texte là ; une valeur seule ici, une liste là) ; clé qui n'est pas un identifiant (des lettres sans accent, des chiffres et `_`, sans chiffre au début) ; objets dont la clé `_type_` n'est pas un identifiant, ou est le nom d'un type de base ; clé répétée dans un même objet ; classes nommées par `_type_` qui hériteraient l'une de l'autre. Le reste du fichier SHALL être repris.
 
 #### Scenario: Liste de textes
 - **WHEN** les stations ont `"tags": ["cote", "vent"]`
-- **THEN** `Station` n'a pas de propriété `tags`, et le contenu écarté cite `stations.tags`, une liste de valeurs simples
+- **THEN** rien n'est écarté : `tags` est un attribut à plusieurs valeurs de `Station` (voir « Type d'un attribut »)
+
+#### Scenario: Liste de listes
+- **WHEN** les stations ont `"contour": [[1.0, 2.0], [3.0, 4.0]]`
+- **THEN** `Station` n'a pas de propriété `contour`, et le contenu écarté cite `stations.contour`, une liste de listes
+
+#### Scenario: Élément nul
+- **WHEN** une station a `"seuils": [1.5, null]`
+- **THEN** le contenu écarté cite `stations.seuils`, une liste dont un élément est `null`
+
+#### Scenario: Liste ou valeur seule
+- **WHEN** `tags` vaut `"cote"` dans une station et `["cote", "vent"]` dans une autre
+- **THEN** le contenu écarté cite `stations.tags`, de genres différents
 
 #### Scenario: Clé avec un tiret
 - **WHEN** les stations ont la clé `wind-speed`

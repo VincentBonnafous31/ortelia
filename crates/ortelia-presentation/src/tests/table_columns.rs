@@ -14,7 +14,7 @@ use crate::{AppState, FormIntent, Intent, TreeIntent};
 
 const VIEW: &str = "racine";
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "attributes": [ { "name": "name", "type": "String" } ], "references": [
         { "name": "langs", "type": "Lang", "upperBound": -1 },
         { "name": "items", "type": "Item", "upperBound": -1, "ordered": false },

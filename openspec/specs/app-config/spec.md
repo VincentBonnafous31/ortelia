@@ -237,7 +237,7 @@ Chaque présentation SHALL désigner par `class` une classe du modèle, et une c
 - **THEN** la vérification réussit
 
 ### Requirement: Colonnes vérifiées contre le modèle
-Une colonne SHALL désigner par `path` un attribut monovalué de la classe de la présentation, hérité compris, ou, si elle déclare `of`, une propriété d'un conteneur (voir « Colonne d'un conteneur vérifiée »), et peut donner une largeur en points (`width`, entre 20 et 2 000), un alignement (`align` : `left`, `center` ou `right`), un format (`format`), une unité et un nombre de décimales (`unit`, `decimals`, voir « Réglages d'un nombre vérifiés »), une icône (`icon`), le masquage de sa valeur (`hideValue`, voir « Icône d'une colonne vérifiée »), un style (`style`, voir `styles`) et son masquage au départ (`hidden`, faux par défaut). Une liste de colonnes MUST NOT être toute masquée. Une liste de colonnes MUST NOT désigner deux fois le même attribut, ni deux fois le même `path` du même `of`. Absente ou vide, les colonnes sont celles d'une classe sans section `table` (voir `table-view` et `form-contents`). Une erreur cite la classe et la colonne.
+Une colonne SHALL désigner par `path` un attribut de la classe de la présentation, hérité compris, ou, si elle déclare `of`, une propriété d'un conteneur (voir « Colonne d'un conteneur vérifiée »), et peut donner une largeur en points (`width`, entre 20 et 2 000), un alignement (`align` : `left`, `center` ou `right`), un format (`format`), une unité et un nombre de décimales (`unit`, `decimals`, voir « Réglages d'un nombre vérifiés »), une icône (`icon`), le masquage de sa valeur (`hideValue`, voir « Icône d'une colonne vérifiée »), un style (`style`, voir `styles`) et son masquage au départ (`hidden`, faux par défaut). Une liste de colonnes MUST NOT être toute masquée. Une liste de colonnes MUST NOT désigner deux fois le même attribut, ni deux fois le même `path` du même `of`. Absente ou vide, les colonnes sont celles d'une classe sans section `table` (voir `table-view` et `form-contents`). Une erreur cite la classe et la colonne.
 
 #### Scenario: Attribut inconnu
 - **WHEN** une colonne de la présentation de `Personne` a pour chemin `prenon`
@@ -437,7 +437,7 @@ Le widget d'un champ SHALL être un objet polymorphe dont `_type_` vaut `TextFie
 - **THEN** la lecture réussit
 
 ### Requirement: Widget compatible avec son attribut
-Le widget d'un champ MUST convenir au type de son attribut : `TextField`, `TextArea`, `ColorField` et `UnitField` pour un texte, `NumberField` pour un entier ou un décimal, `CheckBox` pour un booléen, `ComboBox` et `RadioGroup` pour un énuméré, `DateField` pour une date, `DateTimeField` pour une date-heure. Sinon, la vérification échoue avec une erreur qui cite le chemin, le widget et le type.
+Le widget d'un champ MUST convenir au type de son attribut : `TextField`, `TextArea`, `ColorField` et `UnitField` pour un texte, `NumberField` pour un entier ou un décimal, `CheckBox` pour un booléen, `ComboBox` et `RadioGroup` pour un énuméré, `DateField` pour une date, `DateTimeField` pour une date-heure. Pour un attribut à plusieurs valeurs, seul `TextField` convient, quel que soit le type. Sinon, la vérification échoue avec une erreur qui cite le chemin, le widget et le type.
 
 #### Scenario: Case pour un texte
 - **WHEN** le champ `nom`, de type `String`, a pour widget `CheckBox`
@@ -450,6 +450,10 @@ Le widget d'un champ MUST convenir au type de son attribut : `TextField`, `TextA
 #### Scenario: Couleur pour un entier
 - **WHEN** le champ `nombre_enfants`, de type `Int`, a pour widget `ColorField`
 - **THEN** la vérification échoue avec une erreur qui cite `nombre_enfants`, `ColorField` et `Int`
+
+#### Scenario: Liste de nombres
+- **WHEN** le champ `seuils`, une liste de `Float`, a pour widget `TextField`, puis `NumberField`
+- **THEN** la première vérification réussit, la seconde échoue avec une erreur qui cite `seuils` et `NumberField`
 
 ### Requirement: Erreurs d'un formulaire situées
 Une erreur d'un formulaire SHALL citer la classe de la présentation et la position de l'élément fautif dans le formulaire, par les indices de ses éléments à partir de 0 (`form.elements[0].elements[2]`). Toutes les erreurs d'un formulaire SHALL être signalées, et non seulement la première.
@@ -2395,3 +2399,25 @@ Une fenêtre secondaire qu'aucune entrée située hors d'elle n'ouvre SHALL prod
 #### Scenario: Action citée par un menu
 - **WHEN** un menu de la fenêtre principale cite cette action
 - **THEN** l'application s'ouvre sans cet avertissement
+
+### Requirement: Attribut à plusieurs valeurs cité
+Un attribut à plusieurs valeurs SHALL pouvoir être cité par une colonne, un tri initial, un champ, un libellé, un gabarit et une condition. Partout ailleurs où `app.json` cite un attribut dont il lit la valeur (série, lacune ou seuil d'une courbe, attribut qui reçoit le résultat d'une boîte), il MUST faire échouer la vérification, avec une erreur qui cite l'attribut, dit qu'il a plusieurs valeurs, et est située sur la clé en cause.
+
+#### Scenario: Colonne et libellé
+- **WHEN** la présentation de `Station` a une colonne `tags` et un gabarit de libellé `{nom} ({tags})`
+- **THEN** la vérification réussit, et une station `Brest` de `tags` `cote`, `vent` a pour libellé `Brest (cote, vent)`
+
+#### Scenario: Série d'une courbe
+- **WHEN** la série d'une courbe a `y` valant `seuils`, une liste de `Float`
+- **THEN** la vérification échoue avec une erreur qui cite la vue et `seuils`, et dit qu'il a plusieurs valeurs
+
+### Requirement: Descripteur d'un attribut à plusieurs valeurs
+Un descripteur SHALL pouvoir donner des `values` à un attribut à plusieurs valeurs, pour chacune d'elles. Il MUST NOT lui donner `editable`, `chooser` ni `creator` ; sinon, la vérification échoue avec une erreur qui cite la classe et l'attribut.
+
+#### Scenario: Sélecteur
+- **WHEN** un descripteur de `Station` donne un `chooser` à `tags`
+- **THEN** la vérification échoue avec une erreur qui cite `Station` et `tags`
+
+#### Scenario: Valeurs décrites
+- **WHEN** un descripteur décrit la valeur 0 de `seuils` par un texte
+- **THEN** la vérification réussit, et ce texte remplace 0 dans la cellule d'une station de `seuils` 0 et 2

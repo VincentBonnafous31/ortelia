@@ -202,6 +202,45 @@ fn optional_identifier() {
     );
 }
 
+/// Scenarios "Case montrée" and "Case gardée" (`model-editor`).
+#[test]
+fn distinct_values_of_a_list() {
+    const BOX: &str = "Valeurs distinctes";
+    let mut state = open_editor();
+    unfold(&mut state, "Classe : Personne");
+    select(&mut state, "Attribut prenom : String");
+    let (upper, unique) = (
+        attr(&state, "Attribute", "upperBound"),
+        attr(&state, "Attribute", "unique"),
+    );
+    let is_shown = |state: &AppState| shown_labels(&form(state, FORM)).contains(&BOX.to_owned());
+    assert!(!is_shown(&state));
+    for (bound, shown) in [("*", true), ("1", false), ("2", true)] {
+        type_and_leave(&mut state, upper, bound);
+        assert_eq!(is_shown(&state), shown, "{bound}");
+    }
+    assert!(!matches!(value(&state, BOX), FieldValue::Check(Some(true))));
+    let checked = FormIntent::Set {
+        attr: unique,
+        value: OwnedValue::Bool(true),
+    };
+    form_intent(&mut state, checked);
+    type_and_leave(&mut state, upper, "1");
+    assert!(is_shown(&state));
+    form_intent(&mut state, FormIntent::Apply);
+    assert!(is_shown(&state));
+    assert_eq!(
+        constraint_problems(&state),
+        [(
+            shown(&state),
+            "valeursDistinctesSansListe".to_owned(),
+            Severity::Warning
+        )]
+    );
+    let line = "« Valeurs distinctes » ne s'applique qu'à un attribut à plusieurs valeurs (borne supérieure * ou au moins 2).";
+    assert_eq!(field_problem_lines(&state, BOX), [line]);
+}
+
 /// Scenario "La plus grave l'emporte" (`tree-view`).
 #[test]
 fn most_severe_wins() {

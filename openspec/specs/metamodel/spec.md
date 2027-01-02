@@ -124,13 +124,6 @@ Le système SHALL résoudre une seule fois un nom de classe, d'attribut ou de r�
 - **WHEN** `Thermometre` déclare un attribut `modele` déjà déclaré dans son ancêtre `Equipement`
 - **THEN** la compilation échoue avec une erreur qui cite `modele` et les deux classes
 
-### Requirement: Attributs multivalués refusés
-Un attribut dont la borne supérieure (`upperBound`) n'est pas 1 MUST faire échouer la compilation, avec une erreur qui indique que les attributs multivalués ne sont pas encore pris en charge. Les références de contenance, elles, peuvent être multiples.
-
-#### Scenario: Attribut multivalué
-- **WHEN** un modèle déclare un attribut `mots_cles` de type `String` avec `upperBound` à -1
-- **THEN** la compilation échoue avec une erreur qui cite `mots_cles` et indique que les attributs multivalués ne sont pas pris en charge
-
 ### Requirement: Erreurs situées dans leur fichier
 Une erreur de lecture d'un fichier de modèle SHALL citer ce fichier, avec la ligne et la colonne. Une erreur de compilation SHALL citer le fichier qui déclare la classe en cause, en plus de la classe et de l'attribut ou de la référence.
 
@@ -143,14 +136,14 @@ Une erreur de lecture d'un fichier de modèle SHALL citer ce fichier, avec la li
 - **THEN** la compilation échoue avec une erreur qui cite le fichier importé, la classe, l'attribut et le type `Entier`
 
 ### Requirement: Version du format des fichiers de modèle
-La valeur de `formatVersion` d'un fichier de modèle MUST être `0.13`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
+La valeur de `formatVersion` d'un fichier de modèle MUST être `0.14`. Une autre version MUST être refusée, avec une erreur qui cite le fichier, la version lue et la version attendue. Il n'y a pas de migration des versions antérieures.
 
 #### Scenario: Version inconnue
-- **WHEN** un fichier de modèle déclare `"formatVersion": "0.12"`
-- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.12` et `0.13`
+- **WHEN** un fichier de modèle déclare `"formatVersion": "0.13"`
+- **THEN** la lecture échoue avec une erreur qui cite le fichier, `0.13` et `0.14`
 
 ### Requirement: Bornes cohérentes
-La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'attribut est obligatoire. Pour une référence, la borne inférieure MUST être positive ou nulle, la borne supérieure (`upperBound`) MUST valoir -1 (sans limite) ou au moins 1, et la borne inférieure MUST NOT dépasser une borne supérieure limitée. Sinon, la compilation échoue avec une erreur qui cite la classe, l'attribut ou la référence, et les bornes.
+La borne supérieure (`upperBound`) d'un attribut ou d'une référence, 1 par défaut, MUST valoir -1 (sans limite) ou au moins 1. La borne inférieure (`lowerBound`), 0 par défaut, MUST être positive ou nulle, et MUST NOT dépasser une borne supérieure limitée. Un attribut de borne inférieure 1 ou plus est obligatoire. Sinon, la compilation échoue avec une erreur qui cite la classe, l'attribut ou la référence, et les bornes.
 
 #### Scenario: Attribut obligatoire
 - **WHEN** l'attribut `nom` de `Personne` est déclaré avec `lowerBound` à 1
@@ -171,6 +164,14 @@ La borne inférieure (`lowerBound`) d'un attribut MUST valoir 0 ou 1 : à 1, l'a
 #### Scenario: Attribut de borne inférieure 2
 - **WHEN** un attribut est déclaré avec `lowerBound` à 2
 - **THEN** la compilation échoue avec une erreur qui cite l'attribut et sa borne inférieure
+
+#### Scenario: Bornes d'une liste de valeurs
+- **WHEN** un attribut est déclaré avec `lowerBound` à 2 et `upperBound` à 5
+- **THEN** la compilation réussit, et l'attribut est obligatoire
+
+#### Scenario: Attribut de borne supérieure nulle
+- **WHEN** un attribut est déclaré avec `upperBound` à 0
+- **THEN** la compilation échoue avec une erreur qui cite l'attribut et sa borne supérieure
 
 ### Requirement: Littéraux uniques dans un énuméré
 Deux littéraux d'un même énuméré MUST NOT porter le même nom, ni avoir le même texte dans les fichiers de données. Sinon, la compilation échoue avec une erreur qui cite l'énuméré et le littéral.
@@ -508,3 +509,37 @@ Un type de donnée SHALL pouvoir déclarer `coordinate`, qui vaut `latitude` ou 
 #### Scenario: Attribut sans unité
 - **WHEN** ni le type `Latitude` ni l'attribut `latitude` de `Station` ne déclarent d'unité
 - **THEN** la compilation échoue avec une erreur qui cite `Station` et `latitude`
+
+### Requirement: Attribut à plusieurs valeurs
+Un attribut dont la borne supérieure est -1 ou au moins 2 SHALL avoir pour valeur une liste de valeurs de son type, qui gardent leur ordre. Son type, les facettes, l'unité et la coordonnée SHALL s'appliquer à chaque valeur. Il MUST NOT être identifiant, ni être l'attribut que désigne un `unitFrom` ; sinon, la compilation échoue avec une erreur qui cite la classe et l'attribut. Un type de donnée SHALL NOT être une liste, ni une liste avoir pour valeurs des listes.
+
+#### Scenario: Liste de textes
+- **WHEN** un modèle déclare l'attribut `{ "name": "tags", "type": "String", "upperBound": -1 }` dans `Station`
+- **THEN** la compilation réussit, et le modèle compilé indique que `tags` a plusieurs valeurs, sans limite
+
+#### Scenario: Identifiant à plusieurs valeurs
+- **WHEN** un attribut `codes` de borne supérieure -1 a `identifier` à `true`
+- **THEN** la compilation échoue avec une erreur qui cite la classe et `codes`
+
+#### Scenario: Unité lue dans une liste
+- **WHEN** `unitFrom` cite l'attribut `unites` de `Capteur`, de type `String` et de borne supérieure -1
+- **THEN** la compilation échoue avec une erreur qui cite `Capteur` et `unites`
+
+#### Scenario: Erreur en anglais
+- **WHEN** l'ouverture d'une application dont le modèle a un identifiant à plusieurs valeurs échoue en anglais
+- **THEN** la boîte d'erreur d'ouverture a une ligne en anglais qui cite la classe et l'attribut
+
+### Requirement: Valeurs distinctes
+Un attribut SHALL pouvoir déclarer `unique`, faux par défaut : ses valeurs, dans un même objet, doivent alors être distinctes (voir `validation`). Cette clé ne change ni la lecture, ni l'écriture. Le métamodèle SHALL la décrire par l'attribut booléen `unique` d'`Attribute`. Sa contrainte `valeursDistinctesSansListe` (classe `Attribute`, sévérité `WARNING`) SHALL signaler `unique` à `true` sur un attribut dont la borne supérieure est 1 ou absente.
+
+#### Scenario: Valeurs distinctes déclarées
+- **WHEN** l'attribut `tags`, de borne supérieure -1, déclare `"unique": true`
+- **THEN** la compilation réussit, et le modèle compilé indique que ses valeurs sont distinctes
+
+#### Scenario: Par défaut
+- **WHEN** l'attribut `tags` ne déclare pas `unique`
+- **THEN** le modèle compilé indique que ses valeurs peuvent se répéter
+
+#### Scenario: Attribut à une valeur
+- **WHEN** l'attribut `nom`, sans borne supérieure, a `unique` à `true`
+- **THEN** la contrainte `valeursDistinctesSansListe` donne un problème `WARNING` sur cet attribut et sa propriété `unique`, et le modèle se compile

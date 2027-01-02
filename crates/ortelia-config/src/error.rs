@@ -145,6 +145,8 @@ pub enum ConfigError {
     ChartTime { view: String, attribute: String },
     /// The attribute of the values of a chart is neither an `Int` nor a `Float`.
     ChartNumber { view: String, attribute: String },
+    /// An attribute read by a chart has several values.
+    ChartList { view: String, attribute: String },
     /// A threshold of a chart is read in an object of a class that cannot contain those of the list,
     /// of the class `list`.
     ThresholdClass {
@@ -532,6 +534,15 @@ pub enum ConfigError {
     /// A description of property has the key `removable`, and is not that of a containment
     /// reference with several objects.
     FeatureRemovable { class: String, path: String },
+    /// A description of an attribute with several values has the key `key`, which changes a single
+    /// value.
+    FeatureList {
+        class: String,
+        path: String,
+        key: String,
+    },
+    /// The attribute `path` of `class` has several values, where a single one is read.
+    SeveralValues { class: String, path: String },
     /// A path appears twice among the children of the tree of a presentation.
     DuplicateTreeChild { class: String, path: String },
     /// The class `only` of a child of a tree is not `target`, the class of the objects of its

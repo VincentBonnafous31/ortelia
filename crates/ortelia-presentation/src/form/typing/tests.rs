@@ -8,7 +8,7 @@ use super::Conditions;
 /// does not cite `ortelia:metamodel` types nothing.
 #[test]
 fn homonym_class_of_an_application() {
-    let text = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
             { "name": "Compare", "attributes": [
                 { "name": "path", "type": "String" },
                 { "name": "op", "type": "String" },

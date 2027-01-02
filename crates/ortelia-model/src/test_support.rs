@@ -7,7 +7,7 @@ use crate::elements::{Element, ModelElements};
 use crate::metamodel::{AttrId, ClassId, Model, ModelFile, RefId};
 use crate::store::{ObjectId, Position, Store};
 use crate::validation::Feature;
-use crate::value::Value;
+use crate::value::{OwnedValue, Value};
 
 /// The compiled test model of the weather network.
 pub fn network_model() -> Arc<Model> {
@@ -30,7 +30,7 @@ pub fn metamodel_model() -> Arc<Model> {
 /// designates its `type`, a list of types it `uses`, and the `next` item (identifier `code`); it
 /// contains its `children` items.
 pub fn links_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p",
         "classes": [
             { "name": "Root", "references": [
                 { "name": "types", "type": "Type", "upperBound": -1 },
@@ -52,8 +52,54 @@ pub fn links_model() -> Arc<Model> {
 /// The model of one package `p` whose declarations are `content` (`"classes": [ … ]`).
 pub fn compiled(content: &str) -> Arc<Model> {
     let text =
-        format!(r#"{{ "formatVersion": "0.13", "packages": [ {{ "name": "p", {content} }} ] }}"#);
+        format!(r#"{{ "formatVersion": "0.14", "packages": [ {{ "name": "p", {content} }} ] }}"#);
     Arc::new(Model::compile(&[ModelFile::parse(&text).expect("parse")]).expect("compile"))
+}
+
+/// A small model whose `Root` contains `Station`s, which have a list of values of each type, and
+/// attributes with a single value: `nom`, `altitude`.
+pub fn lists_model() -> Arc<Model> {
+    compiled(
+        r#""dataTypes": [ { "name": "Note", "baseType": "Int", "min": 0, "max": 20 } ],
+           "enums": [ { "name": "Niveau", "literals": [
+                { "name": "JAUNE" }, { "name": "ORANGE" }, { "name": "ROUGE" } ] } ],
+           "classes": [
+            { "name": "Root", "references": [
+                { "name": "stations", "type": "Station", "upperBound": -1 } ] },
+            { "name": "Station", "attributes": [
+                { "name": "nom", "type": "String" },
+                { "name": "altitude", "type": "Float" },
+                { "name": "tags", "type": "String", "upperBound": -1 },
+                { "name": "codes", "type": "Int", "upperBound": -1 },
+                { "name": "seuils", "type": "Float", "upperBound": -1 },
+                { "name": "options", "type": "Boolean", "upperBound": -1 },
+                { "name": "revisions", "type": "Date", "upperBound": -1 },
+                { "name": "pannes", "type": "DateTime", "upperBound": -1 },
+                { "name": "niveaux", "type": "Niveau", "upperBound": -1 },
+                { "name": "notes", "type": "Note", "upperBound": -1 },
+                { "name": "mots", "type": "String", "upperBound": 2, "unique": true } ] },
+            { "name": "Zone", "superClass": "Station", "attributes": [
+                { "name": "sommets", "type": "Float", "lowerBound": 3, "upperBound": -1 } ] } ]"#,
+    )
+}
+
+/// A document of [`lists_model`] with one object of class `class`, `Station` or `Zone`.
+pub fn station_document(class: &str) -> (Document, Names, ObjectId) {
+    let model = lists_model();
+    let n = Names::new(&model);
+    let mut document = Document::new(model, n.class("Root")).expect("document");
+    let (root, stations) = (document.root(), n.reference("Root", "stations"));
+    let station = (document.edit())
+        .create_child(root, stations, Position::End, n.class(class))
+        .expect("station");
+    (document, n, station)
+}
+
+/// The texts `texts`, as the values of a list: `Value::List(Values::owned(&list))`.
+pub fn texts(texts: &[&str]) -> Vec<OwnedValue> {
+    (texts.iter())
+        .map(|&text| OwnedValue::Str(text.to_owned()))
+        .collect()
 }
 
 /// The elements of `model` declared by objects: each one is given by its name (`Classe`,

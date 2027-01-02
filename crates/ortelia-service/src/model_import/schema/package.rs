@@ -48,7 +48,7 @@ pub(super) fn imported(classes: &Classes<'_>, root: Root, used: &[usize]) -> Imp
     let types = named_types(classes, used, &names, &mut taken);
     let type_name = |ty: &Type| match ty {
         Type::Base(base) => (*base).to_owned(),
-        Type::Class { class, .. } => names[class].clone(),
+        Type::Class(class) => names[class].clone(),
         Type::Enum { .. } | Type::Data { .. } => {
             let named = types.iter().find(|(known, _)| *known == ty);
             named.expect("a type found").1.clone()
@@ -79,14 +79,15 @@ pub(super) fn imported(classes: &Classes<'_>, root: Root, used: &[usize]) -> Imp
             }
             let (key, type_name) = (property.key.clone(), type_name(&property.ty));
             match property.ty {
-                Type::Class { .. } => def.references.push(ReferenceDef {
+                Type::Class(_) => def.references.push(ReferenceDef {
                     lower_bound: property.lower,
                     ..containment(key, type_name, property.upper)
                 }),
                 _ => def.attributes.push(AttributeDef {
                     lower_bound: property.lower,
+                    unique: property.is_unique,
                     default_value: default_value(property),
-                    ..attribute(key, type_name)
+                    ..attribute(key, type_name, property.upper)
                 }),
             }
         }
@@ -120,7 +121,7 @@ pub(super) fn imported(classes: &Classes<'_>, root: Root, used: &[usize]) -> Imp
                 min_length: facets.min_length,
                 max_length: facets.max_length,
             }),
-            Type::Base(_) | Type::Class { .. } => {}
+            Type::Base(_) | Type::Class(_) => {}
         }
     }
     let notes = classes.notes(used);

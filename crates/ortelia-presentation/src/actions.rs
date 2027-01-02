@@ -831,7 +831,8 @@ impl AppState {
         let text = |message: &Message<'_>| self.catalog.text(self.text_language, message);
         // The missing labels of the classes shown were reported at the opening; a missing label
         // of a reference listed here is reported again at each dialog, which is rare.
-        let mut lookup = LabelLookup::new(&checked.labels, model, &app.language);
+        let mut lookup = LabelLookup::new(&checked.labels, model, &app.language)
+            .with_texts((&self.catalog, self.text_language));
         let shown = pending.referrers.iter().take(MAX_REFERRER_LINES);
         let mut classes: Vec<ClassId> = shown.clone().map(|r| store.class_of(r.obj)).collect();
         if let [obj] = pending.objects[..] {

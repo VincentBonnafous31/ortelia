@@ -12,7 +12,7 @@ use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
 /// A model where `Employe` inherits from `Personne`, and an `Annuaire` designates its `doyen`.
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
     { "name": "Annuaire", "references": [
         { "name": "personnes", "type": "Personne", "upperBound": -1 },

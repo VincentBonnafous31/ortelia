@@ -291,19 +291,63 @@ fn reference_with_the_name_of_an_attribute() {
     );
 }
 
-/// Scenario "Attribut multivalué".
+/// The class `Station`, whose only attribute is `attribute`.
+fn station(attribute: &str) -> Result<Model, ModelError> {
+    compile_one(&format!(
+        r#"{{ "name": "p", "classes": [ {{ "name": "Station", "attributes": [ {attribute} ] }} ] }}"#
+    ))
+}
+
+/// Scenarios "Liste de textes", "Bornes d'une liste de valeurs", "Valeurs distinctes déclarées",
+/// "Par défaut" and "Attribut à une valeur".
 #[test]
-fn multi_valued_attribute() {
-    let error = compile_one(
-        r#"{ "name": "p", "classes": [ { "name": "Station", "attributes": [
-                { "name": "mots_cles", "type": "String", "upperBound": -1 } ] } ] }"#,
+fn attribute_with_several_values() {
+    let model = station(r#"{ "name": "tags", "type": "String", "upperBound": -1 }"#).expect("list");
+    let tags = &model.classes()[0].attributes()[0];
+    assert!(tags.is_many() && !tags.is_required() && !tags.is_unique());
+    assert_eq!((tags.lower_bound(), tags.upper_bound()), (0, None));
+    assert_eq!(tags.attr_type(), AttrType::String);
+
+    let model = station(
+        r#"{ "name": "tags", "type": "String", "lowerBound": 2, "upperBound": 5, "unique": true }"#,
     )
-    .expect_err("multi-valued");
-    let message = error.to_string();
-    assert!(
-        message.contains("mots_cles") && message.contains("not supported"),
-        "{message}"
-    );
+    .expect("bounded list");
+    let tags = &model.classes()[0].attributes()[0];
+    assert!(tags.is_many() && tags.is_required() && tags.is_unique());
+    assert_eq!((tags.lower_bound(), tags.upper_bound()), (2, Some(5)));
+
+    // `unique` has no effect on a single value: a constraint warns of it, the compilation does not.
+    let model = station(r#"{ "name": "nom", "type": "String", "unique": true }"#).expect("single");
+    let nom = &model.classes()[0].attributes()[0];
+    assert!(!nom.is_many());
+    assert_eq!((nom.lower_bound(), nom.upper_bound()), (0, Some(1)));
+}
+
+/// Scenarios "Identifiant à plusieurs valeurs", "Valeur par défaut d'une liste", "Attribut de
+/// borne inférieure 2" and "Attribut de borne supérieure nulle".
+#[test]
+fn attribute_with_faulty_bounds_or_list() {
+    for (attribute, cited) in [
+        (
+            r#"{ "name": "codes", "type": "String", "upperBound": -1, "identifier": true }"#,
+            ["Station", "codes", "identifier"],
+        ),
+        (
+            r#"{ "name": "tags", "type": "String", "upperBound": -1, "defaultValue": "cote" }"#,
+            ["Station", "tags", "default value"],
+        ),
+        (
+            r#"{ "name": "nom", "type": "String", "lowerBound": 2 }"#,
+            ["Station", "nom", "lowerBound 2"],
+        ),
+        (
+            r#"{ "name": "nom", "type": "String", "upperBound": 0 }"#,
+            ["Station", "nom", "upperBound 0"],
+        ),
+    ] {
+        let message = station(attribute).expect_err(attribute).to_string();
+        assert!(cited.iter().all(|part| message.contains(part)), "{message}");
+    }
 }
 
 /// The test model of the weather network (task 1.4).

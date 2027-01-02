@@ -13,7 +13,7 @@ use crate::tests::content::{revision, run};
 
 const VIEW: &str = "page";
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [ { "name": "pages", "type": "Page", "upperBound": -1 } ] },
     { "name": "Page",
       "attributes": [ { "name": "name", "type": "String", "identifier": true } ],

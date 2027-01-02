@@ -110,7 +110,8 @@ impl ImportText<'_> {
             ImportText::Enum { .. } => "import-model-enum",
             ImportText::DataType { .. } => "import-model-data-type",
             ImportText::DroppedKey { reason, .. } => match reason {
-                DropReason::SimpleValues => "import-model-dropped-simple-values",
+                DropReason::NestedLists => "import-model-dropped-nested-lists",
+                DropReason::NullElement => "import-model-dropped-null-element",
                 DropReason::MixedKinds => "import-model-dropped-mixed-kinds",
                 DropReason::KeyName => "import-model-dropped-key-name",
                 DropReason::TypeName => "import-model-dropped-type-name",

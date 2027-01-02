@@ -51,6 +51,12 @@ enum Frame {
         reference: RefId,
         count: usize,
     },
+    /// The list of values of an attribute of the object below. `count`: values given so far,
+    /// refused ones included.
+    Values {
+        attr: AttrId,
+        count: usize,
+    },
 }
 
 /// The first [`MAX_REPORTED`] errors, and how many there were.
@@ -86,6 +92,9 @@ pub struct Builder {
     base: DataPath,
     heads: Vec<ObjectId>,
     stack: Vec<Frame>,
+    /// The codes of the list of values being read, kept from one list to the next so that a list
+    /// costs no allocation but its own.
+    codes: Vec<u64>,
     errors: Reported,
 }
 
@@ -99,6 +108,7 @@ impl Builder {
             base,
             heads: Vec::new(),
             stack: vec![Frame::Heads { count: 0 }],
+            codes: Vec::new(),
             errors: Reported::new(),
         }
     }
@@ -234,12 +244,49 @@ impl Builder {
         }
     }
 
+    /// Begins the list of values of an attribute of the current object that has several: each
+    /// `set_*` method then adds one, until [`end_values`](Builder::end_values).
+    ///
+    /// Returns `false` if the list is refused, which is recorded: the attribute has a single value,
+    /// or the list is in another one. It is then not begun: do not call `end_values`.
+    pub fn begin_values(&mut self, attr: AttrId) -> bool {
+        if self.is_in_values() || !self.model().attribute(attr).is_many() {
+            self.report_wrong_type(attr, None);
+            return false;
+        }
+        self.codes.clear();
+        self.stack.push(Frame::Values { attr, count: 0 });
+        true
+    }
+
+    /// `true` if the current frame is a list of values.
+    fn is_in_values(&self) -> bool {
+        matches!(self.stack.last(), Some(Frame::Values { .. }))
+    }
+
+    /// Ends the current list of values, which replaces the one that the attribute may have (a key
+    /// repeated in a JSON object). An empty list leaves the attribute without a value.
+    ///
+    /// # Panics
+    /// If the current frame is not a list of values.
+    pub fn end_values(&mut self) {
+        let Some(Frame::Values { attr, .. }) = self.stack.pop() else {
+            panic!("no current list of values");
+        };
+        let Some(Frame::Object { id, .. }) = self.stack.last() else {
+            panic!("no current object");
+        };
+        let codes = self.codes.iter().copied().collect();
+        self.store.set_codes(*id, attr, codes);
+    }
+
     /// Sets an attribute of the current object from a text, converted according to its type:
     /// a number for `Int` and `Float`, `true` or `false` for `Boolean`, an ISO 8601 date for
     /// `Date`, an RFC 3339 instant with an offset for `DateTime`, the text of a literal for an enum.
     ///
-    /// A text that cannot be converted is ignored, with an error. The same goes for the other
-    /// `set_*` methods.
+    /// A text that cannot be converted is ignored, with an error, as is a single value for an
+    /// attribute that has several. The same goes for the other `set_*` methods, which add a value
+    /// to the current list of values, if there is one.
     pub fn set_text(&mut self, attr: AttrId, text: &str) {
         let attr_type = self.model().attribute(attr).attr_type();
         // The store refuses an instant finer than the microsecond rather than truncating it,
@@ -309,9 +356,10 @@ impl Builder {
         }
     }
 
-    /// A null value: the attribute stays unset.
+    /// A null value: the attribute stays unset. It is refused among the values of a list: leaving
+    /// it out would shift the following ones without a word.
     pub fn set_null(&mut self, attr: AttrId) {
-        self.set(attr, Value::Unset, String::new);
+        self.set(attr, Value::Unset, || "null".to_owned());
     }
 
     /// Records an error at the current position: the current object, or the current reference.
@@ -328,24 +376,34 @@ impl Builder {
     }
 
     /// Records an error of type for an attribute of the current object, whose name ends the
-    /// path. `value` is the offending value as the file gives it, shortened to 40 characters; the
-    /// reader gives `None` for a value it cannot show, such as an object.
+    /// path, or for the current value of a list, whose rank ends it. `value` is the offending value
+    /// as the file gives it, shortened to 40 characters; the reader gives `None` for a value it
+    /// cannot show, such as an object.
     pub fn report_wrong_type(&mut self, attr: AttrId, value: Option<&str>) {
-        if !self.errors.count() {
-            return;
+        if self.errors.count() {
+            let element = self.is_in_values();
+            let attribute = self.model().attribute(attr);
+            let kind = if attribute.is_many() && !element {
+                LoadErrorKind::WrongStructure {
+                    expected: Structure::ArrayOfValues,
+                }
+            } else {
+                LoadErrorKind::WrongValueType {
+                    attribute: attribute.name().to_owned(),
+                    expected: self.model().type_name(attribute.attr_type()).to_owned(),
+                }
+            };
+            let mut path = self.path();
+            if !element {
+                path.0.push(PathSegment::Name(attribute.name().to_owned()));
+            }
+            self.errors.kept.push(LoadError {
+                path,
+                kind,
+                value: value.map(shorten),
+            });
         }
-        let attribute = self.model().attribute(attr);
-        let kind = LoadErrorKind::WrongValueType {
-            attribute: attribute.name().to_owned(),
-            expected: self.model().type_name(attribute.attr_type()).to_owned(),
-        };
-        let mut path = self.path();
-        path.0.push(PathSegment::Name(attribute.name().to_owned()));
-        self.errors.kept.push(LoadError {
-            path,
-            kind,
-            value: value.map(shorten),
-        });
+        self.next_value();
     }
 
     /// The filled fragment, or, if there was at least one error, the errors. The fragment is
@@ -363,16 +421,27 @@ impl Builder {
         }
     }
 
-    /// Sets an attribute of the current object. `shown` gives the offending value as a text; it
-    /// is only called if the store refuses the value (a closure, like a lambda in C++ or Java,
-    /// so that nothing is formatted when all goes well).
+    /// Goes to the next value of the current list, if there is one.
+    fn next_value(&mut self) {
+        if let Some(Frame::Values { count, .. }) = self.stack.last_mut() {
+            *count += 1;
+        }
+    }
+
+    /// Sets an attribute of the current object, or adds a value to the current list. `shown` gives
+    /// the offending value as a text; it is only called if the store refuses the value (a closure,
+    /// like a lambda in C++ or Java, so that nothing is formatted when all goes well).
     fn set(&mut self, attr: AttrId, value: Value<'_>, shown: impl FnOnce() -> String) {
-        let obj = match self.stack.last() {
-            Some(Frame::Object { id, .. }) => *id,
+        let set = match self.stack.last() {
+            Some(Frame::Object { id, .. }) => self.store.set(*id, attr, value),
+            Some(Frame::Values { .. }) => {
+                let code = self.store.encode_element(attr, value);
+                code.map(|code| self.codes.push(code))
+            }
             _ => panic!("no current object"),
         };
-        match self.store.set(obj, attr, value) {
-            Ok(()) => {}
+        match set {
+            Ok(()) => self.next_value(),
             Err(StoreError::WrongValueType { .. }) => self.report_wrong_type(attr, Some(&shown())),
             Err(other) => self.report_store_error(other),
         }
@@ -447,6 +516,11 @@ impl Builder {
                     if compiled.is_many() && *count > 0 {
                         segments.push(PathSegment::Index(*count - 1));
                     }
+                }
+                Frame::Values { attr, count } => {
+                    let attribute = model.attribute(*attr);
+                    segments.push(PathSegment::Name(attribute.name().to_owned()));
+                    segments.push(PathSegment::Index(*count));
                 }
                 _ => {}
             }
@@ -603,6 +677,7 @@ impl ToUserMessage for LoadErrorKind {
                 Structure::ClassName => "data-expected-class-name",
                 Structure::Text => "data-expected-text",
                 Structure::ArrayOfTexts => "data-expected-array-of-texts",
+                Structure::ArrayOfValues => "data-expected-array-of-values",
             }),
             LoadErrorKind::Io { kind, message } => io_message(*kind, message),
         }
@@ -702,6 +777,8 @@ pub enum Structure {
     /// An array of texts: the identifiers of the targets of a list of non-containment
     /// references.
     ArrayOfTexts,
+    /// An array of values: those of an attribute that has several.
+    ArrayOfValues,
 }
 
 impl fmt::Display for Structure {
@@ -712,6 +789,7 @@ impl fmt::Display for Structure {
             Structure::ClassName => "a class name",
             Structure::Text => "a text",
             Structure::ArrayOfTexts => "an array of texts",
+            Structure::ArrayOfValues => "an array of values",
         })
     }
 }

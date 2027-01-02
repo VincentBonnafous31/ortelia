@@ -27,7 +27,7 @@ const SENSOR: &str = "capteur";
 /// The column of the values.
 pub(super) const VALUE: usize = 1;
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p",
     "dataTypes": [ { "name": "Valeur", "baseType": "Float", "max": 1000 } ],
     "classes": [
     { "name": "Root", "references": [ { "name": "capteurs", "type": "Capteur", "upperBound": -1 } ] },

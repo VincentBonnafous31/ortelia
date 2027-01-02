@@ -5,6 +5,7 @@
 use std::fs;
 
 use ortelia_model::validation::{Problem, Severity};
+use ortelia_model::value::Value;
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -1119,6 +1120,64 @@ fn widget_of_a_date() {
         .filter(|name| ["DateField", "DateTimeField", "TextArea"].contains(name))
         .collect();
     assert_eq!(widgets, ["DateField", "DateTimeField"]);
+}
+
+/// The directory whose persons have a first attribute more, a list of values.
+fn directory_with_a_list(name: &str, attr_type: &str) -> (TempDir, AppState) {
+    directory_with(|dir| {
+        edit_json(&dir.join("annuaire.model.json"), |model| {
+            let classes = model["packages"][0]["classes"].as_array_mut();
+            let class = (classes.expect("classes").iter_mut())
+                .find(|class| class["name"] == "Personne")
+                .expect("Personne");
+            let attributes = class["attributes"].as_array_mut().expect("attributes");
+            let list = json!({ "name": name, "type": attr_type, "upperBound": -1 });
+            attributes.insert(0, list);
+        });
+    })
+}
+
+/// Scenario "Libellé sans liste".
+#[test]
+fn label_without_a_list() {
+    let (_dir, mut state) = directory_with_a_list("tags", "String");
+    let editor = design(&mut state);
+    select(editor, NODE);
+    for _ in 0..2 {
+        check(editor, "Personne", "Libellé");
+    }
+    apply(editor);
+    let store = editor.app.as_ref().expect("app").context.document().store();
+    let labels: Vec<&str> = (store.descendants(store.root().expect("root")).into_iter())
+        .filter_map(|obj| {
+            let class = store.model().class(store.class_of(obj));
+            let path = (class.name() == "LabelSection").then(|| class.attribute("path"))?;
+            match store.get(obj, path?) {
+                Value::Str(path) => Some(path),
+                _ => None,
+            }
+        })
+        .collect();
+    assert_eq!(labels, ["nom"]);
+}
+
+/// Scenario "Liste de dates": its field has no widget, as it would accept only that of a text.
+#[test]
+fn widget_of_a_list_of_dates() {
+    let (_dir, mut state) = directory_with_a_list("conges", "Date");
+    let editor = design(&mut state);
+    select(editor, NODE);
+    for _ in 0..2 {
+        check(editor, "Personne", "Formulaire");
+    }
+    apply(editor);
+    state.prepare();
+    assert_eq!(state.preview_stale(), None);
+    let editor = design(&mut state);
+    let store = editor.app.as_ref().expect("app").context.document().store();
+    let widgets = (store.descendants(store.root().expect("root")).into_iter())
+        .filter(|&obj| store.model().class(store.class_of(obj)).name() == "DateField");
+    assert_eq!(widgets.count(), 1);
 }
 
 /// Shows the list of the widget « Contenu et fiche » of the element selected by the class `class`,

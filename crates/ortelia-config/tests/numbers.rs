@@ -10,7 +10,7 @@ use ortelia_config::{
 use serde_json::{Value, json};
 
 /// A station holds sensors, which give their unit to their measurements.
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Station", "attributes": [
         { "name": "nom", "type": "String" },
         { "name": "altitude", "type": "Int", "unit": "m" },

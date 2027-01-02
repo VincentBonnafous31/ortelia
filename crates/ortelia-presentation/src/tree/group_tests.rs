@@ -12,7 +12,7 @@ use crate::intent::LinkFate;
 use crate::test_support::{folder, open_dir};
 use crate::{AppState, Intent, MenuNode};
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Reseau", "references": [
         { "name": "stations", "type": "Station", "upperBound": -1 },
         { "name": "zones", "type": "Zone", "upperBound": -1 } ] },

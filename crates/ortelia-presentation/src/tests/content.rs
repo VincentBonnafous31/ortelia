@@ -282,7 +282,7 @@ fn modified(state: &AppState) -> bool {
     form(state, FORM).modified()
 }
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "groups", "type": "Group", "upperBound": -1 },
         { "name": "fixed", "type": "Group", "upperBound": -1 } ] },

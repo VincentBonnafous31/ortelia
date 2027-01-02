@@ -13,7 +13,8 @@ fn readings(unit: &str) -> Result<Model, ModelError> {
                 {{ "name": "Fin", "superClass": "Releve" }},
                 {{ "name": "Equipement", "attributes": [ {{ "name": "unite", "type": "String" }} ] }},
                 {{ "name": "Capteur", "superClass": "Equipement", "attributes": [
-                    {{ "name": "frequence_s", "type": "Int" }} ],
+                    {{ "name": "frequence_s", "type": "Int" }},
+                    {{ "name": "symboles", "type": "String", "upperBound": -1 }} ],
                     "references": [ {{ "name": "releves", "type": "Releve", "upperBound": -1 }} ] }} ],
             "dataTypes": [ {{ "name": "Mesure", "baseType": "Float", "unit": "m" }} ] }}"#
     ))
@@ -41,12 +42,14 @@ fn unit_of_the_sensor() {
     assert_eq!(class("Capteur").attributes()[0].unit_from(), None);
 }
 
-/// Scenarios "Attribut absent" and "Attribut qui n'est pas un texte", and an unknown class.
+/// Scenarios "Attribut absent", "Attribut qui n'est pas un texte" and "Unité lue dans une liste", and
+/// an unknown class.
 #[test]
 fn faulty_unit() {
     for (of, path, cited) in [
         ("Capteur", "unites", "unites"),
         ("Capteur", "frequence_s", "frequence_s"),
+        ("Capteur", "symboles", "symboles"),
         ("Capteurs", "unite", "Capteurs"),
     ] {
         let error = readings(&unit_from(of, path)).expect_err(cited);

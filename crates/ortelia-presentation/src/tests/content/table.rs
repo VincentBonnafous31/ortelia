@@ -331,7 +331,7 @@ fn columns_of_two_classes() {
                 { "_type_": "View", "id": "groupe",
                   "widget": { "_type_": "Form", "receive": ["sel"] } } ] } },
         "channels": [ { "id": "sel" } ] });
-    let model = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 } ] },
         { "name": "Item", "abstract": true, "attributes": [ { "name": "note", "type": "String" } ] },
         { "name": "Coded", "superClass": "Item", "attributes": [

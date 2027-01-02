@@ -134,8 +134,10 @@ pub struct Dropped {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DropReason {
-    /// A list of texts, numbers, lists...
-    SimpleValues,
+    /// A list of lists.
+    NestedLists,
+    /// A list of simple values that holds `null`.
+    NullElement,
     /// Values of different kinds: a number here, a text there.
     MixedKinds,
     /// The key cannot be a name in a model.
@@ -157,8 +159,9 @@ pub enum DropReason {
 }
 
 impl DropReason {
-    pub const ALL: [DropReason; 10] = [
-        DropReason::SimpleValues,
+    pub const ALL: [DropReason; 11] = [
+        DropReason::NestedLists,
+        DropReason::NullElement,
         DropReason::MixedKinds,
         DropReason::KeyName,
         DropReason::TypeName,
@@ -374,13 +377,14 @@ fn free_name(name: String, taken: &mut HashSet<String>) -> String {
     free
 }
 
-/// An optional attribute.
-fn attribute(name: String, type_name: String) -> AttributeDef {
+/// An optional attribute, `upper` being -1 for a list of any length.
+fn attribute(name: String, type_name: String, upper: i32) -> AttributeDef {
     AttributeDef {
         name,
         type_name,
         lower_bound: 0,
-        upper_bound: 1,
+        upper_bound: upper,
+        unique: false,
         default_value: None,
         unit: None,
         unit_from: None,

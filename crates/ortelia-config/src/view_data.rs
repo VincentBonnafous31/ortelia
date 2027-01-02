@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use ortelia_model::metamodel::{AttrId, AttrType, Class, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, AttrType, Attribute, Class, ClassId, Model, RefId};
 
 use crate::check::{
     CheckedActionKind, CheckedApp, CheckedGap, CheckedMenuEntry, CheckedSeries, CheckedTableView,
@@ -153,7 +153,8 @@ impl ChartProposal {
         let classes = || std::iter::once(model.class(list)).chain(subclasses.clone());
         // Of the first type of `types` that an attribute has.
         let first = |class: &Class, types: [AttrType; 2]| -> Option<AttrId> {
-            let of_type = |wanted| class.attributes().iter().find(|a| a.attr_type() == wanted);
+            let attributes = class.attributes();
+            let of_type = |wanted| attributes.iter().find(|a| a.single_type() == Some(wanted));
             types.into_iter().find_map(of_type).map(|attr| attr.id())
         };
         let number = |class| first(class, [AttrType::Float, AttrType::Int]);
@@ -168,7 +169,8 @@ impl ChartProposal {
         let gap = classes().find_map(|class| {
             // Of a super class too, the readings would be gaps.
             let is_drawn = model.are_related(class.id(), series.class);
-            let mut times = (class.attributes().iter()).filter(|a| a.attr_type().is_time());
+            let is_time = |a: &&Attribute| a.single_type().is_some_and(AttrType::is_time);
+            let mut times = class.attributes().iter().filter(is_time);
             let (start, end) = (times.next()?.id(), times.next()?.id());
             (!is_drawn && number(class).is_none()).then_some(CheckedGap {
                 class: class.id(),

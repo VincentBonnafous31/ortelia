@@ -17,6 +17,13 @@ fn attribute_created_with_defaults() {
     assert_eq!(value(&state, "Identifiant"), FieldValue::Check(Some(false)));
     assert_eq!(value(&state, "Nom"), text(""));
     assert_eq!(link_value(&state, "Type"), "");
+    // The box of `unique` is hidden.
+    let unique = attr(&state, "Attribute", "unique");
+    let store = chooser_tests::store(&state);
+    assert_eq!(
+        store.get(shown(&state), unique),
+        ortelia_model::value::Value::Bool(false)
+    );
 }
 
 /// Scenario "Contrainte créée dans l'éditeur".

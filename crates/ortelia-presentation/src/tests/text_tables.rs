@@ -18,7 +18,7 @@ use crate::{Align, AppState, CellView, TreeDetail};
 const FORM: &str = "fiche";
 const TABLE: &str = "table";
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p",
   "enums": [ { "name": "State", "literals": [ { "name": "NEW" }, { "name": "OLD" } ] } ],
   "classes": [
     { "name": "Root", "references": [
@@ -274,7 +274,7 @@ fn date_in_the_format_of_the_form() {
 /// as in a view. A content in columns has the alignment of its values.
 #[test]
 fn columns_of_several_classes() {
-    let model = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 },
             { "name": "people", "type": "Person", "upperBound": -1 } ] },
         { "name": "Item", "abstract": true, "attributes": [

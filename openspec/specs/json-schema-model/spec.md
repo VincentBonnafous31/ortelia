@@ -30,7 +30,7 @@ Le modèle SHALL se compiler, quel que soit le schéma. Quand le contenu non rep
 
 #### Scenario: Schéma de la configuration
 - **WHEN** on tire un modèle de `schemas/app.schema.json`
-- **THEN** le modèle se compile, et le contenu non repris ne cite que des listes de valeurs simples, dont `receive`
+- **THEN** le modèle se compile, le contenu non repris est vide, et `receive` est une liste de `String`
 
 ### Requirement: Classe d'une définition
 Un objet décrit par ses propriétés SHALL donner une classe. Une définition (`definitions` ou `$defs`) SHALL donner une seule classe, quel que soit le nombre de ses usages, de nom celui de la définition, mis en forme comme une clé : majuscule après chaque caractère qu'un nom n'accepte pas, et caractère retiré. Une définition que rien n'atteint depuis la racine SHALL NOT être reprise.
@@ -118,7 +118,7 @@ Une liste de textes permis (`enum`, `const`, ou un `oneOf` de `const`) SHALL don
 - **THEN** les deux littéraux ont des noms différents, et chaque texte se lit comme le sien
 
 ### Requirement: Présence et nombre
-Une propriété de `required` SHALL donner un attribut ou une contenance simple obligatoire, sauf si `null` est permis. Ortelia n'écrit ni une valeur absente, ni une liste vide, ni un `_type_` que la place de l'objet donne déjà : quand le schéma rend obligatoire une telle clé, `required` SHALL être cité parmi les règles non reprises. Une liste d'objets SHALL être une contenance multiple, de borne supérieure `maxItems` si elle vaut au moins 2, et de borne inférieure `minItems` si la liste est obligatoire. La valeur `default` d'un attribut SHALL devenir sa valeur par défaut, si elle est du type de l'attribut.
+Une propriété de `required` SHALL donner un attribut ou une contenance simple obligatoire, sauf si `null` est permis. Ortelia n'écrit ni une valeur absente, ni une liste vide, ni un `_type_` que la place de l'objet donne déjà : quand le schéma rend obligatoire une telle clé, `required` SHALL être cité parmi les règles non reprises. Une liste d'objets SHALL être une contenance multiple, et une liste de valeurs simples un attribut à plusieurs valeurs, du type de ses éléments ; les deux SHALL avoir pour bornes la borne supérieure `maxItems` si elle vaut au moins 2, et la borne inférieure `minItems` si la liste est obligatoire. `uniqueItems` SHALL donner `unique` à une liste de valeurs simples, sauf de dates et heures, dont deux textes différents peuvent donner le même instant : la règle est alors citée. La valeur `default` d'un attribut SHALL devenir sa valeur par défaut, si elle est du type de l'attribut ; celle d'une liste, si elle n'est pas vide, SHALL être citée parmi les règles non reprises.
 
 #### Scenario: Propriété obligatoire
 - **WHEN** `nom` est dans `required`, et `altitude` non
@@ -136,19 +136,35 @@ Une propriété de `required` SHALL donner un attribut ou une contenance simple 
 - **WHEN** la liste `photos`, qui n'est pas obligatoire, a un `minItems` de 1
 - **THEN** sa borne inférieure est 0, et `minItems` est cité parmi les règles non reprises
 
+#### Scenario: Liste de textes
+- **WHEN** `tags`, obligatoire, est une liste de `string`, avec `minItems` 1, `maxItems` 5 et `uniqueItems`
+- **THEN** `tags` est un attribut `String` de bornes 1 et 5, aux valeurs distinctes, et aucune de ces règles n'est citée
+
+#### Scenario: Règles des éléments
+- **WHEN** les éléments de la liste `seuils` sont des `number` de `minimum` 0
+- **THEN** `seuils` est une liste d'un type de donnée de type de base `Float`, de minimum 0
+
 ### Requirement: Contenu du schéma non repris
-Une propriété que le modèle ne sait pas représenter SHALL être écartée et citée avec son chemin et sa raison : liste de valeurs simples ou de listes ; valeurs de natures différentes ; clés libres (`additionalProperties` ou `patternProperties` qui décrit ses valeurs, ou objet sans propriété) ; liste dont chaque place a son type ; valeur sans type, ou clé obligatoire que rien ne décrit ; clé qui n'est pas un identifiant, ou `_type_` dont la valeur n'est pas fixe ; référence vers un autre fichier ou introuvable. Le reste du schéma SHALL être repris. Un objet sans propriété que `additionalProperties: false` tient toujours vide SHALL donner une classe vide.
+Une propriété que le modèle ne sait pas représenter SHALL être écartée et citée avec son chemin et sa raison : liste de listes ; liste de valeurs simples qui permet `null` ; valeurs de natures différentes ; clés libres (`additionalProperties` ou `patternProperties` qui décrit ses valeurs, ou objet sans propriété) ; liste dont chaque place a son type ; valeur sans type, ou clé obligatoire que rien ne décrit ; clé qui n'est pas un identifiant, ou `_type_` dont la valeur n'est pas fixe ; référence vers un autre fichier ou introuvable. Le reste du schéma SHALL être repris. Un objet sans propriété que `additionalProperties: false` tient toujours vide SHALL donner une classe vide.
 
 #### Scenario: Liste de textes
 - **WHEN** `tags` est une liste de `string`
-- **THEN** le contenu non repris cite `tags`, une liste de valeurs simples
+- **THEN** le contenu non repris ne cite pas `tags`
+
+#### Scenario: Liste de listes
+- **WHEN** `contour` est une liste dont les éléments sont des listes de `number`
+- **THEN** le contenu non repris cite `contour`, une liste de listes
+
+#### Scenario: Élément nul permis
+- **WHEN** les éléments de la liste `seuils` ont pour `type` `["number", "null"]`
+- **THEN** le contenu non repris cite `seuils`, une liste qui permet `null`
 
 #### Scenario: Clés libres
 - **WHEN** `mesures` est un objet dont `additionalProperties` est `{ "type": "number" }`
 - **THEN** le contenu non repris cite `mesures`, pour ses clés libres
 
 ### Requirement: Règles non reprises
-Une règle que le modèle ne sait pas exprimer, mais qui n'empêche pas de lire les fichiers, SHALL être citée à part, avec le chemin de la propriété et le nom de la règle : `uniqueItems`, `multipleOf`, `minItems` ou `maxItems` qu'aucune borne n'exprime, borne exclusive d'un `number`, motif qu'Ortelia ne sait pas lire, valeurs permises d'un nombre, `not`, `if`, nombre de propriétés, dépendances entre propriétés, alternatives qui ne changent que les clés obligatoires. Les règles d'une propriété écartée SHALL NOT être citées. Un motif SHALL garder le sens qu'il a dans un schéma : `\d` n'y désigne que les chiffres de `0` à `9`.
+Une règle que le modèle ne sait pas exprimer, mais qui n'empêche pas de lire les fichiers, SHALL être citée à part, avec le chemin de la propriété et le nom de la règle : `uniqueItems` d'une liste d'objets, `multipleOf`, `minItems` ou `maxItems` qu'aucune borne n'exprime, borne exclusive d'un `number`, motif qu'Ortelia ne sait pas lire, valeurs permises d'un nombre, `not`, `if`, nombre de propriétés, dépendances entre propriétés, alternatives qui ne changent que les clés obligatoires. Les règles d'une propriété écartée SHALL NOT être citées. Un motif SHALL garder le sens qu'il a dans un schéma : `\d` n'y désigne que les chiffres de `0` à `9`.
 
 #### Scenario: Multiple
 - **WHEN** `pas` est un `number` de `multipleOf` 0.5

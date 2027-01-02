@@ -215,7 +215,12 @@ pub struct Attribute {
     name: String,
     id: AttrId,
     attr_type: AttrType,
-    required: bool,
+    /// The smallest number of values, as the model file declares it.
+    lower_bound: usize,
+    /// The largest number of values; `None` when unbounded.
+    upper_bound: Option<usize>,
+    /// `true` if the values of a list must be distinct within an object.
+    unique: bool,
     unit: Option<String>,
     unit_from: Option<UnitFrom>,
     coordinate: Option<Coordinate>,
@@ -233,13 +238,42 @@ impl Attribute {
         self.id
     }
 
+    /// The type of the value, or of each value of a list.
     pub fn attr_type(&self) -> AttrType {
         self.attr_type
     }
 
-    /// `true` if the attribute must have a value (`lowerBound` 1).
+    /// The type of the value of an attribute that has a single one; `None` for a list. To be asked
+    /// wherever a list does not suit.
+    pub fn single_type(&self) -> Option<AttrType> {
+        (!self.is_many()).then_some(self.attr_type)
+    }
+
+    /// `true` if the attribute has several values (`upperBound` -1, or 2 or more): its value is a
+    /// list, as the `EList` of a multi-valued `EAttribute`.
+    pub fn is_many(&self) -> bool {
+        self.upper_bound != Some(1)
+    }
+
+    /// `true` if the attribute must have a value (`lowerBound` 1 or more).
     pub fn is_required(&self) -> bool {
-        self.required
+        self.lower_bound >= 1
+    }
+
+    /// The smallest number of values (`lowerBound`, 0 by default).
+    pub fn lower_bound(&self) -> usize {
+        self.lower_bound
+    }
+
+    /// The largest number of values: 1 for a single value, `None` for an unbounded list.
+    pub fn upper_bound(&self) -> Option<usize> {
+        self.upper_bound
+    }
+
+    /// `true` if the values of a list must be distinct within an object (`unique`, `false` by
+    /// default): the validation reports those repeated.
+    pub fn is_unique(&self) -> bool {
+        self.unique
     }
 
     /// The unit of the values (`m`, `degC`…): that of the attribute, or of its data type.
@@ -824,7 +858,7 @@ pub enum NameError {
 }
 
 /// The version of the model file format that this code reads.
-pub const MODEL_FORMAT_VERSION: &str = "0.13";
+pub const MODEL_FORMAT_VERSION: &str = "0.14";
 
 /// `true` if `packages` or a package nested in them is named like the package reserved to the
 /// metamodel built into Ortelia.
@@ -987,8 +1021,10 @@ pub enum ModelError {
         class: String,
         declared_in: String,
     },
-    /// An attribute has an upper bound other than 1.
-    MultiValuedAttribute { class: String, attribute: String },
+    /// An attribute that has several values is an identifier, which is a single text.
+    IdentifierList { class: String, attribute: String },
+    /// An attribute that has several values declares a default value.
+    ListDefaultValue { class: String, attribute: String },
     /// An attribute declares both its unit and where the data give it.
     TwoUnits { class: String, attribute: String },
     /// The class that gives the unit of an attribute does not exist.
@@ -1005,7 +1041,8 @@ pub enum ModelError {
         of: Box<str>,
         path: Box<str>,
     },
-    /// The attribute that gives the unit of another one is not of type `String`.
+    /// The attribute that gives the unit of another one is not of type `String`, or has several
+    /// values.
     UnitFromNotText {
         class: String,
         attribute: String,
@@ -1025,8 +1062,8 @@ pub enum ModelError {
         type_name: Box<str>,
     },
     /// The bounds of an attribute or of a reference are inconsistent: a lower bound other than
-    /// 0 or 1 for an attribute, a negative lower bound, an upper bound of 0 or below -1, or a
-    /// lower bound above a limited upper bound.
+    /// 0 or 1 for an attribute with a single value, a negative lower bound, an upper bound of 0 or
+    /// below -1, or a lower bound above a limited upper bound.
     InvalidBounds {
         class: String,
         feature: String,
@@ -1122,9 +1159,13 @@ impl fmt::Display for ModelError {
                 f,
                 "class `{class}`: `{name}` is already declared in class `{declared_in}`"
             ),
-            ModelError::MultiValuedAttribute { class, attribute } => write!(
+            ModelError::IdentifierList { class, attribute } => write!(
                 f,
-                "`{class}.{attribute}`: multi-valued attributes are not supported yet"
+                "`{class}.{attribute}`: an identifier cannot have several values"
+            ),
+            ModelError::ListDefaultValue { class, attribute } => write!(
+                f,
+                "`{class}.{attribute}`: an attribute that has several values cannot have a default value"
             ),
             ModelError::TwoUnits { class, attribute } => write!(
                 f,
@@ -1151,7 +1192,7 @@ impl fmt::Display for ModelError {
                 path,
             } => write!(
                 f,
-                "`{class}.{attribute}`: unitFrom: `{of}.{path}` is not of type `String`"
+                "`{class}.{attribute}`: unitFrom: `{of}.{path}` is not a single value of type `String`"
             ),
             // The default value is a text of the model, not a value of the user's data.
             ModelError::InvalidDefaultValue {
@@ -1291,8 +1332,13 @@ impl ToUserMessage for ModelError {
                 .text("name", name)
                 .text("class", class)
                 .text("declared_in", declared_in),
-            ModelError::MultiValuedAttribute { class, attribute } => {
-                UserMessage::new("model-multi-valued-attribute")
+            ModelError::IdentifierList { class, attribute } => {
+                UserMessage::new("model-identifier-list")
+                    .text("class", class)
+                    .text("attribute", attribute)
+            }
+            ModelError::ListDefaultValue { class, attribute } => {
+                UserMessage::new("model-list-default-value")
                     .text("class", class)
                     .text("attribute", attribute)
             }

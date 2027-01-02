@@ -13,7 +13,9 @@ use super::configuration::{edited_source, reasons, selected_in_the_tree};
 use super::start::{begin, remodel, rows, save_design, stock};
 use super::view_config::{apply as apply_view, send};
 use super::*;
-use crate::test_support::{click, entry_intent, file_names, outline, test_data, widget_of};
+use crate::test_support::{
+    click, entry_intent, file_names, outline, table_view, test_data, widget_of,
+};
 use crate::tests::content::revision;
 use crate::tests::model_editor::{TREE, attr, menu, problems, select, type_and_leave};
 use crate::tree::tests::{labels, row};
@@ -244,7 +246,8 @@ fn dialog_of_the_network() {
 /// Scenario "Contenu écarté", in the dialog then after « Créer ».
 #[test]
 fn content_left_out() {
-    let text = r#"{ "stations": [ { "code": "A", "tags": ["x"], "vides": [] } ] }"#;
+    let text = r#"{ "stations": [ { "code": "A", "wind-speed": 2, "contour": [[1]], "seuils": [null],
+                                   "tags": ["x"], "vides": [] } ] }"#;
     let (_dir, _folder, mut state) = opened_on("reseau.json", text);
     let lines = lines(&mut state);
     let from = lines.iter().position(|line| line == "Contenu non repris");
@@ -252,7 +255,9 @@ fn content_left_out() {
         lines[from.expect("the part")..],
         [
             "Contenu non repris",
-            "stations.tags : liste de valeurs simples",
+            "stations.wind-speed : cette clé ne peut pas être un nom dans un modèle",
+            "stations.contour : liste de listes",
+            "stations.seuils : liste dont un élément est `null`",
             "À vérifier dans le modèle",
             "stations.vides : liste toujours vide",
         ]
@@ -573,11 +578,67 @@ fn from_a_file_to_a_table() {
     );
 }
 
+/// Scenario "Listes de valeurs": the lists are shown, filtered, then written as they were read.
+#[test]
+fn lists_of_values_from_a_file_to_a_table() {
+    let text = r#"{ "nom": "Bretagne", "stations": [
+        { "nom": "Brest", "tags": ["cote", "vent"], "seuils": [1.5, 2.25], "niveaux": ["JAUNE", "ORANGE"] },
+        { "nom": "Ouessant", "tags": ["vent"], "seuils": [], "niveaux": ["ORANGE"] } ] }"#;
+    let (_dir, folder, mut state) = opened_on("bretagne.json", text);
+    assert!(!lines(&mut state).join(" ").contains("liste"));
+    send_import(&mut state, ModelImportIntent::Create);
+    let mut state = show_the_stations(state, &folder);
+    let file: Json = serde_json::from_str(text).expect("JSON");
+    let column = |state: &AppState, name: &str| {
+        let table = table_view(state, "stations");
+        let found = (table.columns().iter()).position(|column| column.header().contains(name));
+        let found = found.unwrap_or_else(|| panic!("no column {name}"));
+        let cells = (0..table.row_count()).map(|row| table.cell(row, found).value);
+        cells
+            .map(|cell| cell.text().unwrap_or_default().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(column(&state, "ags"), ["cote, vent", "vent"]);
+    assert_eq!(column(&state, "euils"), ["1,5; 2,25", ""]);
+    assert_eq!(column(&state, "iveaux"), ["JAUNE, ORANGE", "ORANGE"]);
+    let search = TableIntent::SetFilter("cote".into());
+    state.dispatch(Intent::table("stations", search));
+    state.prepare();
+    assert_eq!(column(&state, "om"), ["Brest"]);
+
+    state.change_document(|document| {
+        let model = document.model().clone();
+        let station = model.class(model.class_id("Station").expect("Station"));
+        let name = station.attribute("nom").expect("nom");
+        let objects = document.store().descendants(document.root());
+        let brest = (objects.into_iter())
+            .find(|&obj| document.store().class_of(obj) == station.id())
+            .expect("a station");
+        (document.edit())
+            .set(brest, name, Value::Str("Guipavas"))
+            .expect("set");
+    });
+    // Any intent takes note of the change, as an Appliquer does.
+    state.dispatch(Intent::CloseDialog);
+    assert!(state.is_modified());
+    state.dispatch(Intent::Save);
+    assert!(!state.is_modified());
+    let written = fs::read_to_string(folder.join("bretagne.json")).expect("read");
+    let written: Json = serde_json::from_str(&written).expect("JSON");
+    let mut expected = file;
+    expected["stations"][0]["nom"] = json!("Guipavas");
+    // A list without value is not written.
+    let second = expected["stations"][1].as_object_mut().expect("a station");
+    second.remove("seuils");
+    assert_eq!(written, expected);
+}
+
 // --- From a JSON Schema ---
 
 const SCHEMA: &str = "reseau.schema.json";
 
-/// The schema of a small network, with a rule and a list that a model does not have.
+/// The schema of a small network, with a list of distinct values, and a rule and a list that a model
+/// does not have.
 const NETWORK_SCHEMA: &str = r##"{
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Réseau de stations",
@@ -597,6 +658,7 @@ const NETWORK_SCHEMA: &str = r##"{
         "active": { "type": "boolean", "default": true },
         "statut": { "enum": ["ouverte", "en-panne"] },
         "pas": { "type": "number", "multipleOf": 0.5 },
+        "tags": { "type": "array", "items": { "type": "string" }, "maxItems": 4, "uniqueItems": true },
         "sommets": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/Point" } },
         "equipements": { "type": "array", "items": { "oneOf": [
           { "$ref": "#/definitions/Camera" }, { "$ref": "#/definitions/Thermometre" }] } }
@@ -612,7 +674,7 @@ const NETWORK_SCHEMA: &str = r##"{
 
 /// A file that respects this schema.
 const CONFORMING: &str = r#"{ "nom": "Cévennes", "stations": [
-  { "code": "AIG", "altitude": 1567, "statut": "en-panne", "pas": 0.5, "sommets": [{ "x": 1.5, "y": 2 }],
+  { "code": "AIG", "altitude": 1567, "statut": "en-panne", "pas": 0.5, "tags": ["cote"], "sommets": [{ "x": 1.5, "y": 2 }],
     "equipements": [{ "_type_": "Camera", "serie": "C1" }] },
   { "code": "MIL", "sommets": [{}] }] }"#;
 
@@ -636,7 +698,7 @@ fn dialog_of_a_schema() {
         [
             "6 classes",
             "Reseau : 2 propriétés",
-            "Station : 7 propriétés",
+            "Station : 8 propriétés",
             "Point : 2 propriétés",
             "Equipement : 1 propriété",
             "Camera, sous-classe de Equipement : 0 propriété",

@@ -88,7 +88,8 @@ fn unit_from(
         };
         return Err(("path", error));
     };
-    if giver.attr_type != AttrType::String {
+    // The name of one unit: neither a number nor a list.
+    if giver.single_type() != Some(AttrType::String) {
         let error = ModelError::UnitFromNotText {
             class: def.name.clone(),
             attribute: attr.name.clone(),

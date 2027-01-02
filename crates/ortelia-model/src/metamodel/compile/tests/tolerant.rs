@@ -257,7 +257,7 @@ fn sites_of_the_errors() {
                         { "name": "id", "type": "Int", "identifier": true },
                         { "name": "id", "type": "String" },
                         { "name": "t", "type": "Inconnu" },
-                        { "name": "m", "type": "String", "upperBound": -1 },
+                        { "name": "m", "type": "String", "upperBound": -1, "defaultValue": "x" },
                         { "name": "b", "type": "String", "lowerBound": -1 },
                         { "name": "d", "type": "Int", "defaultValue": "x" },
                         { "name": "id2", "type": "String", "identifier": true } ],
@@ -317,7 +317,6 @@ fn sites_of_the_errors() {
         (nested, "superClass", "UnknownSuperClass"),
         (attribute(1), "name", "DuplicateFeature"),
         (attribute(2), "type", "UnknownType"),
-        (attribute(3), "upperBound", "MultiValuedAttribute"),
         (attribute(4), "lowerBound", "InvalidBounds"),
         (attribute(6), "identifier", "DuplicateIdentifier"),
         (reference(2), "upperBound", "InvalidBounds"),
@@ -345,6 +344,7 @@ fn sites_of_the_errors() {
             "Constraint",
         ),
         (condition(3, "condition"), "value", "Constraint"),
+        (attribute(3), "defaultValue", "ListDefaultValue"),
         (attribute(5), "defaultValue", "InvalidDefaultValue"),
     ];
     let expected: Vec<(Site, Option<&str>, String)> = expected

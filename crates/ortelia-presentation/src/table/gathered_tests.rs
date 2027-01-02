@@ -17,7 +17,7 @@ use crate::{AppState, FilterContent, FilterIntent, Intent, MenuNode, TableIntent
 
 const TABLE: &str = "travaux";
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "r", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "r", "classes": [
     { "name": "Reseau", "references": [
         { "name": "stations", "type": "Station", "upperBound": -1 } ] },
     { "name": "Lieu", "abstract": true, "attributes": [

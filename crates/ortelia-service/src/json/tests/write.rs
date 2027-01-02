@@ -3,6 +3,8 @@
 
 use std::io::{self, Write};
 
+use serde_json::json;
+
 use super::*;
 use crate::json::write_json;
 
@@ -197,7 +199,7 @@ fn single_reference_without_object_refused() {
 #[test]
 fn unordered_list_keeps_its_order() {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
             { "name": "Texte", "references": [
                 { "name": "mots", "type": "Mot", "upperBound": -1, "ordered": false } ] },
             { "name": "Mot", "attributes": [ { "name": "valeur", "type": "String" } ] } ] } ] }"#,
@@ -224,7 +226,7 @@ fn unordered_list_keeps_its_order() {
 #[test]
 fn text_of_a_literal() {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
+        r#"{ "formatVersion": "0.14", "packages": [ { "name": "p",
             "classes": [ { "name": "Tache", "attributes": [ { "name": "etat", "type": "Etat" } ] } ],
             "enums": [ { "name": "Etat", "literals": [
                 { "name": "clos" }, { "name": "en_cours", "literal": "en-cours" } ] } ] } ] }"#,
@@ -253,7 +255,7 @@ fn text_of_a_literal() {
 /// abstract `Item` held by the `Racine` of the package `base`.
 fn homonyms_model() -> Arc<Model> {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.13", "packages": [
+        r#"{ "formatVersion": "0.14", "packages": [
             { "name": "base", "classes": [
                 { "name": "Racine", "references": [
                     { "name": "items", "type": "Item", "upperBound": -1 } ] },
@@ -325,4 +327,23 @@ fn ambiguous_type_refused() {
         assert!(message.contains(part), "{message}");
     }
     assert!(error.to_string().contains("`a.Capteur`, `b.Capteur`"));
+}
+
+/// Scenarios "Listes relues", "Une seule valeur" and "Liste vide", with a list of each type.
+#[test]
+fn lists_written() {
+    let station = json!({ "nom": "Brest", "tags": ["cote", "vent", "cote"], "seuils": [1.5, 2.0],
+        "codes": [3], "options": [false], "revisions": ["2026-01-12"],
+        "pannes": ["2026-01-12T10:00:00Z"], "niveaux": ["orange vif", "JAUNE"] });
+    let fragment = load_lists(&station.to_string()).expect("load");
+    let model = fragment.store().model();
+    let shape = Shape::root(model.class_id("Reseau").expect("Reseau"));
+    let text = write_text(&fragment, shape);
+    let file: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(file, json!({ "stations": [station] }));
+    let again = load_lists(&file["stations"][0].to_string()).expect("read back");
+    assert_eq!(dump(&again), dump(&fragment));
+
+    let fragment = load_lists(r#"{ "nom": "Ouessant", "tags": [] }"#).expect("load");
+    assert!(!write_text(&fragment, shape).contains("tags"));
 }

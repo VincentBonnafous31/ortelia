@@ -382,7 +382,7 @@ pub(crate) fn compile(files: &[ModelFile], info: &[FileInfo]) -> Compiled {
         } = layout.expect("every class laid out");
         let required_attributes = attributes
             .iter()
-            .filter(|a| a.required)
+            .filter(|a| a.is_required())
             .map(|a| a.id)
             .collect();
         // At most one identifier attribute: a second one lost its role in pass 3.

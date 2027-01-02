@@ -1247,7 +1247,8 @@ fn design_sync_labels() {
     harness.snapshot("design_sync_labels");
 }
 
-/// Scenario "Boîte de création d'un modèle conforme" (`ui-snapshots`).
+/// Scenario "Boîte de création d'un modèle conforme" (`ui-snapshots`): its lines scrolled down to
+/// what the model leaves out.
 #[test]
 #[cfg_attr(
     not(target_os = "linux"),
@@ -1256,7 +1257,16 @@ fn design_sync_labels() {
 fn design_import_model() {
     let _lock = lock_app_tests();
     let builder = snapshot_harness().with_size([1120.0, 640.0]);
-    let (_dir, mut harness) = crate::tests::design::model_import_open(builder);
+    let (_dir, mut harness) = crate::tests::design::incomplete_import_open(builder);
+    harness.hover_at(egui::pos2(560.0, 400.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Page,
+        delta: egui::vec2(0.0, -10.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(30);
     harness.snapshot("design_import_model");
 }
 

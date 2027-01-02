@@ -125,7 +125,7 @@
       ]
     },
     "AttributeDef": {
-      "description": "An attribute: a value of a base type, an enum or a data type.",
+      "description": "An attribute: a value of a base type, an enum or a data type, or a list of such values.",
       "type": "object",
       "properties": {
         "name": {
@@ -135,17 +135,24 @@
           "type": "string"
         },
         "lowerBound": {
+          "description": "1 or more for an attribute that must have a value; for a list, its smallest number of\nvalues.",
           "type": "integer",
           "format": "int32",
           "default": 0
         },
         "upperBound": {
+          "description": "1 for a single value, -1 (unbounded) or more than 1 for a list of values, written as an\narray in a data file. The type, its facets and the unit are those of each value.",
           "type": "integer",
           "format": "int32",
           "default": 1
         },
+        "unique": {
+          "description": "`true` if the values of a list must be distinct within an object: the validation reports\nthose repeated. Without effect on an attribute with a single value.",
+          "type": "boolean",
+          "default": false
+        },
         "defaultValue": {
-          "description": "The value given to the attribute when the user creates an object, written as in a data\nfile: the text itself, a number with a point, `true` or `false`, an ISO 8601 date, an\nRFC 3339 instant with its offset, or the name of a literal. It must be a value of the type\nof the attribute and respect its facets. A file read keeps its absent attributes without\nvalue.",
+          "description": "The value given to the attribute when the user creates an object, written as in a data\nfile: the text itself, a number with a point, `true` or `false`, an ISO 8601 date, an\nRFC 3339 instant with its offset, or the name of a literal. It must be a value of the type\nof the attribute and respect its facets. A file read keeps its absent attributes without\nvalue. Not for a list of values.",
           "type": [
             "string",
             "null"
@@ -286,7 +293,7 @@
       "description": "A condition on an object, chosen by `_type_`.",
       "oneOf": [
         {
-          "description": "True if the attribute has a value, and its comparison to `value` holds. An attribute\nwithout a value makes every comparison false, `NE` included.",
+          "description": "True if the attribute has a value, and its comparison to `value` holds. An attribute\nwithout a value makes every comparison false, `NE` included. For an attribute that has\nseveral values, `CONTAINS` is true if one of them is equal to `value`.",
           "type": "object",
           "properties": {
             "_type_": {
@@ -298,7 +305,7 @@
               "type": "string"
             },
             "op": {
-              "description": "The comparison, allowed by the type of the attribute: `EQ` for any type; `NE` for any\ntype but a boolean; `LT`, `LE`, `GT` and `GE` for an integer, a decimal, a date or a\ndate-time; `CONTAINS` and `STARTS_WITH` for a text.",
+              "description": "The comparison, allowed by the type of the attribute: `EQ` for any type; `NE` for any\ntype but a boolean; `LT`, `LE`, `GT` and `GE` for an integer, a decimal, a date or a\ndate-time; `CONTAINS` and `STARTS_WITH` for a text. For an attribute that has several\nvalues, of any type, `CONTAINS` only.",
               "allOf": [
                 {
                   "$ref": "#/definitions/CompareOp"
@@ -319,7 +326,7 @@
           ]
         },
         {
-          "description": "True if the attribute has a value equal to one of `values`.",
+          "description": "True if the attribute has a value equal to one of `values`; for an attribute that has\nseveral values, if one of them is.",
           "type": "object",
           "properties": {
             "_type_": {

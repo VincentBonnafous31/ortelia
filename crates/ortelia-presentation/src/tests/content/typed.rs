@@ -295,6 +295,63 @@ fn operators_by_type() {
     );
 }
 
+/// The same constraint, in a model whose `Personne` has also `tags`, a list of texts, and
+/// `seuils`, a list of decimals.
+fn comparison_on_a_list(path: &str) -> (TempDir, AppState) {
+    let dir = crate::tests::model_editor::test_data_copy();
+    let file = crate::tests::model_editor::model_file(&dir);
+    crate::tests::label_editor::edit_json(&file, |model| {
+        let classes = model["packages"][0]["classes"].as_array_mut();
+        let mut classes = classes.expect("classes").iter_mut();
+        let person = classes.find(|class| class["name"] == "Personne");
+        let attributes = person.expect("Personne")["attributes"].as_array_mut();
+        attributes.expect("attributes").extend([
+            serde_json::json!({ "name": "tags", "type": "String", "upperBound": -1 }),
+            serde_json::json!({ "name": "seuils", "type": "Float", "upperBound": -1 }),
+        ]);
+    });
+    let app = dir.path().join("model-editor/app.json");
+    let mut state = crate::tests::model_editor::open_editor_at(&app);
+    create_in(&mut state, "Classe : Personne", "nouvelle-contrainte");
+    choose_empty(&mut state, "Comparaison");
+    let row = nth_row(&state, "Comparaison", 0);
+    choose_path(&mut state, &row, "Chemin", path);
+    (dir, state)
+}
+
+/// Scenario "Opérateurs d'une liste de valeurs".
+#[test]
+fn operators_of_a_list() {
+    for (path, expected) in [
+        ("tags", &["contient", "parmi…"][..]),
+        ("seuils", &["contient"]),
+    ] {
+        let (_dir, state) = comparison_on_a_list(path);
+        assert_eq!(operators(&state, "Comparaison", "Opérateur"), expected);
+        assert_eq!(row_value(&state, "Comparaison", "Opérateur"), "contient");
+    }
+}
+
+/// Scenario "Texte remplacé par une liste", then the list replaced by a text: `contient` stays.
+#[test]
+fn text_replaced_by_a_list() {
+    let (_dir, mut state) = comparison_on_a_list("nom");
+    let row = last_row(&state, "Comparaison");
+    type_in_row(&mut state, &row, "Valeur", "vent");
+    for path in ["tags", "nom"] {
+        let row = last_row(&state, "Comparaison");
+        choose_path(&mut state, &row, "Chemin", path);
+        assert_eq!(row_value(&state, "Comparaison", "Opérateur"), "contient");
+        assert_eq!(row_value(&state, "Comparaison", "Valeur"), "vent");
+    }
+    let row = last_row(&state, "Comparaison");
+    choose_path(&mut state, &row, "Chemin", "seuils");
+    assert_eq!(row_value(&state, "Comparaison", "Valeur"), "");
+    let row = last_row(&state, "Comparaison");
+    type_in_row(&mut state, &row, "Valeur", "1,5");
+    assert_eq!(compared_value(&applied_condition(&mut state)), "1.5");
+}
+
 /// Scenario "Texte remplacé par un entier": the operator becomes `=`, and the value, which is
 /// not an integer, is emptied.
 #[test]

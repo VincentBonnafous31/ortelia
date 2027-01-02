@@ -13,7 +13,7 @@ use ortelia_model::metamodel::Model;
 use ortelia_model::validation::Feature;
 use serde_json::{Value, json};
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root",
       "references": [ { "name": "devices", "type": "Device", "upperBound": -1 } ] },
     { "name": "Device",

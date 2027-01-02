@@ -748,7 +748,7 @@ mod write;
 /// A model with non-containment references: a `Root` contains `types` (identified by `name`)
 /// and `items`; an item designates its `type` and the types it `uses`.
 fn links_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p",
         "classes": [
             { "name": "Root", "references": [
                 { "name": "types", "type": "Type", "upperBound": -1 },
@@ -844,4 +844,131 @@ fn object_instead_of_an_identifier() {
         }
     );
     assert_eq!(error.path.to_string(), "/items/0/uses");
+}
+
+/// The stations of a network, whose attributes of plural name have several values.
+const LISTS: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "r",
+    "enums": [ { "name": "NiveauAlerte", "literals": [
+        { "name": "JAUNE" }, { "name": "ORANGE", "literal": "orange vif" } ] } ],
+    "classes": [
+        { "name": "Reseau", "references": [
+            { "name": "stations", "type": "Station", "upperBound": -1 } ] },
+        { "name": "Station", "attributes": [
+            { "name": "nom", "type": "String" },
+            { "name": "tags", "type": "String", "upperBound": 3, "unique": true },
+            { "name": "seuils", "type": "Float", "upperBound": -1 },
+            { "name": "codes", "type": "Int", "upperBound": -1 },
+            { "name": "options", "type": "Boolean", "upperBound": -1 },
+            { "name": "revisions", "type": "Date", "upperBound": -1 },
+            { "name": "pannes", "type": "DateTime", "upperBound": -1 },
+            { "name": "niveaux", "type": "NiveauAlerte", "upperBound": -1 } ] } ] } ] }"#;
+
+/// The network [`LISTS`] whose single station is `station`.
+fn load_lists(station: &str) -> Result<Fragment, LoadFailure> {
+    let file = ModelFile::parse(LISTS).expect("parse");
+    let model = Arc::new(Model::compile(&[file]).expect("compile"));
+    let shape = Shape::root(model.class_id("Reseau").expect("Reseau"));
+    let json = format!(r#"{{ "stations": [ {station} ] }}"#);
+    let loaded = read_json(json.as_bytes(), model.clone(), shape, DataPath::default());
+    let sliced = read_json_slice(json.as_bytes(), model, shape, DataPath::default());
+    match (&loaded, &sliced) {
+        (Ok(loaded), Ok(sliced)) => assert_eq!(dump(&loaded.fragment), dump(&sliced.fragment)),
+        (loaded, sliced) => assert_eq!(loaded.is_ok(), sliced.is_ok()),
+    }
+    loaded.map(|loaded| loaded.fragment)
+}
+
+/// The values of the attribute `name` of the station.
+fn listed(fragment: &Fragment, name: &str) -> Vec<String> {
+    let store = fragment.store();
+    let class = |name| {
+        store
+            .model()
+            .class(store.model().class_id(name).expect("class"))
+    };
+    let stations = class("Reseau").reference("stations").expect("stations");
+    let station = store.children(fragment.heads()[0], stations)[0];
+    let attr = class("Station").attribute(name).expect("attribute");
+    let values = store.get(station, attr).each();
+    values.map(|value| format!("{value:?}")).collect()
+}
+
+/// Scenarios "Listes de chaque type" and "Tableau vide"; the number of values and the doubles do not
+/// prevent the reading.
+#[test]
+fn lists_of_every_type() {
+    let fragment = load_lists(
+        r#"{ "tags": ["cote", "vent"], "seuils": [1.5, 2], "codes": [-1, 7], "options": [true, false],
+             "revisions": ["2026-01-12", "2026-06-30"], "niveaux": ["JAUNE", "orange vif"],
+             "pannes": ["2026-01-12T10:00:00Z", "2026-01-12T10:00:00+01:00"] }"#,
+    )
+    .expect("load");
+    for (name, expected) in [
+        ("tags", [r#"Str("cote")"#, r#"Str("vent")"#]),
+        ("seuils", ["Float(1.5)", "Float(2.0)"]),
+        ("codes", ["Int(-1)", "Int(7)"]),
+        ("options", ["Bool(true)", "Bool(false)"]),
+        ("revisions", ["Date(2026-01-12)", "Date(2026-06-30)"]),
+    ] {
+        assert_eq!(listed(&fragment, name), expected);
+    }
+    let [yellow, orange] = &listed(&fragment, "niveaux")[..] else {
+        panic!("two levels")
+    };
+    assert!(yellow.starts_with("Enum") && yellow != orange);
+    assert_eq!(listed(&fragment, "pannes").len(), 2);
+
+    for empty in [r#""tags": []"#, r#""tags": null"#, r#""nom": "a""#] {
+        let fragment = load_lists(&format!("{{ {empty} }}")).expect("load");
+        assert_eq!(listed(&fragment, "tags"), [""; 0]);
+    }
+    let fragment = load_lists(r#"{ "tags": ["a", "b", "a", "c", "d"] }"#).expect("load");
+    assert_eq!(listed(&fragment, "tags").len(), 5);
+}
+
+/// Scenarios "Élément d'un autre type", "Élément nul", "Valeur seule" and "Tableau pour une valeur
+/// seule", and a list in a list.
+#[test]
+fn lists_refused() {
+    for (station, path) in [
+        (r#""tags": ["cote", "vent", 3]"#, "tags/2"),
+        (r#""seuils": [1.5, null, 3]"#, "seuils/1"),
+        (r#""seuils": [[1.5], 3]"#, "seuils/0"),
+        (r#""seuils": [1, { "x": 1 }]"#, "seuils/1"),
+        (r#""revisions": ["2026-01-12", "hier"]"#, "revisions/1"),
+        (r#""niveaux": ["JAUNE", "NOIR"]"#, "niveaux/1"),
+        (r#""tags": "cote""#, "tags"),
+        (r#""tags": { "a": 1 }"#, "tags"),
+        (r#""nom": ["Brest"]"#, "nom"),
+    ] {
+        let error = only_error(load_lists(&format!("{{ {station} }}")));
+        assert_eq!(
+            error.path.to_string(),
+            format!("/stations/0/{path}"),
+            "{error}"
+        );
+        // The value itself is not in the log.
+        for value in ["cote", "hier", "NOIR", "Brest"] {
+            assert!(!error.to_string().contains(value), "{error}");
+        }
+    }
+    let error = only_error(load_lists(r#"{ "tags": "cote" }"#));
+    let expected = Structure::ArrayOfValues;
+    assert_eq!(error.kind, LoadErrorKind::WrongStructure { expected });
+
+    // Each element is an error of its own.
+    let Err(failure) = load_lists(r#"{ "tags": [1, "a", 2], "seuils": ["x"] }"#) else {
+        panic!("the load succeeded")
+    };
+    let paths: Vec<String> = (failure.errors.iter())
+        .map(|e| e.path.to_string())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/stations/0/tags/0",
+            "/stations/0/tags/2",
+            "/stations/0/seuils/0"
+        ]
+    );
 }

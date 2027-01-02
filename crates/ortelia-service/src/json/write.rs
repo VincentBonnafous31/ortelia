@@ -150,7 +150,8 @@ impl Serialize for ObjectRef<'_> {
     }
 }
 
-/// A value, in the form the reader accepts.
+/// A value, in the form the reader accepts: an array for the values of an attribute that has
+/// several.
 pub(crate) struct ValueRef<'a> {
     pub(crate) model: &'a Model,
     pub(crate) attr_type: AttrType,
@@ -184,6 +185,9 @@ impl Serialize for ValueRef<'_> {
             Value::Date(date) => serializer.collect_str(&date),
             // RFC 3339 in UTC (`Z`), with a fraction of second only if there is one.
             Value::DateTime(instant) => serializer.collect_str(&instant),
+            Value::List(values) => {
+                serializer.collect_seq(values.iter().map(|value| ValueRef { value, ..*self }))
+            }
         }
     }
 }

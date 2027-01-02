@@ -11,7 +11,9 @@ use std::sync::Arc;
 use ortelia_config::{CheckedFeature, Labels, Quantity, Shown};
 use ortelia_model::document::OwnedValue;
 use ortelia_model::elements::Element;
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, EnumId, Model, RefId, UnitFrom};
+use ortelia_model::metamodel::{
+    AttrId, AttrType, Attribute, ClassId, EnumId, Model, RefId, UnitFrom,
+};
 use ortelia_model::validation::Feature;
 use tracing::warn;
 
@@ -76,8 +78,8 @@ impl<'a> LabelLookup<'a> {
         self.units = self.units.map(|units| units.with_coordinates(name));
     }
 
-    /// The same lookup, which knows the labels of the quantities of Ortelia: for a menu or a list
-    /// of units.
+    /// The same lookup, which knows the texts of Ortelia: the labels of its quantities, for a menu
+    /// or a list of units, and those of the booleans.
     #[must_use]
     pub(crate) fn with_texts(self, texts: (&'a Catalog, TextLanguage)) -> LabelLookup<'a> {
         LabelLookup {
@@ -236,12 +238,19 @@ impl<'a> LabelLookup<'a> {
         self.missing_label(format!("{}.{name}", self.model.enum_name(enum_id)))
     }
 
-    /// The labels of the literals of an enum type, in their order; none for another type.
-    pub fn literals(&mut self, attr_type: AttrType) -> Vec<String> {
-        match attr_type {
-            AttrType::Enum(id) => (0..self.model.enum_type(id).literals().len())
+    /// The labels of the literals of the enum type of `attribute`, in their order; the texts of
+    /// `false` and of `true` for a list of booleans, a single one being shown by a box; none for
+    /// another type.
+    pub fn literals(&mut self, attribute: &Attribute) -> Vec<String> {
+        match (attribute.attr_type(), self.texts) {
+            (AttrType::Enum(id), _) => (0..self.model.enum_type(id).literals().len())
                 .map(|index| self.literal(id, index))
                 .collect(),
+            (AttrType::Boolean, Some((catalog, language))) if attribute.is_many() => {
+                [Message::ValueFalse, Message::ValueTrue]
+                    .map(|message| catalog.text(language, &message))
+                    .to_vec()
+            }
             _ => Vec::new(),
         }
     }

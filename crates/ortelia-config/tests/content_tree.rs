@@ -11,7 +11,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::{Value, json};
 
 /// A page of blocks: a text, or a box that contains blocks and designates one.
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "page", "type": "Page" } ] },
     { "name": "Page", "attributes": [ { "name": "titre", "type": "String" } ],
       "references": [ { "name": "blocs", "type": "Bloc", "upperBound": -1 },

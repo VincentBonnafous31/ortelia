@@ -31,6 +31,7 @@ use crate::icon::{CheckedColumnIcon, ColumnIconDef, IconTable, check_condition_a
 use crate::labels::Labels;
 use crate::location::Errors;
 use crate::number::{NumberLook, check_look};
+use crate::object_list::is_check_box;
 use crate::pattern::DatePattern;
 use crate::sets::{CheckedSet, SetId};
 use crate::shown::{ColumnShown, Shown, resolve_shown};
@@ -465,7 +466,7 @@ fn check_label(
         return None;
     };
     if let Shown::Attribute(attr) = shown
-        && model.attribute(attr).attr_type() == AttrType::Boolean
+        && is_check_box(model, attr)
     {
         errors.push(
             "path",

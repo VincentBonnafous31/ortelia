@@ -14,7 +14,7 @@ use crate::test_support::{
 use crate::tree::selection_tests::click_tree;
 use crate::{AppState, Intent};
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "r", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "r", "classes": [
     { "name": "Reseau", "references": [
         { "name": "stations", "type": "Station", "upperBound": -1 } ] },
     { "name": "Station", "attributes": [ { "name": "nom", "type": "String" } ],

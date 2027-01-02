@@ -51,8 +51,8 @@ pub(super) fn conclude(file: SeenFile) -> ImportedModel {
     }
 }
 
-/// Why a key cannot be a property, if it cannot.
-fn refusal(key: &str, seen: &Seen) -> Option<DropReason> {
+/// `true` if values of the kinds `kinds` cannot have a single type.
+fn is_mixed(kinds: u16) -> bool {
     let families = [
         kind::BOOL,
         kind::NUMBER,
@@ -60,13 +60,23 @@ fn refusal(key: &str, seen: &Seen) -> Option<DropReason> {
         kind::OBJECT,
         kind::LIST,
     ];
-    let count = families.iter().filter(|&&family| seen.has(family)).count();
+    (families.iter().filter(|&&family| kinds & family != 0)).count() > 1
+}
+
+/// Why a key cannot be a property, if it cannot.
+fn refusal(key: &str, seen: &Seen) -> Option<DropReason> {
+    let holds_values = seen.elements != 0;
     if !is_identifier(key) {
         Some(DropReason::KeyName)
-    } else if count > 1 || seen.has(kind::SIMPLE) && seen.has(kind::HELD) {
+    } else if is_mixed(seen.kinds)
+        || is_mixed(seen.elements)
+        || holds_values && seen.has(kind::HELD)
+    {
         Some(DropReason::MixedKinds)
-    } else if seen.has(kind::SIMPLE) {
-        Some(DropReason::SimpleValues)
+    } else if seen.elements & kind::LIST != 0 {
+        Some(DropReason::NestedLists)
+    } else if seen.elements & kind::NULL != 0 {
+        Some(DropReason::NullElement)
     } else if seen.has(kind::BAD_TYPE) {
         Some(DropReason::TypeName)
     } else if seen.has(kind::REPEATED) {
@@ -137,7 +147,11 @@ impl Classes {
                 continue;
             }
             waiting.extend(parents.get(&class));
-            for feature in self.kept(class) {
+            // A list of simple values has no class.
+            let holders = self
+                .kept(class)
+                .filter(|feature| feature.seen.elements == 0);
+            for feature in holders {
                 let held = feature.place.iter().chain(&feature.seen.named);
                 waiting.extend(held.map(|&class| self.find(class)));
             }
@@ -340,23 +354,25 @@ enum Type {
     /// An enum, by index.
     Enum(usize),
     /// A containment reference to a class, by index.
-    Class {
-        class: usize,
-        is_list: bool,
-    },
+    Class(usize),
 }
 
 /// The literals of one or more attributes of the same key.
 struct EnumSeen {
     key: Box<str>,
+    /// The first of its attributes has several values: its key is a plural.
+    is_list: bool,
     /// The class of its first attribute.
     class: usize,
     literals: Vec<Box<str>>,
 }
 
+#[derive(PartialEq)]
 struct Property {
     name: Box<str>,
     ty: Type,
+    /// It has any number of values, or of objects.
+    is_list: bool,
 }
 
 /// The classes used, with the types of their properties.
@@ -393,12 +409,16 @@ impl Types {
                 if !feature.seen.has(!kind::NULL) {
                     let doubt = Doubt::Null;
                     types.unsure.push(Unsure { path, doubt });
-                } else if feature.seen.has(kind::LIST) && !feature.seen.has(kind::HELD) {
+                } else if feature.seen.has(kind::LIST)
+                    && !feature.seen.has(kind::HELD)
+                    && feature.seen.elements == 0
+                {
                     let doubt = Doubt::EmptyList;
                     types.unsure.push(Unsure { path, doubt });
                 }
                 let ty = types.type_of(class, &feature);
                 properties.push(Property {
+                    is_list: feature.seen.has(kind::LIST),
                     name: feature.key,
                     ty,
                 });
@@ -412,27 +432,28 @@ impl Types {
 
     fn type_of(&mut self, class: usize, feature: &SeenFeature) -> Type {
         let seen = &feature.seen;
-        if seen.has(kind::OBJECT | kind::LIST) {
+        let is_list = seen.has(kind::LIST);
+        if seen.elements == 0 && seen.has(kind::OBJECT | kind::LIST) {
             let place = feature.place.expect("a key that holds objects has a class");
-            return Type::Class {
-                class: self.classes.find(place),
-                is_list: seen.has(kind::LIST),
-            };
+            return Type::Class(self.classes.find(place));
         }
-        let texts = seen.kinds & kind::ANY_TEXT;
+        let kinds = if is_list { seen.elements } else { seen.kinds };
+        let has = |wanted| kinds & wanted != 0;
+        let texts = kinds & kind::ANY_TEXT;
         if texts == kind::LITERAL {
             self.enums.push(EnumSeen {
                 key: feature.key.clone(),
+                is_list,
                 class,
                 literals: seen.literals.clone(),
             });
             return Type::Enum(self.enums.len() - 1);
         }
-        Type::Base(if seen.has(kind::BOOL) {
+        Type::Base(if has(kind::BOOL) {
             "Boolean"
-        } else if seen.has(kind::FLOAT) {
+        } else if has(kind::FLOAT) {
             "Float"
-        } else if seen.has(kind::INT) {
+        } else if has(kind::INT) {
             "Int"
         } else if texts == kind::DATE {
             "Date"
@@ -494,9 +515,7 @@ impl Types {
                 continue;
             };
             let has = |subclass: &usize, property: &Property| {
-                self.properties[subclass]
-                    .iter()
-                    .any(|other| other.name == property.name && other.ty == property.ty)
+                self.properties[subclass].contains(property)
             };
             let common: HashSet<Box<str>> = self.properties[&subclasses[0]]
                 .iter()
@@ -531,7 +550,7 @@ impl Types {
             if seen.literals.is_empty() {
                 continue;
             }
-            let mut name = class_name(&seen.key, false);
+            let mut name = class_name(&seen.key, seen.is_list);
             if !keys.insert(&seen.key) {
                 name.push_str(&names[&seen.class]);
             }
@@ -566,18 +585,17 @@ impl Types {
             };
             for property in &self.properties[class] {
                 let name = property.name.to_string();
-                match property.ty {
-                    Type::Base(base) => def.attributes.push(attribute(name, base.to_owned())),
-                    Type::Enum(index) => {
-                        let type_name = enum_names[&index].clone();
-                        def.attributes.push(attribute(name, type_name));
+                let upper = if property.is_list { -1 } else { 1 };
+                let type_name = match property.ty {
+                    Type::Base(base) => base.to_owned(),
+                    Type::Enum(index) => enum_names[&index].clone(),
+                    Type::Class(class) => {
+                        let type_name = names[&class].clone();
+                        def.references.push(containment(name, type_name, upper));
+                        continue;
                     }
-                    Type::Class { class, is_list } => {
-                        let upper = if is_list { -1 } else { 1 };
-                        def.references
-                            .push(containment(name, names[&class].clone(), upper));
-                    }
-                }
+                };
+                def.attributes.push(attribute(name, type_name, upper));
             }
             def
         });

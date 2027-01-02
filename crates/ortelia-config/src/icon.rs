@@ -11,13 +11,14 @@ use ortelia_model::condition::{
     CheckedCondition, ConditionDef, ConditionError, ConditionErrorKind, check_condition,
     resolve_attribute,
 };
-use ortelia_model::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, ClassId, Model, RefId};
 use serde::Deserialize;
 
 use crate::declared::Cited;
 use crate::error::{ConfigError, ConfigWarning};
 use crate::form::NoOptions;
 use crate::location::{Errors, Warnings};
+use crate::object_list::{is_single_text, not_single};
 
 /// Checks the condition `def` of `app.json`, at `location`, against `class`: its errors are
 /// reported as [`ConfigError::Condition`], which names the class.
@@ -77,7 +78,8 @@ fn condition_place(
         Kind::UnknownSegment { path, .. }
         | Kind::ListInPath { path, .. }
         | Kind::AttributeInPath { path, .. }
-        | Kind::NotAnAttribute { path } => match inner {
+        | Kind::NotAnAttribute { path }
+        | Kind::ListNotAllowed { path, .. } => match inner {
             Some(ConditionDef::CompareAttributes(compare))
                 if *path == compare.other && *path != compare.path =>
             {
@@ -91,7 +93,7 @@ fn condition_place(
         | Kind::CycleImpossible { .. } => "path",
         Kind::DifferentTypes { .. } => "other",
         Kind::InvalidValue { .. } => "value",
-        Kind::OperatorNotAllowed { .. } => "op",
+        Kind::OperatorNotAllowed { .. } | Kind::OperatorOnList { .. } => "op",
         Kind::EmptyList { kind } if kind == "In" => "values",
         Kind::EmptyList { .. } => "conditions",
         Kind::UnknownClass { .. } | Kind::AmbiguousClass { .. } | Kind::NotImported { .. } => {
@@ -313,18 +315,17 @@ impl IconTable {
         let image = def.image.as_deref().and_then(|path| {
             // As the path of a condition: through single references, contained or not.
             match resolve_attribute(model, class, path) {
-                Ok(found) if found.attr_type == AttrType::String => {
+                Ok(found) if is_single_text(model, found.attribute) => {
                     Some((found.references, found.attribute))
                 }
-                _ => {
-                    errors.at(location).push(
-                        "image",
-                        ConfigError::IconImage {
-                            class: model.class(class).name().to_owned(),
-                            location: format!("{location}.image"),
-                            path: path.to_owned(),
-                        },
-                    );
+                found => {
+                    let error = ConfigError::IconImage {
+                        class: model.class(class).name().to_owned(),
+                        location: format!("{location}.image"),
+                        path: path.to_owned(),
+                    };
+                    let attr = found.ok().map(|found| found.attribute);
+                    (errors.at(location)).push("image", not_single(model, attr, error));
                     None
                 }
             }

@@ -960,9 +960,12 @@ impl FormView {
                     // The pattern of the column counts where it is shown.
                     let look = (column.texts).and_then(|_| form.column_look(row.class, column));
                     let shown = form.column_cell(path.root(), row, column);
-                    let shown = shown.map(|cell| cell.shown(look));
-                    let text = shown.as_ref().and_then(Cell::text);
+                    let text = shown.as_ref().map(|cell| cell.shown(look));
+                    let text = text.as_ref().and_then(Cell::text);
                     push_cell(text.unwrap_or_default(), &mut cells);
+                    if let Some(cell) = shown {
+                        cell.push_left_out(&mut cells);
+                    }
                 }
                 cells
             })
@@ -1601,19 +1604,30 @@ impl TableColumn {
 }
 
 impl<'a> TableCell<'a> {
+    /// Adds to `cells`, the text that the filter searches, the values that the cell of a long list
+    /// leaves out.
+    fn push_left_out(&self, cells: &mut String) {
+        if let FormCell::Widget(field) = self.cell {
+            let value = self.form.field_value(field);
+            self.form.format(field).push_left_out(value, None, cells);
+        }
+    }
+
     /// What the cell gives to the sort of its column: its value, or its text folded. With
     /// `in_shown_unit`, a number is given in the unit shown, whatever its type.
     fn sort_key(&self, in_shown_unit: bool) -> SortKey<'a> {
         if let FormCell::Widget(field) = self.cell {
             let shown = self.form.shown_field(field);
-            let value = self.form.field_value(shown);
-            if in_shown_unit && let Some(number) = converted_number(value, shown.format.conversion)
-            {
-                return SortKey::Value(Value::Float(number), AttrType::Float);
-            }
-            match value {
+            let conversion = shown.format.conversion;
+            let key = |value| match converted_number(value, conversion) {
+                Some(number) if in_shown_unit => {
+                    SortKey::Value(Value::Float(number), AttrType::Float)
+                }
+                _ => SortKey::of(value, shown.attr_type),
+            };
+            match self.form.field_value(shown) {
                 Value::Str(_) => {}
-                value => return SortKey::of(value, shown.attr_type),
+                value => return SortKey::of_each(value, key),
             }
         }
         if let FormCell::Content(content) = self.cell {

@@ -16,7 +16,7 @@ use ortelia_model::value::{OwnedValue, Value, canonical_text, is_ordered, order,
 
 use super::columns::{Held, Source};
 use super::{Column, TableRef, TableView, column_of};
-use crate::fold::{FilterWords, fold, push_cell};
+use crate::fold::{FilterWords, fold};
 use crate::form::next_number;
 use crate::format::{Cell, Read, ValueFormat};
 use crate::session::FilterSession;
@@ -136,9 +136,6 @@ impl KeptBounds {
     }
 
     fn keeps(&self, value: &Value<'_>) -> bool {
-        if *value == Value::Unset {
-            return self.keeps_absent();
-        }
         let [from, to] = &self.bounds;
         let order = |bound: &OwnedValue| match (*value, bound.as_value()) {
             // A bound kept from before a change of unit, which changed how the column compares.
@@ -154,7 +151,7 @@ impl KeptBounds {
     }
 
     /// Brings its bounds, those of the column of `source`, into the unit of name `unit`: as they
-    /// are shown in it, or exact as the values of [`Column::value_in`].
+    /// are shown in it, or exact as the values of [`Column::any_in`].
     fn convert(&mut self, source: &Source, unit: Option<&str>) {
         let Some(units) = &source.units else {
             return;
@@ -199,43 +196,62 @@ impl Column {
         }
     }
 
-    /// `true` if its filter keeps the row of `obj`.
+    /// `true` if its filter keeps the row of `obj`: one of its values, or the absence of any.
     fn keeps(&self, store: &Store, obj: ObjectId) -> bool {
+        let mut is_absent = true;
         match &self.filter {
             None => true,
-            Some(ColumnFilter::Values(kept)) => kept.keeps(self.written(store, obj).as_deref()),
-            Some(ColumnFilter::Bounds(kept)) if kept.has_bound() => {
-                let value = self.value_in(store, obj, kept.unit.as_deref());
-                value.is_some_and(|value| kept.keeps(&value))
+            Some(ColumnFilter::Values(kept)) => {
+                let is_kept = self.any_written(store, obj, |written| {
+                    is_absent = false;
+                    kept.keeps(Some(&written))
+                });
+                is_kept || is_absent && kept.absent
             }
-            Some(ColumnFilter::Bounds(kept)) => kept.keeps(&self.value(store, obj)),
+            Some(ColumnFilter::Bounds(kept)) if kept.has_bound() => {
+                let is_kept = self.any_in(store, obj, kept.unit.as_deref(), |value| {
+                    is_absent = false;
+                    kept.keeps(&value)
+                });
+                is_kept.is_some_and(|is_kept| is_kept || is_absent && kept.keeps_absent())
+            }
+            Some(ColumnFilter::Bounds(kept)) => self.has_value(store, obj) || kept.keeps_absent(),
         }
     }
 
-    /// The value of the row of `obj`, as [`Column::value`], converted into the unit of name `unit`
-    /// if the units are read in the data, with the digits of a cell that shows this unit, unless
-    /// the column declares its decimals: a bound typed as the cell keeps its row. `None` for a
-    /// value of another quantity.
-    fn value_in<'s>(
-        &self,
+    /// `true` if `wanted` is, for one of the values of the row of `obj` as [`Source::compared`],
+    /// converted into the unit of name `unit` if the units are read in the data, with the digits of a
+    /// cell that shows this unit, unless the column declares its decimals: a bound typed as the cell
+    /// keeps its row. `None` for values of another quantity.
+    fn any_in<'s>(
+        &'s self,
         store: &'s Store,
         obj: ObjectId,
         unit: Option<&str>,
-    ) -> Option<Value<'s>> {
-        let value = self.value(store, obj);
+        mut wanted: impl FnMut(Value<'s>) -> bool,
+    ) -> Option<bool> {
+        let Some(source) = self.source(store.class_of(obj)) else {
+            return Some(false);
+        };
+        let Some((Held::Value(value), own)) = source.measured(store, obj) else {
+            return Some(false);
+        };
         // The classes of a column filtered by bounds all read their units in the data, or none.
-        if self.sources[0].units.is_none() || value == Value::Unset {
-            return Some(value);
+        let mut conversion = None;
+        if let Some(units) = &source.units {
+            let (own, unit) = (own?, units.unit(unit));
+            if own.group() != unit.group() {
+                return None;
+            }
+            conversion = own.to(unit);
         }
-        let source = self.source(store.class_of(obj))?;
-        let (units, own) = (source.units.as_ref()?, source.unit(store, obj)?);
-        let unit = units.unit(unit);
-        if own.group() != unit.group() {
-            return None;
-        }
-        // The bounds take in the values rounded to the same number.
-        let number = source.format.complete(own.to(unit), value);
-        Some(number.map_or(value, Value::Float))
+        let has_unit = source.units.is_some();
+        Some(value.any(|value| {
+            let value = source.compared(value);
+            // The bounds take in the values rounded to the same number.
+            let number = (has_unit.then(|| source.format.complete(conversion, value))).flatten();
+            wanted(number.map_or(value, Value::Float))
+        }))
     }
 
     /// The name of the unit that shows the first value of the rows of `objects`, `None` without unit
@@ -245,7 +261,7 @@ impl Column {
         store: &Store,
         objects: impl Iterator<Item = ObjectId>,
     ) -> Result<Option<String>, Mixed> {
-        let valued = |&obj: &ObjectId| self.value(store, obj) != Value::Unset;
+        let valued = |&obj: &ObjectId| self.has_value(store, obj);
         let unit = |obj| self.source(store.class_of(obj))?.unit(store, obj);
         let mut units = objects.filter(valued).filter_map(unit);
         let Some(first) = units.next() else {
@@ -257,47 +273,28 @@ impl Column {
         }
     }
 
-    /// The value of the row of `obj` in its canonical form; `None` without value, as for an empty
-    /// text or a class that does not have the property.
-    fn written<'s>(&self, store: &'s Store, obj: ObjectId) -> Option<Cow<'s, str>> {
-        let source = self.source(store.class_of(obj))?;
-        let written = self.written_value(source, store, obj)?;
-        // The same number in two units is two values.
-        Some(match source.unit(store, obj).and_then(DataUnit::name) {
-            Some(unit) => Cow::Owned(format!("{written} {unit}")),
-            None => written,
-        })
-    }
-
-    /// [`Column::written`] without its unit.
-    fn written_value<'s>(
-        &self,
-        source: &Source,
+    /// `true` if `wanted` is, for one of the values of the row of `obj` in their canonical form;
+    /// `false` without value, or for a class that does not have the property.
+    fn any_written<'s>(
+        &'s self,
         store: &'s Store,
         obj: ObjectId,
-    ) -> Option<Cow<'s, str>> {
-        let value = match source.compared(store, obj)? {
-            Held::Value(value) => value,
-            Held::Text(text) => return Some(Cow::Owned(text)),
+        mut wanted: impl FnMut(Cow<'s, str>) -> bool,
+    ) -> bool {
+        let source = self.source(store.class_of(obj));
+        let Some((source, (held, unit))) =
+            source.and_then(|source| Some((source, source.measured(store, obj)?)))
+        else {
+            return false;
         };
-        match (value, source.attr_type) {
-            (Value::Str(text), _) => (!text.is_empty()).then_some(Cow::Borrowed(text)),
-            (Value::Enum(literal), Some(AttrType::Enum(id))) => {
-                let literals = store.model().enum_type(id).literals();
-                (literals.get(usize::try_from(literal).ok()?)).map(|name| name.as_str().into())
-            }
-            (value, _) => canonical_text(&value).map(Cow::Owned),
-        }
+        held.any(|held| source.written(store, held, unit).is_some_and(&mut wanted))
     }
 
-    /// The value of the row of `obj`, as [`Source::compared`]; absent for a class that does not have
-    /// the property.
-    fn value<'s>(&self, store: &'s Store, obj: ObjectId) -> Value<'s> {
+    /// `true` if the row of `obj` has a value, or a list of values.
+    fn has_value(&self, store: &Store, obj: ObjectId) -> bool {
         let source = self.source(store.class_of(obj));
-        match source.and_then(|source| source.compared(store, obj)) {
-            Some(Held::Value(value)) => value,
-            _ => Value::Unset,
-        }
+        let held = source.and_then(|source| source.held(store, obj));
+        matches!(held, Some(Held::Value(value)) if value != Value::Unset)
     }
 
     /// Its filter, for the session state.
@@ -361,6 +358,46 @@ impl Column {
             }
             _ => None,
         };
+    }
+}
+
+impl<'s> Held<'s> {
+    /// `true` if `wanted` is, for what is read, value by value for a list.
+    #[inline]
+    fn any(self, mut wanted: impl FnMut(Held<'s>) -> bool) -> bool {
+        match self {
+            Held::Value(value) => value.any(|value| wanted(Held::Value(value))),
+            text => wanted(text),
+        }
+    }
+}
+
+impl Source {
+    /// `held`, single or a value of a list, in its canonical form; `None` for an empty text, which
+    /// shows nothing. `unit`: see [`Source::unit`].
+    fn written<'s>(
+        &self,
+        store: &'s Store,
+        held: Held<'s>,
+        unit: Option<DataUnit<'_>>,
+    ) -> Option<Cow<'s, str>> {
+        let value = match held {
+            Held::Value(value) => self.compared(value),
+            Held::Text(text) => return Some(Cow::Owned(text)),
+        };
+        let written = match (value, self.attr_type) {
+            (Value::Str(text), _) => (!text.is_empty()).then_some(Cow::Borrowed(text)),
+            (Value::Enum(literal), Some(AttrType::Enum(id))) => {
+                let literals = store.model().enum_type(id).literals();
+                (literals.get(usize::try_from(literal).ok()?)).map(|name| name.as_str().into())
+            }
+            (value, _) => canonical_text(&value).map(Cow::Owned),
+        }?;
+        // The same number in two units is two values.
+        Some(match unit.and_then(DataUnit::name) {
+            Some(unit) => Cow::Owned(format!("{written} {unit}")),
+            None => written,
+        })
     }
 }
 
@@ -503,16 +540,19 @@ fn content(
     let format = column.bound_format(unit.as_deref());
     let mut extremes: [Option<Value<'_>>; 2] = [None, None];
     let mut absent = 0;
-    for value in objects.filter_map(|obj| column.value_in(store, obj, unit.as_deref())) {
-        if value == Value::Unset {
-            absent += 1;
-            continue;
-        }
-        for (extreme, wanted) in extremes.iter_mut().zip([Ordering::Less, Ordering::Greater]) {
-            if extreme.is_none_or(|extreme| order(&value, &extreme) == Some(wanted)) {
-                *extreme = Some(value);
+    for obj in objects {
+        let mut is_absent = true;
+        let read = column.any_in(store, obj, unit.as_deref(), |value| {
+            is_absent = false;
+            for (extreme, wanted) in extremes.iter_mut().zip([Ordering::Less, Ordering::Greater]) {
+                if extreme.is_none_or(|extreme| order(&value, &extreme) == Some(wanted)) {
+                    *extreme = Some(value);
+                }
             }
-        }
+            // To the last one.
+            false
+        });
+        absent += usize::from(read.is_some() && is_absent);
     }
     // Rounded as in the cells: typed as such, they keep their rows.
     let typed = |value: Option<Value<'_>>| {
@@ -528,38 +568,78 @@ fn content(
     }
 }
 
-/// The values of `column` in the rows of `objects`, each one once, in the order of its sort.
+/// The values of `column` in the rows of `objects`, each one once, in the order of its sort. Those
+/// of a list count one by one.
 fn listed(column: &Column, store: &Store, objects: impl Iterator<Item = ObjectId>) -> Vec<Listed> {
-    let mut places: HashMap<Option<Cow<'_, str>>, usize> = HashMap::new();
-    let mut listed: Vec<(SortKey<'_>, Listed)> = Vec::new();
+    let mut found = Found::default();
     for obj in objects {
-        let written = column.written(store, obj);
-        if let Some(&place) = places.get(&written) {
-            listed[place].1.count += 1;
-            continue;
+        let mut is_absent = true;
+        if let Some(source) = column.source(store.class_of(obj))
+            && let Some((held, unit)) = source.measured(store, obj)
+        {
+            held.any(|held| {
+                // An empty text is an absent value here: it shows nothing.
+                if let Some(written) = source.written(store, held.clone(), unit) {
+                    is_absent = false;
+                    found.count(obj, Some(written), || {
+                        (source.key_of(&held, unit), source.cell_of(held, unit))
+                    });
+                }
+                // To the last one.
+                false
+            });
         }
-        // An empty text is an absent value here: it shows nothing.
-        let source = column
-            .source(store.class_of(obj))
-            .filter(|_| written.is_some());
-        let key = source.map_or(SortKey::Absent, |source| {
-            match source.folded_text(store, obj) {
-                Some(text) => SortKey::Text(Cow::Owned(text.into())),
-                None => source.sort_key(store, obj),
-            }
-        });
-        let cell = source.map_or(Cell::Empty, |source| source.cell(store, obj));
+        if is_absent {
+            found.count(obj, None, || (SortKey::Absent, Cell::Empty));
+        }
+    }
+    let mut listed = found.listed;
+    listed.sort_by(|a, b| a.key.compare(&b.key, SortOrder::Asc));
+    listed.into_iter().map(|found| found.value).collect()
+}
+
+/// The values found in the rows, while they are counted.
+#[derive(Default)]
+struct Found<'s> {
+    places: HashMap<Option<Cow<'s, str>>, usize>,
+    listed: Vec<FoundValue<'s>>,
+}
+
+struct FoundValue<'s> {
+    key: SortKey<'s>,
+    value: Listed,
+    /// The last row counted: a list may hold a value twice.
+    last: ObjectId,
+}
+
+impl<'s> Found<'s> {
+    /// Counts the row of `obj` among those of the value `written`, whose key and cell `shown` gives.
+    fn count(
+        &mut self,
+        obj: ObjectId,
+        written: Option<Cow<'s, str>>,
+        shown: impl FnOnce() -> (SortKey<'s>, Cell),
+    ) {
+        if let Some(&place) = self.places.get(&written) {
+            let found = &mut self.listed[place];
+            found.value.count += usize::from(found.last != obj);
+            found.last = obj;
+            return;
+        }
+        let (key, cell) = shown();
         let value = Listed {
             written: written.as_deref().map(str::to_owned),
             folded: cell.text().map(fold).unwrap_or_default(),
             cell,
             count: 1,
         };
-        places.insert(written, listed.len());
-        listed.push((key, value));
+        self.places.insert(written, self.listed.len());
+        self.listed.push(FoundValue {
+            key,
+            value,
+            last: obj,
+        });
     }
-    listed.sort_by(|(a, _), (b, _)| a.compare(b, SortOrder::Asc));
-    listed.into_iter().map(|(_, value)| value).collect()
 }
 
 impl TableView {
@@ -706,8 +786,8 @@ impl TableView {
             let sources = self
                 .shown_columns()
                 .filter_map(|column| column.source(class));
-            for source in sources.filter(|source| source.filterable()) {
-                push_cell(source.cell(store, obj).text().unwrap_or(""), &mut text);
+            for source in sources {
+                source.push_searched(store, obj, &mut text);
             }
             text
         };

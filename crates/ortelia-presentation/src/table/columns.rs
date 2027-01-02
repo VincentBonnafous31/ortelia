@@ -8,12 +8,12 @@ use ortelia_config::{
 use ortelia_model::metamodel::{AttrType, ClassId, Model};
 use ortelia_model::store::{ObjectId, Store};
 use ortelia_model::validation::Feature;
-use ortelia_model::value::Value;
+use ortelia_model::value::{Value, Values};
 
 use super::filters::ColumnFilter;
 use super::{CELL_ICON_ROOM, CellLayout, SortCriteria, first_sort};
 use crate::cell_style::ListStyles;
-use crate::fold::fold;
+use crate::fold::{fold, fold_into, push_cell};
 use crate::format::{
     COORDINATE_WIDTH, Cell, Conventions, ValueFormat, converted_number, default_align,
     default_width,
@@ -71,8 +71,11 @@ pub(super) struct Source {
     pub(super) shown: ColumnShown,
     /// The labels of the containers, for a column that shows them.
     labels: Option<ObjectLabels>,
-    /// The type of the attribute; `None` for a reference or a label, shown as a text.
+    /// The type of the attribute, that of each value of a list; `None` for a reference or a label,
+    /// shown as a text.
     pub(super) attr_type: Option<AttrType>,
+    /// `true` for an attribute with several values.
+    is_many: bool,
     pub(super) format: ValueFormat,
     /// `true`: its cells show their icon only.
     pub(super) hide_value: bool,
@@ -96,8 +99,9 @@ struct Aligned {
 }
 
 /// What a source reads for a row.
+#[derive(Clone)]
 pub(super) enum Held<'s> {
-    /// The value of an attribute, absent or not.
+    /// The value of an attribute, absent or not; its list of values if it has several.
     Value(Value<'s>),
     /// The identifiers of the targets of a reference, or a label: not empty.
     Text(String),
@@ -158,7 +162,7 @@ impl Column {
                 source.labels = set.map(|set| ObjectLabels::new(app, model, set, classes, lookup));
             }
             if let Some(Shown::Attribute(attr)) = source.shown.property() {
-                source.format.literals = lookup.literals(model.attribute(attr).attr_type());
+                source.format.literals = lookup.literals(model.attribute(attr));
                 let feature = set.and_then(|set| {
                     app.feature_of(model, set, source.class, Feature::Attribute(attr))
                 });
@@ -218,6 +222,21 @@ impl Column {
     }
 }
 
+/// The texts of `list`, folded, one after the other: compared as one text, they are in the order of
+/// [`SortKey::List`], as what separates them comes before any character.
+fn folded_texts(list: Values<'_>) -> Box<str> {
+    let mut texts = String::new();
+    for (index, value) in list.iter().enumerate() {
+        if index > 0 {
+            texts.push('\0');
+        }
+        if let Value::Str(text) = value {
+            fold_into(text, &mut texts);
+        }
+    }
+    texts.into()
+}
+
 impl Source {
     /// The object that it reads for the row of `obj`: this one, or its container.
     #[inline]
@@ -248,18 +267,26 @@ impl Source {
         Some(units.of(store, self.read(store, obj)?))
     }
 
-    /// What the sort and the filters compare for the row of `obj`: what it reads, but for the numbers
-    /// of a column whose classes have different units in the model, in the unit of the first one. A
-    /// whole number whose unit is read in the data is a decimal one, as in another unit.
+    /// What it reads for the row of `obj`, with its unit (see [`Source::unit`]); `None` without value.
     #[inline]
-    pub(super) fn compared<'s>(&self, store: &'s Store, obj: ObjectId) -> Option<Held<'s>> {
-        let held = self.held(store, obj)?;
-        if let (Some(aligned), Held::Value(value)) = (self.aligned, &held)
-            && let Some(number) = converted_number(*value, aligned.to_first)
-        {
-            return Some(Held::Value(Value::Float(number)));
+    pub(super) fn measured<'s>(
+        &'s self,
+        store: &'s Store,
+        obj: ObjectId,
+    ) -> Option<(Held<'s>, Option<DataUnit<'s>>)> {
+        match self.held(store, obj)? {
+            Held::Value(Value::Unset) => None,
+            held => Some((held, self.unit(store, obj))),
         }
-        Some(held)
+    }
+
+    /// What the sort and the filters compare for `value`, single or one of a list: itself, but for
+    /// the numbers of a column whose classes have different units in the model, in the unit of the
+    /// first one. A whole number whose unit is read in the data is a decimal one, as in another unit.
+    #[inline]
+    pub(super) fn compared<'s>(&self, value: Value<'s>) -> Value<'s> {
+        let number = (self.aligned).and_then(|aligned| converted_number(value, aligned.to_first));
+        number.map_or(value, Value::Float)
     }
 
     /// The type of what [`Source::compared`] gives.
@@ -270,22 +297,33 @@ impl Source {
         }
     }
 
-    /// `true` if it can hold text for the filter: not check boxes.
-    pub(super) fn filterable(&self) -> bool {
-        self.attr_type != Some(AttrType::Boolean)
+    /// Adds to `row` what the filter of text searches for `obj`: the text of its cell, and the values
+    /// that it leaves out of a long list; nothing for a check box, nor without value.
+    pub(super) fn push_searched(&self, store: &Store, obj: ObjectId, row: &mut String) {
+        if self.attr_type == Some(AttrType::Boolean) && !self.is_many {
+            return;
+        }
+        let Some((held, unit)) = self.measured(store, obj) else {
+            return;
+        };
+        if let Held::Value(value) = held {
+            self.format.push_left_out(value, unit, row);
+        }
+        push_cell(self.cell_of(held, unit).text().unwrap_or_default(), row);
     }
 
-    /// `true` if it is sorted by a text.
+    /// `true` if it is sorted by a text, or by a list of texts.
     pub(super) fn is_text(&self) -> bool {
         matches!(self.attr_type, None | Some(AttrType::String))
     }
 
-    /// The text of `obj`, folded: what it gives to the sort if it shows a text. `None` for a
-    /// text absent, or a value of another type.
+    /// The text of `obj`, folded: what it gives to the sort if it shows a text, or a list of texts.
+    /// `None` for a text absent, or a value of another type.
     pub(super) fn folded_text(&self, store: &Store, obj: ObjectId) -> Option<Box<str>> {
         let folded = |text: &str| fold(text).into_boxed_str();
         match self.held(store, obj)? {
             Held::Value(Value::Str(text)) => Some(folded(text)),
+            Held::Value(Value::List(list)) if self.is_text() => Some(folded_texts(list)),
             Held::Value(_) => None,
             Held::Text(text) => Some(folded(&text)),
         }
@@ -294,31 +332,43 @@ impl Source {
     /// What `obj` gives to the sort without [`Source::folded_text`].
     pub(super) fn sort_key<'s>(&'s self, store: &'s Store, obj: ObjectId) -> SortKey<'s> {
         // A text without folded text is absent: not read again.
-        let Some(attr_type) = self.compared_type() else {
+        if self.is_text() {
             return SortKey::Absent;
-        };
-        match self.compared(store, obj) {
-            Some(Held::Value(value)) => {
-                let unit = self.unit(store, obj);
-                let number = unit.and_then(|unit| converted_number(value, unit.to_first()));
-                match unit.zip(number) {
-                    Some((unit, number)) => SortKey::Measure(unit.group(), number),
-                    None => SortKey::of(value, attr_type),
-                }
+        }
+        match self.measured(store, obj) {
+            Some((Held::Value(value), unit)) => {
+                SortKey::of_each(value, |value| self.key_of(&Held::Value(value), unit))
             }
-            _ => SortKey::Absent,
+            Some((text, _)) => self.key_of(&text, None),
+            None => SortKey::Absent,
+        }
+    }
+
+    /// What `held`, single or a value of a list, gives to the sort; `unit`: see [`Source::unit`].
+    pub(super) fn key_of<'s>(&self, held: &Held<'s>, unit: Option<DataUnit<'s>>) -> SortKey<'s> {
+        let value = match held {
+            Held::Value(value) => self.compared(*value),
+            Held::Text(text) => return SortKey::Text(fold(text).into()),
+        };
+        let number = unit.and_then(|unit| converted_number(value, unit.to_first()));
+        match (unit.zip(number), self.compared_type()) {
+            (Some((unit, number)), _) => SortKey::Measure(unit.group(), number),
+            (None, Some(attr_type)) => SortKey::of(value, attr_type),
+            (None, None) => SortKey::Absent,
         }
     }
 
     /// The cell of `obj`, formatted now.
     pub(super) fn cell(&self, store: &Store, obj: ObjectId) -> Cell {
-        match self.held(store, obj) {
-            None => Cell::Empty,
-            Some(Held::Value(value)) => match self.unit(store, obj) {
-                Some(unit) => self.format.cell_with(value, unit),
-                None => self.format.cell(value),
-            },
-            Some(Held::Text(text)) => Cell::Text(text),
+        (self.measured(store, obj)).map_or(Cell::Empty, |(held, unit)| self.cell_of(held, unit))
+    }
+
+    /// The cell of `held`; `unit`: see [`Source::unit`].
+    pub(super) fn cell_of(&self, held: Held<'_>, unit: Option<DataUnit<'_>>) -> Cell {
+        match (held, unit) {
+            (Held::Value(value), Some(unit)) => self.format.cell_with(value, unit),
+            (Held::Value(value), None) => self.format.cell(value),
+            (Held::Text(text), _) => Cell::Text(text),
         }
     }
 
@@ -476,6 +526,7 @@ fn column(
             shown: spec.shown,
             labels: None,
             attr_type,
+            is_many: attribute.is_some_and(|attr| model.attribute(attr).is_many()),
             format: ValueFormat {
                 // `None`: the default pattern of the language, chosen by the format.
                 pattern: spec.format,
@@ -499,16 +550,17 @@ fn column(
         Some(owner) if model.is_subclass_of(list_class, owner) => list_class,
         _ => sources[0].class,
     };
-    // A reference or a label has the alignment and the width of a text.
-    let like = sources[0].attr_type.unwrap_or(AttrType::String);
+    // A reference, a label or a list has the alignment and the width of a text.
+    let like = (sources[0].attr_type.filter(|_| !sources[0].is_many)).unwrap_or(AttrType::String);
     let hides_value = sources.iter().all(|source| source.hide_value);
     let cell_layout = CellLayout::new(align, default_align(like), icons.is_some(), hides_value);
     let icon_room = match cell_layout.icon_room {
         true => CELL_ICON_ROOM,
         false => 0.0,
     };
-    let is_coordinate = (sources[0].shown.property().and_then(Shown::attribute))
-        .is_some_and(|attr| model.attribute(attr).coordinate().is_some());
+    let is_coordinate = !sources[0].is_many
+        && (sources[0].shown.property().and_then(Shown::attribute))
+            .is_some_and(|attr| model.attribute(attr).coordinate().is_some());
     let by_default = match is_coordinate {
         true => COORDINATE_WIDTH,
         false => default_width(like),

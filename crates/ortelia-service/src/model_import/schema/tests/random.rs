@@ -35,7 +35,7 @@ fn told_schema(random: &mut Rng, depth: usize) -> Value {
 /// The schema of a value.
 fn value_schema(random: &mut Rng, depth: usize) -> Value {
     let any = random.usize(0..DEFINITIONS);
-    let mut schema = match random.usize(0..15) {
+    let mut schema = match random.usize(0..17) {
         0 => json!({ "type": "string" }),
         1 => json!({ "type": "integer", "minimum": 0, "exclusiveMaximum": 3 }),
         2 => json!({ "type": "number" }),
@@ -49,6 +49,18 @@ fn value_schema(random: &mut Rng, depth: usize) -> Value {
         11 if depth < 2 => json!({ "type": "array", "items": object_schema(random, depth + 1) }),
         12 if depth < 2 => object_schema(random, depth + 1),
         13 if depth < 2 => told_schema(random, depth),
+        14 => {
+            let items = [
+                json!({ "type": "string" }),
+                json!({ "type": "integer" }),
+                json!({ "type": "number" }),
+                json!({ "type": "string", "maxLength": 2 }),
+                json!({ "enum": ["x", "y-z", "y_z"] }),
+            ];
+            json!({ "type": "array", "items": items[random.usize(0..items.len())],
+                "minItems": random.u8(0..2), "maxItems": random.u8(1..4),
+                "uniqueItems": random.bool() })
+        }
         _ => reference(any),
     };
     if random.u8(0..4) == 0 {
@@ -301,6 +313,10 @@ fn respects(root: &Value, value: &Value, schema: &Value) -> bool {
         && count
             .zip(number("minItems"))
             .is_none_or(|(count, min)| count >= min)
+        && count
+            .zip(number("maxItems"))
+            .is_none_or(|(count, max)| count <= max)
+        && (schema["uniqueItems"] != true || are_different(value))
         && value.as_array().is_none_or(|items| {
             let item = schema.get("items");
             item.is_none_or(|item| items.iter().all(|value| respects(root, value, item)))
@@ -313,6 +329,20 @@ fn respects(root: &Value, value: &Value, schema: &Value) -> bool {
                     property.is_none_or(|property| respects(root, value, property))
                 })
         })
+}
+
+/// `true` if the elements of a list are all different: 1 and 1.0 are the same number.
+fn are_different(list: &Value) -> bool {
+    let items = list.as_array().into_iter().flatten();
+    let keys = items.map(|item| {
+        item.as_f64()
+            .map_or(item.to_string(), |number| number.to_string())
+    });
+    let mut keys: Vec<String> = keys.collect();
+    let count = keys.len();
+    keys.sort_unstable();
+    keys.dedup();
+    keys.len() == count
 }
 
 #[test]

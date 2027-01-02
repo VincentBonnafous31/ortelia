@@ -5,7 +5,7 @@
 use ortelia_config::{AppFile, CheckedApp, ConfigError};
 use ortelia_model::metamodel::{Model, ModelFile};
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [
     { "name": "annuaire", "classes": [
         { "name": "Racine", "references": [
             { "name": "personnes", "type": "annuaire.Personne", "upperBound": -1 },

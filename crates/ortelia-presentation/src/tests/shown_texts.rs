@@ -16,7 +16,7 @@ use crate::*;
 /// A model whose constraints and conditions show the labels of the conditions, with the mistakes
 /// that the constraints of the metamodel report.
 const MODEL: &str = r#"{
-  "formatVersion": "0.13",
+  "formatVersion": "0.14",
   "packages": [ { "name": "p",
     "dataTypes": [ { "name": "Code", "baseType": "Int", "maxLength": 3 } ],
     "enums": [ { "name": "Etat", "literals": [ { "name": "OUVERT" }, { "name": "CLOS" } ] } ],

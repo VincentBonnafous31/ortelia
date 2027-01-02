@@ -1450,7 +1450,27 @@ pub(crate) fn label_sync_open(
 pub(crate) fn model_import_open(
     builder: egui_kittest::HarnessBuilder<OrteliaApp>,
 ) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
-    let (dir, file, mut state) = network_to_import();
+    import_open(builder, network_to_import())
+}
+
+/// The same box on a network whose first station has also a list of lists and a key without value,
+/// which the model does not take.
+pub(crate) fn incomplete_import_open(
+    builder: egui_kittest::HarnessBuilder<OrteliaApp>,
+) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
+    let (dir, file, state) = network_to_import();
+    let text = std::fs::read_to_string(&file).expect("read");
+    let code = r#""code": "BRS-01","#;
+    assert_eq!(text.matches(code).count(), 1);
+    let more = format!(r#"{code} "contour": [[48.4, -4.4], [48.5, -4.5]], "exploitant": null,"#);
+    std::fs::write(&file, text.replace(code, &more)).expect("written");
+    import_open(builder, (dir, file, state))
+}
+
+fn import_open(
+    builder: egui_kittest::HarnessBuilder<OrteliaApp>,
+    (dir, file, mut state): (tempfile::TempDir, std::path::PathBuf, AppState),
+) -> (tempfile::TempDir, Harness<'static, OrteliaApp>) {
     select_in_design(&mut state, "Modèle");
     let import = Intent::action("arbre", "importer-modele");
     state.dispatch(Intent::Design(Box::new(import)));

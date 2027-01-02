@@ -926,14 +926,14 @@ fn error_mark_painted() {
 }
 
 /// Scenario "Erreur montrée dans l'éditeur" (`model-analysis`): the upper bound of the
-/// attribute `notes` made unlimited and applied; the error of compilation frames the field
+/// attribute `notes` set to 0 and applied; the error of compilation frames the field
 /// `Borne supérieure`, its message is the description of the field, and the row of the tree carries the mark of an error.
 #[test]
 fn compile_error_shown() {
     let mut state = editor_showing(Some("Classe : Personne"), "Attribut notes : TexteLong");
     let intents = field_intents(&state, "Borne supérieure", |form, field| {
         vec![
-            form.type_intent(field, "*".to_owned()),
+            form.type_intent(field, "0".to_owned()),
             form.commit_intent(field),
             form.intent(FormIntent::Apply),
         ]
@@ -945,7 +945,7 @@ fn compile_error_shown() {
     let harness = driver(state);
     assert_eq!(
         description(&harness, Role::TextInput, "Borne supérieure").as_deref(),
-        Some("`Personne.notes` : les attributs multivalués ne sont pas encore pris en charge")
+        Some("`Personne.notes` : bornes incohérentes (lowerBound 0, upperBound 0)")
     );
     assert_eq!(loaded(&harness, crate::icon::ERROR_MARK_URI), 1);
     harness.get_by_role(Role::Banner).get_by_label("✖ 1 erreur");

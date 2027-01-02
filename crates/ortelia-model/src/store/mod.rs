@@ -13,7 +13,9 @@
 //!
 //! A slot is an enum of 16 bytes (8 of value, plus the tag and the alignment): attributes first,
 //! then references. One allocation per object; deleting an object frees its block. Texts live
-//! in the string arena ([`StringArena`]), dates are encoded by [`value`](crate::value).
+//! in the string arena ([`StringArena`]), dates are encoded by [`value`](crate::value). The
+//! values of an attribute that has several live in a table of lists, the slot giving the number of
+//! its list: an attribute with one value costs nothing more.
 //!
 //! A non-containment reference holds links: the identifier of the designated object, or, before
 //! it is resolved or once its target is deleted, the text of the identifier read (an
@@ -34,10 +36,11 @@ use std::fmt;
 use std::sync::{Arc, OnceLock};
 
 use crate::message::{ToUserMessage, UserMessage, internal_message};
-use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+use crate::metamodel::{AttrId, ClassId, Model, RefId};
 use crate::strings::{StrRef, StringArena};
 use crate::value::{
-    Value, decode_date, decode_datetime, encode_date, encode_datetime, is_whole_microsecond,
+    Codes, Value, Values, decode_date, decode_datetime, encode, encode_date, encode_datetime,
+    fits_type,
 };
 
 /// Identifier of an object: its index in the object table. Stable during the session, and never
@@ -164,6 +167,9 @@ enum Slot {
     Date(i64),
     /// Microseconds, encoded by [`encode_datetime`].
     DateTime(i64),
+    /// An attribute that has several values: its number in the table of lists of values, created
+    /// with its first value. The list is empty once the attribute has no value any more.
+    Values(u32),
     /// A single reference: its child, if any.
     One(Option<ObjectId>),
     /// A list: its number in the list table, created with the first child.
@@ -221,6 +227,8 @@ pub struct Store {
     lists: Vec<Vec<ObjectId>>,
     /// The lists of non-containment references, numbered like `lists`.
     link_lists: Vec<Vec<Link>>,
+    /// The lists of values, numbered like `lists`.
+    value_lists: Vec<Codes>,
     strings: StringArena,
     root: Option<ObjectId>,
     /// The number of unresolved non-containment references of the living objects (single ones
@@ -259,6 +267,7 @@ impl Store {
             objects: Vec::new(),
             lists: Vec::new(),
             link_lists: Vec::new(),
+            value_lists: Vec::new(),
             strings: StringArena::new(),
             root: None,
             unresolved: 0,
@@ -513,6 +522,8 @@ impl Store {
         }
     }
 
+    /// The value of an attribute: a list for one that has several, or [`Value::Unset`] if it has
+    /// none.
     pub fn get(&self, obj: ObjectId, attr: AttrId) -> Value<'_> {
         let entry = self.entry(obj);
         check_owner(&self.model, entry.class, attr.owner());
@@ -525,24 +536,40 @@ impl Store {
             Slot::Enum(v) => Value::Enum(v),
             Slot::Date(code) => Value::Date(decode_date(code)),
             Slot::DateTime(code) => Value::DateTime(decode_datetime(code)),
+            Slot::Values(list) => self.values(attr, list),
             _ => unreachable!("attribute slot holds a reference"),
         }
     }
 
-    /// Gives a value to an attribute, or removes it with [`Value::Unset`].
+    /// The list of values `list`, that of the attribute `attr` of an object.
+    fn values(&self, attr: AttrId, list: u32) -> Value<'_> {
+        let attr_type = self.model.attribute(attr).attr_type();
+        let codes = &self.value_lists[list as usize];
+        Value::List(Values::stored(codes, attr_type, &self.strings)).or_unset()
+    }
+
+    /// Gives a value to an attribute, or removes it with [`Value::Unset`]. An attribute that has
+    /// several values takes a list, which replaces the one it has; an empty list removes it.
     pub(crate) fn set(
         &mut self,
         obj: ObjectId,
         attr: AttrId,
         value: Value<'_>,
     ) -> Result<(), StoreError> {
+        let attribute = self.model.attribute(attr);
+        let single_type = attribute.single_type();
         // Only an identifier is part of a name, its own or that of the objects it contains.
-        if self.model.attribute(attr).is_identifier() {
+        if attribute.is_identifier() {
             self.names_changed();
         }
         let class = self.entry(obj).class;
         check_owner(&self.model, class, attr.owner());
-        check_value(&self.model, attr, &value)?;
+        let Some(attr_type) = single_type else {
+            return self.set_list(obj, attr, value);
+        };
+        if value != Value::Unset && !fits_type(&self.model, attr_type, &value) {
+            return Err(wrong_value_type(&self.model, attr));
+        }
         let slot = match value {
             Value::Unset => Slot::Unset,
             Value::Int(v) => Slot::Int(v),
@@ -552,9 +579,60 @@ impl Store {
             Value::Enum(v) => Slot::Enum(v),
             Value::Date(date) => Slot::Date(encode_date(date)),
             Value::DateTime(instant) => Slot::DateTime(encode_datetime(instant)),
+            Value::List(_) => unreachable!("no single value"),
         };
         self.entry_mut(obj).slots[attr.index()] = slot;
         Ok(())
+    }
+
+    /// [`Store::set`] for an attribute that has several values: a list, or none.
+    // Apart: inlined, it would make the change of every single value slower.
+    #[inline(never)]
+    fn set_list(
+        &mut self,
+        obj: ObjectId,
+        attr: AttrId,
+        value: Value<'_>,
+    ) -> Result<(), StoreError> {
+        let attr_type = self.model.attribute(attr).attr_type();
+        let codes = match value {
+            Value::Unset => Codes::default(),
+            Value::List(values) if values.fit_type(&self.model, attr_type) => {
+                let strings = &mut self.strings;
+                values.iter().map(|value| encode(value, strings)).collect()
+            }
+            _ => return Err(wrong_value_type(&self.model, attr)),
+        };
+        self.set_codes(obj, attr, codes);
+        Ok(())
+    }
+
+    /// Gives to an attribute that has several values those of `codes`, checked and encoded (see
+    /// [`Store::encode_element`]). Without a value any more, a list keeps its number, empty.
+    pub(crate) fn set_codes(&mut self, obj: ObjectId, attr: AttrId, codes: Codes) {
+        match self.entry(obj).slots[attr.index()] {
+            Slot::Values(list) => self.value_lists[list as usize] = codes,
+            _ if codes.is_empty() => {}
+            _ => {
+                let list = u32::try_from(self.value_lists.len()).expect("too many lists");
+                self.value_lists.push(codes);
+                self.entry_mut(obj).slots[attr.index()] = Slot::Values(list);
+            }
+        }
+    }
+
+    /// The code of `value`, one of the values of `attr`, for a reader that gives them one by one
+    /// before [`Store::set_codes`].
+    pub(crate) fn encode_element(
+        &mut self,
+        attr: AttrId,
+        value: Value<'_>,
+    ) -> Result<u64, StoreError> {
+        let attr_type = self.model.attribute(attr).attr_type();
+        if !fits_type(&self.model, attr_type, &value) {
+            return Err(wrong_value_type(&self.model, attr));
+        }
+        Ok(encode(value, &mut self.strings))
     }
 
     /// Deletes an object and all its descendants, and removes it from its container.
@@ -717,6 +795,7 @@ impl Store {
                             .count();
                     }
                     Slot::Unresolved(_) => self.unresolved -= 1,
+                    Slot::Values(list) => self.value_lists[list as usize] = Codes::default(),
                     _ => {}
                 }
             }
@@ -775,29 +854,11 @@ fn check_class(model: &Model, class: ClassId, target: Option<ClassId>) -> Result
     Ok(())
 }
 
-/// Checks that `value` fits attribute `attr`.
-fn check_value(model: &Model, attr: AttrId, value: &Value<'_>) -> Result<(), StoreError> {
+fn wrong_value_type(model: &Model, attr: AttrId) -> StoreError {
     let attribute = model.attribute(attr);
-    let fits = match (attribute.attr_type(), value) {
-        (_, Value::Unset)
-        | (AttrType::String, Value::Str(_))
-        | (AttrType::Int, Value::Int(_))
-        | (AttrType::Float, Value::Float(_))
-        | (AttrType::Boolean, Value::Bool(_))
-        | (AttrType::Date, Value::Date(_)) => true,
-        (AttrType::DateTime, Value::DateTime(instant)) => is_whole_microsecond(*instant),
-        (AttrType::Enum(id), Value::Enum(literal)) => {
-            (*literal as usize) < model.enum_type(id).literals().len()
-        }
-        _ => false,
-    };
-    if fits {
-        Ok(())
-    } else {
-        Err(StoreError::WrongValueType {
-            attribute: attribute.name().to_owned(),
-            expected: model.type_name(attribute.attr_type()).to_owned(),
-        })
+    StoreError::WrongValueType {
+        attribute: attribute.name().to_owned(),
+        expected: model.type_name(attribute.attr_type()).to_owned(),
     }
 }
 

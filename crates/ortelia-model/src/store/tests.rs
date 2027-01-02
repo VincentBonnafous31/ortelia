@@ -7,11 +7,12 @@ use jiff::civil::Date;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::metamodel::AttrId;
 use crate::metamodel::{Model, ModelFile};
 use crate::store::{LinkRef, ObjectId, Position, Referrers, Store, StoreError};
-use crate::value::Value;
+use crate::value::{OwnedValue, Value, Values};
 
-use crate::test_support::{Names, network_model};
+use crate::test_support::{Names, lists_model, network_model, texts};
 
 /// A store with a root `Reseau`.
 fn new_store() -> (Store, Names, ObjectId) {
@@ -380,7 +381,7 @@ fn walk_up_to_the_root() {
 #[test]
 fn container_reports_every_reference() {
     let text = r#"{
-      "formatVersion": "0.13",
+      "formatVersion": "0.14",
       "packages": [{ "name": "p", "classes": [
         { "name": "Root", "references": [
           { "name": "a", "type": "Node", "upperBound": -1 },
@@ -525,7 +526,7 @@ fn descendants_of_a_station() {
 
 /// A model where a node holds nodes, for deep trees.
 fn tree_model() -> Names {
-    let text = r#"{ "formatVersion": "0.13", "packages": [{ "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.14", "packages": [{ "name": "p", "classes": [
         { "name": "Node", "references": [ { "name": "next", "type": "Node" },
                                           { "name": "items", "type": "Node", "upperBound": -1 } ] } ] }] }"#;
     let model = Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("compile");
@@ -1095,4 +1096,166 @@ fn designations_by_target_class() {
         .set(b, n.attr("Item", "code"), Value::Str("a"))
         .expect("set");
     assert_eq!(store.designations().target(item_class, "a"), None);
+}
+
+// --- Lists of values ---
+
+/// A store of [`lists_model`] with a root and one station.
+fn store_of_lists() -> (Store, Names, ObjectId, ObjectId) {
+    let model = lists_model();
+    let n = Names::new(&model);
+    let mut store = Store::new(model);
+    let root = store.create_root(n.class("Root")).expect("root");
+    let station = add(&mut store, &n, root, ("Root", "stations"), "Station");
+    (store, n, root, station)
+}
+
+fn set_list(
+    store: &mut Store,
+    obj: ObjectId,
+    attr: AttrId,
+    values: &[OwnedValue],
+) -> Result<(), StoreError> {
+    store.set(obj, attr, Value::List(Values::owned(values)))
+}
+
+fn list_of(store: &Store, obj: ObjectId, attr: AttrId) -> OwnedValue {
+    store.get(obj, attr).into()
+}
+
+/// Scenarios "Liste remplacée" and "Liste vide".
+#[test]
+fn list_replaced_then_emptied() {
+    let (mut store, n, root, station) = store_of_lists();
+    let tags = n.attr("Station", "tags");
+    assert_eq!(store.get(station, tags), Value::Unset);
+    for list in [
+        texts(&["cote", "vent"]),
+        texts(&["vent", "port", "vent"]),
+        texts(&["é"]),
+    ] {
+        set_list(&mut store, station, tags, &list).expect("set");
+        assert_eq!(
+            list_of(&store, station, tags),
+            OwnedValue::List(list.into())
+        );
+    }
+    set_list(&mut store, station, tags, &[]).expect("an empty list");
+    assert_eq!(store.get(station, tags), Value::Unset);
+    // An attribute that had no value, then `Unset` instead of the empty list.
+    let codes = n.attr("Station", "codes");
+    set_list(&mut store, station, codes, &[]).expect("an empty list");
+    assert_eq!(store.get(station, codes), Value::Unset);
+    set_list(&mut store, station, tags, &texts(&["mer"])).expect("set again");
+    store.set(station, tags, Value::Unset).expect("removed");
+    assert_eq!(store.get(station, tags), Value::Unset);
+    store.assert_consistent(&[root]);
+}
+
+/// A value of each type, extreme ones included, is read as it was given.
+#[test]
+fn list_of_each_type() {
+    let (mut store, n, _, station) = store_of_lists();
+    let instant: Timestamp = "2026-01-12T08:30:00.000001Z".parse().expect("instant");
+    for (attr, list) in [
+        (
+            "codes",
+            vec![
+                OwnedValue::Int(i64::MIN),
+                OwnedValue::Int(-1),
+                OwnedValue::Int(i64::MAX),
+            ],
+        ),
+        (
+            "seuils",
+            vec![OwnedValue::Float(-0.5), OwnedValue::Float(1e300)],
+        ),
+        (
+            "options",
+            vec![OwnedValue::Bool(true), OwnedValue::Bool(false)],
+        ),
+        (
+            "revisions",
+            vec![
+                OwnedValue::Date(Date::constant(2026, 1, 12)),
+                OwnedValue::Date(Date::constant(-44, 3, 15)),
+            ],
+        ),
+        ("pannes", vec![OwnedValue::DateTime(instant)]),
+        ("niveaux", vec![OwnedValue::Enum(2), OwnedValue::Enum(0)]),
+    ] {
+        let attr = n.attr("Station", attr);
+        set_list(&mut store, station, attr, &list).expect("set");
+        assert_eq!(
+            list_of(&store, station, attr),
+            OwnedValue::List(list.into())
+        );
+    }
+}
+
+/// Scenarios "Valeur d'un autre type" and "Valeur seule"; a list for a single value, an absent
+/// value or a literal out of range in a list: refused, and the attribute keeps its values.
+#[test]
+fn list_that_does_not_fit() {
+    let (mut store, n, _, station) = store_of_lists();
+    let codes = n.attr("Station", "codes");
+    let kept = vec![OwnedValue::Int(10), OwnedValue::Int(20)];
+    set_list(&mut store, station, codes, &kept).expect("set");
+    let list = [OwnedValue::Int(12), OwnedValue::Str("vent".into())];
+    let refused = Err(StoreError::WrongValueType {
+        attribute: "codes".into(),
+        expected: "Int".into(),
+    });
+    assert_eq!(set_list(&mut store, station, codes, &list), refused);
+    let list = [OwnedValue::Int(12), OwnedValue::Unset];
+    assert_eq!(set_list(&mut store, station, codes, &list), refused);
+    assert_eq!(store.set(station, codes, Value::Int(12)), refused);
+    assert_eq!(
+        list_of(&store, station, codes),
+        OwnedValue::List(kept.into())
+    );
+
+    let (nom, niveaux) = (n.attr("Station", "nom"), n.attr("Station", "niveaux"));
+    assert!(set_list(&mut store, station, nom, &texts(&["Brest"])).is_err());
+    assert!(set_list(&mut store, station, niveaux, &[OwnedValue::Enum(3)]).is_err());
+}
+
+/// Scenario "Liste lue dans un autre thread": the lists of a fragment, texts included, move with
+/// their objects; those of a deleted object are freed.
+#[test]
+fn lists_absorbed_with_their_fragment() {
+    let (mut store, n, root, station) = store_of_lists();
+    let (mut other, _, _, read) = store_of_lists();
+    let (tags, codes) = (n.attr("Station", "tags"), n.attr("Station", "codes"));
+    set_list(&mut store, station, tags, &texts(&["mer"])).expect("set");
+    set_list(&mut other, read, codes, &[OwnedValue::Int(7)]).expect("set");
+    let list = texts(&["cote", "", "vent"]);
+    set_list(&mut other, read, tags, &list).expect("set");
+    let heads = store.absorb(other, vec![read]);
+    assert_eq!(
+        list_of(&store, heads[0], tags),
+        OwnedValue::List(list.into())
+    );
+    assert_eq!(
+        list_of(&store, heads[0], codes),
+        OwnedValue::List([OwnedValue::Int(7)].into())
+    );
+    assert_eq!(
+        list_of(&store, station, tags),
+        OwnedValue::List(texts(&["mer"]).into())
+    );
+    store.delete(station);
+    assert!(
+        store
+            .children(root, n.reference("Root", "stations"))
+            .is_empty()
+    );
+    assert_eq!(
+        store
+            .value_lists
+            .iter()
+            .filter(|list| !list.is_empty())
+            .count(),
+        2
+    );
 }

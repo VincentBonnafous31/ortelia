@@ -21,6 +21,7 @@ data-expected-object = expected an object
 data-expected-class-name = expected a class name
 data-expected-text = expected a text
 data-expected-array-of-texts = expected an array of texts
+data-expected-array-of-values = expected an array of values
 
 # Problems of validation: the rules deduced from the model. The object and the feature are given
 # by the line around the message; the faulty value is never cited.
@@ -39,6 +40,8 @@ validation-max-length = { $max ->
         [one] value must have at most { $max } character
        *[other] value must have at most { $max } characters
     }
+validation-too-many-values = at most { $upper_bound } values expected
+validation-repeated-value = a value is repeated, though the values must be distinct
 validation-duplicate-identifier = identifier carried by another object
 validation-identifier-separator = an identifier that a reference can designate must not contain `.`, which separates the parts of a qualified name
 validation-unresolved = `{ $identifier }` designates no single object of class `{ $target }`

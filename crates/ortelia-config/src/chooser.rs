@@ -9,7 +9,7 @@
 //! (`file_chooser`): all are declared in the same list, and cited by the same key.
 
 use ortelia_model::condition::CheckedCondition;
-use ortelia_model::metamodel::{AttrType, ClassId, Model, RefId};
+use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
 use crate::app::{ChooserDef, ChooserResult, TreeChooserDef};
@@ -21,7 +21,7 @@ use crate::form::FillFault;
 use crate::icon::condition_errors;
 use crate::image_chooser::{CheckedImageChooser, ImageChooserId, check_image_chooser};
 use crate::location::Errors;
-use crate::object_list::{designates, holds_path};
+use crate::object_list::{designates, holds_path, is_single_text};
 use crate::sets::{SetId, SetNames};
 
 /// A tree chooser: an index in [`CheckedApp::choosers`](crate::CheckedApp::choosers), wrapped like a
@@ -387,8 +387,7 @@ fn origin_path(
 fn fits(chooser: &CheckedChooser, model: &Model, feature: Feature) -> bool {
     let reference = match feature {
         Feature::Attribute(attr) => {
-            return chooser.result != ChooserResult::Objects
-                && model.attribute(attr).attr_type() == AttrType::String;
+            return chooser.result != ChooserResult::Objects && is_single_text(model, attr);
         }
         Feature::Reference(reference) => model.reference(reference),
     };

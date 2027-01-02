@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 
 use ortelia_model::store::Position;
-use ortelia_model::value::Value;
+use ortelia_model::value::{OwnedValue, Value, Values};
 use tempfile::TempDir;
 
 use super::*;
@@ -395,6 +395,108 @@ fn type_changed_then_back() {
     assert_eq!(value(&state, "Dupont", "taille"), before);
     assert_eq!(state.preview_lost(), None);
     assert!(!state.is_modified());
+}
+
+/// Gives the attribute `name` the upper bound `upper`.
+fn set_upper_bound(state: &mut AppState, name: &str, upper: i64) {
+    let obj = element(state, "Attribute", name);
+    edit_model(state, |document| {
+        let model = document.model().clone();
+        let def = model.class(document.store().class_of(obj));
+        let bound = def.attribute("upperBound").expect("upperBound");
+        (document.edit())
+            .set(obj, bound, Value::Int(upper))
+            .expect("set");
+    });
+}
+
+/// The values of the attribute `attr` of the person `name`.
+fn values(state: &AppState, name: &str, attr: &str) -> Vec<String> {
+    let store = crate::chooser::tests::store(state);
+    let obj = person(state, name);
+    let def = store.model().class(store.class_of(obj)).attribute(attr);
+    let values = store.get(obj, def.expect("attribute")).each();
+    values
+        .filter_map(|value| ortelia_model::value::canonical_text(&value))
+        .collect()
+}
+
+/// Gives `attr` of `Dupont` the texts `list`, as an Appliquer of the main window.
+fn set_values(state: &mut AppState, attr: &str, list: &[&str]) {
+    let obj = person(state, "Dupont");
+    let list: Vec<OwnedValue> = (list.iter())
+        .map(|&text| OwnedValue::Str(text.to_owned()))
+        .collect();
+    state.change_document(|document| {
+        let model = document.model().clone();
+        let class = document.store().class_of(obj);
+        let attr = model.class(class).attribute(attr).expect("attribute");
+        (document.edit())
+            .set(obj, attr, Value::List(Values::owned(&list)))
+            .expect("set");
+    });
+    state.dispatch(Intent::CloseDialog);
+}
+
+/// The number of values that the preview says it has lost, 0 without message.
+fn lost(state: &AppState) -> usize {
+    let number = |text: &str| {
+        let digits: String = text.chars().take_while(char::is_ascii_digit).collect();
+        digits.parse().unwrap_or_else(|_| panic!("{text}"))
+    };
+    state.preview_lost().map_or(0, number)
+}
+
+/// Scenario "Attribut devenu une liste".
+#[test]
+fn attribute_made_a_list() {
+    let (_dir, mut state) = plain();
+    let column = |state: &AppState| {
+        let table = table(state);
+        let headers = table.columns();
+        let found = headers.iter().position(|c| c.header().contains("prenom"));
+        let found = found.expect("a column");
+        (0..table.row_count())
+            .map(|row| table.cell(row, found).value)
+            .collect::<Vec<_>>()
+    };
+    let before = column(&state);
+    set_upper_bound(&mut state, "prenom", -1);
+    assert_eq!(values(&state, "Dupont", "prenom"), ["Marie"]);
+    assert_eq!(column(&state), before);
+    assert_eq!(lost(&state), 0);
+    // The file must hold lists from now on.
+    assert!(state.is_modified());
+    set_upper_bound(&mut state, "prenom", 1);
+    assert_eq!(value(&state, "Dupont", "prenom").as_deref(), Some("Marie"));
+    assert!(!state.is_modified());
+}
+
+/// Scenario "Liste devenue une valeur".
+#[test]
+fn list_made_a_single_value() {
+    let (_dir, mut state) = plain();
+    add_attribute(&mut state, Some("tags"));
+    set_upper_bound(&mut state, "tags", -1);
+    set_values(&mut state, "tags", &["cote", "vent", "port"]);
+    set_upper_bound(&mut state, "tags", 1);
+    assert_eq!(value(&state, "Dupont", "tags").as_deref(), Some("cote"));
+    assert_eq!(lost(&state), 2);
+    set_upper_bound(&mut state, "tags", -1);
+    assert_eq!(values(&state, "Dupont", "tags"), ["cote", "vent", "port"]);
+    assert_eq!(lost(&state), 0);
+}
+
+/// Scenario "Type d'une liste changé".
+#[test]
+fn type_of_a_list_changed() {
+    let (_dir, mut state) = plain();
+    add_attribute(&mut state, Some("codes"));
+    set_upper_bound(&mut state, "codes", -1);
+    set_values(&mut state, "codes", &["12", "douze", "14"]);
+    retype(&mut state, "codes", "Int");
+    assert_eq!(values(&state, "Dupont", "codes"), ["12", "14"]);
+    assert_eq!(lost(&state), 1);
 }
 
 /// Scenario "Données modifiées entre les deux".

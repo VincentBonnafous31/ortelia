@@ -33,15 +33,13 @@ pub(super) mod kind {
     pub const LIST: u16 = 1 << 9;
     /// An object was held, alone or in a list.
     pub const HELD: u16 = 1 << 10;
-    /// A list held something else than an object.
-    pub const SIMPLE: u16 = 1 << 11;
     /// The `_type_` of an object is not the name of a class.
-    pub const BAD_TYPE: u16 = 1 << 12;
+    pub const BAD_TYPE: u16 = 1 << 11;
     /// An object was given twice for the same key of the same object.
-    pub const REPEATED: u16 = 1 << 13;
+    pub const REPEATED: u16 = 1 << 12;
 
     /// Its classes would inherit from each other: set by the conclusions.
-    pub const CYCLE: u16 = 1 << 14;
+    pub const CYCLE: u16 = 1 << 13;
 
     pub const NUMBER: u16 = INT | FLOAT;
     pub const ANY_TEXT: u16 = DATE | DATE_TIME | LITERAL | TEXT;
@@ -51,8 +49,11 @@ pub(super) mod kind {
 #[derive(Debug, Clone, Default)]
 pub(super) struct Seen {
     pub kinds: u16,
-    /// The different literals, in the order of the file: at most [`MAX_LITERALS`], beyond which
-    /// they are given up and `kinds` has [`kind::TEXT`].
+    /// The kinds of what its lists hold, objects excepted.
+    pub elements: u16,
+    /// The different literals, alone or in a list, in the order of the file: at most
+    /// [`MAX_LITERALS`], beyond which they are given up and a [`kind::LITERAL`] is a
+    /// [`kind::TEXT`] too.
     pub literals: Vec<Box<str>>,
     /// The classes that `_type_` names, by index.
     pub named: Vec<usize>,
@@ -70,14 +71,25 @@ impl Seen {
         self.kinds & kinds != 0
     }
 
+    /// What is seen of a list that holds this value, which is not an object.
+    fn in_list(self) -> Seen {
+        Seen {
+            kinds: kind::LIST,
+            elements: self.kinds,
+            literals: self.literals,
+            named: Vec::new(),
+        }
+    }
+
     pub fn merge(&mut self, other: Seen) {
         self.kinds |= other.kinds;
+        self.elements |= other.elements;
         for class in other.named {
             if !self.named.contains(&class) {
                 self.named.push(class);
             }
         }
-        if self.has(kind::TEXT) {
+        if (self.kinds | self.elements) & kind::TEXT != 0 {
             self.literals = Vec::new();
             return;
         }
@@ -87,7 +99,11 @@ impl Seen {
             }
         }
         if self.literals.len() > MAX_LITERALS {
-            self.kinds |= kind::TEXT;
+            for kinds in [&mut self.kinds, &mut self.elements] {
+                if *kinds & kind::LITERAL != 0 {
+                    *kinds |= kind::TEXT;
+                }
+            }
             self.literals = Vec::new();
         }
     }
@@ -150,7 +166,7 @@ pub(super) fn read(reader: impl Read, list: &str) -> Result<SeenFile, ImportErro
         Err(error) => return Err(ImportError::read(error_kind(&error))),
     };
     let holds_list = seen.has(kind::LIST);
-    if !seen.has(kind::HELD) || seen.has(kind::SIMPLE) {
+    if !seen.has(kind::HELD) || seen.elements != 0 {
         return Err(ImportError::NoObject(FileKind::Data));
     }
     let bad_root_type = !holds_list && seen.has(kind::BAD_TYPE);
@@ -344,15 +360,10 @@ impl<'de> Visitor<'de> for ValueSeed<'_> {
     }
 
     fn visit_str<E: de::Error>(self, text: &str) -> Result<Seen, E> {
-        // What a list holds beside objects is not kept: no need to tell a date from a text.
-        if matches!(self.holder, Holder::List { .. }) {
-            return Ok(Seen::of(kind::TEXT));
-        }
         if is_literal(text) {
             return Ok(Seen {
-                kinds: kind::LITERAL,
                 literals: vec![text.into()],
-                named: Vec::new(),
+                ..Seen::of(kind::LITERAL)
             });
         }
         Ok(Seen::of(match base_type_of_text(text) {
@@ -385,7 +396,7 @@ impl<'de> Visitor<'de> for ValueSeed<'_> {
                 seen.kinds &= !kind::OBJECT;
                 all.merge(seen);
             } else {
-                all.kinds |= kind::SIMPLE;
+                all.merge(seen.in_list());
             }
         }
         Ok(all)

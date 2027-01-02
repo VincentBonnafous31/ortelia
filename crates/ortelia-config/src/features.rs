@@ -102,8 +102,28 @@ pub(crate) fn check_features(
         }
         described.push(feature);
         let error_count = errors.len();
+        let is_list =
+            matches!(feature, Feature::Attribute(attr) if model.attribute(attr).is_many());
+        // A list is shown by its text: a field does not change it.
+        let single_keys = [
+            ("editable", def.editable.is_some()),
+            ("chooser", def.chooser.is_some()),
+            ("creator", def.creator.is_some()),
+        ];
+        for (key, is_given) in single_keys {
+            if is_list && is_given {
+                errors.push(
+                    key,
+                    ConfigError::FeatureList {
+                        class: class_name(),
+                        path: path(),
+                        key: key.to_owned(),
+                    },
+                );
+            }
+        }
         let chooser = choosers.cited(
-            def.chooser.as_deref(),
+            def.chooser.as_deref().filter(|_| !is_list),
             errors,
             model,
             feature,
@@ -120,7 +140,7 @@ pub(crate) fn check_features(
         );
         let creator = creators
             .cited(
-                def.creator.as_deref(),
+                def.creator.as_deref().filter(|_| !is_list),
                 "creator",
                 errors,
                 |checked| creator::fits(checked, model, feature),
@@ -136,14 +156,14 @@ pub(crate) fn check_features(
                 },
             )
             .map(CreatorId);
-        let is_list = match feature {
+        let removes_objects = match feature {
             Feature::Attribute(_) => false,
             Feature::Reference(reference) => {
                 let reference = model.reference(reference);
                 reference.is_containment() && reference.is_many()
             }
         };
-        if def.removable.is_some() && !is_list {
+        if def.removable.is_some() && !removes_objects {
             errors.push(
                 "removable",
                 ConfigError::FeatureRemovable {

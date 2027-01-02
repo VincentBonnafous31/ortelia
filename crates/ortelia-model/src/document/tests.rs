@@ -3,6 +3,7 @@
 mod defaults;
 mod fragments;
 mod links;
+mod lists;
 mod moves;
 mod transactions;
 mod unresolved;

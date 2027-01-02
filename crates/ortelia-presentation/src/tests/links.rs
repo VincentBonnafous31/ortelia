@@ -17,7 +17,7 @@ use crate::{
     TreeIntent, ViewRef,
 };
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [
         { "name": "types", "type": "Type", "upperBound": -1 },
         { "name": "items", "type": "Item", "upperBound": -1 },

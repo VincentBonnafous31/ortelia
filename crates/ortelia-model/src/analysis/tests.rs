@@ -99,7 +99,7 @@ fn directory_without_model() {
 /// Scenario "Classe homonyme d'une application".
 #[test]
 fn homonym_class_of_an_application() {
-    let text = r#"{ "formatVersion": "0.13", "packages": [ { "name": "donnees", "classes": [
+    let text = r#"{ "formatVersion": "0.14", "packages": [ { "name": "donnees", "classes": [
         { "name": "Model" } ] } ] }"#;
     let model = Arc::new(Model::compile(&[ModelFile::parse(text).expect("parse")]).expect("model"));
     let root = model.class_id("Model").expect("Model");
@@ -117,16 +117,22 @@ fn feature_declared_twice() {
     assert!(matches!(problems[0].1, ModelError::DuplicateFeature { .. }));
 }
 
-/// Scenarios "Attribut multivalué" and "Valeur par défaut illisible".
+/// Scenarios "Attribut multivalué", "Borne supérieure nulle" and "Valeur par défaut illisible".
 #[test]
-fn multi_valued_attribute_and_default_value() {
+fn bounds_and_default_value() {
     let (mut meta, _, _, attributes) = person(&["notes", "etat"]);
-    set(
-        &mut meta,
-        attributes[0],
-        ("Feature", "upperBound"),
-        Value::Int(-1),
-    );
+    let upper = ("Feature", "upperBound");
+    set(&mut meta, attributes[0], upper, Value::Int(-1));
+    let unique = ("Attribute", "unique");
+    set(&mut meta, attributes[0], unique, Value::Bool(true));
+    assert!(problems_of(&meta, attributes[0]).is_empty());
+    let analysis = analyze(meta.store());
+    let model = analysis.model.as_ref().expect("model");
+    let person = model.class(model.class_id("Personne").expect("Personne"));
+    let notes = model.attribute(person.attribute("notes").expect("notes"));
+    assert!(notes.is_many() && notes.is_unique());
+
+    set(&mut meta, attributes[0], upper, Value::Int(0));
     set(
         &mut meta,
         attributes[1],

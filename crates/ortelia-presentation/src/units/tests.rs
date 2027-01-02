@@ -20,7 +20,7 @@ use crate::{AppState, FilterIntent, Intent, TableIntent};
 pub(super) const FORM: &str = "fiche";
 pub(super) const TABLE: &str = "table";
 
-pub(super) const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
+pub(super) const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p",
     "dataTypes": [ { "name": "Temperature", "baseType": "Float", "unit": "degC", "min": -50 } ],
     "classes": [
     { "name": "Root", "references": [ { "name": "stations", "type": "Station", "upperBound": -1 } ] },
@@ -365,7 +365,7 @@ pub(super) fn two_kinds(far: &str) -> (TempDir, AppState) {
         json!({ "name": name, "superClass": "Station",
             "attributes": [ { "name": "portee", "type": reach, "unit": unit } ] })
     };
-    let model = json!({ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+    let model = json!({ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [
             { "name": "stations", "type": "Station", "upperBound": -1 } ] },
         { "name": "Station", "abstract": true, "attributes": [
