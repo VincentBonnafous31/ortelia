@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Configurer une vue de la fenêtre principale à sa place, en mode design : passer de la vue réelle à ses réglages essentiels, les changer ensemble, et revenir à la vue, en gardant une configuration sans erreur.
+Configurer une vue de l'application à sa place, en mode design : passer de la vue réelle à ses réglages essentiels, les changer ensemble, et revenir à la vue, en gardant une configuration sans erreur.
 
 ## Requirements
 
 ### Requirement: Bandeau d'une vue
-En mode design, chaque vue de la fenêtre principale SHALL avoir en haut un bandeau qui montre son identifiant et un bouton qui passe de la vue réelle à sa configuration, et retour. Hors du mode design, une vue MUST NOT avoir de bandeau.
+En mode design, chaque vue d'une fenêtre de l'application SHALL avoir en haut un bandeau qui montre son identifiant et un bouton qui passe de la vue réelle à sa configuration, et retour. Hors du mode design, une vue MUST NOT avoir de bandeau.
 
 #### Scenario: Entrée et sortie du mode design
 - **WHEN** l'annuaire entre en mode design, puis en sort
@@ -129,7 +129,7 @@ Pour un fichier existant, un bouton « Choisir… » SHALL demander le fichier p
 - **THEN** la source ajoutée a pour fichier `donnees/gens.json`
 
 ### Requirement: Sélection partagée
-Pour une table, un arbre ou un formulaire, la configuration SHALL proposer une sélection à part, puis un groupe par canal que d'autres vues utilisent, nommé par ces vues, puis chaque autre vue sans canal avec qui la partager. Une table des problèmes sans canal SHALL NOT être proposée, ni, pour un formulaire, un autre formulaire sans canal.
+Pour une table, un arbre ou un formulaire, la configuration SHALL proposer une sélection à part, puis un groupe par canal que d'autres vues utilisent, nommé par ces vues, puis chaque autre vue sans canal avec qui la partager, dans toutes les fenêtres de l'application. Une table des problèmes sans canal SHALL NOT être proposée, ni, pour un formulaire, un autre formulaire sans canal.
 
 #### Scenario: Groupe de l'annuaire
 - **WHEN** `personnes` montre sa configuration dans l'annuaire
@@ -138,6 +138,10 @@ Pour une table, un arbre ou un formulaire, la configuration SHALL proposer une s
 #### Scenario: Deux formulaires
 - **WHEN** la fenêtre n'a que deux formulaires sans canal
 - **THEN** la sélection de chacun ne propose que `À part`
+
+#### Scenario: Vue d'une autre fenêtre
+- **WHEN** la fenêtre principale a la table `personnes`, sans canal, qu'une fenêtre secondaire a une vue vide, et qu'on applique à celle-ci un formulaire dont la sélection est partagée avec `personnes`
+- **THEN** la configuration déclare le canal `selection`, que la table envoie et reçoit, et que le formulaire reçoit
 
 ### Requirement: Sélection choisie au départ
 La sélection de la vue SHALL être choisie au départ. Des canaux qui ne sont ni un partage ni une absence (un sens unique, plusieurs canaux) SHALL être montrés par un choix `Réglage actuel`, qui les garde. Pour une vue vide, SHALL être choisi le premier groupe ou la première vue du split le plus proche qui en propose un, sinon à part.
@@ -227,7 +231,7 @@ Changer le genre d'une vue SHALL remplacer son widget : seuls ses canaux, repris
 - **THEN** aucun avertissement n'est montré
 
 ### Requirement: Appliquer impossible
-Appliquer SHALL être grisé, avec sa raison, quand un réglage est refusé, que l'aperçu n'est pas à jour, qu'une boîte de l'une des deux fenêtres attend une réponse, ou qu'une saisie de la fenêtre principale n'est pas appliquée. Il SHALL être grisé sans raison quand rien ne change.
+Appliquer SHALL être grisé, avec sa raison, quand un réglage est refusé, que l'aperçu n'est pas à jour, qu'une boîte de l'application ou de la fenêtre de design attend une réponse, ou qu'une saisie de l'application n'est pas appliquée. Il SHALL être grisé sans raison quand rien ne change.
 
 #### Scenario: Aperçu figé
 - **WHEN** le modèle édité a une erreur, et que `personnes` montre sa configuration

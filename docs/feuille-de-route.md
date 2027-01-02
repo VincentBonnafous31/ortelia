@@ -36,8 +36,7 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-7. **Plusieurs fenêtres** en mode design : les créer, y disposer des vues, et déplacer une vue de l'une à l'autre. Aujourd'hui, elles s'écrivent dans `app.json`.
-8. **Globe 3D** ([principes et conditions](#carte-et-globe)) : l'essai d'intégration a réussi, et la vue attend deux corrections de Mercatia ; cette étape peut passer avant d'autres.
+7. **Globe 3D** ([principes et conditions](#carte-et-globe)) : l'essai d'intégration a réussi, et la vue attend deux corrections de Mercatia ; cette étape peut passer avant d'autres.
 
 ## Ensuite : application de logs
 

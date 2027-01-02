@@ -296,7 +296,7 @@ fn view_added() {
 fn first_view() {
     let (_dir, folder) = stock();
     let mut state = begin(&folder);
-    let intent = state.first_view_button().expect("a button").intent;
+    let intent = state.first_view_button(None).expect("a button").intent;
     state.dispatch(intent);
     assert_eq!(shown(&state), "vue-1");
     // Scenario "Sans classe racine".
@@ -330,7 +330,7 @@ fn no_list() {
                 { "name": "seuls", "type": "Seul", "upperBound": -1 } ] } ] } ]);
     });
     configure(&mut state, |json| json["model"]["root"] = json!("Seul"));
-    let intent = state.first_view_button().expect("a button").intent;
+    let intent = state.first_view_button(None).expect("a button").intent;
     state.dispatch(intent);
     assert_eq!(
         kinds(&state, "vue-1"),
@@ -1135,7 +1135,7 @@ fn window_of_the_directory_from_nothing() {
     assert!(state.dialog().is_none(), "{:?}", state.open_errors());
     state.prepare();
     state.dispatch(Intent::ToggleDesign);
-    let first = state.first_view_button().expect("a button").intent;
+    let first = state.first_view_button(None).expect("a button").intent;
     state.dispatch(first);
     choose(&mut state, "vue-1", ViewKind::Tree);
     assert_eq!(data(&state, "vue-1").1, "/");

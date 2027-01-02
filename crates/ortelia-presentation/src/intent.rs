@@ -69,6 +69,8 @@ pub enum Intent {
         window: String,
         geometry: WindowGeometry,
     },
+    /// Opens the window `window` of `windows`, or brings it to the front.
+    OpenWindow { window: String },
     /// The close button of the window `window` of `windows`: nothing while a dialog is shown.
     CloseWindow { window: String },
     /// The user moved a separator of the split `split`: the shares of its children, in order,

@@ -8,8 +8,9 @@ use std::collections::HashMap;
 use egui::ViewportId;
 use ortelia_presentation::{AppState, Intent, WindowRef};
 
+use crate::body::WindowBody;
 use crate::child_window::{ChildWindow, Follow};
-use crate::layout::LayoutTiles;
+use crate::content_drag::DropWindow;
 use crate::{draw_dialogs, window_intents};
 
 /// The windows open, as drawn in the last frame, each by its identifier.
@@ -23,7 +24,7 @@ impl Windows {
     pub(crate) fn build_again(&mut self, state: &AppState) {
         for window in state.windows() {
             if let Some(child) = self.shown.get_mut(window.id) {
-                child.layout = tiles_of(&window);
+                child.body = body_of(&window);
             }
         }
     }
@@ -43,14 +44,14 @@ impl Windows {
         for window in &windows {
             let id = window.id.to_owned();
             let child = self.shown.entry(id.clone()).or_insert_with(|| {
-                let (viewport, layout) = (viewport_id(window.id), tiles_of(window));
+                let (viewport, body) = (viewport_id(window.id), body_of(window));
                 let follow = Follow::FromFirstAction(None);
                 let (at, fronts) = (window.geometry, window.fronts);
-                ChildWindow::new(ctx, frame, viewport, at, layout, fronts, follow)
+                ChildWindow::new(ctx, frame, viewport, at, body, fronts, follow)
             });
             child.follow_fronts(ctx, window.fronts);
-            let shown = child.show(ctx, window.title, window.geometry, |ui, layout| {
-                draw_window(ui, state, window, layout)
+            let shown = child.show(ctx, window.title, window.geometry, |ui, body| {
+                draw_window(ui, state, window, body)
             });
             let mut given = shown.intents;
             // After what was typed in this frame.
@@ -65,6 +66,14 @@ impl Windows {
         }
         intents
     }
+
+    /// The windows drawn, where a content can be dropped.
+    pub(crate) fn drop_windows(&mut self) -> impl Iterator<Item = DropWindow<'_>> {
+        self.shown.values_mut().map(|child| DropWindow {
+            viewport: child.id,
+            body: &mut child.body,
+        })
+    }
 }
 
 /// The identifier of the viewport of the window `id`.
@@ -72,28 +81,23 @@ fn viewport_id(id: &str) -> ViewportId {
     ViewportId::from_hash_of(("ortelia window", id))
 }
 
-fn tiles_of(window: &WindowRef<'_>) -> Option<LayoutTiles> {
+fn body_of(window: &WindowRef<'_>) -> WindowBody {
     let id = egui::Id::unique(("ortelia-layout", window.id));
-    window.content.map(|content| LayoutTiles::new(content, id))
+    WindowBody::new(Some(window.id), window.content, id)
 }
 
-/// Draws the content of `window` by its tiles `layout`, and the dialog if it is in this window.
+/// Draws `window`, its body `body`, and the dialog if it is in this window.
 fn draw_window(
     ui: &mut egui::Ui,
     state: &AppState,
     window: &WindowRef<'_>,
-    layout: Option<&mut LayoutTiles>,
+    body: &mut WindowBody,
 ) -> Vec<Intent> {
     if state.waits(Some(window.id)) {
         ui.disable();
     }
     let mut intents = window_intents(ui.ctx(), state, window.content);
-    let frame = egui::Frame::central_panel(ui.style()).inner_margin(0);
-    egui::CentralPanel::default().frame(frame).show(ui, |ui| {
-        if let (Some(layout), Some(content)) = (layout, window.content) {
-            intents.extend(layout.draw(ui, state, content));
-        }
-    });
+    intents.extend(body.draw(ui, state, window.content));
     if state.dialog_window() == Some(window.id) {
         intents.extend(draw_dialogs(ui.ctx(), state));
     }
@@ -101,4 +105,4 @@ fn draw_window(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

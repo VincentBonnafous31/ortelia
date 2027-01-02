@@ -142,7 +142,8 @@ pub(crate) fn directory_with(app: &str, persons: &str) -> AppState {
 /// interface asks, not what the presentation does of it.
 pub(crate) struct Recorder {
     pub(crate) state: AppState,
-    pub(crate) layout: Option<LayoutTiles>,
+    body: WindowBody,
+    drag: ContentDrag,
     pub(crate) intents: Vec<Intent>,
     /// `true`: the intents are also dispatched after each frame, as `OrteliaApp` does, for the
     /// tests of an interaction over several frames (several characters typed).
@@ -179,12 +180,19 @@ fn harness_of(
     state: AppState,
     dispatch: bool,
 ) -> Harness<'static, Recorder> {
-    builder.build_eframe(|_cc| Recorder {
-        layout: LayoutTiles::of(&state, crate::Scope::Main),
-        state,
-        intents: Vec::new(),
-        dispatch,
-    })
+    builder.build_eframe(|_cc| Recorder::new(state, dispatch))
+}
+
+impl Recorder {
+    fn new(state: AppState, dispatch: bool) -> Recorder {
+        Recorder {
+            body: WindowBody::of(&state, crate::Scope::Main),
+            drag: ContentDrag::default(),
+            state,
+            intents: Vec::new(),
+            dispatch,
+        }
+    }
 }
 
 /// Draws as `OrteliaApp` does, but records the intents, and dispatches them only with
@@ -192,7 +200,9 @@ fn harness_of(
 impl eframe::App for Recorder {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.state.prepare();
-        let intents = draw_main_window(ui, &self.state, self.layout.as_mut());
+        let mut intents = draw_main_window(ui, &self.state, &mut self.body);
+        let (main, others) = (&mut self.body, &mut Windows::default());
+        intents.extend((self.drag).follow(ui.ctx(), &self.state, main, others, None));
         if self.dispatch {
             for intent in &intents {
                 self.state.dispatch(intent.clone());
@@ -728,12 +738,7 @@ fn window_recorder(state: AppState) -> Harness<'static, Recorder> {
                     recorder.state.dispatch(intent);
                 }
             },
-            Recorder {
-                state,
-                layout: None,
-                intents: Vec::new(),
-                dispatch: false,
-            },
+            Recorder::new(state, false),
         )
 }
 

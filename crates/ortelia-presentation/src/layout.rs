@@ -123,6 +123,10 @@ impl WindowLayout {
         self.roots().find_map(|root| root.tab_stack(id))
     }
 
+    pub(crate) fn find(&self, id: &str) -> Option<&LayoutNode> {
+        self.roots().find_map(|root| root.find(id))
+    }
+
     fn find_mut(&mut self, id: &str) -> Option<&mut LayoutNode> {
         self.roots_mut().find_map(|root| root.find_mut(id))
     }
@@ -212,12 +216,29 @@ impl WindowLayout {
         }
     }
 
-    /// `true` if the content `id` is in the main window: the only one that the design mode
-    /// arranges.
-    pub(crate) fn is_in_main_window(&self, id: &str) -> bool {
-        self.root
-            .as_ref()
-            .is_some_and(|root| root.find(id).is_some())
+    /// All the content of the window `window`, `None` for the main one.
+    pub(crate) fn root_of(&self, window: Option<&str>) -> Option<&LayoutNode> {
+        match window {
+            None => self.root.as_ref(),
+            Some(id) => self.window(id)?.root.as_ref(),
+        }
+    }
+
+    /// The window that holds the content `id`, `None` for the main one, with all its content.
+    pub(crate) fn window_with(&self, id: &str) -> Option<(Option<&str>, &LayoutNode)> {
+        let main = self.root.iter().map(|root| (None, root));
+        let others = (self.windows.iter())
+            .filter_map(|window| Some((Some(window.id.as_str()), window.root.as_ref()?)));
+        main.chain(others).find(|(_, root)| root.find(id).is_some())
+    }
+
+    pub(crate) fn split(&self, id: &str) -> Option<&SplitNode> {
+        self.roots().find_map(|root| root.split(id))
+    }
+
+    /// The split or the tab stack that holds the content `id`, and its rank there.
+    pub(crate) fn holder(&self, id: &str) -> Option<(&LayoutNode, usize)> {
+        self.roots().find_map(|root| root.holder(id))
     }
 
     /// Calls `f` on each split and each tab stack, depth first, each before its children.

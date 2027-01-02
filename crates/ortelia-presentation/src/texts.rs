@@ -218,7 +218,7 @@ pub enum Message<'a> {
     },
     /// The warning of an application that cannot follow the files saved.
     PreviewLeftBehind,
-    /// The menu of the layout of the window, in design mode: its levels, then their entries.
+    /// The menu of the layout of the windows, in design mode: its levels, then their entries.
     ArrangeView {
         id: &'a str,
     },
@@ -229,6 +229,14 @@ pub enum Message<'a> {
         id: &'a str,
     },
     ArrangeWindow,
+    ArrangeOtherWindow {
+        title: &'a str,
+    },
+    ArrangeWindows,
+    ArrangeAddWindow,
+    ArrangeMoveTo,
+    ArrangeMainWindow,
+    ArrangeNewWindow,
     ArrangeAdd,
     ArrangeRight,
     ArrangeLeft,
@@ -245,14 +253,15 @@ pub enum Message<'a> {
     ArrangeEqualize,
     ArrangeKeepSize,
     ArrangeBusy,
-    /// The dialog that asks whether to delete a view of the window.
+    /// The dialog that asks whether to delete a view.
     RemoveViewText {
         view: &'a str,
     },
-    /// The first word of the identifier given to a view or a split added.
+    /// The first word of the identifier given to a content or a window added.
     NewViewPrefix,
     NewSplitPrefix,
     NewTabsPrefix,
+    NewWindowPrefix,
     /// The dialog of a model about to be written whose data would not follow.
     SaveModel,
     SaveModelText,
@@ -574,8 +583,15 @@ impl Message<'_> {
             Message::ArrangeTabLeft => "arrange-tab-left",
             Message::ArrangeTabRight => "arrange-tab-right",
             Message::NewTabsPrefix => "new-tabs-prefix",
+            Message::NewWindowPrefix => "new-window-prefix",
             Message::RemoveViewText { .. } => "remove-view",
             Message::ArrangeWindow => "arrange-window",
+            Message::ArrangeOtherWindow { .. } => "arrange-other-window",
+            Message::ArrangeWindows => "arrange-windows",
+            Message::ArrangeAddWindow => "arrange-add-window",
+            Message::ArrangeMoveTo => "arrange-move-to",
+            Message::ArrangeMainWindow => "arrange-main-window",
+            Message::ArrangeNewWindow => "arrange-new-window",
             Message::ArrangeAdd => "arrange-add",
             Message::ArrangeRight => "arrange-right",
             Message::ArrangeLeft => "arrange-left",
@@ -829,6 +845,9 @@ impl Message<'_> {
             | Message::ArrangeTabs { id } => {
                 args.set("id", id);
             }
+            Message::ArrangeOtherWindow { title } => {
+                args.set("title", title);
+            }
             Message::RemoveViewText { view } => {
                 args.set("view", view);
             }
@@ -873,6 +892,11 @@ impl Message<'_> {
             | Message::PreviewStale
             | Message::PreviewLeftBehind
             | Message::ArrangeWindow
+            | Message::ArrangeWindows
+            | Message::ArrangeAddWindow
+            | Message::ArrangeMoveTo
+            | Message::ArrangeMainWindow
+            | Message::ArrangeNewWindow
             | Message::ArrangeAdd
             | Message::ArrangeRight
             | Message::ArrangeLeft
@@ -886,6 +910,7 @@ impl Message<'_> {
             | Message::ArrangeTabLeft
             | Message::ArrangeTabRight
             | Message::NewTabsPrefix
+            | Message::NewWindowPrefix
             | Message::ArrangeReverse
             | Message::ArrangeEqualize
             | Message::ArrangeKeepSize

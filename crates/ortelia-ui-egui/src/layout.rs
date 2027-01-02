@@ -11,19 +11,18 @@
 
 use std::collections::HashMap;
 
-use crate::drag;
-use crate::scope::{self, Scope};
-use egui::{Align, CursorIcon, DragAndDrop, Layout, PointerButton, Rect, Sense, UiBuilder};
+use egui::{Align, CursorIcon, Layout, PointerButton, Rect, Sense, UiBuilder};
 use egui_tiles::{
     Behavior, Container, EditAction, Linear, LinearDir, SimplificationOptions, TabState, Tabs,
     Tile, TileId, Tiles, Tree, UiResponse,
 };
 use ortelia_presentation::{
-    AppState, Area, Direction, DropTarget, Intent, LayoutNode, MainContent, ViewRef,
+    AppState, Direction, DropTarget, Intent, LayoutNode, MainContent, ViewRef,
 };
 
 use crate::actions::{self, ViewActions};
-use crate::{chart, form, table, tabs, tree, view_config};
+use crate::content_drag::{area_of, hold_from};
+use crate::{chart, drag, form, scope, table, tabs, tree, view_config};
 use limits::RowsHeights;
 
 mod limits;
@@ -43,10 +42,6 @@ struct Pane {
     view: String,
 }
 
-/// A content of the window held by the pointer, by its identifier, kept by egui until the button
-/// is released or Escape pressed. Never dropped by egui_tiles, which would change its own tree.
-struct HeldContent(String);
-
 /// The tree of egui_tiles of the layout of an application, and the tiles of its containers.
 pub(crate) struct LayoutTiles {
     tree: Tree<Pane>,
@@ -54,22 +49,18 @@ pub(crate) struct LayoutTiles {
     containers: Vec<(String, TileId)>,
     /// The split whose separator the user is moving: its shares were given, not yet its release.
     moving: Option<String>,
+    /// The place of the title of each tab in the last frame, its part in sight.
+    title_rects: Vec<(TileId, Rect)>,
 }
 
 impl LayoutTiles {
-    /// The tiles of the main window of `state`, drawn in the scope `scope`; `None` without
-    /// application.
-    pub(crate) fn of(state: &AppState, scope: Scope) -> Option<LayoutTiles> {
-        let id = egui::Id::unique((scope, "ortelia-layout"));
-        main_layout(state).map(|layout| LayoutTiles::new(layout, id))
-    }
-
     /// The tiles of `layout`, the content of a window, drawn under the identifier `id`.
     pub(crate) fn new(layout: &LayoutNode, id: egui::Id) -> LayoutTiles {
         let mut layout_tiles = LayoutTiles {
             tree: Tree::empty(id),
             containers: Vec::new(),
             moving: None,
+            title_rects: Vec::new(),
         };
         let root = layout_tiles.insert(layout);
         layout_tiles.tree.root = Some(root);
@@ -122,7 +113,6 @@ impl LayoutTiles {
     ) -> Vec<Intent> {
         let movable = state.moves_contents(layout.id());
         let titles = self.show_tabs(state, layout);
-        let window = ui.available_rect_before_wrap();
         let shares = limits::height_shares(&self.tree.tiles, &self.containers);
         let mut behavior = LayoutBehavior {
             state,
@@ -144,9 +134,7 @@ impl LayoutTiles {
             rows_heights,
             ..
         } = behavior;
-        if movable {
-            intents.extend(self.drag_over(ui, state, window, &title_rects));
-        }
+        self.title_rects = title_rects;
         if let Some(rect) = outlined.and_then(|id| self.rect_of(&id)) {
             // Over the views, under the menu, which is in a layer above.
             let stroke = egui::Stroke::new(2.0, ui.visuals().selection.bg_fill);
@@ -201,53 +189,20 @@ impl LayoutTiles {
         }
     }
 
-    /// While a content is held: tints the place, given by the presentation, where it would go;
-    /// its intent once the button is released there.
-    fn drag_over(
-        &self,
-        ui: &egui::Ui,
-        state: &AppState,
-        window: Rect,
-        titles: &[(TileId, Rect)],
-    ) -> Option<Intent> {
-        let HeldContent(held) = &*DragAndDrop::payload::<HeldContent>(ui.ctx())?;
-        let (pointer, released) = drag::held_pointer(ui)?;
-        let place = (pointer.filter(|&at| window.contains(at))).and_then(|at| {
-            let title = titles.iter().find(|(_, rect)| rect.contains(at));
-            let target = if let Some(&(tile, rect)) = title {
-                DropTarget::Title {
-                    tab: content_of(&self.tree.tiles, &self.containers, tile)?,
-                    area: area_of(rect),
-                }
-            } else {
-                let (view, rect) = self.view_at(at)?;
-                DropTarget::View {
-                    id: view,
-                    area: area_of(rect),
-                }
-            };
-            state.drop_content(held, target, (at.x, at.y), area_of(window))
-        });
-        if released {
-            return place.map(|(_, intent)| intent);
+    /// What is at the point `at` of the last frame: the title of a tab, or a view.
+    pub(crate) fn target_at(&self, at: egui::Pos2) -> Option<DropTarget<'_>> {
+        let title = self.title_rects.iter().find(|(_, rect)| rect.contains(at));
+        if let Some(&(tile, rect)) = title {
+            return Some(DropTarget::Title {
+                tab: content_of(&self.tree.tiles, &self.containers, tile)?,
+                area: area_of(rect),
+            });
         }
-        drag::show_cursor(ui, place.is_some());
-        // What is held is dimmed: it stays there until the drop.
-        if let Some(rect) = self.rect_of(held) {
-            let dim = drag::dim_color(ui);
-            ui.painter().rect_filled(rect, 0.0, dim);
-        }
-        if let Some((mark, _)) = place {
-            let rect = Rect::from_min_max(
-                egui::pos2(mark.left, mark.top),
-                egui::pos2(mark.right, mark.bottom),
-            );
-            let color = ui.visuals().selection.bg_fill;
-            (ui.painter()).rect_filled(rect, 0.0, color.gamma_multiply(0.5));
-            let stroke = egui::Stroke::new(2.0, color);
-            (ui.painter()).rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
-        }
-        None
+        let (view, rect) = self.view_at(at)?;
+        Some(DropTarget::View {
+            id: view,
+            area: area_of(rect),
+        })
     }
 
     /// The view drawn at the point `at`, and its place.
@@ -263,18 +218,25 @@ impl LayoutTiles {
         })
     }
 
-    /// The place of the content `id`, as drawn in this frame.
-    fn rect_of(&self, id: &str) -> Option<egui::Rect> {
-        let tiles = &self.tree.tiles;
+    /// `true` if the content `id` is one of these tiles.
+    pub(crate) fn holds(&self, id: &str) -> bool {
+        self.tile_of(id).is_some()
+    }
+
+    /// The place of the content `id`, as drawn in the last frame; `None` in a hidden tab.
+    pub(crate) fn rect_of(&self, id: &str) -> Option<Rect> {
+        self.tree.tiles.rect(self.tile_of(id)?)
+    }
+
+    fn tile_of(&self, id: &str) -> Option<TileId> {
         let container =
             (self.containers.iter()).find_map(|(found, tile)| (found == id).then_some(*tile));
-        let tile = container.or_else(|| {
-            tiles.iter().find_map(|(tile, content)| match content {
+        container.or_else(|| {
+            (self.tree.tiles.iter()).find_map(|(tile, content)| match content {
                 Tile::Pane(pane) if pane.view == id => Some(*tile),
                 _ => None,
             })
-        })?;
-        tiles.rect(tile)
+        })
     }
 
     /// Adds to `intents` the shares of each split whose separator moved.
@@ -323,22 +285,6 @@ fn content_of<'a>(
         Tile::Container(_) => {
             (containers.iter()).find_map(|(id, found)| (*found == tile).then_some(id.as_str()))
         }
-    }
-}
-
-fn area_of(rect: Rect) -> Area {
-    Area {
-        left: rect.left(),
-        top: rect.top(),
-        right: rect.right(),
-        bottom: rect.bottom(),
-    }
-}
-
-/// Holds the content `id` from the start of a drag of `grip`, its band or its title.
-fn hold_from(grip: &egui::Response, id: &str) {
-    if grip.drag_started_by(PointerButton::Primary) {
-        DragAndDrop::set_payload(&grip.ctx, HeldContent(id.to_owned()));
     }
 }
 

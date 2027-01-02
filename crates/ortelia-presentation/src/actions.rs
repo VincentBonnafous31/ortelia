@@ -538,7 +538,7 @@ impl AppState {
     /// those of the layout follow, for any view (see [`AppState::arranges`]).
     pub fn context_menu(&self, view: &str, row: Option<usize>) -> Vec<MenuNode<'_>> {
         let mut nodes = self.view_nodes(view, Some(row));
-        let levels = self.arrange_nodes(Some(view));
+        let levels = self.arrange_nodes(view);
         if !nodes.is_empty() && !levels.is_empty() {
             nodes.push(MenuNode::Separator);
         }

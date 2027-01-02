@@ -1,4 +1,5 @@
-//! Tests of the contents of the window dragged in design mode (specification `layout-editor`).
+//! Tests of the contents dragged in design mode, in a window or from one to another (specification
+//! `layout-editor`).
 
 use serde_json::json;
 
@@ -7,7 +8,9 @@ use super::configuration::{configure, revision};
 use super::start::save_design;
 use super::tab_stacks::{designed, filter, filter_text, show};
 use super::view_config::title as band_title;
+use super::windows::{shown_in, with_cards};
 use super::*;
+use crate::test_support::closed_at_start;
 use crate::{Area, ArrangeIntent, ChildrenLayout, DropTarget, Side, ViewConfigIntent};
 
 const WINDOW: Area = Area {
@@ -379,4 +382,95 @@ fn no_split_in_another_of_the_same_direction() {
         drop_on(&mut state, "personnes", over("proprietes"), BOTTOM),
         "split-1 v(arbre 190, vue-1 190, proprietes 370, personnes 250)"
     );
+}
+
+// --- From a window to another ---
+
+const CARDS: Option<&str> = Some("fiches");
+
+/// Scenario "Place dans une autre fenêtre", then the two other levels: a title, and the edge.
+#[test]
+fn dropped_in_another_window() {
+    let (_dir, mut state) = with_cards(|_| {});
+    let half = Area {
+        right: 400.0,
+        ..OVER
+    };
+    assert_eq!(
+        mark(&state, "personnes", over("proprietes"), LEFT),
+        Some(half)
+    );
+    let before = revision(editor(&mut state));
+    drop_on(&mut state, "personnes", over("proprietes"), LEFT);
+    assert_eq!(revision(editor(&mut state)), before + 1);
+    assert_eq!(shown(&state), "arbre");
+    assert_eq!(
+        shown_in(&state, "fiches"),
+        "split-1 h(personnes 500, proprietes 500)"
+    );
+
+    let (_dir, mut state) = with_cards(|_| {});
+    drop_on(&mut state, "personnes", over("proprietes"), MIDDLE);
+    assert_eq!(
+        shown_in(&state, "fiches"),
+        "onglets-1 t(proprietes, personnes!)"
+    );
+    drop_on(&mut state, "arbre", title("personnes"), LEFT);
+    assert_eq!(shown(&state), "");
+    assert_eq!(
+        shown_in(&state, "fiches"),
+        "onglets-1 t(proprietes, arbre!, personnes)"
+    );
+    // Along the edge of the window, whatever it holds; the stack goes back as a whole.
+    drop_on(&mut state, "arbre", over("arbre"), (400.0, 795.0));
+    assert_eq!(
+        shown_in(&state, "fiches"),
+        "split-1 v(onglets-1 t(proprietes, personnes!) 500, arbre 500)"
+    );
+    assert_eq!(
+        drop_on(&mut state, "onglets-1", DropTarget::Window(None), MIDDLE),
+        "onglets-1 t(proprietes, personnes!)"
+    );
+    assert_eq!(shown_in(&state, "fiches"), "arbre");
+}
+
+/// Scenario "Fenêtre vide"; a window that has a content is not a place as a whole.
+#[test]
+fn dropped_in_an_empty_window() {
+    let (_dir, mut state) = with_cards(|app| {
+        let window = app["windows"][0].as_object_mut().expect("window");
+        window.remove("content");
+    });
+    let window = DropTarget::Window(CARDS);
+    assert_eq!(mark(&state, "personnes", window, MIDDLE), Some(WINDOW));
+    assert_eq!(
+        mark(&state, "personnes", DropTarget::Window(None), MIDDLE),
+        None
+    );
+    assert_eq!(drop_on(&mut state, "personnes", window, MIDDLE), "arbre");
+    assert_eq!(shown_in(&state, "fiches"), "personnes");
+    assert_eq!(mark(&state, "arbre", window, MIDDLE), None);
+}
+
+/// Scenario "Seule vue de sa fenêtre", which can go to the other one while it is open.
+#[test]
+fn only_view_of_a_window_held() {
+    let (_dir, state) = with_cards(|_| {});
+    assert!(state.moves_contents("proprietes"));
+    for at in [LEFT, RIGHT, BOTTOM, MIDDLE, (995.0, 300.0)] {
+        assert_eq!(mark(&state, "proprietes", over("proprietes"), at), None);
+    }
+    assert!(mark(&state, "proprietes", over("arbre"), BOTTOM).is_some());
+
+    let only = |app: &mut serde_json::Value| {
+        let tree = app["window"]["content"]["children"][0].take();
+        app["window"]["content"] = tree;
+    };
+    let (_dir, state) = with_cards(only);
+    assert!(state.moves_contents("arbre"));
+    let (_dir, state) = with_cards(|app| {
+        only(app);
+        closed_at_start(app);
+    });
+    assert!(!state.moves_contents("arbre"));
 }

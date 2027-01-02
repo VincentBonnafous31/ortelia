@@ -1,5 +1,5 @@
-//! Tests of the layout arranged in the main window, in design mode (specification
-//! `layout-editor`, delta of `window-layout`).
+//! Tests of the layout arranged in design mode (specifications `layout-editor` and
+//! `window-layout`). Those of the windows beside the main one are in `windows`.
 
 use serde_json::{Value as Json, json};
 
@@ -29,36 +29,38 @@ pub(super) fn remove(state: &mut AppState, view: &str) {
     assert!(state.dialog().is_none());
 }
 
-/// The layout shown, a split by its direction (`h`, `v`) and its children, each with its share
-/// in thousandths; a tab stack by `t` and its children, the current one with a `!`.
+/// The layout of the main window, as [`text_of`] writes it.
 pub(super) fn shown(state: &AppState) -> String {
-    fn text(node: &LayoutNode) -> String {
-        let split = match node {
-            LayoutNode::View(view) => return view.id().to_owned(),
-            LayoutNode::TabStack(stack) => {
-                let tabs: Vec<String> = (stack.children().iter().enumerate())
-                    .map(|(rank, child)| {
-                        let mark = if rank == stack.current() { "!" } else { "" };
-                        text(child) + mark
-                    })
-                    .collect();
-                return format!("{} t({})", stack.id(), tabs.join(", "));
-            }
-            LayoutNode::Split(split) => split,
-        };
-        let direction = match split.direction() {
-            Direction::Horizontal => "h",
-            Direction::Vertical => "v",
-        };
-        let children: Vec<String> = (split.children().iter().zip(split.parts()))
-            .map(|(child, part)| format!("{} {}", text(child), (part * 1000.0).round()))
-            .collect();
-        format!("{} {direction}({})", split.id(), children.join(", "))
-    }
     match state.content() {
-        MainContent::Layout(node) => text(node),
+        MainContent::Layout(node) => text_of(node),
         MainContent::Nothing => String::new(),
     }
+}
+
+/// A layout: a split by its direction (`h`, `v`) and its children, each with its share in
+/// thousandths; a tab stack by `t` and its children, the current one with a `!`.
+pub(super) fn text_of(node: &LayoutNode) -> String {
+    let split = match node {
+        LayoutNode::View(view) => return view.id().to_owned(),
+        LayoutNode::TabStack(stack) => {
+            let tabs: Vec<String> = (stack.children().iter().enumerate())
+                .map(|(rank, child)| {
+                    let mark = if rank == stack.current() { "!" } else { "" };
+                    text_of(child) + mark
+                })
+                .collect();
+            return format!("{} t({})", stack.id(), tabs.join(", "));
+        }
+        LayoutNode::Split(split) => split,
+    };
+    let direction = match split.direction() {
+        Direction::Horizontal => "h",
+        Direction::Vertical => "v",
+    };
+    let children: Vec<String> = (split.children().iter().zip(split.parts()))
+        .map(|(child, part)| format!("{} {}", text_of(child), (part * 1000.0).round()))
+        .collect();
+    format!("{} {direction}({})", split.id(), children.join(", "))
 }
 
 const DIRECTORY: &str = "general h(arbre 200, principal h(personnes 650, proprietes 350) 800)";
@@ -72,7 +74,7 @@ pub(super) fn menu(state: &AppState, view: &str) -> Vec<String> {
 }
 
 /// The levels of a menu: its lines that are not indented.
-fn levels(state: &AppState, view: &str) -> Vec<String> {
+pub(super) fn levels(state: &AppState, view: &str) -> Vec<String> {
     let mut lines = menu(state, view);
     lines.retain(|line| !line.starts_with(' '));
     lines
@@ -99,6 +101,8 @@ fn levels_of_a_view() {
             "    au-dessus",
             "    au-dessous",
             "    dans un onglet",
+            "  Déplacer vers",
+            "    Nouvelle fenêtre",
             "  Configurer…",
             "  ---",
             "  Supprimer",
@@ -113,6 +117,8 @@ fn levels_of_a_view() {
             "  Mettre en onglets",
             "  Inverser l'ordre",
             "  Égaliser les tailles",
+            "  Déplacer vers",
+            "    Nouvelle fenêtre",
             "  Configurer…",
             "Split : general",
             "  Ajouter une vue",
@@ -125,10 +131,14 @@ fn levels_of_a_view() {
             "  Mettre en onglets",
             "  Inverser l'ordre",
             "  Égaliser les tailles",
+            "  Déplacer vers",
+            "    Nouvelle fenêtre [off]",
             "  Configurer…",
             "Fenêtre",
             "  Garder cette taille [off]",
             "  Configurer…",
+            "Fenêtres",
+            "  Ajouter une fenêtre",
         ]
     );
     assert!(!editor(&mut state).arranges());
@@ -140,7 +150,8 @@ fn levels_of_a_view() {
             "View: proprietes",
             "Split: principal",
             "Split: general",
-            "Window"
+            "Window",
+            "Windows"
         ]
     );
     state.dispatch(Intent::ToggleDesign);
@@ -165,6 +176,7 @@ fn levels_after_the_actions() {
             "Split : principal",
             "Split : general",
             "Fenêtre",
+            "Fenêtres",
         ]
     );
 }
@@ -202,7 +214,7 @@ fn input_first() {
     }));
     assert_eq!(shown(&state), DIRECTORY);
     state.dispatch(Intent::form("proprietes", FormIntent::Apply));
-    assert_eq!(levels(&state, "proprietes").len(), 4);
+    assert_eq!(levels(&state, "proprietes").len(), 5);
 
     add(&mut state, "arbre", Side::Right);
     state.dispatch(Intent::ToggleDesign);
@@ -281,7 +293,7 @@ fn input_of_the_window_of_design_kept() {
     arrange(
         &mut state,
         ArrangeIntent::Configure {
-            content: Some("personnes".into()),
+            content: "personnes".into(),
         },
     );
     let weight = attr(editor(&mut state), "View", "weight");
@@ -301,7 +313,7 @@ fn input_of_the_window_of_design_kept() {
 }
 
 /// The label of the only row selected in the tree of the window of design.
-fn selected_label(state: &mut AppState) -> String {
+pub(super) fn selected_label(state: &mut AppState) -> String {
     let design = editor(state);
     // As before each frame: the rows follow the nodes unfolded.
     design.prepare();
@@ -399,7 +411,7 @@ fn neighbours_keep_the_shares_of_the_user() {
 #[test]
 fn last_view_removed() {
     let (_dir, mut state) = directory();
-    assert_eq!(state.first_view_button(), None);
+    assert_eq!(state.first_view_button(None), None);
     configure(&mut state, |json| {
         json["window"]["content"] =
             json!({ "_type_": "View", "id": "seule", "widget": { "_type_": "Empty" } });
@@ -408,15 +420,21 @@ fn last_view_removed() {
     assert!(matches!(state.content(), MainContent::Nothing));
     assert_eq!(content(&state), Json::Null);
     assert_eq!(
-        outline(&state.window_menu()),
-        ["Fenêtre", "  Garder cette taille [off]", "  Configurer…"]
+        outline(&state.window_menu(None)),
+        [
+            "Fenêtre",
+            "  Garder cette taille [off]",
+            "  Configurer…",
+            "Fenêtres",
+            "  Ajouter une fenêtre"
+        ]
     );
-    let button = state.first_view_button().expect("a button");
+    let button = state.first_view_button(None).expect("a button");
     assert_eq!((button.text, button.enabled), ("Ajouter une vue", true));
     let intent = button.intent;
     state.dispatch(intent);
     assert_eq!(shown(&state), "vue-1");
-    assert_eq!(state.first_view_button(), None);
+    assert_eq!(state.first_view_button(None), None);
 }
 
 /// The button is greyed out while the layout cannot be arranged.
@@ -426,7 +444,7 @@ fn first_view_waits() {
     configure(&mut state, |json| json["window"]["content"] = Json::Null);
     configure(&mut state, |json| json["name"] = Json::Null);
     assert!(state.preview_stale().is_some());
-    assert!(!state.first_view_button().expect("a button").enabled);
+    assert!(!state.first_view_button(None).expect("a button").enabled);
 }
 
 // --- The splits and the window ---
@@ -550,7 +568,8 @@ fn size_kept() {
     });
     assert_eq!(configured(&state)["window"]["width"], 1000);
     assert!(menu(&state, "arbre").contains(&"  Garder cette taille".into()));
-    arrange(&mut state, ArrangeIntent::KeepSize);
+    let (window, size) = (None, (1200, 800));
+    arrange(&mut state, ArrangeIntent::KeepSize { window, size });
     let window = configured(&state)["window"].clone();
     assert_eq!(
         (&window["width"], &window["height"]),
@@ -564,16 +583,14 @@ fn size_kept() {
 fn level_configured() {
     let (_dir, mut state) = directory();
     let questions = state.design_questions();
-    let configure = |id: Option<&str>| ArrangeIntent::Configure {
-        content: id.map(str::to_owned),
-    };
-    arrange(&mut state, configure(Some("personnes")));
+    let content = "personnes".to_owned();
+    arrange(&mut state, ArrangeIntent::Configure { content });
     assert_ne!(state.design_questions(), questions);
     assert_eq!(selected_label(&mut state), "Vue : personnes");
     let design = state.design().expect("design");
     let banner = form(design, "proprietes").banner().expect("a banner");
     assert_eq!(banner.label.as_deref(), Some("Vue : personnes"));
-    arrange(&mut state, configure(None));
+    arrange(&mut state, ArrangeIntent::ConfigureWindow { window: None });
     assert_eq!(selected_label(&mut state), "Fenêtre");
 }
 
@@ -582,7 +599,7 @@ fn level_configured() {
 #[test]
 fn input_of_an_object_moved() {
     let (_dir, mut state) = directory();
-    let content = Some("personnes".to_owned());
+    let content = "personnes".to_owned();
     arrange(&mut state, ArrangeIntent::Configure { content });
     let attr = attr(editor(&mut state), "View", "id");
     let text = "typed".to_owned();
@@ -607,7 +624,7 @@ fn input_of_an_object_moved() {
 fn layout_of_the_directory_from_nothing() {
     let (_dir, folder) = super::start::stock();
     let mut state = super::start::begin(&folder);
-    let intent = state.first_view_button().expect("a button").intent;
+    let intent = state.first_view_button(None).expect("a button").intent;
     state.dispatch(intent);
     assert_eq!(shown(&state), "vue-1");
     assert_eq!(reasons(&mut state), [""; 0]);

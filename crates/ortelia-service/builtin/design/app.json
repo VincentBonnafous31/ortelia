@@ -536,6 +536,9 @@
       { "_type_": "TextLabel", "key": "libelle-config-tab-stack", "texts": [
           { "lang": "fr", "text": "Onglets : {id}" },
           { "lang": "en", "text": "Tabs: {id}" } ] },
+      { "_type_": "TextLabel", "key": "libelle-config-fenetre", "texts": [
+          { "lang": "fr", "text": "Fenêtre : {id}" },
+          { "lang": "en", "text": "Window: {id}" } ] },
       { "_type_": "ElementLabel", "element": "Application", "texts": [
           { "lang": "fr", "text": "Application" },
           { "lang": "en", "text": "Application" } ] },
@@ -1973,6 +1976,9 @@
       { "_type_": "TextLabel", "key": "action-nouvelle-fenetre", "texts": [
           { "lang": "fr", "text": "Nouvelle fenêtre" },
           { "lang": "en", "text": "New window" } ] },
+      { "_type_": "TextLabel", "key": "action-nouvelle-fenetre-secondaire", "texts": [
+          { "lang": "fr", "text": "Nouvelle fenêtre secondaire" },
+          { "lang": "en", "text": "New secondary window" } ] },
       { "_type_": "TextLabel", "key": "action-nouveaux-libelles", "texts": [
           { "lang": "fr", "text": "Libellés de l'application" },
           { "lang": "en", "text": "Labels of the application" } ] },
@@ -2272,16 +2278,25 @@
         "owner": "Application", "reference": "creators" },
       { "_type_": "Create", "id": "nouvelle-fenetre", "label": "action-nouvelle-fenetre",
         "owner": "Application", "reference": "window" },
+      { "_type_": "Create", "id": "nouvelle-fenetre-secondaire",
+        "label": "action-nouvelle-fenetre-secondaire",
+        "owner": "Application", "reference": "windows" },
       { "_type_": "Create", "id": "nouvelle-vue", "label": "action-nouvelle-vue",
         "owner": "Window", "reference": "content", "class": "View" },
+      { "_type_": "Create", "id": "nouvelle-vue-de-fenetre", "label": "action-nouvelle-vue",
+        "owner": "SecondaryWindow", "reference": "content", "class": "View" },
       { "_type_": "Create", "id": "nouvelle-vue-du-conteneur", "label": "action-nouvelle-vue",
         "owner": "Container", "reference": "children", "class": "View" },
       { "_type_": "Create", "id": "nouveau-split", "label": "action-nouveau-split",
         "owner": "Window", "reference": "content", "class": "Split" },
+      { "_type_": "Create", "id": "nouveau-split-de-fenetre", "label": "action-nouveau-split",
+        "owner": "SecondaryWindow", "reference": "content", "class": "Split" },
       { "_type_": "Create", "id": "nouveau-split-du-conteneur", "label": "action-nouveau-split",
         "owner": "Container", "reference": "children", "class": "Split" },
       { "_type_": "Create", "id": "nouvelle-pile", "label": "action-nouvelle-pile",
         "owner": "Window", "reference": "content", "class": "TabStack" },
+      { "_type_": "Create", "id": "nouvelle-pile-de-fenetre", "label": "action-nouvelle-pile",
+        "owner": "SecondaryWindow", "reference": "content", "class": "TabStack" },
       { "_type_": "Create", "id": "nouvelle-pile-du-conteneur", "label": "action-nouvelle-pile",
         "owner": "Container", "reference": "children", "class": "TabStack" },
       {
@@ -2628,7 +2643,8 @@
         { "path": "labels" }, { "path": "icons" }, { "path": "styles" }, { "path": "units" },
         { "path": "sources" }, { "path": "channels" }, { "path": "actions" }, { "path": "presentations" },
         { "path": "presentationSets" }, { "path": "choosers" }, { "path": "creators" },
-        { "path": "window" }
+        { "path": "window" },
+        { "path": "windows" }
       ] },
       "form": {
         "elements": [
@@ -3750,9 +3766,19 @@
     },
     {
       "class": "SecondaryWindow",
-      "label": { "path": "id" },
+      "label": { "text": "libelle-config-fenetre" },
       "features": [ { "path": "title", "creator": "nouveau-texte" } ],
-      "icon": { "default": "fenetre" }
+      "icon": { "default": "fenetre" },
+      "tree": { "children": [ { "path": "content" } ] },
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "title" },
+          { "_type_": "Field", "path": "width" },
+          { "_type_": "Field", "path": "height" },
+          { "_type_": "Field", "path": "openAtStart" }
+        ]
+      }
     },
     {
       "class": "Element",
@@ -4092,11 +4118,15 @@
                   { "_type_": "Item", "action": "nouveau-selecteur-fichier" },
                   { "_type_": "Item", "action": "nouveau-createur" },
                   { "_type_": "Item", "action": "nouvelle-fenetre" },
+                  { "_type_": "Item", "action": "nouvelle-fenetre-secondaire" },
                   { "_type_": "Item", "action": "nouvelle-vue" },
+                  { "_type_": "Item", "action": "nouvelle-vue-de-fenetre" },
                   { "_type_": "Item", "action": "nouvelle-vue-du-conteneur" },
                   { "_type_": "Item", "action": "nouveau-split" },
+                  { "_type_": "Item", "action": "nouveau-split-de-fenetre" },
                   { "_type_": "Item", "action": "nouveau-split-du-conteneur" },
                   { "_type_": "Item", "action": "nouvelle-pile" },
+                  { "_type_": "Item", "action": "nouvelle-pile-de-fenetre" },
                   { "_type_": "Item", "action": "nouvelle-pile-du-conteneur" },
                   { "_type_": "MenuSeparator" },
                   { "_type_": "Item", "action": "supprimer" }

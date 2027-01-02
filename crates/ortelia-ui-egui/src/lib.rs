@@ -5,6 +5,7 @@
 //! only), and the intents gathered while drawing are dispatched to the state afterwards.
 
 mod actions;
+mod body;
 mod calendar;
 mod cell_style;
 mod chart;
@@ -12,6 +13,7 @@ mod child_window;
 mod chooser;
 mod color_field;
 mod column_filter;
+mod content_drag;
 mod creator;
 mod design;
 mod dialogs;
@@ -36,10 +38,11 @@ mod windows;
 
 use ortelia_presentation::{AppState, Intent, LayoutNode, ViewRef};
 
+use body::WindowBody;
 use child_window::ChildWindow;
+use content_drag::ContentDrag;
 use file_dialog::{Dialogs, FileChooser};
 use file_opener::{FileOpener, Openings};
-use layout::LayoutTiles;
 use menu::TitleTracker;
 use scope::Scope;
 use windows::Windows;
@@ -73,14 +76,14 @@ fn native_options(state: &AppState) -> eframe::NativeOptions {
 /// The eframe application: owns the presentation state and draws it at each frame.
 struct OrteliaApp {
     state: AppState,
-    /// The tiles of the layout; `None` without application.
-    layout: Option<LayoutTiles>,
+    /// What the main window shows between its bars.
+    body: WindowBody,
     /// Set after the first frame, so that "main window shown" is logged only once.
     first_frame_logged: bool,
     /// Set once the closing of the window was asked of the system.
     close_sent: bool,
     window: WindowTracker,
-    /// The generation of the state that `layout` was built from: the design mode may build the
+    /// The generation of the state that `body` was built from: the design mode may build the
     /// application again, with other splits.
     generation: u64,
     /// The title of the native window, which follows the language.
@@ -93,6 +96,8 @@ struct OrteliaApp {
     windows: Windows,
     /// The window of design, while the design mode is on.
     design: Option<ChildWindow>,
+    /// The content dragged from a place to another, in design mode.
+    drag: ContentDrag,
 }
 
 /// The file chooser of the program: the dialog of the system.
@@ -137,7 +142,7 @@ impl OrteliaApp {
             openings: Openings::new(opener),
             // Built from the layout of the state, session state restored, once per generation. A
             // change of language keeps the layout: the tiles stay.
-            layout: LayoutTiles::of(&state, Scope::Main),
+            body: WindowBody::of(&state, Scope::Main),
             generation: state.generation(),
             title: TitleTracker::new(&state.window().title),
             state,
@@ -146,6 +151,7 @@ impl OrteliaApp {
             window: WindowTracker::default(),
             windows: Windows::default(),
             design: None,
+            drag: ContentDrag::default(),
         }
     }
 }
@@ -178,13 +184,16 @@ impl eframe::App for OrteliaApp {
         image_chooser::release_closed(ui.ctx(), &self.state);
         if self.generation != self.state.generation() {
             self.generation = self.state.generation();
-            self.layout = LayoutTiles::of(&self.state, Scope::Main);
+            self.body = WindowBody::of(&self.state, Scope::Main);
             self.windows.build_again(&self.state);
         }
-        // Two fields borrowed apart: the state read, the tiles changed.
-        let intents = draw_main_window(ui, &self.state, self.layout.as_mut());
+        // Two fields borrowed apart: the state read, the body changed.
+        let intents = draw_main_window(ui, &self.state, &mut self.body);
         // The other windows after it, each in its own viewport, from the same state.
         let from_windows = self.windows.draw(ui.ctx(), frame, &self.state);
+        let design = self.design.as_ref().map(|window| window.id);
+        let (main, others) = (&mut self.body, &mut self.windows);
+        let dropped = (self.drag).follow(ui.ctx(), &self.state, main, others, design);
         if !intents.is_empty() {
             // The state changes after the drawing: the next frame shows it.
             ui.ctx().request_repaint();
@@ -194,6 +203,9 @@ impl eframe::App for OrteliaApp {
         }
         for (window, intent) in from_windows {
             self.state.dispatch_from(Some(&window), intent);
+        }
+        if let Some(intent) = dropped {
+            self.state.dispatch(intent);
         }
         // The window of design, which shows another state.
         design::show(ui.ctx(), frame, &mut self.state, &mut self.design);
@@ -325,13 +337,9 @@ fn window_intent(
     })
 }
 
-/// Draws the main window: the menu bar, the status bar, the layout of `state` by its tiles
-/// `layout`, and the dialog over them. Drawing only: returns the intents of the user.
-fn draw_main_window(
-    ui: &mut egui::Ui,
-    state: &AppState,
-    layout: Option<&mut LayoutTiles>,
-) -> Vec<Intent> {
+/// Draws the main window: the menu bar, the status bar, its body `body`, and the dialog over them.
+/// Drawing only: returns the intents of the user.
+fn draw_main_window(ui: &mut egui::Ui, state: &AppState, body: &mut WindowBody) -> Vec<Intent> {
     // The look and the icons, registered at the first frame of the application.
     look::install(ui);
     icon::register(ui.ctx(), state.icons(), state.icons_generation());
@@ -346,18 +354,7 @@ fn draw_main_window(
         intents.extend(menu::draw_menu_bar(ui, &menus));
     }
     intents.extend(dialogs::draw_status_bar(ui, state));
-    match (layout, content) {
-        // Without margin: the tiles reach the edges of the window, each view has its own.
-        (Some(layout), Some(content)) => {
-            let frame = egui::Frame::central_panel(ui.style()).inner_margin(0);
-            egui::CentralPanel::default().frame(frame).show(ui, |ui| {
-                intents.extend(layout.draw(ui, state, content));
-            });
-        }
-        _ => {
-            egui::CentralPanel::default().show(ui, |ui| draw_no_content(ui, state, &mut intents));
-        }
-    }
+    intents.extend(body.draw(ui, state, content));
     if state.dialog_window().is_none() {
         intents.extend(draw_dialogs(ui.ctx(), state));
     }
@@ -421,23 +418,6 @@ fn draw_dialogs(ctx: &egui::Context, state: &AppState) -> Vec<Intent> {
         intents.extend(model_import::draw_model_import(ctx, import));
     }
     intents
-}
-
-/// Draws a window without content: nothing, but in design mode the button that adds the first
-/// view, and the context menu of the window.
-fn draw_no_content(ui: &mut egui::Ui, state: &AppState, intents: &mut Vec<Intent>) {
-    let container = actions::container(ui, scope::id(ui.ctx(), "no content"));
-    if let Some(button) = state.first_view_button() {
-        // Placed by hand: a centered layout would stretch the button.
-        let size = egui::vec2(200.0, 32.0);
-        let place = egui::Rect::from_center_size(ui.max_rect().center(), size);
-        ui.add_enabled_ui(button.enabled, |ui| {
-            if ui.put(place, egui::Button::new(button.text)).clicked() {
-                intents.push(button.intent);
-            }
-        });
-    }
-    actions::container_menu(&container, || state.window_menu(), intents);
 }
 
 /// The actions whose shortcut was pressed, for the table or the tree of `content` that has the

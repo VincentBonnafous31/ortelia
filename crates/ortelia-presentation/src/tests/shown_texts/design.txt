@@ -168,7 +168,7 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application : Essai
-    menu ["Unités de l'application", "Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau sélecteur de fichier", "Nouveau créateur"]
+    menu ["Unités de l'application", "Nouvelle source de fichier", "Nouvelle source de modèles importés", "Nouveau canal", "Nouveau jeu de présentations", "Nouveau sélecteur", "Nouveau sélecteur d'images", "Nouveau sélecteur de fichier", "Nouveau créateur", "Nouvelle fenêtre secondaire"]
     banner Some("Application : Essai")
       label Version du format
       Text("0.73") []
@@ -452,7 +452,7 @@ view problemes
       label Maximum
       Text("") []
   row 1 Application: Essai
-    menu ["Units of the application", "New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New file chooser", "New creator"]
+    menu ["Units of the application", "New file source", "New source of imported models", "New channel", "New presentation set", "New chooser", "New image chooser", "New file chooser", "New creator", "New secondary window"]
     banner Some("Application: Essai")
       label Format version
       Text("0.73") []

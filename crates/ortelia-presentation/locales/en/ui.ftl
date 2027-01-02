@@ -280,6 +280,12 @@ arrange-view = View: { $id }
 arrange-split = Split: { $id }
 arrange-tabs = Tabs: { $id }
 arrange-window = Window
+arrange-other-window = Window: { $title }
+arrange-windows = Windows
+arrange-add-window = Add a window
+arrange-move-to = Move to
+arrange-main-window = Main window
+arrange-new-window = New window
 arrange-add = Add a view
 arrange-right = to the right
 arrange-left = to the left
@@ -299,6 +305,7 @@ arrange-busy = First finish the input or the open dialog
 new-view-prefix = view
 new-split-prefix = split
 new-tabs-prefix = tabs
+new-window-prefix = window
 remove-view = Delete the view “{ $view }” from the window?
 
 ## Preview of the model

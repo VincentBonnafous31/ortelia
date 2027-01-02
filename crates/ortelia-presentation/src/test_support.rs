@@ -243,6 +243,11 @@ pub fn directory_with_cards(edit: impl FnOnce(&mut serde_json::Value)) -> TempDi
     })
 }
 
+/// Closes at the start the first window beside the main one.
+pub fn closed_at_start(app: &mut serde_json::Value) {
+    app["windows"][0]["openAtStart"] = serde_json::Value::Bool(false);
+}
+
 /// The identifiers of the windows open beside the main one.
 pub fn open_windows(state: &AppState) -> Vec<&str> {
     state.windows().iter().map(|window| window.id).collect()
