@@ -342,6 +342,7 @@ impl AppState {
                 }
             }
             Intent::DesignWindowChanged(geometry) => self.design_window_changed(geometry),
+            Intent::OpenWindow { window } => self.open_window_named(&window),
             Intent::CloseWindow { window } => self.close_window(&window),
             Intent::SecondaryWindowChanged { window, geometry } => {
                 self.window_changed(&window, geometry);

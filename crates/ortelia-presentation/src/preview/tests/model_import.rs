@@ -534,7 +534,7 @@ fn label_waiting() {
 
 /// Adds a view of the two stations of the data, saves, and opens the application again.
 fn show_the_stations(mut state: AppState, folder: &Path) -> AppState {
-    let add = state.first_view_button().expect("a button").intent;
+    let add = state.first_view_button(None).expect("a button").intent;
     state.dispatch(add);
     send(
         &mut state,

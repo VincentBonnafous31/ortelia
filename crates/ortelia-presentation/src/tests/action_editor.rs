@@ -272,7 +272,7 @@ fn opening_of_a_window_added() {
     let line = action_row(editor, "");
     type_label(editor, line, ID, "ouvrir");
     assert_eq!(title(editor).as_deref(), Some("Ouvrir une fenêtre"));
-    link(editor, At::Shown, "Fenêtre", "fiches");
+    link(editor, At::Shown, "Fenêtre", "Fenêtre : fiches");
     apply(editor);
     no_problem(editor);
     let app = save(&dir, &mut state);

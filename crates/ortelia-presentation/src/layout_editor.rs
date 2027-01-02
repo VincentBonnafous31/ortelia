@@ -1,33 +1,35 @@
-//! The layout of the window arranged where it is seen, in design mode (specification
-//! `layout-editor`): the entries that a right click in the main window shows, and their gestures.
+//! The layout of the windows arranged where it is seen, in design mode (specification
+//! `layout-editor`): the entries that a right click in a window of the application shows, and
+//! their gestures.
 //!
 //! A gesture never changes the layout shown: it is one transaction on the configuration edited,
-//! in the document of the application of design, and the main window follows it by the preview,
+//! in the document of the application of design, and the application follows it by the preview,
 //! as any other change. The views, the splits and the tab stacks are named by their identifiers,
-//! which the configuration shown and the one edited share as long as the preview follows.
+//! which the configuration shown and the one edited share as long as the preview follows. They are
+//! unique in all the windows: a gesture on a content does not say in which window it is.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
 
 use ortelia_config::Direction;
 use ortelia_model::document::Edit;
-use ortelia_model::metamodel::{AttrId, BuiltinModel, ClassId, Model, RefId};
+use ortelia_model::metamodel::{AttrId, BuiltinModel, Class, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Position, Store, StoreError};
 use ortelia_model::value::{Value, parse_canonical};
 
 use crate::broker::{self, Event};
-use crate::layout::{LayoutNode, SplitNode, ViewContent};
+use crate::layout::{LayoutNode, SplitNode, ViewContent, WindowLayout};
 use crate::menu::MenuNode;
 use crate::state::{DialogKind, OpenedApp, bounded_window_size};
 use crate::texts::{Catalog, Message, TextLanguage};
-use crate::view_config::ViewState;
-use crate::view_moves::ContentPlace;
+use crate::view_config::{ViewState, child_with_id, numbered_name};
+use crate::view_moves::{self, ContentPlace};
 use crate::{AppState, Intent, configuration};
 
 /// A difference of share below this is a rounding.
 const SHARE_TOLERANCE: f32 = 1e-5;
 
-/// How a container of the window lays out its children: a split, or a tab stack.
+/// How a container of a window lays out its children: a split, or a tab stack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChildrenLayout {
     SideBySide,
@@ -69,7 +71,8 @@ impl Side {
     }
 }
 
-/// A gesture on the layout of the main window, in design mode.
+/// A gesture on the layout of the windows, in design mode. A window is named by its identifier, the
+/// main one by `None`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ArrangeIntent {
     /// Adds an empty view beside the content `beside`, whose place is cut in two.
@@ -78,7 +81,9 @@ pub enum ArrangeIntent {
     /// `beside` if it is a tab stack, else in a new stack put in its place.
     AddTab { beside: String },
     /// Puts an empty view in a window without content.
-    AddFirstView,
+    AddFirstView { window: Option<String> },
+    /// Adds an empty window beside the main one.
+    AddWindow,
     /// Asks, by a dialog, whether to delete the view.
     AskRemoveView { view: String },
     /// The answer of that dialog that deletes the view.
@@ -89,7 +94,7 @@ pub enum ArrangeIntent {
         container: String,
         layout: ChildrenLayout,
     },
-    /// Moves a content, dragged by the user, to another place.
+    /// Moves a content to another place, in its window or in another.
     MoveContent { content: String, to: ContentPlace },
     /// Exchanges a child of a tab stack with the next one, or with the previous one.
     MoveTab { tab: String, forward: bool },
@@ -97,10 +102,15 @@ pub enum ArrangeIntent {
     Reverse { split: String },
     /// Gives the same share to each child of a split.
     Equalize { split: String },
-    /// Declares the current size of the window.
-    KeepSize,
-    /// Shows a content, or the window (`None`), in the window of design.
-    Configure { content: Option<String> },
+    /// Declares `size`, a width and a height, as the size of a window.
+    KeepSize {
+        window: Option<String>,
+        size: (u32, u32),
+    },
+    /// Shows a content in the window of design.
+    Configure { content: String },
+    /// Shows a window in the window of design.
+    ConfigureWindow { window: Option<String> },
 }
 
 /// The texts of the entries and of the button, in the current language.
@@ -121,12 +131,18 @@ pub struct ArrangeTexts {
     tab_right: String,
     reverse: String,
     equalize: String,
+    move_to: String,
+    main_window: String,
+    new_window: String,
     keep_size: String,
+    windows: String,
+    add_window: String,
     busy: String,
     /// The first words of the identifiers given.
     view_prefix: String,
     split_prefix: String,
     tabs_prefix: String,
+    window_prefix: String,
 }
 
 impl ArrangeTexts {
@@ -148,11 +164,17 @@ impl ArrangeTexts {
             tab_right: text(Message::ArrangeTabRight),
             reverse: text(Message::ArrangeReverse),
             equalize: text(Message::ArrangeEqualize),
+            move_to: text(Message::ArrangeMoveTo),
+            main_window: text(Message::ArrangeMainWindow),
+            new_window: text(Message::ArrangeNewWindow),
             keep_size: text(Message::ArrangeKeepSize),
+            windows: text(Message::ArrangeWindows),
+            add_window: text(Message::ArrangeAddWindow),
             busy: text(Message::ArrangeBusy),
             view_prefix: text(Message::NewViewPrefix),
             split_prefix: text(Message::NewSplitPrefix),
             tabs_prefix: text(Message::NewTabsPrefix),
+            window_prefix: text(Message::NewWindowPrefix),
         }
     }
 
@@ -174,21 +196,26 @@ pub struct FirstViewButton<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Arrangement {
     Free,
-    /// The main window does not show the configuration edited.
+    /// The application does not show the configuration edited.
     Stale,
-    /// A form of the main window has changes to apply, or a dialog waits for its answer.
+    /// A form of the application has changes to apply, or a dialog waits for its answer.
     Busy,
 }
 
-// --- The window in the document of the application of design ---
+// --- The windows in the document of the application of design ---
 
-/// The object `Window` of the configuration edited, and the features of its contents.
+/// The windows of the configuration edited, and the features of their contents.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct EditedWindow {
-    window: ObjectId,
-    width: AttrId,
-    height: AttrId,
-    content: RefId,
+pub(crate) struct EditedWindows {
+    application: ObjectId,
+    /// The main window, of class `Window`.
+    main: ObjectId,
+    main_features: WindowFeatures,
+    /// `Application.windows`, of class `SecondaryWindow`.
+    others: RefId,
+    other_features: WindowFeatures,
+    /// `SecondaryWindow.id`.
+    window_id: AttrId,
     view: ClassId,
     pub(crate) widget: RefId,
     empty: ClassId,
@@ -203,6 +230,24 @@ pub(crate) struct EditedWindow {
     title: RefId,
 }
 
+/// The features that the two classes of windows each declare.
+#[derive(Debug, Clone, Copy)]
+struct WindowFeatures {
+    width: AttrId,
+    height: AttrId,
+    content: RefId,
+}
+
+impl WindowFeatures {
+    fn of(class: &Class) -> Option<WindowFeatures> {
+        Some(WindowFeatures {
+            width: class.attribute("width")?,
+            height: class.attribute("height")?,
+            content: class.reference("content")?,
+        })
+    }
+}
+
 /// What a gesture creates.
 #[derive(Default)]
 struct Created {
@@ -214,22 +259,26 @@ struct Created {
     shares: Vec<Shares>,
 }
 
-impl EditedWindow {
-    /// `None` without configuration, or if it has no window.
-    pub(crate) fn of(store: &Store) -> Option<EditedWindow> {
+impl EditedWindows {
+    /// `None` without configuration, or if it has no main window.
+    pub(crate) fn of(store: &Store) -> Option<EditedWindows> {
         let application = configuration::application(store)?;
         let model = store.model();
         let class = |name| model.builtin_class(BuiltinModel::App, name);
-        let held = (model.class(store.class_of(application))).reference("window")?;
-        let window = *store.children(application, held).first()?;
-        let window_class = model.class(store.class_of(window));
+        let application_class = model.class(store.class_of(application));
+        let held = application_class.reference("window")?;
+        let main = *store.children(application, held).first()?;
+        let others = application_class.reference("windows")?;
+        let other_class = model.class(model.reference(others).target());
         let (view, container) = (class("View")?, class("Container")?);
         let (split, stack) = (class("Split")?, class("TabStack")?);
-        Some(EditedWindow {
-            window,
-            width: window_class.attribute("width")?,
-            height: window_class.attribute("height")?,
-            content: window_class.reference("content")?,
+        Some(EditedWindows {
+            application,
+            main,
+            main_features: WindowFeatures::of(model.class(store.class_of(main)))?,
+            others,
+            other_features: WindowFeatures::of(other_class)?,
+            window_id: other_class.attribute("id")?,
             view,
             widget: model.class(view).reference("widget")?,
             empty: class("Empty")?,
@@ -250,10 +299,39 @@ impl EditedWindow {
         (store.model()).is_subclass_of(store.class_of(obj), self.container)
     }
 
-    /// The contents of the window, each before its children.
+    fn features_of(self, window: ObjectId) -> WindowFeatures {
+        if window == self.main {
+            self.main_features
+        } else {
+            self.other_features
+        }
+    }
+
+    /// The window `id`, `None` for the main one.
+    fn window(self, store: &Store, id: Option<&str>) -> Option<ObjectId> {
+        match id {
+            None => Some(self.main),
+            Some(id) => child_with_id(store, self.application, self.others, id),
+        }
+    }
+
+    /// The window `id`, if it has no content, with the place of its content.
+    fn empty_window(self, store: &Store, id: Option<&str>) -> Option<(ObjectId, RefId)> {
+        let window = self.window(store, id)?;
+        let content = self.features_of(window).content;
+        (store.children(window, content).is_empty()).then_some((window, content))
+    }
+
+    /// The contents of all the windows, each before its children.
     pub(crate) fn contents(self, store: &Store) -> Vec<ObjectId> {
         let mut found = Vec::new();
-        let mut left = store.children(self.window, self.content).to_vec();
+        let others = store.children(self.application, self.others).iter();
+        let windows = std::iter::once(self.main).chain(others.copied());
+        let mut left: Vec<ObjectId> = windows
+            .flat_map(|window| store.children(window, self.features_of(window).content))
+            .copied()
+            .collect();
+        left.reverse();
         while let Some(obj) = left.pop() {
             found.push(obj);
             if self.is_container(store, obj) {
@@ -311,17 +389,9 @@ impl EditedWindow {
 
     /// An identifier that no content of any window has: `prefix`, then the first free number.
     fn new_id(self, store: &Store, prefix: &str) -> String {
-        let model = store.model();
-        let content = model.reference(self.content).target();
-        let ids: HashSet<&str> = (configuration::application(store).into_iter())
-            .flat_map(|application| store.descendants(application))
-            .filter(|&obj| model.is_subclass_of(store.class_of(obj), content))
-            .map(|obj| self.id_of(store, obj))
-            .collect();
-        (1..)
-            .map(|number| format!("{prefix}-{number}"))
-            .find(|id| !ids.contains(id.as_str()))
-            .expect("a free number")
+        let contents = self.contents(store).into_iter();
+        let taken: HashSet<&str> = contents.map(|obj| self.id_of(store, obj)).collect();
+        numbered_name(prefix, 1, |id| taken.contains(id))
     }
 
     fn direction_value(self, model: &Model, direction: Direction) -> Value<'static> {
@@ -462,6 +532,22 @@ impl EditedWindow {
         Ok(Some(new))
     }
 
+    /// Adds an empty window after the others. Gives it, with the place of its content.
+    fn create_window(
+        self,
+        edit: &mut Edit<'_>,
+        texts: &ArrangeTexts,
+    ) -> Result<(ObjectId, RefId), StoreError> {
+        let store = edit.store();
+        let id = numbered_name(&texts.window_prefix, 1, |id| {
+            self.window(store, Some(id)).is_some()
+        });
+        let class = store.model().reference(self.others).target();
+        let window = edit.create_child(self.application, self.others, Position::End, class)?;
+        edit.set(window, self.window_id, Value::Str(&id))?;
+        Ok((window, self.other_features.content))
+    }
+
     /// Deletes `view`; a split or a tab stack left with one child gives it its place.
     fn remove(self, edit: &mut Edit<'_>, view: ObjectId) -> Result<(), StoreError> {
         let store = edit.store();
@@ -515,8 +601,8 @@ impl EditedWindow {
         Ok(Some(only))
     }
 
-    /// Moves `obj` to the place `to`; the container that it leaves disappears if it holds only
-    /// one child. The object stays the same, with its title.
+    /// Moves `obj` to the place `to`, in any window; the container that it leaves disappears if it
+    /// holds only one child. The object stays the same, with its title.
     fn move_content(
         self,
         edit: &mut Edit<'_>,
@@ -526,35 +612,47 @@ impl EditedWindow {
     ) -> Result<Created, StoreError> {
         let store = edit.store();
         let from = store.container(obj).map(|(parent, _)| parent);
-        let (ContentPlace::Into { container: id, .. } | ContentPlace::Around { content: id, .. }) =
-            to;
-        let (Some(from), Some(target)) = (
-            from.filter(|&parent| self.is_container(store, parent)),
-            self.find(store, id),
-        ) else {
-            return Ok(Created::default());
-        };
         let mut created = Created::default();
-        let (container, index) = match *to {
-            ContentPlace::Into { index, .. } => {
-                if target != from {
+        let (holder, reference, index) = match to {
+            ContentPlace::Into { container, index } => {
+                let Some(target) = self.find(store, container) else {
+                    return Ok(created);
+                };
+                if Some(target) != from {
                     // In a split, it gets the mean share.
                     self.set_weight(edit, obj, None)?;
                 }
-                (target, index)
+                (target, self.children, *index)
             }
-            ContentPlace::Around { side, .. } => {
+            ContentPlace::Around { content, side } => {
+                let Some(target) = self.find(store, content) else {
+                    return Ok(created);
+                };
                 self.set_weight(edit, obj, side.map(|_| 50.0))?;
-                created.container = self.surround(edit, target, side, texts)?;
+                created.container = self.surround(edit, target, *side, texts)?;
                 let Some(container) = created.container else {
                     return Ok(created);
                 };
                 let is_before = side.is_some_and(Side::is_before);
-                (container, usize::from(!is_before))
+                (container, self.children, usize::from(!is_before))
+            }
+            ContentPlace::Window { window } => {
+                let Some((window, content)) = self.empty_window(store, window.as_deref()) else {
+                    return Ok(created);
+                };
+                self.set_weight(edit, obj, None)?;
+                (window, content, 0)
+            }
+            ContentPlace::NewWindow => {
+                let (window, content) = self.create_window(edit, texts)?;
+                self.set_weight(edit, obj, None)?;
+                (window, content, 0)
             }
         };
-        edit.move_to(obj, container, self.children, index);
-        if let Some(only) = self.dissolve(edit, from)? {
+        edit.move_to(obj, holder, reference, index);
+        if let Some(from) = from.filter(|&parent| self.is_container(edit.store(), parent))
+            && let Some(only) = self.dissolve(edit, from)?
+        {
             self.merge(edit, only)?;
         }
         Ok(created)
@@ -659,7 +757,6 @@ impl EditedWindow {
         edit: &mut Edit<'_>,
         intent: &ArrangeIntent,
         texts: &ArrangeTexts,
-        size: (u32, u32),
     ) -> Result<Created, StoreError> {
         match intent {
             ArrangeIntent::AddView { beside, side } => {
@@ -672,16 +769,19 @@ impl EditedWindow {
                     return self.add_tab(edit, obj, texts);
                 }
             }
-            ArrangeIntent::AddFirstView => {
-                if edit.store().children(self.window, self.content).is_empty() {
+            ArrangeIntent::AddFirstView { window } => {
+                if let Some((window, content)) = self.empty_window(edit.store(), window.as_deref())
+                {
                     let id = self.new_id(edit.store(), &texts.view_prefix);
-                    let place = (self.window, self.content, Position::End);
-                    let view = self.create_view(edit, place, &id)?;
+                    let view = self.create_view(edit, (window, content, Position::End), &id)?;
                     return Ok(Created {
                         view: Some((view, id)),
                         ..Created::default()
                     });
                 }
+            }
+            ArrangeIntent::AddWindow => {
+                self.create_window(edit, texts)?;
             }
             ArrangeIntent::RemoveView { view } => {
                 let found = self.find(edit.store(), view);
@@ -742,12 +842,20 @@ impl EditedWindow {
                     }
                 }
             }
-            ArrangeIntent::KeepSize => {
-                edit.set(self.window, self.width, Value::Int(size.0.into()))?;
-                edit.set(self.window, self.height, Value::Int(size.1.into()))?;
+            &ArrangeIntent::KeepSize {
+                ref window,
+                size: (width, height),
+            } => {
+                if let Some(window) = self.window(edit.store(), window.as_deref()) {
+                    let features = self.features_of(window);
+                    edit.set(window, features.width, Value::Int(width.into()))?;
+                    edit.set(window, features.height, Value::Int(height.into()))?;
+                }
             }
             // Change nothing in the document.
-            ArrangeIntent::AskRemoveView { .. } | ArrangeIntent::Configure { .. } => {}
+            ArrangeIntent::AskRemoveView { .. }
+            | ArrangeIntent::Configure { .. }
+            | ArrangeIntent::ConfigureWindow { .. } => {}
         }
         Ok(Created::default())
     }
@@ -782,7 +890,7 @@ fn percentages(parts: &[f32]) -> Option<Vec<u32>> {
     }
 }
 
-// --- What the main window shows ---
+// --- What the windows show ---
 
 /// The contents from the view `view` up to `node`, the nearest first.
 fn path_to<'a>(node: &'a LayoutNode, view: &str) -> Option<Vec<&'a LayoutNode>> {
@@ -851,7 +959,7 @@ fn submenu<'a>(
 }
 
 impl AppState {
-    /// `true` while the layout of the window is arranged in it: the whole of each view then
+    /// `true` while the layout of the windows is arranged in them: the whole of each view then
     /// has the context menu of [`AppState::context_menu`], which is never empty.
     pub fn arranges(&self) -> bool {
         self.design.is_some()
@@ -868,54 +976,136 @@ impl AppState {
         })
     }
 
-    /// The size of the main window, as `window` declares one.
-    fn size_to_keep(&self) -> (u32, u32) {
-        let (width, height) = self.reported_window_size();
+    /// The size of the window `window`, as its configuration declares one.
+    fn size_to_keep(&self, window: Option<&str>) -> (u32, u32) {
+        let other = window.and_then(|id| self.app.as_ref()?.layout.window(id));
+        let (width, height) = match other {
+            Some(window) => window.size(),
+            None => self.reported_window_size(),
+        };
         let whole = |size: f32| bounded_window_size(size).round() as u32;
         (whole(width), whole(height))
     }
 
-    /// The entries of the layout in the context menu of the view `view`, or of the window without
-    /// content: a submenu per level. Empty out of the design mode, and for a view of another
-    /// window.
-    pub(crate) fn arrange_nodes(&self, view: Option<&str>) -> Vec<MenuNode<'_>> {
+    /// The entries of the layout in the context menu of the view `view`: a submenu per level, its
+    /// window included, then that of the windows. Empty out of the design mode.
+    pub(crate) fn arrange_nodes(&self, view: &str) -> Vec<MenuNode<'_>> {
+        let found = (self.app.as_ref()).and_then(|app| app.layout.window_with(view));
+        let Some((window, root)) = found else {
+            return Vec::new();
+        };
+        self.levels(window, path_to(root, view).unwrap_or_default())
+    }
+
+    /// The submenus of `path`, contents of the window `window`, the nearest first, then those of
+    /// the window and of the windows. If something prevents to arrange them, it is told instead;
+    /// the other windows can still be opened: a form to apply may be in one of them, closed.
+    fn levels<'a>(&'a self, window: Option<&str>, path: Vec<&'a LayoutNode>) -> Vec<MenuNode<'a>> {
         let (Some(arrangement), Some(app)) = (self.arrangement(), &self.app) else {
             return Vec::new();
         };
-        // The other windows are not arranged.
-        if view.is_some_and(|view| !app.layout.is_in_main_window(view)) {
-            return Vec::new();
-        }
         let texts = &self.texts.arrange;
-        match arrangement {
-            Arrangement::Free => {}
-            Arrangement::Stale => {
-                return vec![item(&self.texts.preview_stale, true, Intent::ShowPreview)];
+        let others = app.layout.windows.iter().map(|other| {
+            let window = other.id.clone();
+            item(other.title(), true, Intent::OpenWindow { window })
+        });
+        let mut windows: Vec<MenuNode<'_>> = others.collect();
+        let mut nodes = match arrangement {
+            Arrangement::Stale => vec![item(&self.texts.preview_stale, true, Intent::ShowPreview)],
+            Arrangement::Busy => vec![item(&texts.busy, false, Intent::ShowPreview)],
+            Arrangement::Free => {
+                if !windows.is_empty() {
+                    windows.push(MenuNode::Separator);
+                }
+                windows.push(gesture(&texts.add_window, ArrangeIntent::AddWindow));
+                let levels = (path.into_iter()).map(|node| self.level_node(app, window, node));
+                let mut nodes: Vec<MenuNode<'_>> = levels.collect();
+                nodes.push(self.window_node(app, window));
+                nodes
             }
-            Arrangement::Busy => return vec![item(&texts.busy, false, Intent::ShowPreview)],
+        };
+        if !windows.is_empty() {
+            nodes.push(submenu(Cow::Borrowed(&texts.windows), windows, None));
         }
-        let path = (view.zip(app.layout.root.as_ref()))
-            .and_then(|(view, root)| path_to(root, view))
-            .unwrap_or_default();
-        let mut nodes: Vec<MenuNode<'_>> = (path.into_iter())
-            .map(|node| self.level_nodes(node))
-            .collect();
-        let window = &app.context.app().window;
-        let kept = window.width.zip(window.height) == Some(self.size_to_keep());
-        let entries = vec![
-            item(
-                &texts.keep_size,
-                !kept,
-                Intent::Arrange(ArrangeIntent::KeepSize),
-            ),
-            gesture(&texts.configure, ArrangeIntent::Configure { content: None }),
-        ];
-        nodes.push(submenu(Cow::Borrowed(&texts.window), entries, None));
         nodes
     }
 
-    /// The submenu of a content.
-    fn level_nodes<'a>(&'a self, node: &'a LayoutNode) -> MenuNode<'a> {
+    /// The submenu of the window `window`.
+    fn window_node<'a>(&'a self, app: &'a OpenedApp, window: Option<&str>) -> MenuNode<'a> {
+        let texts = &self.texts.arrange;
+        let checked = app.context.app();
+        let declared = match window {
+            None => checked.window.width.zip(checked.window.height),
+            Some(id) => (checked.windows.iter())
+                .find(|other| other.id == id)
+                .and_then(|other| other.width.zip(other.height)),
+        };
+        let size = self.size_to_keep(window);
+        let named = || window.map(str::to_owned);
+        let entries = vec![
+            item(
+                &texts.keep_size,
+                declared != Some(size),
+                Intent::Arrange(ArrangeIntent::KeepSize {
+                    window: named(),
+                    size,
+                }),
+            ),
+            gesture(
+                &texts.configure,
+                ArrangeIntent::ConfigureWindow { window: named() },
+            ),
+        ];
+        let label = match window.and_then(|id| app.layout.window(id)) {
+            None => Cow::Borrowed(texts.window.as_str()),
+            Some(other) => {
+                let title = other.title();
+                let message = Message::ArrangeOtherWindow { title };
+                Cow::Owned(self.catalog.text(self.text_language, &message))
+            }
+        };
+        submenu(label, entries, None)
+    }
+
+    /// The submenu that moves the content `node` of the window `from` to another window.
+    fn move_node<'a>(
+        &'a self,
+        layout: &'a WindowLayout,
+        node: &LayoutNode,
+        from: Option<&str>,
+    ) -> MenuNode<'a> {
+        let texts = &self.texts.arrange;
+        let main = (None, texts.main_window.as_str());
+        let others = (layout.windows.iter()).map(|other| (Some(other.id.as_str()), other.title()));
+        let mut entries: Vec<MenuNode<'_>> = std::iter::once(main)
+            .chain(others)
+            .filter(|&(window, _)| window != from)
+            .filter_map(|(window, title)| {
+                let to = view_moves::to_window(layout, node.id(), window)?;
+                let content = node.id().to_owned();
+                Some(gesture(title, ArrangeIntent::MoveContent { content, to }))
+            })
+            .collect();
+        if !entries.is_empty() {
+            entries.push(MenuNode::Separator);
+        }
+        let intent = Intent::Arrange(ArrangeIntent::MoveContent {
+            content: node.id().to_owned(),
+            to: ContentPlace::NewWindow,
+        });
+        // All that its window holds would only leave an empty one.
+        let is_held = layout.holder(node.id()).is_some();
+        entries.push(item(&texts.new_window, is_held, intent));
+        submenu(Cow::Borrowed(&texts.move_to), entries, None)
+    }
+
+    /// The submenu of the content `node` of the window `window`.
+    fn level_node<'a>(
+        &'a self,
+        app: &'a OpenedApp,
+        window: Option<&str>,
+        node: &'a LayoutNode,
+    ) -> MenuNode<'a> {
         let texts = &self.texts.arrange;
         let id = node.id();
         let add = |label, side| {
@@ -977,7 +1167,8 @@ impl AppState {
                 ]);
             }
         }
-        let content = Some(id.to_owned());
+        entries.push(self.move_node(&app.layout, node, window));
+        let content = id.to_owned();
         entries.push(gesture(
             &texts.configure,
             ArrangeIntent::Configure { content },
@@ -999,22 +1190,24 @@ impl AppState {
         submenu(Cow::Owned(label), entries, Some(id))
     }
 
-    /// The entries of the context menu of a window without content; empty out of the design
-    /// mode.
-    pub fn window_menu(&self) -> Vec<MenuNode<'_>> {
-        self.arrange_nodes(None)
+    /// The entries of the context menu of the window `window`, `None` for the main one, without
+    /// content; empty out of the design mode.
+    pub fn window_menu(&self, window: Option<&str>) -> Vec<MenuNode<'_>> {
+        self.levels(window, Vec::new())
     }
 
-    /// The button in the middle of a window without content; `None` out of the design mode.
-    pub fn first_view_button(&self) -> Option<FirstViewButton<'_>> {
+    /// The button in the middle of the window `window`, `None` for the main one, without content;
+    /// no button out of the design mode.
+    pub fn first_view_button(&self, window: Option<&str>) -> Option<FirstViewButton<'_>> {
         let arrangement = self.arrangement()?;
-        if self.app.as_ref()?.layout.root.is_some() {
+        if self.app.as_ref()?.layout.root_of(window).is_some() {
             return None;
         }
+        let window = window.map(str::to_owned);
         Some(FirstViewButton {
             text: &self.texts.arrange.add,
             enabled: arrangement == Arrangement::Free,
-            intent: Intent::Arrange(ArrangeIntent::AddFirstView),
+            intent: Intent::Arrange(ArrangeIntent::AddFirstView { window }),
         })
     }
 
@@ -1026,7 +1219,7 @@ impl AppState {
 
     // --- The gestures ---
 
-    /// Applies a gesture of the main window, if the layout can be arranged.
+    /// Applies a gesture on the layout, if it can be arranged.
     pub(crate) fn arrange(&mut self, intent: ArrangeIntent) {
         if let ArrangeIntent::RemoveView { .. } = intent {
             if self.dialog != Some(DialogKind::RemoveView) {
@@ -1045,29 +1238,38 @@ impl AppState {
                 self.dialog = Some(DialogKind::RemoveView);
                 self.dialog_lines = self.dialog_text();
             }
-            ArrangeIntent::Configure { content } => self.show_in_design(content.as_deref()),
-            intent => self.change_window(&intent),
+            ArrangeIntent::Configure { content } => {
+                self.show_in_design(|windows, store| windows.find(store, &content));
+            }
+            ArrangeIntent::ConfigureWindow { window } => {
+                self.show_in_design(|windows, store| windows.window(store, window.as_deref()));
+            }
+            intent => self.change_windows(&intent),
         }
     }
 
-    /// Changes the configuration edited, then makes the main window follow it.
-    fn change_window(&mut self, intent: &ArrangeIntent) {
+    /// Changes the configuration edited, then makes the application follow it.
+    fn change_windows(&mut self, intent: &ArrangeIntent) {
         let shares = self.shares_after(intent);
         let touched = self.splits_touched(intent);
-        let size = self.size_to_keep();
+        let moved = match intent {
+            ArrangeIntent::MoveContent { content, .. } => Some(content.as_str()),
+            _ => None,
+        };
+        let from = moved.and_then(|content| self.window_of(content));
         let texts = self.texts.arrange.clone();
         let created = self.with_design(|design| {
-            let change = |window: EditedWindow, edit: &mut Edit<'_>| {
+            let change = |windows: EditedWindows, edit: &mut Edit<'_>| {
                 for shares in &touched {
-                    window.write_shares(edit, shares)?;
+                    windows.write_shares(edit, shares)?;
                 }
-                let mut created = window.apply(edit, intent, &texts, size)?;
+                let mut created = windows.apply(edit, intent, &texts)?;
                 for shares in &touched {
-                    (created.shares).extend(window.round_shares(edit, &shares.split)?);
+                    (created.shares).extend(windows.round_shares(edit, &shares.split)?);
                 }
                 Ok(created)
             };
-            let created = design.edit_window(change)?;
+            let created = design.edit_windows(change)?;
             if let Some(container) = created.container {
                 design.unfold_in_trees(container);
             }
@@ -1084,12 +1286,26 @@ impl AppState {
         if let (Some((_, view)), Some(app)) = (&added, &mut self.app) {
             app.layout.reveal(view);
         }
-        if let (ArrangeIntent::MoveContent { content, .. }, Some(app)) = (intent, &mut self.app) {
-            app.layout.reveal(content);
+        if let Some(content) = moved {
+            if let Some(app) = &mut self.app {
+                app.layout.reveal(content);
+            }
+            let to = self.window_of(content);
+            if to != from
+                && let Some(window) = to
+            {
+                self.open_window_named(&window);
+            }
         }
         for shares in shares.iter().chain(&created.shares) {
             self.show_shares(shares);
         }
+    }
+
+    /// The window that holds the content `content`; `None` for the main one.
+    fn window_of(&self, content: &str) -> Option<String> {
+        let (window, _) = self.app.as_ref()?.layout.window_with(content)?;
+        window.map(str::to_owned)
     }
 
     /// The splits whose children change when a content is moved, with their shares as shown: the
@@ -1098,30 +1314,32 @@ impl AppState {
         let ArrangeIntent::MoveContent { content, to } = intent else {
             return Vec::new();
         };
-        let root = (self.app.as_ref()).and_then(|app| app.layout.root.as_ref());
-        let Some((root, (from, _))) = root.and_then(|root| Some((root, root.holder(content)?)))
-        else {
+        let Some(layout) = self.app.as_ref().map(|app| &app.layout) else {
             return Vec::new();
         };
-        let holder = |id: &str| root.holder(id).map(|(holder, _)| holder);
+        let holder = |id: &str| layout.holder(id).map(|(holder, _)| holder);
         let target = match to {
-            ContentPlace::Into { container, .. } => root.find(container),
+            ContentPlace::Into { container, .. } => layout.find(container),
             ContentPlace::Around { content, .. } => holder(content),
+            ContentPlace::Window { .. } | ContentPlace::NewWindow => None,
         };
-        let above = holder(from.id());
+        // None for all the content of a window.
+        let from = holder(content);
+        let above = from.and_then(|from| holder(from.id()));
         let mut touched: Vec<&SplitNode> = Vec::new();
         let mut add = |node: Option<&'_ LayoutNode>| {
-            if let Some(split) = node.and_then(|node| root.split(node.id()))
+            if let Some(split) = node.and_then(|node| layout.split(node.id()))
                 && touched.iter().all(|found| found.id() != split.id())
             {
                 touched.push(split);
             }
         };
-        add(Some(from));
+        add(from);
         add(above);
         add(target);
         // The split left alone in `from` is merged in that above, of the same direction.
-        if let ([a, b], Some(LayoutNode::Split(above))) = (from.children(), above) {
+        let children = from.map(LayoutNode::children);
+        if let (Some([a, b]), Some(LayoutNode::Split(above))) = (children, above) {
             let left = if a.id() == content { b } else { a };
             if let LayoutNode::Split(split) = left
                 && split.direction() == above.direction()
@@ -1135,20 +1353,20 @@ impl AppState {
     /// The shares that a split must show after `intent`, when those of the configuration may
     /// not say it: the user may have set others.
     fn shares_after(&self, intent: &ArrangeIntent) -> Option<Shares> {
-        let root = self.app.as_ref()?.layout.root.as_ref()?;
+        let layout = &self.app.as_ref()?.layout;
         match intent {
             ArrangeIntent::Reverse { split } => {
-                let mut shares = Shares::of(root.split(split)?);
+                let mut shares = Shares::of(layout.split(split)?);
                 shares.children.reverse();
                 Some(shares)
             }
             ArrangeIntent::Equalize { split } => {
-                let mut shares = Shares::of(root.split(split)?);
+                let mut shares = Shares::of(layout.split(split)?);
                 shares.children.iter_mut().for_each(|child| child.1 = 1.0);
                 Some(shares)
             }
             ArrangeIntent::RemoveView { view } => {
-                let (LayoutNode::Split(split), rank) = root.holder(view)? else {
+                let (LayoutNode::Split(split), rank) = layout.holder(view)? else {
                     return None;
                 };
                 let mut shares = Shares::of(split);
@@ -1181,30 +1399,30 @@ impl AppState {
     /// The user released a separator of the split `id`: in design mode, its shares are written
     /// in the configuration edited, as whole percentages, unless its split has other children.
     pub(crate) fn split_released(&mut self, id: &str) {
-        let root = (self.app.as_ref()).and_then(|app| app.layout.root.as_ref());
-        let Some(split) = root.and_then(|root| root.split(id)) else {
+        let Some(split) = self.app.as_ref().and_then(|app| app.layout.split(id)) else {
             return;
         };
         let Some(shares) = Shares::of(split).in_percentages() else {
             return;
         };
-        let write = |window: EditedWindow, edit: &mut Edit<'_>| window.write_shares(edit, &shares);
-        let written = self.with_design(|design| design.edit_window(write));
+        let write =
+            |windows: EditedWindows, edit: &mut Edit<'_>| windows.write_shares(edit, &shares);
+        let written = self.with_design(|design| design.edit_windows(write));
         if written.flatten() == Some(true) {
             self.refresh_preview();
             self.show_shares(&shares);
         }
     }
 
-    /// In the application of design: changes the window of the configuration edited in one
+    /// In the application of design: changes the windows of the configuration edited in one
     /// transaction. Gives what `change` gives.
-    pub(crate) fn edit_window<R>(
+    pub(crate) fn edit_windows<R>(
         &mut self,
-        change: impl FnOnce(EditedWindow, &mut Edit<'_>) -> Result<R, StoreError>,
+        change: impl FnOnce(EditedWindows, &mut Edit<'_>) -> Result<R, StoreError>,
     ) -> Option<R> {
         let context = &mut self.app.as_mut()?.context;
-        let window = EditedWindow::of(context.document().store())?;
-        change(window, &mut context.document_mut().edit())
+        let windows = EditedWindows::of(context.document().store())?;
+        change(windows, &mut context.document_mut().edit())
             .inspect_err(|error| tracing::warn!(%error, "the layout was not wholly arranged"))
             .ok()
     }
@@ -1221,9 +1439,9 @@ impl AppState {
         }
     }
 
-    /// Selects a content or the window (`None`) in the window of design, as a click on its
-    /// node would, and brings that window to the front.
-    fn show_in_design(&mut self, content: Option<&str>) {
+    /// Selects in the window of design the object that `find` gives, a content or a window, as a
+    /// click on its node would, and brings that window to the front.
+    fn show_in_design(&mut self, find: impl FnOnce(EditedWindows, &Store) -> Option<ObjectId>) {
         if let Some(session) = &mut self.design {
             session.bring_to_front();
         }
@@ -1235,11 +1453,7 @@ impl AppState {
                 ..
             } = design.app.as_mut()?;
             let store = context.document().store();
-            let window = EditedWindow::of(store)?;
-            let obj = match content {
-                Some(id) => window.find(store, id)?,
-                None => window.window,
-            };
+            let obj = find(EditedWindows::of(store)?, store)?;
             let event = Event::select(vec![obj]);
             broker::deliver_to_all(layout, broker, store, &event);
             Some(())

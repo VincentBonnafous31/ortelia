@@ -20,7 +20,7 @@ use ortelia_model::value::{Value, parse_canonical};
 use ortelia_service::app::AppContext;
 use ortelia_service::fs::same_file;
 
-use crate::layout_editor::{Arrangement, EditedWindow};
+use crate::layout_editor::{Arrangement, EditedWindows};
 use crate::menu_entries::remove_entries;
 use crate::sources::{same_name, written_path};
 use crate::state::OpenedApp;
@@ -531,27 +531,16 @@ struct FileAnswer {
 /// The views and the identifiers declared.
 #[derive(Default)]
 struct Declared<'a> {
-    /// Those of the main window.
+    /// Those of all the windows, the main one first.
     views: Vec<&'a ViewDef>,
-    /// Those of the other windows, which the design mode does not configure.
-    elsewhere: Vec<&'a ViewDef>,
-    /// Those of the contents of all the windows.
+    /// Those of their contents.
     ids: Vec<&'a str>,
 }
 
 impl<'a> Declared<'a> {
     fn of(file: &'a AppFile) -> Declared<'a> {
         let mut declared = Declared::default();
-        for window in &file.windows {
-            window
-                .content
-                .iter()
-                .for_each(|content| declared.add(content));
-        }
-        declared.elsewhere = std::mem::take(&mut declared.views);
-        if let Some(content) = &file.window.content {
-            declared.add(content);
-        }
+        (file.contents()).for_each(|(_, content)| declared.add(content));
         declared
     }
 
@@ -600,7 +589,12 @@ pub(crate) fn free_name(stem: &str, is_taken: impl Fn(&str) -> bool) -> String {
     if !is_taken(stem) {
         return stem.to_owned();
     }
-    (2..)
+    numbered_name(stem, 2, is_taken)
+}
+
+/// `stem-first`, else the same with the next numbers: the first that is not taken.
+pub(crate) fn numbered_name(stem: &str, first: usize, is_taken: impl Fn(&str) -> bool) -> String {
+    (first..)
         .map(|number| format!("{stem}-{number}"))
         .find(|name| !is_taken(name))
         .expect("a free number")
@@ -668,15 +662,14 @@ impl Scope<'_> {
         kind.sends() || (kind == self.base_kind() && self.view.widget.send().is_some())
     }
 
-    /// The other views of the main window.
+    /// The other views, in all the windows.
     fn others(&self) -> impl Iterator<Item = &ViewDef> {
         (self.declared.views.iter().copied()).filter(|view| view.id != self.view.id)
     }
 
-    /// The other views that use the channel `channel`, in any window.
+    /// The other views that use the channel `channel`.
     fn users<'s>(&'s self, channel: &'s str) -> impl Iterator<Item = &'s ViewDef> {
-        let elsewhere = self.declared.elsewhere.iter().copied();
-        (self.others().chain(elsewhere)).filter(|view| Links::of(&view.widget).uses(channel))
+        (self.others()).filter(|view| Links::of(&view.widget).uses(channel))
     }
 
     fn settings(&self) -> ViewSettings {
@@ -1082,8 +1075,8 @@ impl Scope<'_> {
         let base = Links::of(&self.view.widget);
         let base_kind = self.base_kind();
         let proposed = if base_kind == ViewKind::Empty {
-            let levels = (self.file.window.content.as_ref())
-                .and_then(|content| around(content, &self.view.id))
+            let levels = (self.file.contents())
+                .find_map(|(_, content)| around(content, &self.view.id))
                 .unwrap_or_default();
             (levels.iter())
                 .find_map(|level| {
@@ -1207,9 +1200,7 @@ impl Scope<'_> {
 
     /// The actions, by their indexes, that the table cannot propose any more with `data`.
     fn actions_lost(&self, data: &ViewData) -> Vec<usize> {
-        let mut tables = self.checked.window.table_views().into_iter();
-        let table = tables.find(|table| table.id == self.view.id);
-        table.map_or_else(Vec::new, |table| {
+        self.checked_table().map_or_else(Vec::new, |table| {
             (self.checked).actions_lost(self.app.context.model(), table, data)
         })
     }
@@ -1343,7 +1334,12 @@ pub(crate) fn has_id(store: &Store, obj: ObjectId, id: &str) -> bool {
 }
 
 /// The object of identifier `id` in the list `list` of `holder`.
-fn child_with_id(store: &Store, holder: ObjectId, list: RefId, id: &str) -> Option<ObjectId> {
+pub(crate) fn child_with_id(
+    store: &Store,
+    holder: ObjectId,
+    list: RefId,
+    id: &str,
+) -> Option<ObjectId> {
     let mut children = store.children(holder, list).iter().copied();
     children.find(|&child| has_id(store, child, id))
 }
@@ -1443,7 +1439,7 @@ impl Plan {
     /// Writes the plan for the view `view`.
     fn write(
         &self,
-        window: EditedWindow,
+        windows: EditedWindows,
         edit: &mut Edit<'_>,
         view: ObjectId,
         classes: &ClassObjects,
@@ -1451,14 +1447,14 @@ impl Plan {
         let Some(application) = configuration::application(edit.store()) else {
             return Ok(());
         };
-        let widget_of = |store: &Store, view| store.children(view, window.widget).first().copied();
+        let widget_of = |store: &Store, view| store.children(view, windows.widget).first().copied();
         let mut widget = widget_of(edit.store(), view);
         if let Some(kind) = self.kind {
             if let Some(old) = widget {
                 edit.delete(old)?;
             }
             let class = class_named(edit.store(), kind.class_name());
-            widget = Some(edit.create_child(view, window.widget, Position::End, class)?);
+            widget = Some(edit.create_child(view, windows.widget, Position::End, class)?);
         }
         let Some(widget) = widget else {
             return Ok(());
@@ -1505,7 +1501,7 @@ impl Plan {
             let created = edit.create_child(application, channels, Position::End, class)?;
             set_text(edit, created, "id", id)?;
             let store = edit.store();
-            let partner = (window.find(store, partner)).and_then(|view| widget_of(store, view));
+            let partner = (windows.find(store, partner)).and_then(|view| widget_of(store, view));
             if let Some(partner) = partner {
                 link(edit, application, partner, shared)?;
             }
@@ -1519,7 +1515,7 @@ impl Plan {
             }
         }
         if let Some(id) = &self.id {
-            edit.set(view, window.id, Value::Str(id))?;
+            edit.set(view, windows.id, Value::Str(id))?;
         }
         Ok(())
     }
@@ -1554,11 +1550,9 @@ impl AppState {
         states.values().find(|state| state.id == view)
     }
 
-    /// The band of the view `view`; `None` out of the design mode, and for a view of another window
-    /// than the main one.
+    /// The band of the view `view`; `None` out of the design mode.
     pub fn view_band(&self, view: &str) -> Option<ViewBand<'_>> {
         self.design.as_ref()?;
-        (self.app.as_ref()).filter(|app| app.layout.is_in_main_window(view))?;
         let state = self.view_state(view);
         let mark = match state {
             Some(state) if state.is_changed() => " *",
@@ -1602,7 +1596,7 @@ impl AppState {
         })
     }
 
-    /// The settings of the view `id` of the main window, with those that the user changed.
+    /// The settings of the view `id`, with those that the user changed.
     fn view_settings(&self, id: &str, draft: &Draft) -> Option<ViewSettings> {
         let app = self.app.as_ref()?;
         let configuration = app.context.configuration();
@@ -1625,22 +1619,22 @@ impl AppState {
     /// Computes again the configurations shown, after each intent: a view that no longer exists
     /// in the configuration edited loses its settings.
     pub(crate) fn refresh_view_configs(&mut self) {
-        // While the main window does not follow, it knows the views by their former identifiers.
+        // While the application does not follow, it knows the views by their former identifiers.
         let follows = self.stale.is_none() && !self.preview_waits();
         let Some(session) = self.design.as_deref_mut().filter(|s| !s.views.is_empty()) else {
             return;
         };
         let store = (session.state.app.as_ref()).map(|app| app.context.document().store());
-        let window = store.and_then(|store| Some((store, EditedWindow::of(store)?)));
-        let Some((store, window)) = window else {
+        let windows = store.and_then(|store| Some((store, EditedWindows::of(store)?)));
+        let Some((store, windows)) = windows else {
             session.views.clear();
             return;
         };
-        let contents = window.contents(store);
+        let contents = windows.contents(store);
         session.views.retain(|obj, _| contents.contains(obj));
         if follows {
             for (&obj, state) in &mut session.views {
-                window.id_of(store, obj).clone_into(&mut state.id);
+                windows.id_of(store, obj).clone_into(&mut state.id);
             }
         }
         let shown: Vec<(ObjectId, String, Draft)> = (session.views.iter())
@@ -1648,7 +1642,7 @@ impl AppState {
             .map(|(&obj, state)| (obj, state.id.clone(), state.draft.clone()))
             .collect();
         for (obj, id, draft) in shown {
-            // Kept as they were while the main window does not show the view.
+            // Kept as they were while the application does not show the view.
             let settings = self.view_settings(&id, &draft);
             let state = (self.design.as_mut()).and_then(|session| session.views.get_mut(&obj));
             if let (Some(state), Some(settings)) = (state, settings) {
@@ -1664,7 +1658,7 @@ impl AppState {
         }
     }
 
-    /// The object of the view `view` of the main window, in the configuration edited.
+    /// The object of the view `view` in the configuration edited.
     fn edited_view(&self, view: &str) -> Option<ObjectId> {
         let session = self.design.as_ref()?;
         let known = session.views.iter().find(|(_, state)| state.id == view);
@@ -1672,7 +1666,7 @@ impl AppState {
             return Some(obj);
         }
         let store = session.state.app.as_ref()?.context.document().store();
-        EditedWindow::of(store)?.find(store, view)
+        EditedWindows::of(store)?.find(store, view)
     }
 
     /// Applies a gesture on the band or the configuration of the view `view`.
@@ -1699,7 +1693,7 @@ impl AppState {
             }
             ViewConfigIntent::Cancel => self.forget_view(obj),
             ViewConfigIntent::ConfigureAll => {
-                let content = Some(view.to_owned());
+                let content = view.to_owned();
                 self.arrange(ArrangeIntent::Configure { content });
             }
             ViewConfigIntent::ChooseFile => {
@@ -1840,8 +1834,8 @@ impl AppState {
         }
     }
 
-    /// Writes the settings of the view in the configuration edited, makes the main window
-    /// follow, and shows the view.
+    /// Writes the settings of the view in the configuration edited, makes the application follow,
+    /// and shows the view.
     fn apply_view(&mut self, view: &str, obj: ObjectId) {
         // A file may have appeared since.
         self.refresh_view_configs();
@@ -1851,7 +1845,7 @@ impl AppState {
         let plan = config.settings.plan.clone();
         let written = self.with_design(|design| {
             let classes = design.class_objects(&plan)?;
-            design.edit_window(|window, edit| plan.write(window, edit, obj, &classes))
+            design.edit_windows(|windows, edit| plan.write(windows, edit, obj, &classes))
         });
         if written.flatten().is_none() {
             return;

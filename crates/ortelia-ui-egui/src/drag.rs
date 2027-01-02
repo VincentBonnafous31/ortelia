@@ -1,5 +1,6 @@
 //! What the drags of Ortelia share: the nodes of a content in a tree (module `form::tree`), the
-//! contents of the window (module `layout`) and the edge of a list (module `form::split`). Each finds its places and draws their mark.
+//! contents of the windows (module `content_drag`) and the edge of a list (module `form::split`).
+//! Each finds its places and draws their mark.
 
 use egui::{Color32, CursorIcon, DragAndDrop, Pos2, Sense, Ui};
 
@@ -8,7 +9,8 @@ pub(crate) const GRAB: Sense = Sense::CLICK.union(Sense::DRAG);
 
 /// While something is held: the position of the pointer, and `true` in the frame where the
 /// button is released. Forgets what is held once the button is up; `None` if the release was
-/// lost: a later one must not drop it.
+/// lost: a later one must not drop it. To call in the window of what is held only: in any other,
+/// the button is up.
 pub(crate) fn held_pointer(ui: &Ui) -> Option<(Option<Pos2>, bool)> {
     let (pointer, down, released) = ui.input(|i| {
         let released = i.pointer.primary_released();

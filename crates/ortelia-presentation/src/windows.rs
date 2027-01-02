@@ -106,6 +106,14 @@ impl SecondaryWindow {
             .collect()
     }
 
+    pub(crate) fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub(crate) fn size(&self) -> (f32, f32) {
+        (self.geometry.width, self.geometry.height)
+    }
+
     pub(crate) fn is_open(&self) -> bool {
         self.is_open
     }
@@ -230,6 +238,14 @@ impl AppState {
         }
     }
 
+    /// Opens the window `id`, or brings it to the front.
+    pub(crate) fn open_window_named(&mut self, id: &str) {
+        let window = (self.app.as_mut()).and_then(|app| app.layout.window_mut(id));
+        if let Some(window) = window {
+            window.open();
+        }
+    }
+
     /// The close button of the window `id`: nothing while a dialog is shown, in any window.
     pub(crate) fn close_window(&mut self, id: &str) {
         if self.dialog_shown() {
@@ -252,6 +268,10 @@ impl AppState {
 }
 
 impl WindowLayout {
+    pub(crate) fn window(&self, id: &str) -> Option<&SecondaryWindow> {
+        self.windows.iter().find(|window| window.id == id)
+    }
+
     fn window_mut(&mut self, id: &str) -> Option<&mut SecondaryWindow> {
         self.windows.iter_mut().find(|window| window.id == id)
     }
@@ -264,12 +284,26 @@ impl WindowLayout {
         }
     }
 
-    /// Gives each window the demands of the same one of `old`, the layout before the application
-    /// was built again.
-    pub(crate) fn carry_windows(&mut self, old: &WindowLayout) {
-        for window in &mut self.windows {
-            if let Some(old) = old.windows.iter().find(|old| old.id == window.id) {
-                window.fronts = old.fronts;
+    /// Gives each window what the session state does not keep of the same one of `old`, the layout
+    /// before the application was built again. A window renamed stays as it was. If `opens_new`, a
+    /// new one opens: it was just added in design mode, and no entry may open it yet.
+    pub(crate) fn carry_windows(&mut self, old: &WindowLayout, opens_new: bool) {
+        let ids: Vec<String> = self.windows.iter().map(|w| w.id.clone()).collect();
+        for (rank, window) in self.windows.iter_mut().enumerate() {
+            if let Some(same) = old.window(&window.id) {
+                window.fronts = same.fronts;
+                continue;
+            }
+            // That of the same rank, gone from a list as long: the same one, renamed.
+            let replaced = (old.windows.get(rank))
+                .filter(|gone| old.windows.len() == ids.len() && !ids.contains(&gone.id));
+            match replaced {
+                Some(renamed) => {
+                    window.is_open = renamed.is_open;
+                    window.geometry = renamed.geometry;
+                    window.fronts = renamed.fronts;
+                }
+                None => window.is_open |= opens_new,
             }
         }
     }

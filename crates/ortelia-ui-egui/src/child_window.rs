@@ -8,14 +8,13 @@
 use egui::{Pos2, Rect, Ui, Vec2, ViewportBuilder, ViewportClass, ViewportCommand, ViewportId};
 use ortelia_presentation::{Intent, WindowGeometry};
 
-use crate::layout::LayoutTiles;
+use crate::body::WindowBody;
 use crate::{has_own_size, is_user_action, same_place};
 
 /// What the interface keeps of such a window while it is open.
 pub(crate) struct ChildWindow {
-    id: ViewportId,
-    /// The tiles of its layout; `None`: nothing to draw.
-    pub(crate) layout: Option<LayoutTiles>,
+    pub(crate) id: ViewportId,
+    pub(crate) body: WindowBody,
     /// The size and position given at the opening, in points of egui: the builder of the
     /// viewport stays the same afterwards, so that egui never moves or resizes a window the
     /// user moved.
@@ -46,14 +45,14 @@ pub(crate) struct Shown {
 }
 
 impl ChildWindow {
-    /// The window `id`, which opens at the place `at` and draws the tiles `layout`. The demands up
-    /// to `fronts` were met.
+    /// The window `id`, which opens at the place `at` and draws `body`. The demands up to `fronts`
+    /// were met.
     pub(crate) fn new(
         ctx: &egui::Context,
         frame: &eframe::Frame,
         id: ViewportId,
         at: WindowGeometry,
-        layout: Option<LayoutTiles>,
+        body: WindowBody,
         fronts: u64,
         follow: Follow,
     ) -> ChildWindow {
@@ -62,7 +61,7 @@ impl ChildWindow {
         let zoom = ctx.zoom_factor();
         ChildWindow {
             id,
-            layout,
+            body,
             size: egui::vec2(at.width, at.height) / zoom,
             position: at
                 .position
@@ -90,7 +89,7 @@ impl ChildWindow {
         ctx: &egui::Context,
         title: &str,
         reported: WindowGeometry,
-        mut draw: impl FnMut(&mut Ui, Option<&mut LayoutTiles>) -> Vec<Intent>,
+        mut draw: impl FnMut(&mut Ui, &mut WindowBody) -> Vec<Intent>,
     ) -> Shown {
         let mut builder = ViewportBuilder::default()
             .with_title(title)
@@ -98,7 +97,7 @@ impl ChildWindow {
         if let Some(position) = self.position {
             builder = builder.with_position(position);
         }
-        let (id, layout, follow) = (self.id, &mut self.layout, &mut self.follow);
+        let (id, body, follow) = (self.id, &mut self.body, &mut self.follow);
         ctx.show_viewport_immediate(id, builder, |ui, class| {
             // Drawn inside the main window (tests): the input and the geometry read are those of
             // the main window, never of this one.
@@ -111,7 +110,7 @@ impl ChildWindow {
             }
             // A salt of the `Ui`: the panels and the scroll areas of its views have other
             // identifiers than those of the other windows.
-            let intents = ui.push_id(id, |ui| draw(ui, layout.as_mut())).inner;
+            let intents = ui.push_id(id, |ui| draw(ui, body)).inner;
             if !intents.is_empty() || close_asked {
                 // The state changes after the drawing: the next frame shows it. Asked for this
                 // window: eframe slows the frames of the main one while it is minimized.

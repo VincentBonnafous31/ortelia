@@ -815,14 +815,17 @@ fn window_without_content() {
     let button = harness.get_by_label("Ajouter une vue").rect();
     assert_near(button.center().x, WINDOW.x / 2.0);
     right_click_at(&mut harness, egui::pos2(100.0, 300.0));
-    assert_eq!(entries(&harness, "Fenêtre"), 1);
+    // Its level, and the menu of the windows.
+    assert_eq!(entries(&harness, "Fenêtre"), 2);
     harness.key_press(egui::Key::Escape);
     harness.run();
     take_intents(&mut harness);
     choose(&mut harness, "Ajouter une vue");
     assert_eq!(
         harness.state().intents,
-        [Intent::Arrange(ArrangeIntent::AddFirstView)]
+        [Intent::Arrange(ArrangeIntent::AddFirstView {
+            window: None
+        })]
     );
 }
 
@@ -883,12 +886,12 @@ pub(crate) fn band_of<State>(harness: &Harness<'_, State>, view: &str) -> egui::
     band.get_by_label(view).rect().center()
 }
 
-fn moved(content: &str, to: ContentPlace) -> Vec<Intent> {
+pub(crate) fn moved(content: &str, to: ContentPlace) -> Vec<Intent> {
     let content = content.to_owned();
     vec![Intent::Arrange(ArrangeIntent::MoveContent { content, to })]
 }
 
-fn into(container: &str, index: usize) -> ContentPlace {
+pub(crate) fn into(container: &str, index: usize) -> ContentPlace {
     let container = container.to_owned();
     ContentPlace::Into { container, index }
 }

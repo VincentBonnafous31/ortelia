@@ -101,6 +101,9 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 
 - Ce qui est tenu est un payload de `DragAndDrop`, qu'egui oublie à Échap et au relâchement. Il porte l'identifiant de son origine : egui partage ce payload dans toute la fenêtre, et un autre widget pourrait le recevoir.
 - La place vient de la présentation, d'après les rectangles dessinés ; ne pas se fier à `contains_pointer` pendant un glissement.
+- **Entre fenêtres natives**, le payload est commun, mais pas la souris : seule la fenêtre où le bouton a été enfoncé la reçoit, même hors de ses bords, et le bouton paraît relevé dans les autres. Elle seule peut donc oublier ce qui est tenu. La lire pendant son dessin : egui efface le payload à la fin de l'image du relâchement.
+- Au relâchement, lire `interact_pos` : sous X11, `latest_pos` est déjà vide.
+- `inner_rect` est en points de sa fenêtre, `zoom` compris : le multiplier par les `pixels_per_point` de celle-ci (`input_for`) pour comparer deux fenêtres. Il manque sous Wayland.
 - Près d'un bord, donner un nouveau décalage de défilement seulement s'il change.
 
 ## Autres fenêtres (modules `child_window`, `windows`, `design`)

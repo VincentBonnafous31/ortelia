@@ -20,6 +20,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::OrteliaApp;
+use crate::content_drag::ContentDrag;
 use crate::file_dialog::ScriptedChooser;
 use crate::tests::{WINDOW, cell, directory_copy, edited, field_intent, lock_app_tests, show};
 
@@ -27,7 +28,7 @@ use crate::tests::{WINDOW, cell, directory_copy, edited, field_intent, lock_app_
 
 /// The directory whose form of a person is in the window `fiches`, open at the start, of title
 /// `Fiches`, 600 × 500 points, its `app.json` changed by `edit`. Ctrl+S saves everything.
-fn with_cards(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
+pub(crate) fn with_cards(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
     let dir = directory_copy();
     edited(&dir, "app.json", |app| {
         let labels = app["labels"]["items"].as_array_mut().expect("labels");
@@ -222,24 +223,36 @@ fn file_dialog_of_another_window() {
 
 // --- Native windows ---
 
+/// The height of the title bar of a window placed on the screen.
+pub(crate) const TITLE_BAR: f32 = 30.0;
+
+/// A window of inside `inside`, with its title bar.
+pub(crate) fn with_title_bar(inside: Rect) -> Rect {
+    Rect::from_min_max(inside.min - egui::vec2(0.0, TITLE_BAR), inside.max)
+}
+
 /// What the system gives to a window at its next frame, and what its builder asked.
 #[derive(Default)]
-struct Native {
-    events: Vec<Event>,
+pub(crate) struct Native {
+    pub(crate) events: Vec<Event>,
     close: bool,
     size: Option<Vec2>,
     position: Option<Pos2>,
     asked_size: Vec2,
+    /// Its inside on the screen; `None`: the system does not tell it.
+    pub(crate) inside: Option<Rect>,
+    /// Another window has the focus.
+    pub(crate) is_behind: bool,
 }
 
 /// Plays the part of eframe for the windows beside the main one: runs each in its own viewport,
 /// with its own input, by its title.
 #[derive(Clone, Default)]
-struct NativeWindows(Rc<RefCell<HashMap<String, Native>>>);
+pub(crate) struct NativeWindows(Rc<RefCell<HashMap<String, Native>>>);
 
 impl NativeWindows {
     /// Installed for the thread of the test.
-    fn install(&self, ctx: &egui::Context) {
+    pub(crate) fn install(&self, ctx: &egui::Context) {
         let windows = self.0.clone();
         ctx.set_embed_viewports(false);
         egui::Context::set_immediate_viewport_renderer(move |ctx, mut viewport| {
@@ -256,13 +269,15 @@ impl NativeWindows {
                     info.events.push(ViewportEvent::Close);
                 }
                 let size = native.size.unwrap_or(native.asked_size);
-                info.outer_rect = native.position.map(|at| Rect::from_min_size(at, size));
+                info.inner_rect = native.inside;
+                info.outer_rect = (native.position.map(|at| Rect::from_min_size(at, size)))
+                    .or(native.inside.map(with_title_bar));
                 RawInput {
                     viewport_id: viewport.ids.this,
                     viewports: std::iter::once((viewport.ids.this, info)).collect(),
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
                     events: std::mem::take(&mut native.events),
-                    focused: true,
+                    focused: !native.is_behind,
                     ..Default::default()
                 }
             };
@@ -273,7 +288,7 @@ impl NativeWindows {
     }
 
     /// Gives `change` to the window `title` for its next frame.
-    fn give(&self, title: &str, change: impl FnOnce(&mut Native)) {
+    pub(crate) fn give(&self, title: &str, change: impl FnOnce(&mut Native)) {
         change(self.0.borrow_mut().entry(title.to_owned()).or_default());
     }
 
@@ -308,19 +323,24 @@ impl NativeWindows {
 
 /// Draws the main window and the others, as the application, and records the intents of each
 /// window; gives them to the state if `dispatch`.
-struct Recorder {
-    state: AppState,
-    layout: Option<LayoutTiles>,
-    windows: Windows,
+pub(crate) struct Recorder {
+    pub(crate) state: AppState,
+    pub(crate) body: WindowBody,
+    pub(crate) windows: Windows,
+    drag: ContentDrag,
     main: Vec<Intent>,
     others: Vec<(String, Intent)>,
+    /// The intents of the contents dropped, not given to the state.
+    pub(crate) dropped: Vec<Intent>,
 }
 
 impl eframe::App for Recorder {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.state.prepare();
-        let main = crate::draw_main_window(ui, &self.state, self.layout.as_mut());
+        let main = crate::draw_main_window(ui, &self.state, &mut self.body);
         let others = self.windows.draw(ui.ctx(), frame, &self.state);
+        let (body, windows) = (&mut self.body, &mut self.windows);
+        (self.dropped).extend((self.drag).follow(ui.ctx(), &self.state, body, windows, None));
         for intent in &main {
             self.state.dispatch(intent.clone());
         }
@@ -332,19 +352,26 @@ impl eframe::App for Recorder {
     }
 }
 
+/// The windows of `state`, nothing recorded yet.
+pub(crate) fn recorder(state: AppState) -> Recorder {
+    Recorder {
+        body: WindowBody::of(&state, crate::Scope::Main),
+        state,
+        windows: Windows::default(),
+        drag: ContentDrag::default(),
+        main: Vec::new(),
+        others: Vec::new(),
+        dropped: Vec::new(),
+    }
+}
+
 /// The application `state` with native windows, drawn until nothing moves, nothing recorded.
-fn native(state: AppState) -> (NativeWindows, Harness<'static, Recorder>) {
+pub(crate) fn native(state: AppState) -> (NativeWindows, Harness<'static, Recorder>) {
     let windows = NativeWindows::default();
     let installed = windows.clone();
     let mut harness = Harness::builder().with_size(WINDOW).build_eframe(|cc| {
         installed.install(&cc.egui_ctx);
-        Recorder {
-            layout: LayoutTiles::of(&state, crate::Scope::Main),
-            state,
-            windows: Windows::default(),
-            main: Vec::new(),
-            others: Vec::new(),
-        }
+        recorder(state)
     });
     harness.run_steps(4);
     forget(&mut harness);

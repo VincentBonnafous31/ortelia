@@ -7,9 +7,9 @@
 use egui::{ViewportCommand, ViewportId};
 use ortelia_presentation::{AppState, Intent};
 
+use crate::body::WindowBody;
 use crate::child_window::{ChildWindow, Follow};
 use crate::draw_main_window;
-use crate::layout::LayoutTiles;
 use crate::scope::{self, Scope};
 
 /// The identifier of the viewport of the window of design.
@@ -34,20 +34,20 @@ pub(crate) fn show(
         return;
     };
     let window = window.get_or_insert_with(|| {
-        let layout = LayoutTiles::of(design, Scope::Design);
+        let body = WindowBody::of(design, Scope::Design);
         let follow = Follow::Always;
-        ChildWindow::new(ctx, frame, viewport_id(), geometry, layout, 0, follow)
+        ChildWindow::new(ctx, frame, viewport_id(), geometry, body, 0, follow)
     });
     // A question asked from the main window.
     window.follow_fronts(ctx, state.design_questions());
     let title = state.design_title().unwrap_or_default();
     let waits = state.design_waits();
-    let shown = window.show(ctx, &title, reported, |ui, layout| {
+    let shown = window.show(ctx, &title, reported, |ui, body| {
         scope::set(ui.ctx(), Scope::Design);
         if waits {
             ui.disable();
         }
-        let intents = draw_main_window(ui, design, layout);
+        let intents = draw_main_window(ui, design, body);
         scope::set(ui.ctx(), Scope::Main);
         intents
     });

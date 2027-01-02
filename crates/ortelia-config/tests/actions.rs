@@ -1388,7 +1388,7 @@ fn menu_bar_of_the_editor() {
     else {
         panic!("{:?}", tree.context_menu)
     };
-    assert_eq!(creations.len(), 32);
+    assert_eq!(creations.len(), 36);
     let is_item = |entry: &CheckedMenuEntry| matches!(entry, CheckedMenuEntry::Item(_));
     assert!(creations.iter().all(is_item), "{creations:?}");
     assert_eq!(checked.actions[*delete].id, "supprimer");

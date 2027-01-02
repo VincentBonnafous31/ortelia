@@ -87,7 +87,7 @@ Renommer un élément met à jour ce qui le cite. Changer le modèle garde les d
 
 Tout se fait dans la fenêtre de l'application :
 
-- **clic droit** dans une vue : ajouter une vue d'un côté ou dans un onglet, la supprimer, égaliser les tailles, garder la taille de la fenêtre ;
+- **clic droit** dans une vue : ajouter une vue d'un côté ou dans un onglet, la supprimer, la déplacer vers une autre fenêtre, égaliser les tailles, garder la taille de la fenêtre ;
 - **glisser** le bandeau d'une vue ou le titre d'un onglet : près d'un bord pour la mettre à côté, au milieu pour l'empiler ;
 - **tirer** une séparation : elle s'arrête quand une table ou un arbre n'a plus que deux lignes ;
 - **le bouton du bandeau** retourne la vue sur ses réglages : son genre, ses données, le fichier qui les remplit, les vues avec qui elle partage sa sélection, les boutons et le filtre d'un arbre, ses actions. Le filtre d'une table se règle dans la présentation de sa classe.
@@ -112,30 +112,18 @@ Dans la fenêtre de design, la case **Montrer l'onglet de l'objet sélectionné*
 
 Une application peut montrer des vues dans d'autres fenêtres que la principale, par exemple sur un second écran. Elles partagent les mêmes données et la même sélection : choisir un capteur dans l'une montre ses mesures dans l'autre. Les raccourcis de l'application, comme Ctrl+S, agissent dans toutes.
 
-Ces fenêtres ne se créent pas encore en mode design. Elles s'écrivent dans `app.json`, à côté de `window` :
+En mode design, clic droit dans une vue, **Fenêtres > Ajouter une fenêtre** : elle s'ouvre, vide, avec son bouton **Ajouter une vue**. Ses vues se disposent et se règlent comme celles de la fenêtre principale.
 
-```json
-"windows": [
-  {
-    "id": "fenetre-mesures",
-    "title": "titre-mesures",
-    "width": 900,
-    "height": 700,
-    "openAtStart": true,
-    "content": { "_type_": "View", "id": "mesures", "widget": { "_type_": "Table", "data": "/mesures" } }
-  }
-]
-```
+Pour déplacer une vue d'une fenêtre à l'autre :
 
-- `title` est la clé d'un texte ; sans lui, le titre est l'identifiant ;
-- `content` se dispose comme celui de la fenêtre principale. Les identifiants des vues sont uniques dans toute l'application ;
-- `openAtStart` ouvre la fenêtre au premier lancement. Ensuite, chaque fenêtre se retrouve ouverte ou fermée, à sa taille et à sa place, comme on l'a laissée. Sous Wayland, c'est le système qui la place.
+- **clic droit**, **Déplacer vers**, puis la fenêtre : la vue se met à droite de ce qu'elle montre. **Nouvelle fenêtre** en crée une pour elle ;
+- **glisser** son bandeau ou son onglet jusqu'à l'autre fenêtre, qui doit être visible, à côté ou sur un autre écran. Sous Wayland, le système ne dit pas où sont les fenêtres : seul le menu convient.
 
-Pour l'ouvrir depuis un menu, nœud **Actions** : ajouter **Ouvrir une fenêtre**, choisir la fenêtre, puis citer l'action dans un menu. Son libellé est le titre de la fenêtre si l'on n'en donne pas. La même entrée fait passer devant une fenêtre déjà ouverte. Une fenêtre qu'aucune entrée n'ouvre donne un avertissement : une fois fermée, on ne pourrait plus la rouvrir.
+Dans la fenêtre de design, le nœud **Fenêtre : …**, après **Fenêtre**, règle son identifiant, son titre (sans lui, c'est l'identifiant), sa taille, et la case **Ouverte au démarrage**, qui l'ouvre au premier lancement. Ensuite, chaque fenêtre se retrouve ouverte ou fermée, à sa taille et à sa place, comme on l'a laissée. Sous Wayland, c'est le système qui la place. Supprimer ce nœud supprime aussi les vues de la fenêtre.
+
+Pour que l'utilisateur l'ouvre depuis un menu, nœud **Actions** : ajouter **Ouvrir une fenêtre**, choisir la fenêtre, puis citer l'action dans un menu. Son libellé est le titre de la fenêtre si l'on n'en donne pas. La même entrée fait passer devant une fenêtre déjà ouverte. Une fenêtre qu'aucune entrée n'ouvre donne un avertissement : une fois fermée, on ne pourrait plus la rouvrir, sauf en mode design, par **clic droit > Fenêtres**.
 
 Fermer une de ces fenêtres ne ferme pas l'application, et garde ses saisies. Fermer la fenêtre principale les ferme toutes. Quand une boîte de dialogue est ouverte dans une fenêtre, les autres attendent la réponse.
-
-En mode design, on dispose seulement les vues de la fenêtre principale ; les autres fenêtres restent utilisables.
 
 ### Écrire les textes
 
@@ -516,34 +504,34 @@ Nœud **Présentations**. Les icônes se choisissent par le bouton `…`, onglet
 
 ### 6. Disposer les vues
 
-Fenêtre principale.
+Fenêtre principale, puis une seconde fenêtre pour les mesures.
 
 1. **Ajouter une vue** : identifiant `reseau`, genre **Arbre**, données `/ (Reseau)`. Cocher **Tout déplier**, **Tout replier** et **Filtrer**, et **Menu** pour toutes les actions. Appliquer.
 2. Clic droit dans l'arbre, **Vue : reseau > Ajouter une vue > à droite** : identifiant `stations`, genre **Table**, données `/stations`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Station` et `Supprimer`. Appliquer.
 3. Clic droit dans la table, **Vue : stations > Ajouter une vue > à droite** : identifiant `fiche`, genre **Formulaire**, sélection partagée. Appliquer.
 4. **Vue : stations > Ajouter une vue > dans un onglet** : identifiant `alertes`, genre **Table**, données `/zones`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Zone d'alerte` et `Supprimer`. Appliquer.
-5. **Vue : alertes > Ajouter une vue > dans un onglet** : identifiant `mesures`, genre **Table**, données `Capteur de la sélection : /mesures (Mesure)`, sélection partagée. Cocher **Suivre la sélection**. Appliquer. La table reste vide jusqu'au choix d'un capteur. Elle réunit les colonnes des relevés (`valeur`, `qualite`) et des lacunes (`fin`, `cause`).
-6. **Vue : mesures > Ajouter une vue > dans un onglet** : identifiant `interventions`, genre **Table**, données `/stations/interventions (Intervention)`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Maintenance`, `Ajouter : Panne`, `Ajouter : Étalonnage` et `Supprimer`. Appliquer. La table a les interventions de toutes les stations ; il lui manque le nom de la station, que l'étape suivante ajoute.
-7. **Vue : mesures > Ajouter une vue > au-dessous** : identifiant `courbe`, genre **Courbe**, sélection partagée. Les données proposées, `Capteur de la sélection : /mesures (Mesure)`, sont les bonnes. Cocher **Suivre la sélection**. Appliquer. La table et la courbe, dans le même onglet, montrent les mesures du même capteur.
-8. Fenêtre de design, nœud **Vue : courbe** :
+5. **Vue : alertes > Ajouter une vue > dans un onglet** : identifiant `interventions`, genre **Table**, données `/stations/interventions (Intervention)`, sélection partagée. Cocher **Bandeau** et **Menu** pour `Ajouter : Maintenance`, `Ajouter : Panne`, `Ajouter : Étalonnage` et `Supprimer`. Appliquer. La table a les interventions de toutes les stations ; il lui manque le nom de la station, que l'étape suivante ajoute.
+6. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
+7. Clic droit dans une vue, **Fenêtres > Ajouter une fenêtre**. Dans la fenêtre `fenetre-1` qui s'ouvre, **Ajouter une vue** : identifiant `mesures`, genre **Table**, données `Capteur de la sélection : /mesures (Mesure)`, sélection partagée avec les vues de la fenêtre principale. Cocher **Suivre la sélection**. Appliquer. La table reste vide jusqu'au choix d'un capteur. Elle réunit les colonnes des relevés (`valeur`, `qualite`) et des lacunes (`fin`, `cause`).
+8. Dans la même fenêtre, **Vue : mesures > Ajouter une vue > au-dessous** : identifiant `courbe`, genre **Courbe**, sélection partagée. Les données proposées, `Capteur de la sélection : /mesures (Mesure)`, sont les bonnes. Cocher **Suivre la sélection**. Appliquer. La table et la courbe montrent les mesures du même capteur.
+9. Fenêtre de design, nœud **Vue : courbe** :
    - onglet **Séries**, clic sur la série, cocher **Style des points**, avec deux règles de condition **Comparaison** sur `qualite` : `FAUSSE` donne `mesure-fausse`, puis `DOUTEUSE` donne `mesure-douteuse` ;
    - onglet **Seuils**, un **Seuil fixe** : bouton `+` du texte, clé `seuil-gel`, texte `Gel` ; valeur `0`, unité `degC`, style `gel` ;
    - puis deux **Seuils lus dans un attribut**, de conteneur `Thermometre` : `plage_min` et `plage_max`.
 
    Appliquer. La courbe du capteur T-17 a quatre points orange et la ligne du gel. Ses limites, -40 et 60,5 °C, sont trop loin pour être tracées : avec `16` pour **Plage max.** dans sa fiche, la ligne paraît.
-9. **Onglets : onglets-1 > Ajouter une vue > au-dessous**. Cette vue montrera les problèmes, qui ne sont pas des données de l'application : elle se règle dans la fenêtre de design. Nœud **Vue : vue-1**, sous **Fenêtre** : identifiant `problemes`, widget **Widget table**, document `ortelia:problems`, données `/problems`, canal envoyé `Canal : selection`. Appliquer.
-10. Tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
+10. Dans la fenêtre principale, tirer les séparations : un cinquième de la fenêtre pour l'arbre ; dans le reste, trois cinquièmes pour les tables ; un peu plus d'un quart de leur hauteur pour les problèmes.
 
 ### 7. Finir la fenêtre
 
 1. Nœud **Application** : nom `Réseau de stations météo`. Appliquer.
 2. Nœud **Fenêtre** : bouton `+` du titre, clé `titre`, texte `Réseau de stations météo` ; largeur `1300`, hauteur `800`. Bouton **Barre par défaut**, puis, sous le menu Affichage, ajouter un **Menu**, dont le libellé est un nouveau texte de clé `menu-unites`, `Unités`, et sous lui **Choix des unités**. Appliquer. **Affichage > Unités** propose alors chaque grandeur du modèle : avec `km` pour les distances, l'altitude de Brest-Guipavas, 94 m, se montre `0,094` ; avec `km/h` pour les vitesses, seules les mesures des anémomètres changent.
-3. Nœuds **Vue : stations**, **Vue : alertes**, **Split : split-3**, qui réunit les mesures et leur courbe, et **Vue : interventions** : bouton `+` de **Titre de l'onglet**, clés `onglet-stations`, `onglet-alertes`, `onglet-mesures` et `onglet-interventions`, textes `Stations`, `Alertes`, `Mesures` et `Interventions`. Appliquer après chacun.
-4. Nœud **Onglets : onglets-1** : cocher **Montrer l'onglet de l'objet sélectionné**. Appliquer. Un clic sur une zone d'alerte dans l'arbre fait passer devant l'onglet `Alertes`, un clic sur un capteur l'onglet `Mesures`, qui montre les siennes. Un clic sur un point de la courbe ouvre sa mesure dans la fiche, et la table défile jusqu'à sa ligne.
+3. Nœuds **Vue : stations**, **Vue : alertes** et **Vue : interventions** : bouton `+` de **Titre de l'onglet**, clés `onglet-stations`, `onglet-alertes` et `onglet-interventions`, textes `Stations`, `Alertes` et `Interventions`. Appliquer après chacun. Puis nœud **Fenêtre : fenetre-1** : identifiant `fenetre-mesures`, bouton `+` du titre, clé `titre-mesures`, texte `Mesures` ; largeur `900`, hauteur `700` ; cocher **Ouverte au démarrage**. Appliquer.
+4. Nœud **Onglets : onglets-1** : cocher **Montrer l'onglet de l'objet sélectionné**. Appliquer. Un clic sur une zone d'alerte dans l'arbre fait passer devant l'onglet `Alertes` ; un clic sur un capteur montre ses mesures dans l'autre fenêtre. Un clic sur un point de la courbe ouvre sa mesure dans la fiche, et la table défile jusqu'à sa ligne.
 5. Clic droit sur **Application**, **Nouveau jeu de présentations** : nom `toutes-interventions`. Sur la ligne `Intervention` de sa table, cocher **Table**. Appliquer, puis ouvrir cette présentation par un double-clic, onglet **Table**. Dans **Options**, cocher **Filtre par colonne**, **Icône de l'objet** et **Choisir les colonnes**. Dans **Colonnes**, ne garder que `date` et `technicien`, puis ajouter une colonne, de **Conteneur** `Station` et sans chemin, et la monter en tête. Dans **Tri**, un critère : `date`, **Décroissant**. Appliquer.
 6. Nœud **Vue : interventions** : **Jeu de présentations** `toutes-interventions`. Appliquer. Chaque ligne commence par sa station. Le formulaire d'une station garde, lui, les réglages de la présentation par défaut.
 
-7. Nœud **Actions** : ajouter **Exporter en CSV**, **Exporter en JSON** et **Exporter en XML**, identifiants `exporter-csv`, `exporter-json` et `exporter-xml`. Appliquer.
+7. Nœud **Actions** : ajouter **Exporter en CSV**, **Exporter en JSON** et **Exporter en XML**, identifiants `exporter-csv`, `exporter-json` et `exporter-xml`, puis **Ouvrir une fenêtre**, identifiant `ouvrir-mesures`, fenêtre `Fenêtre : fenetre-mesures`. Appliquer. Nœud **Fenêtre** : sous le menu Affichage, ajouter une **Entrée d'action**, `ouvrir-mesures`, et la monter en tête. Appliquer. **Affichage > Mesures** rouvre la seconde fenêtre.
 8. Nœud **Vue : stations**, onglet **Bandeau** : ajouter un **Menu**, dont le libellé est un nouveau texte de clé `menu-exporter`, `Exporter`, et sous lui une entrée par export. Appliquer, puis de même pour **Vue : mesures** et **Vue : interventions**.
 
 ### 8. Enregistrer et essayer
@@ -562,5 +550,3 @@ Fermer sans enregistrer pour garder les données de départ.
 ### Écarts attendus avec l'exemple
 
 `examples/reseau-meteo` a été obtenu par ces mêmes gestes. Ses fichiers ont ensuite été mis en forme : l'ordre des clés diffère, et les valeurs par défaut (`"hideValue": false`) n'y sont pas écrites.
-
-La table des mesures et la courbe y sont dans une fenêtre à part, **Affichage > Mesures**, et non dans un onglet : elle a été écrite dans `app.json` ([Ouvrir plusieurs fenêtres](#ouvrir-plusieurs-fenêtres)). Son texte a la clé `titre-mesures`.

@@ -8,7 +8,8 @@
 use std::collections::HashMap;
 
 use ortelia_config::{
-    CheckedActionKind, CheckedMenuEntry, ExportFormat, SetId, Shortcut, ShortcutKey, ViewData,
+    CheckedActionKind, CheckedMenuEntry, CheckedTableView, CheckedView, ExportFormat, SetId,
+    Shortcut, ShortcutKey, ViewData,
 };
 use ortelia_model::document::Edit;
 use ortelia_model::metamodel::ClassId;
@@ -193,22 +194,32 @@ fn action_stem(verb: &str, object: Option<&str>) -> String {
 
 impl Scope<'_> {
     fn cited(&self) -> Cited {
-        let window = &self.checked.window;
-        let tables = window.table_views();
-        if let Some(table) = tables.iter().find(|table| table.id == self.view.id) {
-            return Cited {
+        match self.checked_view() {
+            Some(CheckedView::Table(table)) => Cited {
                 toolbar: CheckedMenuEntry::actions(&table.toolbar),
                 menu: CheckedMenuEntry::actions(&table.context_menu),
                 set: Some(table.set),
-            };
+            },
+            Some(CheckedView::Tree(tree)) => Cited {
+                toolbar: Vec::new(),
+                menu: CheckedMenuEntry::actions(&tree.context_menu),
+                set: Some(tree.set),
+            },
+            _ => Cited::default(),
         }
-        let trees = window.tree_views();
-        let tree = trees.iter().find(|tree| tree.id == self.view.id);
-        tree.map_or_else(Cited::default, |tree| Cited {
-            toolbar: Vec::new(),
-            menu: CheckedMenuEntry::actions(&tree.context_menu),
-            set: Some(tree.set),
-        })
+    }
+
+    fn checked_view(&self) -> Option<&CheckedView> {
+        let mut views = self.checked.views().into_iter();
+        views.find(|view| view.id() == self.view.id)
+    }
+
+    /// The view, if it is a table.
+    pub(super) fn checked_table(&self) -> Option<&CheckedTableView> {
+        match self.checked_view()? {
+            CheckedView::Table(table) => Some(table),
+            _ => None,
+        }
     }
 
     /// The actions of a table or of a tree that shows `data`; none for the others. `lost`: those

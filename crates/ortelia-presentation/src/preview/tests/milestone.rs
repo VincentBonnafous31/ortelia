@@ -324,7 +324,7 @@ fn build_application(state: &mut AppState) {
 
 /// The three views, configured in their places, and the shares of the splits.
 fn build_layout(state: &mut AppState) {
-    let first = state.first_view_button().expect("a button").intent;
+    let first = state.first_view_button(None).expect("a button").intent;
     state.dispatch(first);
     choose_kind(state, "vue-1", ViewKind::Tree);
     apply_view(state, "vue-1");

@@ -285,6 +285,12 @@ arrange-view = Vue : { $id }
 arrange-split = Split : { $id }
 arrange-tabs = Onglets : { $id }
 arrange-window = Fenêtre
+arrange-other-window = Fenêtre : { $title }
+arrange-windows = Fenêtres
+arrange-add-window = Ajouter une fenêtre
+arrange-move-to = Déplacer vers
+arrange-main-window = Fenêtre principale
+arrange-new-window = Nouvelle fenêtre
 arrange-add = Ajouter une vue
 arrange-right = à droite
 arrange-left = à gauche
@@ -304,6 +310,7 @@ arrange-busy = Terminez d'abord la saisie ou la boîte ouverte
 new-view-prefix = vue
 new-split-prefix = split
 new-tabs-prefix = onglets
+new-window-prefix = fenetre
 remove-view = Supprimer la vue « { $view } » de la fenêtre ?
 
 ## Aperçu

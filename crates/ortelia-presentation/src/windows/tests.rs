@@ -7,8 +7,9 @@ use tempfile::TempDir;
 use super::*;
 use crate::state::{DEFAULT_SIZE, DialogKind};
 use crate::test_support::{
-    cell_labelled, click, directory_with_cards, entry, entry_intent, form, open_dir, open_windows,
-    open_with_session, person, saved_json, selected_names, send_to_table, state_file, table_view,
+    cell_labelled, click, closed_at_start, directory_with_cards, entry, entry_intent, form,
+    open_dir, open_windows, open_with_session, person, saved_json, selected_names, send_to_table,
+    state_file, table_view,
 };
 use crate::tests::saving::{answer, apply_first_name};
 use crate::{FieldValue, FormCell, FormIntent, LinkFate, MenuNode, TableIntent, ViewRef};
@@ -23,11 +24,6 @@ fn opened(edit: impl FnOnce(&mut Json)) -> AppState {
 /// The application of `dir`, opened with its session state.
 fn reopened(dir: &TempDir) -> AppState {
     open_with_session(&dir.path().join("app.json"))
-}
-
-/// Closes the window at the start.
-fn closed_at_start(app: &mut Json) {
-    app["windows"][0]["openAtStart"] = json!(false);
 }
 
 /// The only window open.

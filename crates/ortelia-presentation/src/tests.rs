@@ -30,6 +30,7 @@ mod row_form;
 mod row_per;
 mod row_styles;
 pub(crate) mod saving;
+pub(crate) mod secondary_windows;
 mod section_columns;
 mod session;
 mod shown_texts;

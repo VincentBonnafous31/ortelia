@@ -292,7 +292,7 @@ Un seul `WindowLayout` tient l'arbre de la fenêtre principale et ceux des autre
 
 - **Une fenêtre fermée est un onglet caché** : ses vues vivent, suivent la sélection et gardent leurs saisies ; leurs lignes se calculent à l'ouverture.
 - **Une boîte s'ouvre dans la fenêtre du dernier geste.** L'interface envoie chaque intention avec sa fenêtre (`dispatch_from`), et la présentation dit où dessiner la boîte (`dialog_window`) et quelles fenêtres attendent la réponse (`waits`). La réponse tardive du système, comme le fichier choisi, reste à la fenêtre qui l'a demandée.
-- **Mode design** : bandeau, menu de disposition et glissement ne concernent que la fenêtre principale. À chaque aperçu, les autres gardent leur ouverture, leur place et l'état de leurs vues.
+- **Mode design** : toutes se disposent de la même façon. À chaque aperçu, elles gardent leur ouverture, leur place et l'état de leurs vues ; une fenêtre que la configuration éditée vient de recevoir s'ouvre, car aucune entrée de menu ne l'ouvre encore, et une fenêtre renommée est reconnue à son rang dans la liste.
 
 ### Actions et menus
 
@@ -420,10 +420,10 @@ L'application suit le modèle et la configuration de la fenêtre de design, ense
 
 ### Agir sur la fenêtre de l'application
 
-En mode design, la fenêtre principale se modifie là où on la voit. Chaque geste est une intention, exécutée comme une transaction sur le document de configuration ; la fenêtre suit par l'aperçu, comme pour toute autre modification.
+En mode design, chaque fenêtre de l'application se modifie là où on la voit. Chaque geste est une intention, exécutée comme une transaction sur le document de configuration ; la fenêtre suit par l'aperçu, comme pour toute autre modification. L'identifiant d'un contenu dit dans quelle fenêtre il est.
 
-- **Clic droit** (`layout_editor`) : ajouter, supprimer, mettre en onglets, échanger.
-- **Glisser** (`view_moves`) : la présentation donne l'aire à teinter et l'intention d'après la place du pointeur.
+- **Clic droit** (`layout_editor`) : ajouter, supprimer, mettre en onglets, échanger, déplacer vers une autre fenêtre, ajouter ou ouvrir une fenêtre.
+- **Glisser** (`view_moves`), dans une fenêtre ou de l'une à l'autre : la présentation donne l'aire à teinter et l'intention d'après la place du pointeur dans la fenêtre visée, que l'interface trouve.
 - **Retourner une vue** (`view_config`) : son bandeau montre à sa place ses réglages essentiels, appliqués ensemble : genre, données, fichier, sélection partagée, actions.
 
 ### Suivre le modèle
@@ -455,7 +455,8 @@ Un dossier sans `app.json` et une application dont la configuration est en erreu
 Crate `ortelia-ui-egui`. Elle dessine les view-models et ne décide de rien. Les conventions d'egui 0.37 et les pièges rencontrés sont dans [`conventions-egui.md`](conventions-egui.md).
 
 - **Disposition** : `egui_tiles` ne sert qu'à placer les tuiles et à déplacer les séparations. Son glisser-déposer et ses simplifications sont désactivés, car l'arbre de référence est celui de la configuration. Il est reconstruit quand `AppState::generation` change.
-- **Autres fenêtres** (module `child_window`) : des fenêtres natives, par `show_viewport_immediate`, dont le dessin emprunte l'état sans verrou. En échange, redessiner une fenêtre les redessine toutes. Celles de l'application (module `windows`) lisent le même état que la principale ; leurs intentions sont appliquées une fois toutes les fenêtres dessinées.
+- **Autres fenêtres** (module `child_window`) : des fenêtres natives, par `show_viewport_immediate`, dont le dessin emprunte l'état sans verrou. En échange, redessiner une fenêtre les redessine toutes. Celles de l'application (module `windows`) lisent le même état que la principale ; leurs intentions sont appliquées une fois toutes les fenêtres dessinées. Toutes ont le même corps (module `body`) : les tuiles, ou le bouton d'une fenêtre vide.
+- **Contenu glissé** (module `content_drag`) : la fenêtre où le bouton est enfoncé continue de recevoir la souris hors de ses bords. Une fois toutes les fenêtres dessinées, un seul endroit trouve celle qui est sous la souris, en pixels de l'écran, et demande la place à la présentation ; la marque paraît à l'image suivante. Des fenêtres qui se recouvrent, la dernière qui a eu le focus est tenue pour celle de devant.
 - **Fenêtre de design** (module `design`) : la même chose, pour une seconde application. Les deux partagent la mémoire d'egui : les identifiants globaux et les adresses des images sont distingués par application (module `scope`).
 - **Système** : la boîte de fichier (`rfd`) et l'ouverture d'un autre programme sont derrière des traits (`FileChooser`, `FileOpener`), sur un fil à part. Dans les tests, des versions scriptées répondent.
 - **Accessibilité** : chaque widget a un nœud nommé (AccessKit). C'est ce qui rend l'interface testable dans le processus de test, sans écran.

@@ -422,6 +422,7 @@ impl OpenedApp {
             images: self.images,
             layout: self.layout,
             declared: self.declared,
+            is_repaired: false,
         };
         (self.context, former)
     }
@@ -439,6 +440,8 @@ struct Former {
     images: ImageFiles,
     layout: WindowLayout,
     declared: SessionFile,
+    /// The application had errors: none of it was shown.
+    is_repaired: bool,
 }
 
 impl AppState {
@@ -828,7 +831,10 @@ impl AppState {
             let store = app.context.document().store();
             carry_views(&mut app.layout, &former.layout, store, image);
             app.layout.follow_renamed_stacks(&former.layout);
-            app.layout.carry_windows(&former.layout);
+            // Only a window added in design mode opens by itself: neither those of an application
+            // repaired, nor one that comes back from the file.
+            let opens_new = self.design.is_some() && !former.is_repaired;
+            app.layout.carry_windows(&former.layout, opens_new);
             broker::deliver_starts(&mut app.layout, &app.broker, store);
             for view in app.layout.views_mut() {
                 if let ViewContent::Table(table) = &mut view.content {
@@ -887,6 +893,7 @@ impl AppState {
             let languages = &context.app().languages;
             former.wanted = language::initial(languages, chosen, &self.system_languages);
             former.units = repair.chosen_units();
+            former.is_repaired = true;
             // Nothing was shown: no declaration changed since the choices.
             former.declared.units = units::declared(context.app());
         }

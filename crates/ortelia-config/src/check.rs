@@ -406,7 +406,7 @@ impl AppFile {
     }
 
     /// The contents of the windows with their places, that of the main window first.
-    fn contents(&self) -> impl Iterator<Item = (String, &Content)> {
+    pub fn contents(&self) -> impl Iterator<Item = (String, &Content)> {
         let others = (self.windows.iter().enumerate())
             .map(|(i, window)| (format!("windows[{i}].content"), &window.content));
         std::iter::once(("window.content".to_owned(), &self.window.content))

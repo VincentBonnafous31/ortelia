@@ -7,8 +7,8 @@ use serde_json::{Value as Json, json};
 
 use crate::intent::LinkFate;
 use crate::test_support::{
-    click, directory_edited, directory_with_cards, form, name_of, open_dir, selected_names,
-    send_to_table, table_view,
+    click, closed_at_start, directory_edited, directory_with_cards, form, name_of, open_dir,
+    selected_names, send_to_table, table_view,
 };
 use crate::tests::links::confirm;
 use crate::{AppState, Intent, TableIntent};
@@ -100,7 +100,7 @@ fn rows_computed_when_the_window_opens() {
         let table = app["window"]["content"]["children"][1].take();
         app["window"]["content"] = app["windows"][0]["content"].take();
         app["windows"][0]["content"] = table;
-        app["windows"][0]["openAtStart"] = json!(false);
+        closed_at_start(app);
     }));
     rename(&mut state, "Martin", "Dupuis");
     assert_eq!(computations(&state), 0);
