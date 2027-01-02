@@ -154,7 +154,8 @@ fn keys_of_the_app_schema() {
             "presentationSets",
             "choosers",
             "creators",
-            "window"
+            "window",
+            "windows"
         ]
     );
     // Draft 7 puts the definitions under `definitions`.
@@ -234,6 +235,7 @@ fn polymorphic_actions() {
         export_csv,
         export_json,
         export_xml,
+        open_window,
     ] = &variants[..]
     else {
         panic!("the variants of ActionDef")
@@ -327,6 +329,33 @@ fn polymorphic_actions() {
         ]
     );
     assert_eq!(export_csv["required"], serde_json::json!(["_type_", "id"]));
+    assert_eq!(open_window["properties"]["_type_"]["const"], "OpenWindow");
+    assert_eq!(
+        keys(open_window),
+        ["_type_", "id", "label", "shortcut", "window"]
+    );
+    assert_eq!(
+        open_window["required"],
+        serde_json::json!(["_type_", "id", "window"])
+    );
+}
+
+/// Specification `config-schemas`, scenario "Barre de menus d'une fenêtre secondaire": the keys of
+/// a secondary window, and no other.
+#[test]
+fn keys_of_a_secondary_window() {
+    let app = schema("app.schema.json");
+    assert_eq!(
+        app["properties"]["windows"]["items"]["$ref"],
+        "#/definitions/SecondaryWindowDef"
+    );
+    let window = &app["definitions"]["SecondaryWindowDef"];
+    assert_eq!(
+        keys(window),
+        ["id", "title", "width", "height", "openAtStart", "content"]
+    );
+    assert_eq!(window["required"], serde_json::json!(["id"]));
+    assert_eq!(window["additionalProperties"], false);
 }
 
 /// Scenario "Contenu polymorphe de la fenêtre": each variant is an object whose `_type_` is

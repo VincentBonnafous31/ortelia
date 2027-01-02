@@ -216,7 +216,8 @@ Crate `ortelia-config`. `app.json` est lu par serde (`AppFile`), puis vérifié 
 | `actions` | les actions citées par les menus |
 | `presentations`, `presentationSets` | comment chaque classe se montre |
 | `choosers`, `creators` | les boîtes citées par les champs |
-| `window` | titre, taille, menus et disposition des vues |
+| `window` | la fenêtre principale : titre, taille, menus et disposition des vues |
+| `windows` | facultative : les autres fenêtres, avec leur titre, leur taille et leurs vues |
 
 Un objet déclaré est cité par son identifiant ; une même déclaration peut servir à plusieurs endroits. Rien d'essentiel n'est implicite : une action ou un bouton qui n'est pas déclaré n'existe pas. Seule exception, la barre de menus par défaut, quand `window.menu` est absent.
 
@@ -236,6 +237,8 @@ Une présentation a six sections : libellé, icône, style, enfants d'arbre, tab
 ### Fenêtre
 
 `window.content` est un arbre de `Split`, de `TabStack` et de `View`. Une vue n'est que le conteneur de son widget (`Table`, `Tree`, `Chart`, `Form`, `Empty`) : c'est le widget qui porte ses données, ses canaux et ses menus. Le poids et le titre appartiennent à l'enfant, non à son conteneur : déplacer une vue ne demande ni objet intermédiaire, ni liste parallèle.
+
+`windows` déclare les autres fenêtres de l'application, chacune avec un contenu de la même forme. La principale est à part, car elle porte la barre de menus et ferme l'application. Une fenêtre s'ouvre au démarrage (`openAtStart`) ou par une action `OpenWindow`.
 
 ### Une application incomplète
 
@@ -283,6 +286,14 @@ Les actions `ExportCsv`, `ExportJson` et `ExportXml` écrivent ce que montre la 
 - **CSV**, pour un tableur : les en-têtes et les textes montrés. Les dates sont écrites `2026-12-31`, que tout tableur reconnaît. Le séparateur des cellules et celui des décimales sont des options de l'action, à défaut ceux de la langue courante.
 - **JSON et XML**, pour un autre programme : les noms et les valeurs du modèle, comme dans un fichier de données. Un objet ne contient que les colonnes, et une référence le nom de sa cible : ce fichier n'est pas une source.
 
+### Plusieurs fenêtres
+
+Un seul `WindowLayout` tient l'arbre de la fenêtre principale et ceux des autres (module `windows`), et ses méthodes les parcourent tous : une vue ne sait pas dans quelle fenêtre elle est, et un canal les relie toutes.
+
+- **Une fenêtre fermée est un onglet caché** : ses vues vivent, suivent la sélection et gardent leurs saisies ; leurs lignes se calculent à l'ouverture.
+- **Une boîte s'ouvre dans la fenêtre du dernier geste.** L'interface envoie chaque intention avec sa fenêtre (`dispatch_from`), et la présentation dit où dessiner la boîte (`dialog_window`) et quelles fenêtres attendent la réponse (`waits`). La réponse tardive du système, comme le fichier choisi, reste à la fenêtre qui l'a demandée.
+- **Mode design** : bandeau, menu de disposition et glissement ne concernent que la fenêtre principale. À chaque aperçu, les autres gardent leur ouverture, leur place et l'état de leurs vues.
+
 ### Actions et menus
 
 Une action est déclarée une fois et citée par les menus. Son applicabilité et sa cible sont déduites de sa définition et de la sélection, par une seule fonction qui sert à dessiner l'entrée et à l'exécuter : ce qui est proposé est ce qui sera fait.
@@ -315,7 +326,7 @@ Un attribut, ou son type de donnée, dit l'unité de ses valeurs. Si elle est da
 
 ### État de session
 
-Les réglages de l'utilisateur (taille de la fenêtre, colonnes, tri, parts des splits, onglets, tailles des listes d'un formulaire, langue, unités, emplacements des sources) sont dans `app.session.json`, à côté de `app.json`, qui n'est jamais écrit en utilisation normale. Une vue y est retrouvée par son identifiant, et un réglage qui ne correspond plus à rien, ou que l'application ne laisse plus changer, est ignoré. Une table peut ne pas garder les siens (`keepSettings`) : ils durent alors tant que l'application est ouverte.
+Les réglages de l'utilisateur (taille de la fenêtre principale ; ouverture, taille et position des autres ; colonnes, tri, parts des splits, onglets, tailles des listes d'un formulaire, langue, unités, emplacements des sources) sont dans `app.session.json`, à côté de `app.json`, qui n'est jamais écrit en utilisation normale. Une vue y est retrouvée par son identifiant, et un réglage qui ne correspond plus à rien, ou que l'application ne laisse plus changer, est ignoré. Une table peut ne pas garder les siens (`keepSettings`) : ils durent alors tant que l'application est ouverte.
 
 ### Quitter, ouvrir, perdre des modifications
 
@@ -444,7 +455,8 @@ Un dossier sans `app.json` et une application dont la configuration est en erreu
 Crate `ortelia-ui-egui`. Elle dessine les view-models et ne décide de rien. Les conventions d'egui 0.37 et les pièges rencontrés sont dans [`conventions-egui.md`](conventions-egui.md).
 
 - **Disposition** : `egui_tiles` ne sert qu'à placer les tuiles et à déplacer les séparations. Son glisser-déposer et ses simplifications sont désactivés, car l'arbre de référence est celui de la configuration. Il est reconstruit quand `AppState::generation` change.
-- **Fenêtre de design** : une seconde fenêtre native, par `show_viewport_immediate`, dont le dessin emprunte l'état de l'application sans verrou. Les deux applications partagent la mémoire d'egui : les identifiants globaux et les adresses des images sont distingués par application (module `scope`).
+- **Autres fenêtres** (module `child_window`) : des fenêtres natives, par `show_viewport_immediate`, dont le dessin emprunte l'état sans verrou. En échange, redessiner une fenêtre les redessine toutes. Celles de l'application (module `windows`) lisent le même état que la principale ; leurs intentions sont appliquées une fois toutes les fenêtres dessinées.
+- **Fenêtre de design** (module `design`) : la même chose, pour une seconde application. Les deux partagent la mémoire d'egui : les identifiants globaux et les adresses des images sont distingués par application (module `scope`).
 - **Système** : la boîte de fichier (`rfd`) et l'ouverture d'un autre programme sont derrière des traits (`FileChooser`, `FileOpener`), sur un fil à part. Dans les tests, des versions scriptées répondent.
 - **Accessibilité** : chaque widget a un nœud nommé (AccessKit). C'est ce qui rend l'interface testable dans le processus de test, sans écran.
 

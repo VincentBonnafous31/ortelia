@@ -279,12 +279,12 @@ fn title_moved_with_its_content() {
 #[test]
 fn nothing_held() {
     let (_dir, mut state) = directory();
-    assert!(state.moves_contents());
+    assert!(state.moves_contents("arbre"));
     let place = state.drop_content("arbre", over("proprietes"), RIGHT, WINDOW);
     let (_, intent) = place.expect("a place");
     click(&mut state, "personnes", "Dupont");
     type_first_name(&mut state, "proprietes", "Jeanne");
-    assert!(!state.moves_contents());
+    assert!(!state.moves_contents("arbre"));
     assert_eq!(mark(&state, "arbre", over("proprietes"), RIGHT), None);
     let before = shown(&state);
     state.dispatch(intent);
@@ -295,10 +295,10 @@ fn nothing_held() {
         super::arrange::remove(&mut state, view);
     }
     assert_eq!(shown(&state), "arbre");
-    assert!(!state.moves_contents());
+    assert!(!state.moves_contents("arbre"));
 
     let (dir, _state) = directory();
-    assert!(!open_dir(&dir).moves_contents());
+    assert!(!open_dir(&dir).moves_contents("arbre"));
     // A place that is not there any more.
     let (_dir, mut state) = designed();
     show(&mut state, "fiches", "proprietes");

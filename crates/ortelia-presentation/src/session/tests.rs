@@ -14,6 +14,7 @@ fn state(order: SortOrder) -> SessionFile {
         charts: Vec::new(),
         units: Vec::new(),
         design: None,
+        windows: Vec::new(),
         format_version: FORMAT_VERSION.to_owned(),
         language: Some("en".to_owned()),
         window: Some(WindowSession {

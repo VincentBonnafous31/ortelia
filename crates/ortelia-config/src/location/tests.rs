@@ -49,7 +49,7 @@ const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [
 
 /// An application without error nor warning.
 fn app() -> Value {
-    json!({ "formatVersion": "0.72", "id": "a", "name": "A",
+    json!({ "formatVersion": "0.73", "id": "a", "name": "A",
         "labels": { "languages": [ { "code": "fr" }, { "code": "en" } ], "items": [
             { "_type_": "TextLabel", "key": "titre", "texts": [ { "lang": "fr", "text": "T" } ] },
             { "_type_": "ElementLabel", "element": "Personne",
@@ -207,6 +207,17 @@ fn cases() -> Vec<Case> {
               ("/sources/-", json!({ "_type_": "ModelImports", "id": "m", "of": "s", "target": "/forme" }))],
          &["sources[1].of config-model-imports-of", "sources[1].target config-model-imports-target",
            "actions.items[3].source config-action-source-not-file"]),
+        (vec![("/actions/items/-", json!({ "_type_": "OpenWindow", "id": "x", "window": "x" }))],
+         &["actions.items[3].window config-unknown-action-window"]),
+        // The other windows. Nothing opens them: a warning, which an error hides.
+        (vec![("/windows", json!([ { "id": "f" } ]))], &["windows[0].id config-window-never-opened"]),
+        (vec![("/windows", json!([ { "id": "f", "height": 1 }, { "id": "f" } ]))],
+         &["windows[0].height config-secondary-window-size", "windows[1].id config-duplicate-window"]),
+        (vec![("/windows", json!([ { "id": "f", "content": { "_type_": "Split", "id": "g",
+            "direction": "vertical", "children": [
+                { "_type_": "View", "id": "h", "widget": { "_type_": "Empty" } },
+                { "_type_": "View", "id": "form", "widget": { "_type_": "Empty" } } ] } } ]))],
+         &["windows[0].content.children[1].id config-duplicate-content-id"]),
         // The window and its menus.
         (vec![("/window/width", json!(1))], &["window.width config-window-size"]),
         (vec![("/window/menu/-", item("quitter"))], &["window.menu[1] config-menu-bar-not-menu"]),

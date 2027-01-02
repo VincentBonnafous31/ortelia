@@ -42,7 +42,7 @@ fn followed(measurements: &[Json]) -> AppState {
 }
 
 fn opened_with(measurements: &[Json], edit: impl FnOnce(&mut Json)) -> AppState {
-    let mut app = json!({ "formatVersion": "0.72", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.73", "id": "r", "name": "R",
         "styles": {}, "icons": {}, "actions": {},
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             { "_type_": "ElementLabel", "element": "Releve.valeur",

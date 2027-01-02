@@ -33,7 +33,7 @@ pub(super) fn type_id(state: &mut AppState, view: &str, id: &str) {
     send(state, view, ViewConfigIntent::Id(id.into()));
 }
 
-fn share(state: &mut AppState, view: &str, with: SharedWith) {
+pub(super) fn share(state: &mut AppState, view: &str, with: SharedWith) {
     send(state, view, ViewConfigIntent::Selection(with));
 }
 

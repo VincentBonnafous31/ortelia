@@ -528,16 +528,27 @@ struct FileAnswer {
 
 // --- What is shown ---
 
-/// The views and the identifiers of the window declared.
+/// The views and the identifiers declared.
 #[derive(Default)]
 struct Declared<'a> {
+    /// Those of the main window.
     views: Vec<&'a ViewDef>,
+    /// Those of the other windows, which the design mode does not configure.
+    elsewhere: Vec<&'a ViewDef>,
+    /// Those of the contents of all the windows.
     ids: Vec<&'a str>,
 }
 
 impl<'a> Declared<'a> {
     fn of(file: &'a AppFile) -> Declared<'a> {
         let mut declared = Declared::default();
+        for window in &file.windows {
+            window
+                .content
+                .iter()
+                .for_each(|content| declared.add(content));
+        }
+        declared.elsewhere = std::mem::take(&mut declared.views);
         if let Some(content) = &file.window.content {
             declared.add(content);
         }
@@ -657,8 +668,15 @@ impl Scope<'_> {
         kind.sends() || (kind == self.base_kind() && self.view.widget.send().is_some())
     }
 
+    /// The other views of the main window.
     fn others(&self) -> impl Iterator<Item = &ViewDef> {
         (self.declared.views.iter().copied()).filter(|view| view.id != self.view.id)
+    }
+
+    /// The other views that use the channel `channel`, in any window.
+    fn users<'s>(&'s self, channel: &'s str) -> impl Iterator<Item = &'s ViewDef> {
+        let elsewhere = self.declared.elsewhere.iter().copied();
+        (self.others().chain(elsewhere)).filter(|view| Links::of(&view.widget).uses(channel))
     }
 
     fn settings(&self) -> ViewSettings {
@@ -740,9 +758,8 @@ impl Scope<'_> {
         if is_received && links.receive.is_empty() {
             refuse(self.text(ViewText::DataNotReceived));
         }
-        let is_unused = |channel: &str| {
-            !links.uses(channel) && !self.others().any(|v| Links::of(&v.widget).uses(channel))
-        };
+        let is_unused =
+            |channel: &str| !links.uses(channel) && self.users(channel).next().is_none();
         let mut unused: Vec<String> = Vec::new();
         for channel in base_links.channels().filter(|c| is_unused(c)) {
             if !unused.iter().any(|known| known == channel) {
@@ -1041,8 +1058,7 @@ impl Scope<'_> {
         // The views of each choice, in the same order.
         let mut members: Vec<Vec<&str>> = vec![Vec::new()];
         for channel in &self.file.channels {
-            let users: Vec<&str> = (self.others())
-                .filter(|view| Links::of(&view.widget).uses(&channel.id))
+            let users: Vec<&str> = (self.users(&channel.id))
                 .map(|view| view.id.as_str())
                 .collect();
             if !users.is_empty() {
@@ -1538,9 +1554,11 @@ impl AppState {
         states.values().find(|state| state.id == view)
     }
 
-    /// The band of the view `view`; `None` out of the design mode.
+    /// The band of the view `view`; `None` out of the design mode, and for a view of another window
+    /// than the main one.
     pub fn view_band(&self, view: &str) -> Option<ViewBand<'_>> {
         self.design.as_ref()?;
+        (self.app.as_ref()).filter(|app| app.layout.is_in_main_window(view))?;
         let state = self.view_state(view);
         let mark = match state {
             Some(state) if state.is_changed() => " *",

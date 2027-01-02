@@ -64,6 +64,8 @@ pub enum ActionDef {
     /// Writes what the table that proposes it shows to a file chosen in a dialog, for another
     /// program: in XML, with the names and the values of the model.
     ExportXml(WindowActionDef),
+    /// Opens a window of `windows`, or brings it to the front if it is open.
+    OpenWindow(OpenWindowActionDef),
 }
 
 impl ActionDef {
@@ -80,6 +82,7 @@ impl ActionDef {
             | ActionDef::ExportJson(action)
             | ActionDef::ExportXml(action) => &action.id,
             ActionDef::ExportCsv(action) => &action.id,
+            ActionDef::OpenWindow(action) => &action.id,
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -103,6 +106,7 @@ impl ActionDef {
             | ActionDef::ExportCsv(_)
             | ActionDef::ExportJson(_)
             | ActionDef::ExportXml(_)
+            | ActionDef::OpenWindow(_)
             // Their source, declared, needs a root.
             | ActionDef::NewSource(_)
             | ActionDef::OpenSource(_)
@@ -113,7 +117,7 @@ impl ActionDef {
     }
 
     /// The key of its label; `None` for an action of the window without one, shown by a text of
-    /// Ortelia.
+    /// Ortelia, or by the title of the window that it opens.
     pub fn label(&self) -> Option<&str> {
         match self {
             ActionDef::Create(action) => Some(&action.label),
@@ -127,6 +131,7 @@ impl ActionDef {
             | ActionDef::ExportJson(action)
             | ActionDef::ExportXml(action) => action.label.as_deref(),
             ActionDef::ExportCsv(action) => action.label.as_deref(),
+            ActionDef::OpenWindow(action) => action.label.as_deref(),
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -148,6 +153,7 @@ impl ActionDef {
             | ActionDef::ExportJson(action)
             | ActionDef::ExportXml(action) => action.shortcut.as_deref(),
             ActionDef::ExportCsv(action) => action.shortcut.as_deref(),
+            ActionDef::OpenWindow(action) => action.shortcut.as_deref(),
             ActionDef::NewSource(action)
             | ActionDef::OpenSource(action)
             | ActionDef::ReloadSource(action)
@@ -218,6 +224,24 @@ pub struct ExportCsvActionDef {
     /// in French, a point in English.
     #[serde(default)]
     pub decimal_separator: Option<DecimalSeparator>,
+}
+
+/// The opening of a window.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct OpenWindowActionDef {
+    /// The identifier of the action, unique among the actions, cited by the menus.
+    pub id: String,
+    /// The key of the label of the action (in `labels`). By default, the title of the window.
+    #[serde(default)]
+    pub label: Option<String>,
+    /// The keyboard shortcut, as for the other actions. It acts wherever the focus is, and no
+    /// other action may have it.
+    #[serde(default)]
+    pub shortcut: Option<String>,
+    /// The identifier of the window of `windows` that it opens.
+    pub window: String,
 }
 
 /// What separates the cells of a CSV file.

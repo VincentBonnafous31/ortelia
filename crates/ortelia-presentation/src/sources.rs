@@ -11,7 +11,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
-use ortelia_config::{CheckedActionKind, ExportFormat, SourceFormat, SourceOp};
+use ortelia_config::{ExportFormat, SourceFormat, SourceOp};
 use ortelia_model::document::Target;
 use ortelia_model::store::ObjectId;
 use ortelia_service::app::{AppContext, SaveError, SourceError, SourceStatus};
@@ -276,28 +276,6 @@ impl AppState {
     /// the system once for it. While it waits, no action nor dialog acts, as over a dialog.
     pub fn file_request(&self) -> Option<&FileRequest> {
         self.waiting.as_ref().map(|(request, _)| request)
-    }
-
-    /// Runs the action of the window `action` ([`Intent::WindowAction`]): an action on the
-    /// source it names. Nothing over a dialog, or if it does not apply.
-    pub(crate) fn run_window_action(&mut self, action: &str) {
-        if self.dialog_shown() {
-            return;
-        }
-        let Some(app) = &self.app else {
-            return;
-        };
-        let Some(action) = app.actions.iter().find(|a| a.def.id == action) else {
-            return;
-        };
-        if let CheckedActionKind::Source {
-            op,
-            source: Some(source),
-        } = action.def.kind
-            && applies(op, source, &app.context, app.source_flags())
-        {
-            self.run_source_action(op, source);
-        }
     }
 
     /// Runs the operation `op` on the source of index `source`, which applies: Nouveau, Ouvrir
@@ -931,15 +909,6 @@ impl OpenedApp {
         SourceFlags {
             modified: &self.modified,
             reads_blocked: self.reads_blocked,
-        }
-    }
-}
-
-impl Intent {
-    /// The action of the window `action`: an entry of the menu bar, a shortcut.
-    pub fn window_action(action: &str) -> Intent {
-        Intent::WindowAction {
-            action: action.to_owned(),
         }
     }
 }

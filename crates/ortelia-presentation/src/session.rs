@@ -63,19 +63,40 @@ pub struct SessionFile {
     /// system gives it. Never whether the design mode was on. A new and optional key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub design: Option<DesignWindowSession>,
+    /// The windows beside the main one, open or not. A new and optional key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub windows: Vec<SecondaryWindowSession>,
 }
 
-/// The size of the window of design, in points, and its position on the screen, if known; the state
-/// of its views.
+/// The size of a window, in points, and its position on the screen, if known.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct DesignWindowSession {
+pub struct GeometrySession {
     pub width: Option<f32>,
     pub height: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub x: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub y: Option<f32>,
+}
+
+/// A window beside the main one, named by its identifier.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SecondaryWindowSession {
+    pub id: String,
+    /// Without it, as `app.json` says.
+    pub open: Option<bool>,
+    #[serde(flatten)]
+    pub geometry: GeometrySession,
+}
+
+/// The place of the window of design, and the state of its views.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DesignWindowSession {
+    #[serde(flatten)]
+    pub geometry: GeometrySession,
     /// Those whose lists the user sized. A new and optional key.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub views: Vec<ViewSession>,
@@ -280,8 +301,9 @@ pub struct SortSession {
 
 /// The state of an application whose configuration changed: `user`, its state just before;
 /// `before` and `after`, those that the former and the new `app.json` declare. A value whose
-/// declaration changed is that of `after`; any other is that of the user. The views and the
-/// containers are those of `after`; the filters of text and of the columns, the sizes of the lists
+/// declaration changed is that of `after`; any other is that of the user. The views, the
+/// containers and the windows beside the main one are those of `after`, these windows as the user
+/// left them, whatever changed; the filters of text and of the columns, the sizes of the lists
 /// of the forms, the language, the locations of the sources and the window of design have no
 /// declaration, and stay.
 pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> SessionFile {
@@ -338,12 +360,17 @@ pub fn merge(user: SessionFile, before: &SessionFile, after: &SessionFile) -> Se
         .collect();
     let trees = merged_follow(&user.trees, &before.trees, &after.trees);
     let charts = merged_follow(&user.charts, &before.charts, &after.charts);
+    let left = |id: &str| user.windows.iter().find(|window| window.id == id);
+    let windows = (after.windows.iter())
+        .map(|window| left(&window.id).unwrap_or(window).clone())
+        .collect();
     SessionFile {
         window,
         views,
         containers,
         trees,
         charts,
+        windows,
         units: units::kept(user.units, &before.units, &after.units),
         ..user
     }

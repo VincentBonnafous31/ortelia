@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 
 use ortelia_config::{
     CheckedAction, CheckedActionKind, CheckedApp, CheckedContentWidget, CheckedElement,
-    CheckedGrid, CheckedMenuEntry, CheckedView, DESIGN_SHORTCUT, SAVE_SHORTCUT, Shortcut,
+    CheckedGrid, CheckedMenuEntry, DESIGN_SHORTCUT, SAVE_SHORTCUT, Shortcut,
 };
 
 use crate::actions::Action;
@@ -108,12 +108,8 @@ pub(crate) fn default_menu_text(label: &str) -> Message<'static> {
 /// the context menu of each tree, then the toolbars of the contents in a table of the forms.
 fn widget_menus(app: &CheckedApp) -> Vec<&[CheckedMenuEntry]> {
     let mut lists: Vec<&[CheckedMenuEntry]> = Vec::new();
-    for view in app.window.views() {
-        match view {
-            CheckedView::Table(table) => lists.extend([&table.toolbar[..], &table.context_menu]),
-            CheckedView::Tree(tree) => lists.push(&tree.context_menu),
-            CheckedView::Empty { .. } | CheckedView::Form { .. } | CheckedView::Chart(_) => {}
-        }
+    for view in app.views() {
+        lists.extend(view.menus());
     }
     for set in &app.sets {
         // In the order of the model: the labels missing are reported in the order found.
@@ -365,8 +361,9 @@ fn intent_of(action: &CheckedAction, view: Option<&str>) -> Intent {
         CheckedActionKind::ToggleDesign => Intent::ToggleDesign,
         CheckedActionKind::SyncLabels => Intent::OpenSync(SyncSubject::Labels),
         CheckedActionKind::SyncPresentations => Intent::OpenSync(SyncSubject::Presentations),
-        // An action on a source it names acts on no widget.
-        CheckedActionKind::Source {
+        // An action on a source it names, or on a window, acts on no widget.
+        CheckedActionKind::OpenWindow { .. }
+        | CheckedActionKind::Source {
             source: Some(_), ..
         } => Intent::window_action(&action.id),
         CheckedActionKind::Create { .. }
@@ -395,13 +392,13 @@ fn tidy(nodes: Vec<MenuNode<'_>>) -> Vec<MenuNode<'_>> {
     tidied
 }
 
-/// Whether an action of the window applies in `app`: `SaveAll` while the application has
-/// unsaved changes, `Quit` always, an action on the source it names as the state of the source
-/// allows (see `sources::applies`). An action of a widget never applies outside its widget.
+/// Whether an action of the window applies in `app`: `SaveAll` while the application has unsaved
+/// changes, `Quit` and `OpenWindow` always, an action on the source it names as the state of the
+/// source allows (see `sources::applies`). An action of a widget never applies outside its widget.
 pub(crate) fn window_action_applies(kind: CheckedActionKind, app: &OpenedApp) -> bool {
     match kind {
         CheckedActionKind::SaveAll => app.has_to_write(),
-        CheckedActionKind::Quit => true,
+        CheckedActionKind::Quit | CheckedActionKind::OpenWindow { .. } => true,
         CheckedActionKind::ToggleDesign => app.can_toggle_design,
         CheckedActionKind::SyncLabels => sync::applies(SyncSubject::Labels, app),
         CheckedActionKind::SyncPresentations => sync::applies(SyncSubject::Presentations, app),

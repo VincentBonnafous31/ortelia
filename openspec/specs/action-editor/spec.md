@@ -52,7 +52,7 @@ La table SHALL permettre d'ajouter une action de chaque genre ; la ligne ajouté
 
 #### Scenario: Genres proposés
 - **WHEN** l'on ouvre le menu du bouton d'ajout
-- **THEN** il propose les onze genres, de `Créer` à `Synchroniser les libellés`
+- **THEN** il propose tous les genres d'action, `Ouvrir une fenêtre` compris
 
 #### Scenario: Suppression ajoutée
 - **WHEN** dans une copie de l'annuaire, on ajoute une action « Supprimer », saisit l'identifiant `effacer`, choisit un libellé et saisit le raccourci `Ctrl+E`, puis applique et enregistre
@@ -61,6 +61,10 @@ La table SHALL permettre d'ajouter une action de chaque genre ; la ligne ajouté
 #### Scenario: Réglage obligatoire absent
 - **WHEN** l'on ajoute une action « Créer » et lui donne un identifiant et un libellé, sans autre réglage
 - **THEN** sa ligne signale les valeurs obligatoires absentes, même quand une autre ligne est sélectionnée
+
+#### Scenario: Ouverture d'une fenêtre ajoutée
+- **WHEN** dans une copie de l'annuaire qui a une fenêtre secondaire `fiches`, on ajoute une action « Ouvrir une fenêtre », saisit l'identifiant `ouvrir-fiches`, choisit la fenêtre `fiches`, puis applique et enregistre
+- **THEN** `app.json` a une action de genre `OpenWindow`, de fenêtre `fiches`, et l'annuaire se rouvre sans erreur
 
 ### Requirement: Action retirée avec ses entrées
 Appliquer le retrait d'une action SHALL retirer, dans la même transaction, chaque entrée de menu qui la cite et ne désignerait plus rien : bandeaux et menus contextuels des vues, barre de menus de la fenêtre, bandeaux des contenus en table. Un menu que cela vide SHALL être retiré aussi, à toute profondeur, ainsi que les séparateurs d'une liste où il ne reste qu'eux. Les autres entrées MUST NOT changer.

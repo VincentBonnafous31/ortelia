@@ -60,6 +60,7 @@ mod units;
 mod validation;
 mod view_config;
 mod view_moves;
+mod windows;
 
 // Re-exported, so that the user interfaces need not depend on `ortelia-config` nor on
 // `ortelia-model`.
@@ -83,7 +84,6 @@ pub use chart::{
 };
 pub use chooser::{ChooserButton, ChooserIntent, ChooserRef};
 pub use creator::{CreatorIntent, CreatorRef};
-pub use design::DesignWindow;
 pub use form::{
     AddButton, AddLine, Banner, CalendarDay, CalendarViewModel, CellProblems, ContentCell,
     ContentForm, ContentId, ContentLine, ContentPath, ContentTree, CreationField, CreatorButton,
@@ -121,6 +121,7 @@ pub use view_config::{
     ViewConfigTexts, ViewKind, ViewSettings,
 };
 pub use view_moves::{Area, ContentPlace, DropTarget};
+pub use windows::{WindowGeometry, WindowRef};
 
 pub use intent::{Intent, LinkFate};
 pub(crate) use state::object_at_path;

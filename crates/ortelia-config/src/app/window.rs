@@ -40,6 +40,32 @@ pub struct WindowDef {
     pub content: Option<Content>,
 }
 
+/// Another window of the application: a content of its own, without menu bar.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct SecondaryWindowDef {
+    /// The identifier of the window, unique among the windows, cited by the actions.
+    pub id: String,
+    /// The key of the label of the title of the window (in `labels`), looked up in the current
+    /// language. By default, the title is the identifier of the window, as it is.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// The initial width, in points (200 to 10000). By default, 1000.
+    #[serde(default)]
+    pub width: Option<u32>,
+    /// The initial height, in points (200 to 10000). By default, 700.
+    #[serde(default)]
+    pub height: Option<u32>,
+    /// `true`: the window is open when the application starts for the first time; then it is open
+    /// or closed as the user left it.
+    #[serde(default)]
+    pub open_at_start: bool,
+    /// What the window shows; without it, the window is empty.
+    #[serde(default)]
+    pub content: Option<Content>,
+}
+
 /// The content of a window, or a child of a split or of a tab stack, chosen by `_type_`.
 //
 // An internally tagged enum: serde reads `_type_` and gives the other keys to the variant, like

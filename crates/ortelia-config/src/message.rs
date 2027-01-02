@@ -174,6 +174,15 @@ impl ToUserMessage for ConfigError {
                 .text("split", split)
                 .count("count", *count),
             ConfigError::Weight { id } => m("config-weight").text("id", id),
+            ConfigError::SecondaryWindowSize { window, key, value } => {
+                m("config-secondary-window-size")
+                    .text("window", window)
+                    .text("key", key)
+                    .count("value", count(*value))
+                    .count("min", count(MIN_WINDOW_SIZE))
+                    .count("max", count(MAX_WINDOW_SIZE))
+            }
+            ConfigError::DuplicateWindow { id } => m("config-duplicate-window").text("id", id),
             ConfigError::DuplicateContentId { id } => {
                 m("config-duplicate-content-id").text("id", id)
             }
@@ -856,6 +865,11 @@ impl ToUserMessage for ConfigError {
                     .text("action", action)
                     .text("source", source)
             }
+            ConfigError::UnknownActionWindow { action, window } => {
+                m("config-unknown-action-window")
+                    .text("action", action)
+                    .text("window", window)
+            }
             ConfigError::ActionSourceNotFile { action, source } => {
                 m("config-action-source-not-file")
                     .text("action", action)
@@ -981,6 +995,9 @@ impl ToUserMessage for ConfigWarning {
             }
             ConfigWarning::UnusedStyle { style } => {
                 UserMessage::new("config-unused-style").text("style", style)
+            }
+            ConfigWarning::WindowNeverOpened { window } => {
+                UserMessage::new("config-window-never-opened").text("window", window)
             }
         }
     }
@@ -1162,6 +1179,12 @@ pub fn samples() -> Vec<UserMessage> {
         ConfigError::Weight {
             id: s("proprietes"),
         },
+        ConfigError::SecondaryWindowSize {
+            window: s("fiches"),
+            key: "width",
+            value: 50,
+        },
+        ConfigError::DuplicateWindow { id: s("fiches") },
         ConfigError::DuplicateContentId { id: s("principal") },
         ConfigError::UnknownPresentationClass {
             class: s("Persone"),
@@ -1798,6 +1821,10 @@ pub fn samples() -> Vec<UserMessage> {
             action: s("ouvrir-modele"),
             source: s("modeles"),
         },
+        ConfigError::UnknownActionWindow {
+            action: s("ouvrir-fiches"),
+            window: s("fiche"),
+        },
         ConfigError::ActionSourceNotFile {
             action: s("recharger-modele"),
             source: s("modeles-importes"),
@@ -1905,6 +1932,9 @@ pub fn samples() -> Vec<UserMessage> {
         },
         ConfigWarning::UnusedIcon { icon: s("station") },
         ConfigWarning::UnusedStyle { style: s("alerte") },
+        ConfigWarning::WindowNeverOpened {
+            window: s("fiches"),
+        },
     ];
     let mut samples: Vec<UserMessage> = errors.iter().map(ToUserMessage::user_message).collect();
     samples.extend(warnings.iter().map(ToUserMessage::user_message));

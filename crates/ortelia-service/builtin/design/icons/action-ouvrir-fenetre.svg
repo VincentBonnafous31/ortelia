@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- The opening of a window: a window, and an arrow that leaves it. Drawn for Ortelia. -->
+  <rect x="1.5" y="3.5" width="10" height="9" rx="1" fill="#f4f6f8" stroke="#46586b"/>
+  <rect x="2" y="4" width="9" height="2.3" fill="#7d93a8"/>
+  <path d="M7.5 7.7h4V5.3l3.7 3.7-3.7 3.7v-2.4h-4z" fill="#f6c945" stroke="#7b5211" stroke-linejoin="round"/>
+</svg>

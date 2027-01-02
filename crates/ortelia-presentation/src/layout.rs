@@ -1,5 +1,5 @@
-//! The layout of the main window: a tree of splits and tab stacks whose leaves are views, built
-//! from the content of `window` in `app.json`. The presentation alone knows the shares of the
+//! The layout of each window: a tree of splits and tab stacks whose leaves are views, built
+//! from its content in `app.json`. The presentation alone knows the shares of the
 //! splits and the current tab of each stack: the user interface draws the tree, and reports the
 //! separators that the user moved and the tabs that the user chose.
 //!
@@ -22,17 +22,22 @@ use crate::form::FormView;
 use crate::labels::LabelLookup;
 use crate::table::TableView;
 use crate::tree::TreeView;
+use crate::windows::SecondaryWindow;
 
-/// The layout of the window: its tree, or nothing for an application that declares no content.
-/// Its methods read the tree as those of [`LayoutNode`] do; without tree, there is no view, no
+/// The layout of all the windows, each with its tree, or nothing if it declares no content. The
+/// identifiers of the contents are unique across them: the methods read all the trees as those of
+/// [`LayoutNode`] read one, that of the main window first. Without tree, there is no view, no
 /// split and no tab stack.
 #[derive(Debug)]
 pub(crate) struct WindowLayout {
+    /// The tree of the main window.
     pub(crate) root: Option<LayoutNode>,
+    /// The other windows, open or not, in the order of `app.json`.
+    pub(crate) windows: Vec<SecondaryWindow>,
 }
 
 impl WindowLayout {
-    /// The layout of the window of `app`: see [`LayoutNode::build`].
+    /// The layout of the windows of `app`: see [`LayoutNode::build`].
     pub(crate) fn build(
         app: &CheckedApp,
         model: &Model,
@@ -43,16 +48,31 @@ impl WindowLayout {
         WindowLayout {
             root: content
                 .map(|content| LayoutNode::build(app, content, model, lookup, problem_labels)),
+            windows: SecondaryWindow::all(app, model, lookup, problem_labels),
         }
     }
 
+    /// The trees of all the windows, open or not.
+    fn roots(&self) -> impl Iterator<Item = &LayoutNode> {
+        let others = self
+            .windows
+            .iter()
+            .filter_map(|window| window.root.as_ref());
+        self.root.iter().chain(others)
+    }
+
+    fn roots_mut(&mut self) -> impl Iterator<Item = &mut LayoutNode> {
+        let others = (self.windows.iter_mut()).filter_map(|window| window.root.as_mut());
+        self.root.iter_mut().chain(others)
+    }
+
     pub(crate) fn views(&self) -> Vec<&ViewNode> {
-        self.root.as_ref().map_or_else(Vec::new, LayoutNode::views)
+        self.roots().flat_map(LayoutNode::views).collect()
     }
 
     /// The forms of the views.
     pub(crate) fn forms(&self) -> impl Iterator<Item = &FormView> {
-        self.root.iter().flat_map(LayoutNode::forms)
+        self.roots().flat_map(LayoutNode::forms)
     }
 
     /// The forms of the views, to change them.
@@ -64,7 +84,7 @@ impl WindowLayout {
     }
 
     pub(crate) fn views_mut(&mut self) -> Vec<&mut ViewNode> {
-        (self.root.as_mut()).map_or_else(Vec::new, LayoutNode::views_mut)
+        self.roots_mut().flat_map(LayoutNode::views_mut).collect()
     }
 
     /// Brings the widgets of the views up to date (see [`ViewNode::prepare`]), at each frame. The
@@ -78,37 +98,51 @@ impl WindowLayout {
         if let Some(root) = &mut self.root {
             root.prepare(document, problems, true, &mut events);
         }
+        for window in &mut self.windows {
+            let is_open = window.is_open();
+            if let Some(root) = &mut window.root {
+                root.prepare(document, problems, is_open, &mut events);
+            }
+        }
         events
     }
 
     pub(crate) fn splits(&self) -> Vec<&SplitNode> {
-        (self.root.as_ref()).map_or_else(Vec::new, LayoutNode::splits)
+        self.roots().flat_map(LayoutNode::splits).collect()
     }
 
     pub(crate) fn tab_stacks(&self) -> Vec<&TabStackNode> {
-        (self.root.as_ref()).map_or_else(Vec::new, LayoutNode::tab_stacks)
+        self.roots().flat_map(LayoutNode::tab_stacks).collect()
     }
 
     pub(crate) fn view(&self, id: &str) -> Option<&ViewNode> {
-        self.root.as_ref()?.view(id)
+        self.roots().find_map(|root| root.view(id))
+    }
+
+    pub(crate) fn tab_stack(&self, id: &str) -> Option<&TabStackNode> {
+        self.roots().find_map(|root| root.tab_stack(id))
+    }
+
+    fn find_mut(&mut self, id: &str) -> Option<&mut LayoutNode> {
+        self.roots_mut().find_map(|root| root.find_mut(id))
     }
 
     pub(crate) fn view_mut(&mut self, id: &str) -> Option<&mut ViewNode> {
-        match self.root.as_mut()?.find_mut(id)? {
+        match self.find_mut(id)? {
             LayoutNode::View(view) => Some(view),
             _ => None,
         }
     }
 
     pub(crate) fn split_mut(&mut self, id: &str) -> Option<&mut SplitNode> {
-        match self.root.as_mut()?.find_mut(id)? {
+        match self.find_mut(id)? {
             LayoutNode::Split(split) => Some(split),
             _ => None,
         }
     }
 
     pub(crate) fn tab_stack_mut(&mut self, id: &str) -> Option<&mut TabStackNode> {
-        match self.root.as_mut()?.find_mut(id)? {
+        match self.find_mut(id)? {
             LayoutNode::TabStack(stack) => Some(stack),
             _ => None,
         }
@@ -144,10 +178,12 @@ impl WindowLayout {
     }
 
     /// Gives `event` to the view `id`, if there is one: `true` if it shows one of the objects. A
-    /// view that a tab hides scrolls to the current row, if the event gives it one, when it is
-    /// shown again.
+    /// view that a tab or a closed window hides scrolls to the current row, if the event gives it
+    /// one, when it is shown again.
     pub(crate) fn receive(&mut self, id: &str, event: &Event, store: &Store) -> bool {
-        let is_shown = self.root.as_ref().is_some_and(|root| root.shows(id));
+        let open = self.windows.iter().filter(|window| window.is_open());
+        let others = open.filter_map(|window| window.root.as_ref());
+        let is_shown = self.root.iter().chain(others).any(|root| root.shows(id));
         let Some(view) = self.view_mut(id) else {
             return false;
         };
@@ -176,16 +212,24 @@ impl WindowLayout {
         }
     }
 
+    /// `true` if the content `id` is in the main window: the only one that the design mode
+    /// arranges.
+    pub(crate) fn is_in_main_window(&self, id: &str) -> bool {
+        self.root
+            .as_ref()
+            .is_some_and(|root| root.find(id).is_some())
+    }
+
     /// Calls `f` on each split and each tab stack, depth first, each before its children.
     pub(crate) fn for_each_container_mut(&mut self, f: &mut impl FnMut(&mut LayoutNode)) {
-        if let Some(root) = &mut self.root {
+        for root in self.roots_mut() {
             root.for_each_container_mut(f);
         }
     }
 
-    /// Computes the texts of every view, and the titles of the tabs, in the language of `lookup`,
-    /// in the order of `app.json`, as `build` does: the state of the views, the shares of the
-    /// splits and the current tabs stay.
+    /// Computes the texts of every view, and the titles of the tabs and of the windows beside the
+    /// main one, in the language of `lookup`, in the order of `app.json`, as `build` does: the
+    /// state of the views, the shares of the splits and the current tabs stay.
     pub(crate) fn relabel(
         &mut self,
         app: &CheckedApp,
@@ -199,6 +243,7 @@ impl WindowLayout {
                 stack.titles = tab_titles(&stack.declared, lookup);
             }
         });
+        self.relabel_windows(app, lookup);
         for view in self.views_mut() {
             match &mut view.content {
                 ViewContent::Table(table) => match table.document() {
@@ -405,6 +450,16 @@ impl LayoutNode {
         let mut views = Vec::new();
         self.collect_views_mut(&mut views);
         views
+    }
+
+    /// Is not drawn any more, under another tab or in a closed window: its forms would never tell
+    /// that a field is left.
+    pub(crate) fn hide(&mut self, store: &Store) {
+        for view in self.views_mut() {
+            if let ViewContent::Form(form) = &mut view.content {
+                form.leave_field(store);
+            }
+        }
     }
 
     fn collect_views_mut<'a>(&'a mut self, views: &mut Vec<&'a mut ViewNode>) {
@@ -629,16 +684,11 @@ impl TabStackNode {
         }
     }
 
-    /// Shows the tab of rank `rank`. The forms that it hides are not drawn any more: they would
-    /// never tell that a field is left.
+    /// Shows the tab of rank `rank`, and hides the current one.
     fn choose_rank(&mut self, rank: usize, store: &Store) {
         let before = std::mem::replace(&mut self.current, rank);
         if rank != before {
-            for view in self.children[before].views_mut() {
-                if let ViewContent::Form(form) = &mut view.content {
-                    form.leave_field(store);
-                }
-            }
+            self.children[before].hide(store);
         }
     }
 

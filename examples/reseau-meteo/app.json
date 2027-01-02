@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.72",
+  "formatVersion": "0.73",
   "id": "reseau-meteo",
   "name": "Réseau de stations météo",
   "labels": {
@@ -241,7 +241,7 @@
       { "_type_": "TextLabel", "key": "seuil-gel", "texts": [{ "lang": "fr", "text": "Gel" }] },
       { "_type_": "TextLabel", "key": "onglet-stations", "texts": [{ "lang": "fr", "text": "Stations" }] },
       { "_type_": "TextLabel", "key": "onglet-alertes", "texts": [{ "lang": "fr", "text": "Alertes" }] },
-      { "_type_": "TextLabel", "key": "onglet-mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] },
+      { "_type_": "TextLabel", "key": "titre-mesures", "texts": [{ "lang": "fr", "text": "Mesures" }] },
       { "_type_": "TextLabel", "key": "onglet-interventions", "texts": [{ "lang": "fr", "text": "Interventions" }] }
     ]
   },
@@ -358,7 +358,8 @@
       { "_type_": "Delete", "id": "supprimer", "label": "action-supprimer", "shortcut": "Delete" },
       { "_type_": "ExportCsv", "id": "exporter-csv" },
       { "_type_": "ExportJson", "id": "exporter-json" },
-      { "_type_": "ExportXml", "id": "exporter-xml" }
+      { "_type_": "ExportXml", "id": "exporter-xml" },
+      { "_type_": "OpenWindow", "id": "ouvrir-mesures", "window": "fenetre-mesures" }
     ]
   },
   "presentations": {
@@ -706,6 +707,7 @@
         "_type_": "Menu",
         "label": "menu-affichage",
         "entries": [
+          { "_type_": "Item", "action": "ouvrir-mesures" },
           { "_type_": "Item", "action": "mode-design" },
           { "_type_": "Menu", "label": "menu-langue", "entries": [{ "_type_": "Languages" }] },
           { "_type_": "Menu", "label": "menu-unites", "entries": [{ "_type_": "UnitMenus" }] }
@@ -806,76 +808,6 @@
                       }
                     },
                     {
-                      "_type_": "Split",
-                      "id": "split-4",
-                      "title": "onglet-mesures",
-                      "direction": "vertical",
-                      "children": [
-                        {
-                          "_type_": "View",
-                          "id": "mesures",
-                          "weight": 50,
-                          "widget": {
-                            "_type_": "Table",
-                            "from": "Capteur",
-                            "data": "/mesures",
-                            "send": "selection",
-                            "receive": ["selection"],
-                            "followSelection": true,
-                            "toolbar": [
-                              {
-                                "_type_": "Menu",
-                                "label": "menu-exporter",
-                                "entries": [
-                                  { "_type_": "Item", "action": "exporter-csv" },
-                                  { "_type_": "Item", "action": "exporter-json" },
-                                  { "_type_": "Item", "action": "exporter-xml" }
-                                ]
-                              }
-                            ]
-                          }
-                        },
-                        {
-                          "_type_": "View",
-                          "id": "courbe",
-                          "weight": 50,
-                          "widget": {
-                            "_type_": "Chart",
-                            "from": "Capteur",
-                            "data": "/mesures",
-                            "send": "selection",
-                            "receive": ["selection"],
-                            "followSelection": true,
-                            "series": [
-                              {
-                                "class": "Releve",
-                                "x": "instant",
-                                "y": "valeur",
-                                "style": {
-                                  "rules": [
-                                    {
-                                      "when": { "_type_": "Compare", "path": "qualite", "op": "EQ", "value": "FAUSSE" },
-                                      "style": "mesure-fausse"
-                                    },
-                                    {
-                                      "when": { "_type_": "Compare", "path": "qualite", "op": "EQ", "value": "DOUTEUSE" },
-                                      "style": "mesure-douteuse"
-                                    }
-                                  ]
-                                }
-                              }
-                            ],
-                            "gaps": [{ "class": "Lacune", "start": "instant", "end": "fin" }],
-                            "thresholds": [
-                              { "_type_": "FixedThreshold", "label": "seuil-gel", "value": 0, "unit": "degC", "style": "gel" },
-                              { "_type_": "AttributeThreshold", "of": "Thermometre", "path": "plage_min" },
-                              { "_type_": "AttributeThreshold", "of": "Thermometre", "path": "plage_max" }
-                            ]
-                          }
-                        }
-                      ]
-                    },
-                    {
                       "_type_": "View",
                       "id": "interventions",
                       "title": "onglet-interventions",
@@ -928,5 +860,83 @@
         }
       ]
     }
-  }
+  },
+  "windows": [
+    {
+      "id": "fenetre-mesures",
+      "title": "titre-mesures",
+      "width": 900,
+      "height": 700,
+      "openAtStart": true,
+      "content": {
+        "_type_": "Split",
+        "id": "split-4",
+        "direction": "vertical",
+        "children": [
+          {
+            "_type_": "View",
+            "id": "mesures",
+            "weight": 50,
+            "widget": {
+              "_type_": "Table",
+              "from": "Capteur",
+              "data": "/mesures",
+              "send": "selection",
+              "receive": ["selection"],
+              "followSelection": true,
+              "toolbar": [
+                {
+                  "_type_": "Menu",
+                  "label": "menu-exporter",
+                  "entries": [
+                    { "_type_": "Item", "action": "exporter-csv" },
+                    { "_type_": "Item", "action": "exporter-json" },
+                    { "_type_": "Item", "action": "exporter-xml" }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "_type_": "View",
+            "id": "courbe",
+            "weight": 50,
+            "widget": {
+              "_type_": "Chart",
+              "from": "Capteur",
+              "data": "/mesures",
+              "send": "selection",
+              "receive": ["selection"],
+              "followSelection": true,
+              "series": [
+                {
+                  "class": "Releve",
+                  "x": "instant",
+                  "y": "valeur",
+                  "style": {
+                    "rules": [
+                      {
+                        "when": { "_type_": "Compare", "path": "qualite", "op": "EQ", "value": "FAUSSE" },
+                        "style": "mesure-fausse"
+                      },
+                      {
+                        "when": { "_type_": "Compare", "path": "qualite", "op": "EQ", "value": "DOUTEUSE" },
+                        "style": "mesure-douteuse"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "gaps": [{ "class": "Lacune", "start": "instant", "end": "fin" }],
+              "thresholds": [
+                { "_type_": "FixedThreshold", "label": "seuil-gel", "value": 0, "unit": "degC", "style": "gel" },
+                { "_type_": "AttributeThreshold", "of": "Thermometre", "path": "plage_min" },
+                { "_type_": "AttributeThreshold", "of": "Thermometre", "path": "plage_max" }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
 }

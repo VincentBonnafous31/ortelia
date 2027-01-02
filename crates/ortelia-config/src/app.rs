@@ -16,7 +16,8 @@ pub(super) mod window;
 pub(crate) use actions::Need;
 pub use actions::{
     ActionDef, ActionsDef, CreateActionDef, CsvSeparator, DecimalSeparator, DeleteActionDef,
-    ExportCsvActionDef, ItemDef, MenuDef, MenuEntryDef, NoKeys, SourceActionDef, WindowActionDef,
+    ExportCsvActionDef, ItemDef, MenuDef, MenuEntryDef, NoKeys, OpenWindowActionDef,
+    SourceActionDef, WindowActionDef,
 };
 pub use chart::{
     AttributeThresholdDef, ChartWidget, FixedThresholdDef, GapDef, SeriesDef, ThresholdDef,
@@ -32,12 +33,12 @@ pub use presentations::{
 };
 pub use window::{
     Content, DEFAULT_EXPAND_LEVELS, Direction, EmptyWidget, FormWidget, MAX_EXPAND_LEVELS,
-    MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SplitDef, TabStackDef, TableWidget, TreeWidget, ViewDef,
-    Widget, WindowDef,
+    MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SecondaryWindowDef, SplitDef, TabStackDef, TableWidget,
+    TreeWidget, ViewDef, Widget, WindowDef,
 };
 
 /// The version of the format of `app.json` that this version of Ortelia reads.
-pub const APP_FORMAT_VERSION: &str = "0.72";
+pub const APP_FORMAT_VERSION: &str = "0.73";
 
 /// A whole `app.json`: the definition of an application.
 //
@@ -92,6 +93,10 @@ pub struct AppFile {
     pub creators: Vec<CreatorDef>,
     /// The main window.
     pub window: WindowDef,
+    /// The other windows of the application, which an action `OpenWindow` opens. They share the
+    /// data, the channels and the shortcuts of the main window, and close with it.
+    #[serde(default)]
+    pub windows: Vec<SecondaryWindowDef>,
 }
 
 /// The languages and the labels of the application.

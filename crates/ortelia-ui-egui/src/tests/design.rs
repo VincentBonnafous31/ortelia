@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
 use ortelia_presentation::{
     AppState, ContentCell, ContentLine, FormCell, FormGrid, FormIntent, FormRef, Intent, LinkFate,
-    MenuNode, Slot, TreeDetail, TreeIntent, ViewRef,
+    MenuNode, Slot, TreeDetail, TreeIntent, ViewRef, WindowGeometry,
 };
 use serde_json::json;
 
@@ -51,11 +51,11 @@ fn in_design_of(
     state.dispatch(Intent::ToggleDesign);
     assert!(state.design().is_some(), "{:?}", state.open_errors());
     if let Some((width, height)) = size {
-        state.dispatch(Intent::DesignWindowChanged {
+        state.dispatch(Intent::DesignWindowChanged(WindowGeometry {
             width,
             height,
             position: None,
-        });
+        }));
     }
     let mut harness = builder.build_eframe(|_cc| OrteliaApp::new(state));
     harness.run();

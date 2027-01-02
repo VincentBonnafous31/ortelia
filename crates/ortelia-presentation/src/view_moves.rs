@@ -240,11 +240,13 @@ impl<'a> Moves<'a> {
 }
 
 impl AppState {
-    /// `true` while the contents of the window can be dragged elsewhere: in design mode, with
-    /// several views, when the layout can be arranged.
-    pub fn moves_contents(&self) -> bool {
-        let root = (self.app.as_ref()).and_then(|app| app.layout.root.as_ref());
-        root.is_some_and(|root| !root.children().is_empty())
+    /// `true` while the content `content` and those that it holds can be dragged elsewhere: in
+    /// design mode, in the main window if it has several views, when the layout can be arranged.
+    pub fn moves_contents(&self, content: &str) -> bool {
+        let layout = self.app.as_ref().map(|app| &app.layout);
+        let root = layout.and_then(|layout| layout.root.as_ref());
+        layout.is_some_and(|layout| layout.is_in_main_window(content))
+            && root.is_some_and(|root| !root.children().is_empty())
             && self.arrangement() == Some(Arrangement::Free)
     }
 
@@ -258,7 +260,7 @@ impl AppState {
         at: (f32, f32),
         window: Area,
     ) -> Option<(Area, Intent)> {
-        if !self.moves_contents() {
+        if !self.moves_contents(content) {
             return None;
         }
         let root = self.app.as_ref()?.layout.root.as_ref()?;

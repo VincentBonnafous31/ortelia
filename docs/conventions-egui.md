@@ -103,16 +103,19 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - La place vient de la présentation, d'après les rectangles dessinés ; ne pas se fier à `contains_pointer` pendant un glissement.
 - Près d'un bord, donner un nouveau décalage de défilement seulement s'il change.
 
-## Fenêtre de design (module `design`)
+## Autres fenêtres (modules `child_window`, `windows`, `design`)
 
-- `show_viewport_immediate`, après la fenêtre principale et par la même fonction de dessin.
-- Sa taille est gardée pour un zoom de 1 et divisée par `zoom_factor()` à l'ouverture ; une position hors de tous les moniteurs est ignorée. Sous Wayland, la position n'est ni lue ni rendue.
-- La fenêtre qui pose une question passe devant (`ViewportCommand::Minimized(false)`, `Focus`).
+- `show_viewport_immediate`, après la fenêtre principale et par les mêmes fonctions de dessin. Son contenu est dans un `push_id` au nom de la fenêtre : ses panneaux ont ainsi d'autres identifiants que ceux de la principale.
+- Chaque fenêtre a ses touches, son focus et ses menus : ce qui se lit dans `ctx.input` ou `ctx.memory` vaut pour celle qui est dessinée.
+- Le constructeur (`ViewportBuilder`) garde la taille et la position de l'ouverture : un changement déplacerait la fenêtre sous la main de l'utilisateur.
+- Une fenêtre qui n'est plus montrée se ferme. À sa croix, toujours `CancelClose` : la présentation décide.
+- La taille est gardée pour un zoom de 1 et divisée par `zoom_factor()` à l'ouverture ; une position hors de tous les moniteurs est ignorée. Sous Wayland, la position n'est ni lue ni rendue.
+- Passer devant : `ViewportCommand::Minimized(false)` puis `Focus`, une fois par demande, comptée par la présentation.
 
 ## Système
 
 - **Fermeture.** Si `close_requested()` et des modifications non enregistrées, envoyer `ViewportCommand::CancelClose` et émettre `RequestClose`. Une fermeture demandée par la présentation n'est jamais annulée.
-- **Boîte de fichier** (`file_dialog`). `rfd::AsyncFileDialog`, attachée à la fenêtre, attendue sur un fil à part ; la réponse revient par un canal. L'appel synchrone figerait la fenêtre. Sous Linux, sans portail ni `zenity`, `rfd` répond comme une annulation.
+- **Boîte de fichier** (`file_dialog`). `rfd::AsyncFileDialog`, attachée à la fenêtre principale (eframe ne donne pas les autres : demandée depuis une autre, elle n'est attachée à rien, et cette fenêtre est désactivée jusqu'à la réponse), attendue sur un fil à part ; la réponse revient par un canal. L'appel synchrone figerait la fenêtre. Sous Linux, sans portail ni `zenity`, `rfd` répond comme une annulation.
 - **Autre programme** (`file_opener`). Sous Windows, `rundll32.exe shell32.dll,OpenAs_RunDLL <chemin>` par `raw_arg` : des guillemets feraient partie du chemin.
 
 ## Tester l'interface
@@ -128,6 +131,6 @@ Chaque widget a un nœud AccessKit : c'est par lui que les tests le trouvent.
 - Une cellule ou une ligne hors de vue n'a pas de nœud. La fenêtre de design des tests fait 1000 × 700 points ; `in_high_design` l'ouvre plus haute.
 - Lire les positions dans les rectangles des nœuds, jamais en partant du haut de la fenêtre.
 - La demande de fermeture du système s'injecte dans `harness.input_mut().viewports` (`ViewportEvent::Close`) ; les commandes envoyées se lisent dans `harness.output().viewport_output`.
-- La fenêtre de design est intégrée en `egui::Window` : son clavier, sa croix, sa taille et son focus ne se testent pas ainsi.
+- Une autre fenêtre que la principale est intégrée en `egui::Window`. Pour son clavier, sa croix, sa taille ou son focus, `NativeWindows` (tests du module `windows`) tient le rôle d'eframe par `set_immediate_viewport_renderer` : chaque fenêtre y a ses propres entrées. Ses commandes sortent avec celles de la fenêtre principale.
 - Une application ouverte en mode design doit garder son dossier : sans ses icônes, l'aperçu est figé.
 - Dans une capture, sélectionner par l'intention plutôt que par le pointeur, dont le survol montre une barre de défilement.

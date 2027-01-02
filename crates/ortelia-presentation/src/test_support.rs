@@ -235,6 +235,46 @@ pub fn directory_edited_with(edit: impl FnOnce(&mut serde_json::Value), persons:
     directory_with(&serde_json::to_string_pretty(&app).expect("JSON"), persons)
 }
 
+/// The directory, its `app.json` changed by [`add_cards`], then by `edit`.
+pub fn directory_with_cards(edit: impl FnOnce(&mut serde_json::Value)) -> TempDir {
+    directory_edited(|app| {
+        add_cards(app);
+        edit(app);
+    })
+}
+
+/// The identifiers of the windows open beside the main one.
+pub fn open_windows(state: &AppState) -> Vec<&str> {
+    state.windows().iter().map(|window| window.id).collect()
+}
+
+/// Moves the form of a person of `app`, the `app.json` of the directory, to the window `fiches`:
+/// open at the start, of 600 × 500 points, of title `Fiches` or `Cards`. The action
+/// `ouvrir-fiches`, without label, opens it from the menu « Affichage », beside `enregistrer`.
+pub fn add_cards(app: &mut serde_json::Value) {
+    use serde_json::json;
+    for (name, french, english) in [
+        ("fiches-titre", "Fiches", "Cards"),
+        ("menu-affichage", "Affichage", "View"),
+    ] {
+        add_label(app, "fr", name, french);
+        add_label(app, "en", name, english);
+    }
+    let content = &mut app["window"]["content"];
+    let views = content["children"][1]["children"].take();
+    content["children"][1] = views[0].clone();
+    let mut form = views[1].clone();
+    form.as_object_mut().expect("a view").remove("weight");
+    let item = |action: &str| json!({ "_type_": "Item", "action": action });
+    app["window"]["menu"] = json!([ { "_type_": "Menu", "label": "menu-affichage",
+        "entries": [ item("enregistrer"), item("ouvrir-fiches") ] } ]);
+    let actions = app["actions"]["items"].as_array_mut().expect("actions");
+    actions.push(json!({ "_type_": "SaveAll", "id": "enregistrer", "shortcut": "Ctrl+S" }));
+    actions.push(json!({ "_type_": "OpenWindow", "id": "ouvrir-fiches", "window": "fiches" }));
+    app["windows"] = json!([ { "id": "fiches", "title": "fiches-titre", "width": 600,
+        "height": 500, "openAtStart": true, "content": form } ]);
+}
+
 /// The text of an `app.json` without the entries `keys` of the labels of `lang`.
 pub fn without_labels(app: &str, lang: &str, keys: &[&str]) -> String {
     let mut app: serde_json::Value = serde_json::from_str(app).expect("app.json");

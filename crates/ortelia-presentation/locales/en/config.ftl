@@ -30,6 +30,8 @@ config-source-conflict = sources `{ $first }` and `{ $second }` fill the same br
 config-no-language = languages: at least one language is needed
 config-duplicate-language = languages: `{ $lang }` is declared twice
 config-window-size = window.{ $key }: { $value } is out of range ({ $min } to { $max })
+config-secondary-window-size = window `{ $window }`: `{ $key }`: { $value } is out of range ({ $min } to { $max })
+config-duplicate-window = two windows have the identifier `{ $id }`
 config-invalid-data = view `{ $view }`: invalid data `{ $data }` (expected `/r1/.../rn`, the last one a list)
 config-unknown-data-segment = view `{ $view }`: `{ $segment }` is not a containment reference of `{ $class }`
 config-data-list-traversed = view `{ $view }`: `{ $class }.{ $segment }` is a list and cannot be traversed
@@ -201,6 +203,7 @@ config-text-key = labels: `{ $key }` is not the key of a text: a key is not empt
 config-duplicate-action = actions: two actions have the identifier `{ $id }`
 config-unknown-action-class = action `{ $action }`: no class `{ $class }` in the model
 config-unknown-action-source = action `{ $action }`: no source `{ $source }`
+config-unknown-action-window = action `{ $action }`: no window `{ $window }` in `windows`
 config-action-source-not-file = action `{ $action }`: the source `{ $source }` is not read from a file
 config-model-imports-of = source `{ $source }`: `of` must name a source of kind `File` that reads a model of Ortelia, which `{ $of }` is not
 config-model-imports-target = source `{ $source }`: the target `{ $target }` must be a containment list of models
@@ -240,6 +243,7 @@ config-channel-without-sender = channel `{ $channel }` is received, but no widge
 config-unused-channel = channel `{ $channel }` is neither sent nor received
 config-unused-icon = icon `{ $icon }` is cited by no presentation
 config-unused-style = style `{ $style }` is cited by no presentation
+config-window-never-opened = window `{ $window }`: no entry outside it opens it, so it could not be reopened
 config-icon-unreadable = icon `{ $icon }`: { $detail }
 
 ## Errors of a date format

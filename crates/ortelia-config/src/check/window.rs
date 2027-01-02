@@ -1,4 +1,5 @@
-//! The check of the window: its splits, its stacks of tabs, its views and the data they show.
+//! The check of the windows: their splits, their stacks of tabs, their views and the data they
+//! show.
 
 use std::collections::HashSet;
 
@@ -8,23 +9,25 @@ use ortelia_model::metamodel::{BuiltinModel, ClassId, Model, RefId};
 use super::actions::{ActionScope, MenuPlace, check_entries, check_widget_actions};
 use super::chart::check_chart;
 use super::checked::{
-    CheckedActionKind, CheckedChannel, CheckedContent, CheckedSplit, CheckedTabStack,
-    CheckedTableView, CheckedTitle, CheckedTreeView, CheckedView, CheckedWindow, TableDocument,
+    CheckedAction, CheckedActionKind, CheckedChannel, CheckedContent, CheckedMenuEntry,
+    CheckedSecondaryWindow, CheckedSplit, CheckedTabStack, CheckedTableView, CheckedTitle,
+    CheckedTreeView, CheckedView, CheckedWindow, TableDocument, views_of,
 };
 use super::paths::{Crossing, PathError, find_class, follow, holder_of};
+use super::presentations::FormToolbars;
 use super::sources::check_widget_channels;
 use super::tree_shows;
 use crate::app::{
-    Content, DEFAULT_EXPAND_LEVELS, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_WINDOW_SIZE, SplitDef,
-    TabStackDef, TableWidget, ViewDef, Widget, WindowDef,
+    AppFile, Content, DEFAULT_EXPAND_LEVELS, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_WINDOW_SIZE,
+    SecondaryWindowDef, SplitDef, TabStackDef, TableWidget, ViewDef, Widget, WindowDef,
 };
-use crate::error::ConfigError;
-use crate::location::Errors;
+use crate::error::{ConfigError, ConfigWarning};
+use crate::location::{Errors, Warnings};
 use crate::sets::{CheckedSet, SetId};
 use crate::style::StyleTable;
 use crate::units::UnitCatalog;
 
-/// What the views of the window cite.
+/// What the views of the windows cite.
 pub(super) struct WindowScope<'a> {
     /// The declared channels, whose senders and receivers are added view by view.
     pub(super) channels: &'a mut [CheckedChannel],
@@ -34,21 +37,116 @@ pub(super) struct WindowScope<'a> {
     pub(super) units: &'a UnitCatalog,
 }
 
-pub(super) fn check_window(
-    window: &WindowDef,
+/// Checks the windows of `app`, the main one then the others: one set of identifiers for the
+/// contents of all of them. `None` if an error was found in the content of one.
+pub(super) fn check_windows(
+    app: &AppFile,
     model: &Model,
     root: Option<ClassId>,
     scope: WindowScope<'_>,
     errors: &mut Errors<'_>,
-) -> Option<CheckedWindow> {
-    let errors = &mut errors.at("window");
-    for (key, value) in [("width", window.width), ("height", window.height)] {
+) -> Option<(CheckedWindow, Vec<CheckedSecondaryWindow>)> {
+    let seen = &mut Seen {
+        ids: Vec::new(),
+        scope,
+    };
+    let main = check_window(&app.window, model, root, seen, &mut errors.at("window"));
+    // Each window is checked even after an error, so that all the errors are reported.
+    let others: Vec<Option<CheckedSecondaryWindow>> = (app.windows.iter().enumerate())
+        .map(|(index, window)| {
+            let errors = &mut errors.at(&format!("windows[{index}]"));
+            let earlier = app.windows[..index].iter().filter(|w| w.id == window.id);
+            // Reported once, at the second declaration.
+            if earlier.count() == 1 {
+                let id = window.id.clone();
+                errors.push("id", ConfigError::DuplicateWindow { id });
+            }
+            check_secondary_window(window, model, root, seen, errors)
+        })
+        .collect();
+    Some((main?, others.into_iter().collect::<Option<_>>()?))
+}
+
+/// Reports a width or a height out of range, by the error that `error` makes.
+fn check_size(
+    width: Option<u32>,
+    height: Option<u32>,
+    error: impl Fn(&'static str, u32) -> ConfigError,
+    errors: &mut Errors<'_>,
+) {
+    for (key, value) in [("width", width), ("height", height)] {
         if let Some(value) = value
             && !(MIN_WINDOW_SIZE..=MAX_WINDOW_SIZE).contains(&value)
         {
-            errors.push(key, ConfigError::WindowSize { key, value });
+            errors.push(key, error(key, value));
         }
     }
+}
+
+fn check_secondary_window(
+    window: &SecondaryWindowDef,
+    model: &Model,
+    root: Option<ClassId>,
+    seen: &mut Seen,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedSecondaryWindow> {
+    let size_error = |key, value| ConfigError::SecondaryWindowSize {
+        window: window.id.clone(),
+        key,
+        value,
+    };
+    check_size(window.width, window.height, size_error, errors);
+    Some(CheckedSecondaryWindow {
+        id: window.id.clone(),
+        title: window.title.clone(),
+        width: window.width,
+        height: window.height,
+        open_at_start: window.open_at_start,
+        content: check_window_content(window.content.as_ref(), model, root, seen, errors)?,
+    })
+}
+
+/// Warns of each window of `windows` that no entry outside it opens, even open at the start: the
+/// user who closes it could not open it again. `forms`: the entries of the contents of the forms,
+/// shown where there is a form view.
+pub(super) fn closed_window_warnings(
+    main: &CheckedWindow,
+    windows: &[CheckedSecondaryWindow],
+    forms: &[FormToolbars],
+    actions: &[CheckedAction],
+    warnings: &mut Warnings<'_>,
+) {
+    for (index, window) in windows.iter().enumerate() {
+        let opening = CheckedActionKind::OpenWindow { window: index };
+        let opens = |entries: &[CheckedMenuEntry]| {
+            (CheckedMenuEntry::actions(entries).iter()).any(|&a| actions[a].kind == opening)
+        };
+        let views = views_of(main, windows.iter().filter(|other| other.id != window.id));
+        let has_form = (views.iter()).any(|view| matches!(view, CheckedView::Form { .. }));
+        let is_opened = main.menu.as_deref().is_some_and(opens)
+            || views.iter().flat_map(|view| view.menus()).any(opens)
+            || has_form
+                && forms
+                    .iter()
+                    .flat_map(|form| &form.tables)
+                    .any(|table| opens(table));
+        if !is_opened {
+            let window = window.id.clone();
+            let warnings = &mut warnings.at(&format!("windows[{index}]"));
+            warnings.push("id", ConfigWarning::WindowNeverOpened { window });
+        }
+    }
+}
+
+fn check_window(
+    window: &WindowDef,
+    model: &Model,
+    root: Option<ClassId>,
+    seen: &mut Seen,
+    errors: &mut Errors<'_>,
+) -> Option<CheckedWindow> {
+    let size_error = |key, value| ConfigError::WindowSize { key, value };
+    check_size(window.width, window.height, size_error, errors);
     // An empty list is an absent one: the default menu bar.
     let menu = (!window.menu.is_empty()).then(|| {
         check_entries(
@@ -56,29 +154,32 @@ pub(super) fn check_window(
             "menu",
             &window.menu,
             true,
-            scope.actions,
+            seen.scope.actions,
             errors,
         )
     });
-    let mut seen = Seen {
-        ids: Vec::new(),
-        scope,
-    };
-    let content = match &window.content {
-        // `?`: an error was found in the content.
-        Some(content) => {
-            let errors = &mut errors.at("content");
-            Some(check_content(content, model, root, &mut seen, errors)?)
-        }
-        None => None,
-    };
     Some(CheckedWindow {
         title: window.title.clone(),
         width: window.width,
         height: window.height,
         menu,
-        content,
+        content: check_window_content(window.content.as_ref(), model, root, seen, errors)?,
     })
+}
+
+/// Checks what a window shows, the place of `errors` being the window: `Some(None)` for an empty
+/// window, `None` if an error was found.
+fn check_window_content(
+    content: Option<&Content>,
+    model: &Model,
+    root: Option<ClassId>,
+    seen: &mut Seen,
+    errors: &mut Errors<'_>,
+) -> Option<Option<CheckedContent>> {
+    let Some(content) = content else {
+        return Some(None);
+    };
+    check_content(content, model, root, seen, &mut errors.at("content")).map(Some)
 }
 
 /// Adds to `views` the views of `content`, at the place `at`, depth first.
@@ -104,14 +205,14 @@ pub(super) fn tab_titles<'a>(content: &'a Content, cited: &mut HashSet<&'a str>)
     }
 }
 
-/// What the check of the window gathers while it goes through the tree.
+/// What the check of the windows gathers while it goes through their trees.
 struct Seen<'a> {
-    /// The identifiers of the contents met so far.
+    /// The identifiers of the contents met so far, in all the windows.
     ids: Vec<String>,
     scope: WindowScope<'a>,
 }
 
-/// Checks a content of the window and its children, at any depth: the identifiers are unique
+/// Checks a content of a window and its children, at any depth: the identifiers are unique
 /// among the views, the splits and the tab stacks. Every error is reported; `None` if
 /// one was found in this content.
 fn check_content(
@@ -617,7 +718,8 @@ fn table_accepts(
         | CheckedActionKind::SyncLabels
         | CheckedActionKind::SyncPresentations
         | CheckedActionKind::ImportModel
-        | CheckedActionKind::Export(_) => true,
+        | CheckedActionKind::Export(_)
+        | CheckedActionKind::OpenWindow { .. } => true,
         CheckedActionKind::Delete { class: Some(class) } => {
             let shown = model.reference(list).target();
             model.are_related(class, shown)

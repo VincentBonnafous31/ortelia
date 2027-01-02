@@ -7,6 +7,7 @@
 //! which the configuration shown and the one edited share as long as the preview follows.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use ortelia_config::Direction;
 use ortelia_model::document::Edit;
@@ -219,9 +220,7 @@ impl EditedWindow {
         let application = configuration::application(store)?;
         let model = store.model();
         let class = |name| model.builtin_class(BuiltinModel::App, name);
-        let held = model
-            .class(store.class_of(application))
-            .reference("window")?;
+        let held = (model.class(store.class_of(application))).reference("window")?;
         let window = *store.children(application, held).first()?;
         let window_class = model.class(store.class_of(window));
         let (view, container) = (class("View")?, class("Container")?);
@@ -310,12 +309,18 @@ impl EditedWindow {
         edit.move_link(from, to, self.title)
     }
 
-    /// An identifier that no content has: `prefix`, then the first free number.
+    /// An identifier that no content of any window has: `prefix`, then the first free number.
     fn new_id(self, store: &Store, prefix: &str) -> String {
-        let contents = self.contents(store);
+        let model = store.model();
+        let content = model.reference(self.content).target();
+        let ids: HashSet<&str> = (configuration::application(store).into_iter())
+            .flat_map(|application| store.descendants(application))
+            .filter(|&obj| model.is_subclass_of(store.class_of(obj), content))
+            .map(|obj| self.id_of(store, obj))
+            .collect();
         (1..)
             .map(|number| format!("{prefix}-{number}"))
-            .find(|id| contents.iter().all(|&obj| self.id_of(store, obj) != id))
+            .find(|id| !ids.contains(id.as_str()))
             .expect("a free number")
     }
 
@@ -870,12 +875,17 @@ impl AppState {
         (whole(width), whole(height))
     }
 
-    /// The entries of the layout in the context menu of the view `view`, or of the window
-    /// without content: a submenu per level. Empty out of the design mode.
+    /// The entries of the layout in the context menu of the view `view`, or of the window without
+    /// content: a submenu per level. Empty out of the design mode, and for a view of another
+    /// window.
     pub(crate) fn arrange_nodes(&self, view: Option<&str>) -> Vec<MenuNode<'_>> {
         let (Some(arrangement), Some(app)) = (self.arrangement(), &self.app) else {
             return Vec::new();
         };
+        // The other windows are not arranged.
+        if view.is_some_and(|view| !app.layout.is_in_main_window(view)) {
+            return Vec::new();
+        }
         let texts = &self.texts.arrange;
         match arrangement {
             Arrangement::Free => {}

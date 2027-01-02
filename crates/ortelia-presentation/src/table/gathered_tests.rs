@@ -38,7 +38,7 @@ pub(super) fn open(edit: impl FnOnce(&mut Json)) -> (TempDir, AppState) {
         json!({ "_type_": "ElementLabel", "element": element, "texts": [
             { "lang": "fr", "text": fr }, { "lang": "en", "text": en } ] })
     };
-    let mut app = json!({ "formatVersion": "0.72", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.73", "id": "r", "name": "R",
         "styles": {}, "icons": { "items": [] }, "channels": [ { "id": "c" } ],
         "actions": { "items": [
             { "_type_": "Create", "id": "creer", "owner": "Station", "reference": "travaux",

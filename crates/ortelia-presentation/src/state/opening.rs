@@ -19,6 +19,7 @@ use crate::session::{
 };
 use crate::texts::{Catalog, TextLanguage};
 use crate::units::{self, UnitChoices};
+use crate::windows::SecondaryWindow;
 use crate::{UiTexts, design, image_chooser, language, layout, session};
 
 impl AppState {
@@ -117,9 +118,9 @@ impl AppState {
         tracing::info!(path = %file.display(), views, containers, "session state restored");
     }
 
-    /// Restores the tables, the sizes of the lists of the forms, the following of the trees and of
-    /// the charts and the shares of the splits of `saved`: the numbers of the views and of the
-    /// splits restored.
+    /// Restores the windows beside the main one, the tables, the sizes of the lists of the forms,
+    /// the following of the trees and of the charts and the shares of the splits of `saved`: the
+    /// numbers of the views and of the splits restored.
     pub(crate) fn restore_views(&mut self, saved: &SessionFile) -> (usize, usize) {
         let mut restored = 0;
         let mut restored_containers = 0;
@@ -129,6 +130,11 @@ impl AppState {
         {
             // Two fields borrowed apart: the model read, the tables changed.
             let model = context.document().model();
+            for window in &mut layout.windows {
+                if let Some(saved) = saved.windows.iter().find(|saved| saved.id == window.id) {
+                    window.restore(saved);
+                }
+            }
             for view in layout.views_mut() {
                 restored += usize::from(restore_form(view, &saved.views, model));
                 // The following of the selection of a tree or of a chart that still has the button.
@@ -179,9 +185,9 @@ impl AppState {
         (restored, restored_containers)
     }
 
-    /// The session state of the application: the size of the window, kept within bounds, the
-    /// layout of each table, the shares of each split, and the locations of the sources that
-    /// differ from their `file`. `None` if no application is open.
+    /// The session state of the application: the size of the window, kept within bounds, the other
+    /// windows, the layout of each table, the shares of each split, and the locations of the
+    /// sources that differ from their `file`. `None` if no application is open.
     pub fn session(&self) -> Option<SessionFile> {
         let app = self.app.as_ref()?;
         let model = app.context.document().model();
@@ -246,11 +252,12 @@ impl AppState {
         let catalog = Catalog::new();
         let text_language = TextLanguage::of(&initial.language);
         let app = OpenedApp::new(context, initial, units, &catalog);
-        let window = &app.context.app().window;
+        let declared = &app.context.app().window;
+        let (width, height) = declared_size(declared.width, declared.height);
         let window = WindowViewModel {
             title: app.title.clone(),
-            width: declared_size(window).0,
-            height: declared_size(window).1,
+            width,
+            height,
         };
         let sources_failed =
             (app.context.sources().iter()).any(|s| matches!(s.status, SourceStatus::Failed(_)));
@@ -301,6 +308,7 @@ impl AppState {
             design: None,
             is_design: false,
             system_languages: Vec::new(),
+            acting_window: None,
             design_window: None,
             design_views: None,
             preview: None,
@@ -346,11 +354,11 @@ pub(crate) fn source_sessions(locations: Vec<SourceLocation>) -> Vec<SourceSessi
     locations.into_iter().map(session).collect()
 }
 
-/// The size that `app.json` declares for the window, or the default one.
-fn declared_size(window: &ortelia_config::CheckedWindow) -> (f32, f32) {
+/// The size of a window that declares `width` and `height`: the default one for what it lacks.
+pub(crate) fn declared_size(width: Option<u32>, height: Option<u32>) -> (f32, f32) {
     (
-        window.width.map_or(DEFAULT_SIZE.0, |w| w as f32),
-        window.height.map_or(DEFAULT_SIZE.1, |h| h as f32),
+        width.map_or(DEFAULT_SIZE.0, |w| w as f32),
+        height.map_or(DEFAULT_SIZE.1, |h| h as f32),
     )
 }
 
@@ -360,16 +368,17 @@ pub(crate) fn declared_state(
     model: &Model,
     layout: &WindowLayout,
 ) -> SessionFile {
+    let size = declared_size(app.window.width, app.window.height);
     SessionFile {
         units: units::declared(app),
-        ..layout_state(layout, model, declared_size(&app.window))
+        ..layout_state(layout, model, size)
     }
 }
 
-/// The part of the session state that `app.json` declares too: the size of the window, kept
-/// within bounds, the layout of each table, the shares of each split, the following of each table,
-/// of each tree and of each chart; and the current tab of each tab stack, which is not declared:
-/// the first one when the application opens.
+/// The part of the session state that `app.json` declares too: the size of the window, kept within
+/// bounds, the other windows, the layout of each table, the shares of each split, the following of
+/// each table, of each tree and of each chart; and the current tab of each tab stack, which is not
+/// declared: the first one when the application opens.
 fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32)) -> SessionFile {
     let views = layout.views();
     let follows = |follow: &dyn Fn(&ViewContent) -> Option<bool>| -> Vec<FollowSession> {
@@ -431,6 +440,9 @@ fn layout_state(layout: &WindowLayout, model: &Model, (width, height): (f32, f32
             _ => None,
         }),
         design: None,
+        windows: (layout.windows.iter())
+            .map(SecondaryWindow::session)
+            .collect(),
     }
 }
 
