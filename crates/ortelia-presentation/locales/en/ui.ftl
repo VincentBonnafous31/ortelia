@@ -510,7 +510,8 @@ import-model-subclass =
     }
 import-model-enum = { $name }: { $literals }
 import-model-data-type = { $name }: { $base }
-import-model-dropped-simple-values = { $key }: list of simple values
+import-model-dropped-nested-lists = { $key }: list of lists
+import-model-dropped-null-element = { $key }: list with a `null` element
 import-model-dropped-mixed-kinds = { $key }: values of different kinds
 import-model-dropped-key-name = { $key }: this key cannot be a name in a model
 import-model-dropped-type-name = { $key }: `_type_` that cannot be the name of a class

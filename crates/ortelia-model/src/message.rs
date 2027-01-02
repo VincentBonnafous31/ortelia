@@ -224,9 +224,13 @@ pub fn samples() -> Vec<UserMessage> {
             class: text("Employe"),
             declared_in: text("Personne"),
         },
-        ModelError::MultiValuedAttribute {
-            class: text("Personne"),
-            attribute: text("prenoms"),
+        ModelError::IdentifierList {
+            class: text("Station"),
+            attribute: text("codes"),
+        },
+        ModelError::ListDefaultValue {
+            class: text("Station"),
+            attribute: text("tags"),
         },
         ModelError::TwoUnits {
             class: text("Releve"),
@@ -441,6 +445,12 @@ pub fn samples() -> Vec<UserMessage> {
             },
             None,
         ),
+        (
+            LoadErrorKind::WrongStructure {
+                expected: Structure::ArrayOfValues,
+            },
+            None,
+        ),
     ] {
         samples.push(load(kind, value).user_message());
     }
@@ -457,6 +467,8 @@ pub fn samples() -> Vec<UserMessage> {
         ProblemKind::Max { max: 20.0 },
         ProblemKind::MinLength { min: 2 },
         ProblemKind::MaxLength { max: 4 },
+        ProblemKind::TooManyValues { upper_bound: 2 },
+        ProblemKind::RepeatedValue,
         ProblemKind::DuplicateIdentifier,
         ProblemKind::IdentifierSeparator,
         ProblemKind::Unresolved {

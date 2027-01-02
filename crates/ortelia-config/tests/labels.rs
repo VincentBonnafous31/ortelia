@@ -23,7 +23,7 @@ fn directory() -> Value {
 /// A model where `Employe` inherits from `Personne`.
 fn inherited_model() -> Arc<Model> {
     compile(
-        r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
             { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
             { "name": "Annuaire", "references": [
                 { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
@@ -195,7 +195,7 @@ fn element_labelled_twice() {
 fn duplicate_by_a_change_of_the_model() {
     let model = |homonym: &str| {
         compile(&format!(
-            r#"{{ "formatVersion": "0.13", "packages": [
+            r#"{{ "formatVersion": "0.14", "packages": [
                 {{ "name": "annuaire", "classes": [
                     {{ "name": "Racine", "references": [
                         {{ "name": "annuaire", "type": "Annuaire" }} ] }},
@@ -360,7 +360,7 @@ fn label_that_names_nothing() {
 /// A model whose packages `annuaire` and `rh` each declare a class `Personne`.
 fn homonyms() -> Arc<Model> {
     compile(
-        r#"{ "formatVersion": "0.13", "packages": [
+        r#"{ "formatVersion": "0.14", "packages": [
             { "name": "annuaire", "classes": [
                 { "name": "Racine", "references": [ { "name": "annuaire", "type": "Annuaire" } ] },
                 { "name": "Annuaire", "references": [

@@ -40,13 +40,13 @@ fn analyses(state: &AppState) -> usize {
     state.app.as_ref().expect("app").validation.analyses
 }
 
-/// Gives the attribute `notes` of `Personne` an unlimited upper bound, which an attribute may
-/// not have, and applies: the form shows it.
-fn notes_multi_valued(state: &mut AppState) {
+/// Gives the attribute `notes` of `Personne` the upper bound 0, which nothing may have, and
+/// applies: the form shows it.
+fn notes_without_value(state: &mut AppState) {
     unfold(state, "Classe : Personne");
     select(state, "Attribut notes : TexteLong");
     let upper_bound = attr(state, "Feature", "upperBound");
-    type_and_leave(state, upper_bound, "*");
+    type_and_leave(state, upper_bound, "0");
     form_intent(state, FormIntent::Apply);
 }
 
@@ -61,7 +61,7 @@ fn editor_on_changed_directory(edit: impl FnOnce(String) -> String) -> (TempDir,
     (dir, state)
 }
 
-/// Scenarios "Erreur apparue après Appliquer", "Attribut multivalué", "Erreur montrée
+/// Scenarios "Erreur apparue après Appliquer", "Borne supérieure nulle", "Erreur montrée
 /// dans l'éditeur", "Classe saine malgré une erreur" and "Erreur corrigée".
 #[test]
 fn error_after_apply() {
@@ -71,7 +71,7 @@ fn error_after_apply() {
     unfold(&mut state, "Classe : Personne");
     select(&mut state, "Attribut notes : TexteLong");
     let upper_bound = attr(&state, "Feature", "upperBound");
-    type_and_leave(&mut state, upper_bound, "*");
+    type_and_leave(&mut state, upper_bound, "0");
     // Not applied: nothing compiled again, nothing reported.
     assert_eq!(compile_problems(&state), []);
     form_intent(&mut state, FormIntent::Apply);
@@ -84,7 +84,7 @@ fn error_after_apply() {
         (notes, Some(Feature::Attribute(upper_bound)))
     );
     assert!(
-        matches!(error, ModelError::MultiValuedAttribute { .. }),
+        matches!(error, ModelError::InvalidBounds { .. }),
         "{error:?}"
     );
     // Shown as a problem: the field, the banner, the tree and the status bar.
@@ -127,7 +127,7 @@ fn without_new_revision() {
     state.prepare();
     state.prepare();
     assert_eq!(analyses(&state), 1);
-    notes_multi_valued(&mut state);
+    notes_without_value(&mut state);
     let count = analyses(&state);
     state.prepare();
     assert_eq!(analyses(&state), count);
@@ -137,7 +137,7 @@ fn without_new_revision() {
 #[test]
 fn message_in_the_current_language() {
     let mut state = open_editor();
-    notes_multi_valued(&mut state);
+    notes_without_value(&mut state);
     let french = field_problem_lines(&state, "Borne supérieure");
     let count = analyses(&state);
     state.dispatch(Intent::SetLanguage("en".into()));
@@ -153,7 +153,7 @@ fn message_in_the_current_language() {
 #[test]
 fn two_errors_at_once() {
     let mut state = open_editor();
-    notes_multi_valued(&mut state);
+    notes_without_value(&mut state);
     let notes = shown(&state);
     select(&mut state, "Attribut nombre_enfants : Int");
     let children = shown(&state);
@@ -226,7 +226,7 @@ fn attribute_created_without_name_nor_type() {
 fn faulty_model_saved() {
     let dir = test_data_copy();
     let mut state = open_editor_at(&dir.path().join("model-editor/app.json"));
-    notes_multi_valued(&mut state);
+    notes_without_value(&mut state);
     assert_eq!(compile_problems(&state).len(), 1);
     state.dispatch(Intent::Save);
     assert_eq!(state.dialog(), None);
@@ -237,7 +237,7 @@ fn faulty_model_saved() {
         .expect("attributes")
         .iter()
         .find(|a| a["name"] == "notes");
-    assert_eq!(notes.expect("notes")["upperBound"], -1);
+    assert_eq!(notes.expect("notes")["upperBound"], 0);
 }
 
 /// Scenario "Chemin d'une condition qui ne désigne plus rien": on the condition, not on its

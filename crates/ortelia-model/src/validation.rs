@@ -2,8 +2,10 @@
 //! give *problems* located on an object and the features they are about.
 //!
 //! The rules deduced from the model, all of severity `ERROR`:
-//! - a required value missing: an attribute of lower bound 1 without a value, a reference that
-//!   holds fewer elements than its lower bound;
+//! - a required value missing: an attribute that has fewer values than its lower bound, a
+//!   reference that holds fewer elements than its own;
+//! - a list of values longer than the upper bound of its attribute, or with twice the same value
+//!   if it wants them distinct;
 //! - a value out of the facets of its data type (pattern, `min`, `max`, `minLength`,
 //!   `maxLength`, see [`Facets`]);
 //! - an identifier carried by several objects that a same non-containment reference may
@@ -18,7 +20,7 @@
 //! copy of a form. Neither modifies
 //! anything: a problem never blocks an edit nor a save.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -31,7 +33,7 @@ use crate::metamodel::{
     ModelLoadErrorKind, RefId, Reference,
 };
 use crate::store::{LinkRef, ObjectId, Store};
-use crate::value::Value;
+use crate::value::{Value, ValueKey, Values};
 
 pub use crate::metamodel::file::Severity;
 
@@ -98,6 +100,12 @@ pub enum ProblemKind {
     MaxLength {
         max: i64,
     },
+    /// A list has more values than the upper bound of its attribute.
+    TooManyValues {
+        upper_bound: usize,
+    },
+    /// A list has twice the same value, and its attribute wants them distinct (`unique`).
+    RepeatedValue,
     /// Another object that a same non-containment reference may designate has the same
     /// identifier.
     DuplicateIdentifier,
@@ -186,6 +194,10 @@ impl fmt::Display for Problem {
             ProblemKind::Max { max } => write!(f, "value above the maximum {max}"),
             ProblemKind::MinLength { min } => write!(f, "fewer than {min} characters"),
             ProblemKind::MaxLength { max } => write!(f, "more than {max} characters"),
+            ProblemKind::TooManyValues { upper_bound } => {
+                write!(f, "more than {upper_bound} values")
+            }
+            ProblemKind::RepeatedValue => write!(f, "value repeated"),
             ProblemKind::DuplicateIdentifier => write!(f, "identifier carried by another object"),
             ProblemKind::IdentifierSeparator => write!(
                 f,
@@ -247,6 +259,10 @@ impl ToUserMessage for Problem {
             ProblemKind::MaxLength { max } => {
                 UserMessage::new("validation-max-length").count("max", count(*max))
             }
+            ProblemKind::TooManyValues { upper_bound } => {
+                UserMessage::new("validation-too-many-values").count("upper_bound", *upper_bound)
+            }
+            ProblemKind::RepeatedValue => UserMessage::new("validation-repeated-value"),
             ProblemKind::DuplicateIdentifier => UserMessage::new("validation-duplicate-identifier"),
             ProblemKind::IdentifierSeparator => UserMessage::new("validation-identifier-separator"),
             ProblemKind::Unresolved { target, identifier } => {
@@ -499,8 +515,6 @@ fn problem(object: ObjectId, feature: Feature, position: u32, kind: ProblemKind)
     }
 }
 
-/// The required value and the facets of one attribute. A value absent is not checked by the
-/// facets.
 /// The identifier of an object of a class that a non-containment reference may designate must
 /// not contain the separator of the qualified names: `J.Dupont` would read as the object
 /// `Dupont` in a container `J`.
@@ -525,31 +539,62 @@ fn check_separator(
     }
 }
 
+/// The number of values of one attribute, their facets, and the values repeated of a list that
+/// wants them distinct. A value absent is not checked by the facets.
 fn check_value(obj: ObjectId, attribute: &Attribute, value: Value<'_>, out: &mut Vec<Problem>) {
-    let feature = Feature::Attribute(attribute.id());
-    if matches!(value, Value::Unset) {
-        if attribute.is_required() {
-            out.push(problem(
-                obj,
-                feature,
-                0,
-                ProblemKind::Required { lower_bound: 1 },
-            ));
-        }
-        return;
+    let mut report = |kind| {
+        let feature = Feature::Attribute(attribute.id());
+        out.push(problem(obj, feature, 0, kind));
+    };
+    let (count, lower_bound) = (value.count(), attribute.lower_bound());
+    if count < lower_bound {
+        report(ProblemKind::Required { lower_bound });
+    }
+    if let Value::List(values) = value {
+        list_problems(attribute, values)
+            .into_iter()
+            .for_each(&mut report);
     }
     if let Some(facets) = attribute.facets() {
-        for kind in facet_problems(facets, &value) {
-            out.push(problem(obj, feature, 0, kind));
-        }
+        facet_problems(facets, value).into_iter().for_each(report);
     }
 }
 
-/// What a value breaks among the facets of its data type. Also used by the compilation of the
-/// model, which refuses a default value that breaks one.
-pub(crate) fn facet_problems(facets: &Facets, value: &Value<'_>) -> Vec<ProblemKind> {
+/// What only a list can break: the upper bound of its attribute, and its values distinct.
+// Apart: inlined, its set would make the check of every single value slower.
+#[inline(never)]
+fn list_problems(attribute: &Attribute, values: Values<'_>) -> Vec<ProblemKind> {
     let mut kinds = Vec::new();
-    match *value {
+    if let Some(upper_bound) = attribute.upper_bound().filter(|&max| values.len() > max) {
+        kinds.push(ProblemKind::TooManyValues { upper_bound });
+    }
+    let mut met = HashSet::new();
+    let mut keys = values.iter().filter_map(ValueKey::of);
+    if attribute.is_unique() && keys.any(|key| !met.insert(key)) {
+        kinds.push(ProblemKind::RepeatedValue);
+    }
+    kinds
+}
+
+/// What a value breaks among the facets of its data type, each facet once, whatever the number of
+/// values of a list that break it. Also used by the compilation of the model, which refuses a
+/// default value that breaks one.
+pub(crate) fn facet_problems(facets: &Facets, value: Value<'_>) -> Vec<ProblemKind> {
+    let mut kinds = Vec::new();
+    for value in value.each() {
+        for kind in broken_facets(facets, value) {
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+    }
+    kinds
+}
+
+/// What the single value `value` breaks.
+fn broken_facets(facets: &Facets, value: Value<'_>) -> Vec<ProblemKind> {
+    let mut kinds = Vec::new();
+    match value {
         Value::Str(text) => {
             if let Some(pattern) = facets.pattern().filter(|p| !p.is_match(text)) {
                 kinds.push(ProblemKind::Pattern {

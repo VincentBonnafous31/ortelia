@@ -22,6 +22,9 @@ use super::resolve::{
 };
 use crate::json::TYPE_KEY;
 
+/// The rule of a list whose elements are all different.
+const UNIQUE: &str = "uniqueItems";
+
 /// Where the name of a class comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Origin {
@@ -85,10 +88,7 @@ pub(super) enum Type {
         literals: Vec<EnumText>,
     },
     /// A containment reference.
-    Class {
-        class: usize,
-        is_list: bool,
-    },
+    Class(usize),
 }
 
 impl Type {
@@ -97,12 +97,7 @@ impl Type {
     pub(super) fn join(&self, other: &Type, common: Option<usize>) -> Option<Type> {
         match (self, other) {
             _ if self == other => Some(self.clone()),
-            (&Type::Class { is_list, .. }, &Type::Class { is_list: other, .. })
-                if is_list == other =>
-            {
-                let class = common?;
-                Some(Type::Class { class, is_list })
-            }
+            (Type::Class(_), Type::Class(_)) => common.map(Type::Class),
             (
                 Type::Enum { hint, literals },
                 Type::Enum {
@@ -133,7 +128,7 @@ impl Type {
     /// The class of the objects held.
     pub(super) fn class(&self) -> Option<usize> {
         match self {
-            Type::Class { class, .. } => Some(*class),
+            Type::Class(class) => Some(*class),
             _ => None,
         }
     }
@@ -143,7 +138,7 @@ impl Type {
         match self {
             Type::Base(base) | Type::Data { base, .. } => Some(base),
             Type::Enum { .. } => Some("String"),
-            Type::Class { .. } => None,
+            Type::Class(_) => None,
         }
     }
 
@@ -153,7 +148,7 @@ impl Type {
             Type::Base(base) => *base == "String" || is_text_of(base, text),
             Type::Data { base, facets, .. } => is_text_of(base, text) && facets.accept(text),
             Type::Enum { literals, .. } => literals.iter().any(|literal| literal.text == text),
-            Type::Class { .. } => false,
+            Type::Class(_) => false,
         }
     }
 }
@@ -185,11 +180,15 @@ impl Facets {
 #[derive(Debug, Clone)]
 pub(super) struct Property {
     pub key: String,
+    /// That of its values, or of its objects.
     pub ty: Type,
+    /// The values of its list are all different.
+    pub is_unique: bool,
     /// The classes that its objects respect too on some condition: what they have more is not
     /// yet in that of `ty`.
     pub conditional: Vec<usize>,
-    /// The objects have this many values at least, and at most (-1 for no limit).
+    /// The objects have this many values at least, and at most (-1 for no limit); a list, always
+    /// more than one at most.
     pub lower: i32,
     pub upper: i32,
     /// As a file writes it.
@@ -199,10 +198,16 @@ pub(super) struct Property {
 }
 
 impl Property {
+    /// `true` if a file writes it as a list.
+    pub(super) fn is_list(&self) -> bool {
+        self.upper != 1
+    }
+
     /// `true` if `other` says the same thing: what a super class can declare for both.
     pub(super) fn is_same(&self, other: &Property) -> bool {
         self.key == other.key
             && self.ty == other.ty
+            && self.is_unique == other.is_unique
             && (self.lower, self.upper) == (other.lower, other.upper)
             && self.default == other.default
     }
@@ -331,10 +336,31 @@ struct Place<'a> {
 struct Typed {
     ty: Type,
     is_nullable: bool,
-    min_items: i32,
-    max_items: i32,
+    items: Items,
     default: Option<String>,
     title: Option<String>,
+}
+
+/// The number of values, and whether they are all different.
+struct Items {
+    min: i32,
+    /// -1 for no limit.
+    max: i32,
+    is_unique: bool,
+}
+
+impl Items {
+    /// `true` for those of a list: [`Classes::items`] never gives it a maximum of 1.
+    fn is_list(&self) -> bool {
+        self.max != 1
+    }
+
+    /// Those of a value alone.
+    const ONE: Items = Items {
+        min: 0,
+        max: 1,
+        is_unique: false,
+    };
 }
 
 pub(super) struct Classes<'s> {
@@ -411,15 +437,17 @@ impl<'s> Classes<'s> {
             path: list,
         };
         let mut notes = Notes::default();
-        let typed = self.type_of(nodes, &place, &mut notes);
-        let typed = typed.map_err(|_| ImportError::NoObject(FileKind::Schema))?;
+        let typed = (self.type_of(nodes, &place, &mut notes).ok())
+            .filter(|typed| typed.ty.class().is_some())
+            .ok_or(ImportError::NoObject(FileKind::Schema))?;
         // The list is the whole file, never absent.
         let property = Property {
             key: list.to_owned(),
             ty: typed.ty,
+            is_unique: typed.items.is_unique,
             conditional: Vec::new(),
-            lower: typed.min_items,
-            upper: typed.max_items,
+            lower: typed.items.min,
+            upper: typed.items.max,
             default: None,
             title: typed.title,
             path: list.to_owned(),
@@ -785,8 +813,7 @@ impl<'s> Classes<'s> {
         }
         // A single class for all the objects.
         let classes: Option<Vec<usize>> = all.iter().map(|typed| typed.ty.class()).collect();
-        let is_list = |typed: &Typed| matches!(typed.ty, Type::Class { is_list: true, .. });
-        let are_lists = all.first().is_some_and(is_list);
+        let are_lists = all.first().is_some_and(|typed| typed.items.is_list());
         let common = classes.and_then(|classes| self.merged_class(&classes, are_lists, &place));
         let mut all = all.into_iter();
         let mut typed = all.next()?;
@@ -797,13 +824,13 @@ impl<'s> Classes<'s> {
             };
             typed = joined;
         }
-        let is_list = is_list(&typed);
+        let is_list = typed.items.is_list();
         let is_required = prop.is_required && !typed.is_nullable;
-        if prop.is_required && (typed.is_nullable || is_list && typed.min_items == 0) {
+        if prop.is_required && (typed.is_nullable || is_list && typed.items.min == 0) {
             // An empty list or an absent value is not written.
             notes.lose(&path, "required");
         }
-        if is_list && !is_required && typed.min_items > 0 {
+        if is_list && !is_required && typed.items.min > 0 {
             notes.lose(&path, "minItems");
         }
         let mut conditional = Vec::new();
@@ -815,10 +842,9 @@ impl<'s> Classes<'s> {
             // Its rules are those of the condition, which is listed.
             match self.type_of(nodes, &place, &mut Notes::default()) {
                 Ok(other) => match other.ty {
-                    Type::Class {
-                        class,
-                        is_list: also_list,
-                    } if also_list == is_list => conditional.push(class),
+                    Type::Class(class) if other.items.is_list() == is_list => {
+                        conditional.push(class)
+                    }
                     // Another kind of value contradicts the property: no file has it.
                     _ => {}
                 },
@@ -832,9 +858,10 @@ impl<'s> Classes<'s> {
             lower: match (is_required, is_list) {
                 (false, _) => 0,
                 (true, false) => 1,
-                (true, true) => typed.min_items,
+                (true, true) => typed.items.min,
             },
-            upper: typed.max_items,
+            upper: typed.items.max,
+            is_unique: typed.items.is_unique,
             ty: typed.ty,
             default: typed.default,
             title: typed.title,
@@ -856,60 +883,79 @@ impl<'s> Classes<'s> {
         if is_broken && single != kind::OBJECT {
             return Err(DropReason::Reference);
         }
-        let mut min_items = 0;
-        let mut max_items = 1;
-        let hint = || Hint::new(name, place.key, false);
-        let ty = match single {
+        let is_list = single == kind::LIST;
+        let (ty, items) = match single {
             // Nothing is said, or only `null`.
             _ if kinds == kind::ANY || single == 0 => return Err(DropReason::Untyped),
-            kind::OBJECT => {
-                let class = self.class_of(nodes.clone(), name, false, place)?;
-                self.all[class].is_place = true;
-                let is_list = false;
-                Type::Class { class, is_list }
-            }
             kind::LIST => {
-                (min_items, max_items) = self.bounds(&nodes, place.path, notes);
-                let class = self.class_of_items(&nodes, place)?;
-                self.all[class].is_place = true;
-                let is_list = true;
-                Type::Class { class, is_list }
+                let ty = self.type_of_items(&nodes, place, notes)?;
+                let items = self.items(&nodes, &ty, place.path, notes);
+                (ty, items)
             }
-            kind::BOOL => self.value_type("Boolean", &nodes, hint(), place.path, notes),
-            kind::INT => self.value_type("Int", &nodes, hint(), place.path, notes),
-            kind::FLOAT | kind::NUMBER => {
-                self.value_type("Float", &nodes, hint(), place.path, notes)
+            _ => {
+                let ty = self.single_type(single, nodes.clone(), name, false, place, notes)?;
+                (ty, Items::ONE)
             }
-            kind::TEXT => match self.schema.texts(&nodes).filter(|t| !t.is_empty()) {
-                Some(texts) => {
-                    let literals = self.literals(&texts, &nodes, place.path, notes);
-                    let hint = hint();
-                    Type::Enum { hint, literals }
-                }
-                None => self.value_type("String", &nodes, hint(), place.path, notes),
-            },
-            _ => return Err(DropReason::MixedKinds),
         };
-        let is_value = !matches!(ty, Type::Class { .. });
-        let parts = if is_value {
+        let parts = if ty.class().is_none() || is_list {
             self.schema.all_parts(&own)
         } else {
             Vec::new()
         };
-        let default = (own.iter().chain(&parts))
-            .find_map(|node| default_text(node.get("default")?))
-            .filter(|text| ty.accepts(text));
+        let mut defaults = (own.iter().chain(&parts)).filter_map(|node| node.get("default"));
+        let default = if is_list {
+            // An empty list is an absent one.
+            if defaults.any(|value| !matches!(value, Json::List(values) if values.is_empty())) {
+                notes.lose(place.path, "default");
+            }
+            None
+        } else {
+            (defaults.find_map(default_text)).filter(|text| ty.accepts(text))
+        };
         // The title of a definition is that of a type, not of each property that has it.
         let own = self.schema.gather(&own).parts;
         let title = own.into_iter().find_map(title_of);
         Ok(Typed {
             ty,
             is_nullable: kinds & kind::NULL != 0,
-            min_items,
-            max_items,
+            items,
             default,
             title: title.map(str::to_owned),
         })
+    }
+
+    /// The type of a value, or of an element of a list, whose single kind is `single`; `name` is that
+    /// of its definition.
+    fn single_type(
+        &mut self,
+        single: u8,
+        nodes: Nodes<'s>,
+        name: Option<&str>,
+        is_list: bool,
+        place: &Place<'_>,
+        notes: &mut Notes,
+    ) -> Result<Type, DropReason> {
+        let hint = || Hint::new(name, place.key, is_list);
+        let base = match single {
+            kind::OBJECT => {
+                let class = self.class_of(nodes, name, is_list, place)?;
+                self.all[class].is_place = true;
+                return Ok(Type::Class(class));
+            }
+            kind::BOOL => "Boolean",
+            kind::INT => "Int",
+            kind::FLOAT | kind::NUMBER => "Float",
+            kind::TEXT => match self.schema.texts(&nodes).filter(|t| !t.is_empty()) {
+                Some(texts) => {
+                    let literals = self.literals(&texts, &nodes, place.path, notes);
+                    let hint = hint();
+                    return Ok(Type::Enum { hint, literals });
+                }
+                None => "String",
+            },
+            _ => return Err(DropReason::MixedKinds),
+        };
+        Ok(self.value_type(base, &nodes, hint(), place.path, notes))
     }
 
     /// The literals of an enum, of which the other rules of the value may refuse some.
@@ -945,34 +991,48 @@ impl<'s> Classes<'s> {
         literals
     }
 
-    /// The bounds of a list: those that the schema gives, unless they would be stricter.
-    fn bounds(&mut self, nodes: &[&'s Json], path: &str, notes: &mut Notes) -> (i32, i32) {
+    /// The bounds of a list of elements of type `ty`, and whether they are all different: what the
+    /// schema says, unless the model would be stricter.
+    fn items(&mut self, nodes: &[&'s Json], ty: &Type, path: &str, notes: &mut Notes) -> Items {
         let parts = self.schema.all_parts(nodes);
+        // Two texts can give the same instant.
+        let can_be_unique = ty.base().is_some_and(|base| base != "DateTime");
+        let rules: Vec<&str> = parts.iter().flat_map(|part| rules_of(part)).collect();
+        let is_unique = can_be_unique && rules.contains(&UNIQUE);
         let bound = |part: &&Json, key| Some(part.get(key)?.number()? as i32);
         let min = parts.iter().filter_map(|part| bound(part, "minItems"));
         let max = parts.iter().filter_map(|part| bound(part, "maxItems"));
         let (min, max) = (min.max().unwrap_or(0).max(0), max.min());
         let unions = self.schema.unions(&parts).into_iter();
         let unions = unions.map(|((_, keyword), _)| keyword);
-        for rule in parts.iter().flat_map(|part| rules_of(part)).chain(unions) {
-            notes.lose(path, rule);
+        for rule in rules.into_iter().chain(unions) {
+            if !(is_unique && rule == UNIQUE) {
+                notes.lose(path, rule);
+            }
         }
-        match max {
-            None => (min, -1),
-            // An upper bound of 1 would mean an object, not a list.
+        let max = match max {
+            None => -1,
+            // An upper bound of 1 would mean a single value, not a list.
             Some(max) if max < 2 || max < min => {
                 notes.lose(path, "maxItems");
-                (min, -1)
+                -1
             }
-            Some(max) => (min, max),
+            Some(max) => max,
+        };
+        Items {
+            min,
+            max,
+            is_unique,
         }
     }
 
-    fn class_of_items(
+    /// The type of the elements of a list.
+    fn type_of_items(
         &mut self,
         nodes: &[&'s Json],
         place: &Place<'_>,
-    ) -> Result<usize, DropReason> {
+        notes: &mut Notes,
+    ) -> Result<Type, DropReason> {
         let parts = self.schema.all_parts(nodes);
         let mut items = Vec::new();
         for part in &parts {
@@ -987,12 +1047,22 @@ impl<'s> Classes<'s> {
         }
         let kinds = self.schema.kinds_of(&items);
         let (nodes, name) = self.schema.follow(items);
-        match kinds {
-            kind::OBJECT => self.class_of(nodes, name, true, place),
-            kind::ANY if self.schema.is_broken(&nodes) => Err(DropReason::Reference),
-            kind::ANY => Err(DropReason::Untyped),
-            _ if kinds & !kind::NULL == kind::OBJECT => Err(DropReason::MixedKinds),
-            _ => Err(DropReason::SimpleValues),
+        let single = kinds & !kind::NULL;
+        if kinds != kind::OBJECT && self.schema.is_broken(&nodes) {
+            return Err(DropReason::Reference);
+        }
+        match single {
+            _ if kinds == kind::ANY => Err(DropReason::Untyped),
+            kind::LIST => Err(DropReason::NestedLists),
+            kind::OBJECT if single != kinds => Err(DropReason::MixedKinds),
+            _ => {
+                let ty = self.single_type(single, nodes, name, true, place, notes)?;
+                // An element is never absent.
+                match single == kinds {
+                    true => Ok(ty),
+                    false => Err(DropReason::NullElement),
+                }
+            }
         }
     }
 
@@ -1069,11 +1139,17 @@ impl<'s> Class<'s> {
 impl Typed {
     /// The type of both; `common` is the class of the objects of both, if they are objects.
     fn join(self, other: Typed, common: Option<usize>) -> Option<Typed> {
+        if self.items.is_list() != other.items.is_list() {
+            return None;
+        }
         Some(Typed {
             ty: self.ty.join(&other.ty, common)?,
             is_nullable: self.is_nullable || other.is_nullable,
-            min_items: self.min_items.min(other.min_items),
-            max_items: wider(self.max_items, other.max_items),
+            items: Items {
+                min: self.items.min.min(other.items.min),
+                max: wider(self.items.max, other.items.max),
+                is_unique: self.items.is_unique && other.items.is_unique,
+            },
             default: self
                 .default
                 .filter(|text| other.default.as_ref() == Some(text)),

@@ -172,7 +172,8 @@ impl AppState {
         let checked = app.context.app();
         // Quiet: rendered again at each revision while the dialog is open.
         let mut lookup = LabelLookup::quiet(&checked.labels, model, &app.language)
-            .with_units(app.units_in_force());
+            .with_units(app.units_in_force())
+            .with_texts((&self.catalog, self.text_language));
         let problems = app.validation.problems();
         let shown = &problems[..problems.len().min(MAX_VALIDATION_LINES)];
         let mut classes: Vec<_> = shown.iter().map(|p| store.class_of(p.object)).collect();

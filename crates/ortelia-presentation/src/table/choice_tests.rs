@@ -192,7 +192,7 @@ fn columns_offered() {
 /// Scenario "Référence sans contenance proposée".
 #[test]
 fn reference_offered() {
-    let model = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [
             { "name": "tasks", "type": "Task", "upperBound": -1 },
             { "name": "people", "type": "Person", "upperBound": -1 } ] },

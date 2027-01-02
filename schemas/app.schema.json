@@ -1636,7 +1636,7 @@
       "description": "A condition on an object, chosen by `_type_`.",
       "oneOf": [
         {
-          "description": "True if the attribute has a value, and its comparison to `value` holds. An attribute\nwithout a value makes every comparison false, `NE` included.",
+          "description": "True if the attribute has a value, and its comparison to `value` holds. An attribute\nwithout a value makes every comparison false, `NE` included. For an attribute that has\nseveral values, `CONTAINS` is true if one of them is equal to `value`.",
           "type": "object",
           "properties": {
             "_type_": {
@@ -1648,7 +1648,7 @@
               "type": "string"
             },
             "op": {
-              "description": "The comparison, allowed by the type of the attribute: `EQ` for any type; `NE` for any\ntype but a boolean; `LT`, `LE`, `GT` and `GE` for an integer, a decimal, a date or a\ndate-time; `CONTAINS` and `STARTS_WITH` for a text.",
+              "description": "The comparison, allowed by the type of the attribute: `EQ` for any type; `NE` for any\ntype but a boolean; `LT`, `LE`, `GT` and `GE` for an integer, a decimal, a date or a\ndate-time; `CONTAINS` and `STARTS_WITH` for a text. For an attribute that has several\nvalues, of any type, `CONTAINS` only.",
               "allOf": [
                 {
                   "$ref": "#/definitions/CompareOp"
@@ -1669,7 +1669,7 @@
           ]
         },
         {
-          "description": "True if the attribute has a value equal to one of `values`.",
+          "description": "True if the attribute has a value equal to one of `values`; for an attribute that has\nseveral values, if one of them is.",
           "type": "object",
           "properties": {
             "_type_": {

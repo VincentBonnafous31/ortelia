@@ -19,7 +19,7 @@ use std::sync::Arc;
 use ortelia_config::{
     ButtonsPlace, CheckedApp, CheckedColumn, CheckedContentField, CheckedContentWidget,
     CheckedElement, CheckedField, CheckedGrid, CheckedStyleSection, CheckedWidget, NumberLook,
-    SetId, Shown, default_widget, default_widget_of,
+    SetId, Shown, default_widget_of,
 };
 use ortelia_model::condition::{CheckedCondition, Evaluator};
 use ortelia_model::document::{Change, Document, OwnedValue, Target};
@@ -815,8 +815,8 @@ impl Builder<'_, '_> {
         let CheckedContentWidget::Columns { class, by, value } = content.widget else {
             return None;
         };
-        let widget = default_widget(self.model.attribute(value).attr_type());
-        let field = CheckedField::with_defaults(Shown::Attribute(value), widget);
+        let shown = Shown::Attribute(value);
+        let field = CheckedField::with_defaults(shown, default_widget_of(self.model, shown));
         let row = std::mem::replace(&mut self.class, class);
         let field = self.row_field(&field, Vec::new());
         self.class = row;

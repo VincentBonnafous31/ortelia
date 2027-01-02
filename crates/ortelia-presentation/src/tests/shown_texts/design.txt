@@ -22,7 +22,7 @@ view problemes
     menu ["Nouvel import", "Nouveau package", "Nouveau package depuis un fichier JSON ou JSON Schema…"]
     banner Some("Modèle")
       label Version du format
-      Text("0.13") []
+      Text("0.14") []
   row 2 Package : p
     menu ["Nouveau package", "Nouvelle classe", "Nouvel énuméré", "Nouveau type de donnée", "---", "Supprimer"]
     banner Some("Package : p")
@@ -306,7 +306,7 @@ view problemes
     menu ["New import", "New package", "New package from a JSON or JSON Schema file…"]
     banner Some("Model")
       label Format version
-      Text("0.13") []
+      Text("0.14") []
   row 2 Package: p
     menu ["New package", "New class", "New enum", "New data type", "---", "Delete"]
     banner Some("Package: p")

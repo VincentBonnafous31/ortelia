@@ -777,6 +777,7 @@ impl<'s> Reader<'s> {
             type_name: self.link(attr, "type")?,
             lower_bound,
             upper_bound,
+            unique: self.boolean(attr, "unique").unwrap_or(false),
             default_value: self.text(attr, "defaultValue"),
             unit: self.text(attr, "unit"),
             // Without class or path, left out: the validation reports the value missing.

@@ -141,7 +141,7 @@ Le formulaire de ce nœud, comme celui d'un jeu, SHALL montrer une table à une 
 - **THEN** la configuration a ces deux présentations, et la table est montrée tout du long
 
 ### Requirement: Section préremplie
-Cocher la case d'une section, dans la table ou dans le formulaire, SHALL l'écrire telle qu'elle s'applique à la classe : une copie de la section qu'elle tient d'une classe mère ou d'un jeu parent ; sinon, une colonne par attribut pour la table, avec un filtre et le nombre d'éléments, un champ par attribut et par référence non contenante pour le formulaire, un enfant par référence de contenance pour l'arbre, l'identifiant ou le premier attribut texte pour le libellé, tous hérités compris. Le champ d'une date SHALL avoir le widget `DateField`, celui d'une date avec heure le widget `DateTimeField` : il n'y a plus que le format à choisir. Une icône ou un style que rien ne donne SHALL rester à choisir.
+Cocher la case d'une section, dans la table ou dans le formulaire, SHALL l'écrire telle qu'elle s'applique à la classe : une copie de la section qu'elle tient d'une classe mère ou d'un jeu parent ; sinon, une colonne par attribut pour la table, avec un filtre et le nombre d'éléments, un champ par attribut et par référence non contenante pour le formulaire, un enfant par référence de contenance pour l'arbre, l'identifiant ou le premier attribut texte à une seule valeur pour le libellé, tous hérités compris. Le champ d'une date SHALL avoir le widget `DateField`, celui d'une date avec heure le widget `DateTimeField` : il n'y a plus que le format à choisir. Le champ d'une liste de valeurs, de dates comprises, SHALL n'avoir aucun widget : il s'affiche en texte. Une icône ou un style que rien ne donne SHALL rester à choisir.
 
 #### Scenario: Table déduite
 - **WHEN** dans une copie de l'annuaire en mode design, on décoche la case `Table` de `Personne`, la recoche, puis applique
@@ -170,6 +170,14 @@ Cocher la case d'une section, dans la table ou dans le formulaire, SHALL l'écri
 #### Scenario: Widget d'une date
 - **WHEN** l'on décoche la case `Formulaire` de `Personne`, la recoche, puis applique
 - **THEN** le champ `date_naissance` a le widget `DateField`, `inscription` le widget `DateTimeField`, et les autres champs aucun
+
+#### Scenario: Liste de dates
+- **WHEN** `Personne` a un attribut `conges`, de type `Date` et de borne supérieure `*`, et l'on décoche puis recoche sa case `Formulaire`
+- **THEN** le champ `conges` n'a pas de widget, et l'aperçu est à jour une fois la case appliquée
+
+#### Scenario: Libellé sans liste
+- **WHEN** une classe sans identifiant a une liste de textes `tags`, puis un attribut texte `nom`, et l'on coche sa case `Libellé`
+- **THEN** le libellé montre `nom`
 
 ### Requirement: Présentations refaites sans JSON
 Les présentations de l'annuaire SHALL pouvoir se refaire dans la fenêtre de design, en partant des sections préremplies.

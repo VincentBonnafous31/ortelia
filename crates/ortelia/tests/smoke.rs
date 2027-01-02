@@ -98,7 +98,7 @@ fn design_of_a_new_and_of_a_broken_application() {
         "labels": { "languages": [ { "code": "fr" } ] }, "window": {},
         "model": { "file": "stock.model.json", "root": "Absente" } }"#;
     fs::write(&app, text).unwrap();
-    let model = r#"{ "formatVersion": "0.13", "packages": [] }"#;
+    let model = r#"{ "formatVersion": "0.14", "packages": [] }"#;
     fs::write(folder.join("stock.model.json"), model).unwrap();
     let content = log_of_a_run(&args, &temp.path().join("logs-broken"));
     // Only that of its opening.

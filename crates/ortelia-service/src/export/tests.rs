@@ -7,7 +7,7 @@ use super::*;
 /// A list of an abstract class, and one of a class without subclass.
 fn model() -> Model {
     let file = ModelFile::parse(
-        r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+        r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
             { "name": "Racine", "references": [
                 { "name": "interventions", "type": "Intervention", "upperBound": -1 },
                 { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },

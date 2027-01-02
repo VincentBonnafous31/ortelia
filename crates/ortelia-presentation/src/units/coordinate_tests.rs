@@ -20,7 +20,7 @@ use crate::test_support::{
 use crate::tests::content::run;
 use crate::{AppState, Intent, UnitAfter};
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p",
     "dataTypes": [
         { "name": "Latitude", "baseType": "Float", "unit": "deg", "min": -90, "max": 90,
           "coordinate": "latitude" },

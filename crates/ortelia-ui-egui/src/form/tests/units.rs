@@ -10,7 +10,7 @@ use super::content::type_at;
 use super::row_form::opened_on;
 use crate::tests::Recorder;
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root",
       "attributes": [ { "name": "unit", "type": "String" } ],
       "references": [ { "name": "main", "type": "Main" },

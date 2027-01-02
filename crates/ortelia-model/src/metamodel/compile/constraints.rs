@@ -16,7 +16,7 @@ use crate::value::{OwnedValue, parse_storable};
 
 /// Reads the default value of every attribute compiled that declares one, in the canonical form
 /// of the data files, and checks it against the facets of its data type. A faulty one is
-/// ignored.
+/// ignored, as that of an attribute that has several values.
 pub(super) fn compile_defaults(
     model: &mut Model,
     decls: &Declarations<'_>,
@@ -31,17 +31,25 @@ pub(super) fn compile_defaults(
                 continue;
             };
             let attribute = model.attribute(id);
+            let site = Site::Feature {
+                class: decls.class_paths[index].clone(),
+                list: FeatureList::Attributes,
+                index: position,
+            };
+            if attribute.is_many() {
+                let error = ModelError::ListDefaultValue {
+                    class: def.name.clone(),
+                    attribute: attr.name.clone(),
+                };
+                report(errors, &site, "defaultValue", error);
+                continue;
+            }
             let value = parse_storable(model, attribute.attr_type(), text).filter(|value| {
                 attribute
                     .facets()
-                    .is_none_or(|facets| facet_problems(facets, value).is_empty())
+                    .is_none_or(|facets| facet_problems(facets, *value).is_empty())
             });
             let Some(value) = value else {
-                let site = Site::Feature {
-                    class: decls.class_paths[index].clone(),
-                    list: FeatureList::Attributes,
-                    index: position,
-                };
                 let error = ModelError::InvalidDefaultValue {
                     class: def.name.clone(),
                     attribute: attr.name.clone(),
@@ -186,7 +194,8 @@ fn condition_at<'c>(root: &'c ConditionDef, location: &str) -> Option<&'c Condit
 fn condition_key(kind: &ConditionErrorKind, def: Option<&ConditionDef>) -> &'static str {
     match kind {
         ConditionErrorKind::InvalidValue { .. } => "value",
-        ConditionErrorKind::OperatorNotAllowed { .. } => "op",
+        ConditionErrorKind::OperatorNotAllowed { .. }
+        | ConditionErrorKind::OperatorOnList { .. } => "op",
         ConditionErrorKind::UnknownClass { .. }
         | ConditionErrorKind::AmbiguousClass { .. }
         | ConditionErrorKind::NotImported { .. } => "class",
@@ -200,6 +209,7 @@ fn condition_key(kind: &ConditionErrorKind, def: Option<&ConditionDef>) -> &'sta
         | ConditionErrorKind::ListInPath { path, .. }
         | ConditionErrorKind::AttributeInPath { path, .. }
         | ConditionErrorKind::NotAnAttribute { path }
+        | ConditionErrorKind::ListNotAllowed { path, .. }
         | ConditionErrorKind::InNotAllowed { path }
         | ConditionErrorKind::ContainmentNotSet { path }
         | ConditionErrorKind::NotASingleReference { path }

@@ -11,7 +11,7 @@ use super::content::fields;
 use super::row_form::opened_on;
 use crate::tests::{Recorder, take_intents};
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "attributes": [ { "name": "tint", "type": "String" } ] } ] } ] }"#;
 const LABEL: &str = "#Root.tint#";
 

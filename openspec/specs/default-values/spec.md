@@ -68,3 +68,14 @@ L'attribut `formatVersion` de la classe `Model` du métamodèle SHALL avoir pour
 #### Scenario: Valeur par défaut égale à la version lue
 - **WHEN** on compile `crates/ortelia-model/builtin/metamodel.model.json`
 - **THEN** l'attribut `formatVersion` de `Model` a pour valeur par défaut `0.9`, la version du format des fichiers de modèle qu'Ortelia lit
+
+### Requirement: Liste sans valeur par défaut
+Un attribut à plusieurs valeurs MUST NOT déclarer `defaultValue` ; sinon, la compilation échoue avec une erreur qui cite la classe et l'attribut. Un objet créé SHALL avoir cette liste vide.
+
+#### Scenario: Valeur par défaut d'une liste
+- **WHEN** l'attribut `tags` de `Station`, de borne supérieure -1, déclare `"defaultValue": "cote"`
+- **THEN** la compilation échoue avec une erreur qui cite `Station` et `tags`, située sur `defaultValue`
+
+#### Scenario: Objet créé
+- **WHEN** une action crée une `Station`, dont l'attribut `tags` a plusieurs valeurs
+- **THEN** la lecture de `tags` indique que l'attribut n'est pas renseigné

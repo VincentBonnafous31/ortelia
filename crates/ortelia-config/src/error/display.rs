@@ -206,6 +206,10 @@ impl fmt::Display for ConfigError {
                 f,
                 "view `{view}`: `{attribute}` is neither an `Int` nor a `Float`"
             ),
+            ConfigError::ChartList { view, attribute } => write!(
+                f,
+                "view `{view}`: `{attribute}` has several values, and a chart reads a single one"
+            ),
             ConfigError::ThresholdClass { view, class, list } => write!(
                 f,
                 "view `{view}`: a threshold is read in the `{class}` that contains the values, but no \
@@ -742,6 +746,15 @@ impl fmt::Display for ConfigError {
                 f,
                 "presentation of `{class}`: `features` gives `removable` to `{path}`, which is not a \
                  containment reference with several objects"
+            ),
+            ConfigError::FeatureList { class, path, key } => write!(
+                f,
+                "presentation of `{class}`: feature `{path}`: `{key}` does not apply to an \
+                 attribute with several values"
+            ),
+            ConfigError::SeveralValues { class, path } => write!(
+                f,
+                "`{class}.{path}` has several values, and a single one is read here"
             ),
             ConfigError::DuplicateTreeChild { class, path } => write!(
                 f,

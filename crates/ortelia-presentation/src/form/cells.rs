@@ -16,7 +16,7 @@ use super::content::{ContentCell, Owner};
 use super::layout::TabsCell;
 use super::typing;
 use crate::chooser::FieldChooser;
-use crate::format::{Conventions, ValueFormat, default_align, is_reversible};
+use crate::format::{Conventions, ValueFormat, align_of, is_reversible};
 use crate::grid::CellSpec;
 use crate::labels::{LabelLookup, with_unit};
 use crate::units::{ShownUnit, Symbols, UnitPick, UnitSource};
@@ -507,7 +507,8 @@ impl Builder<'_, '_> {
             CheckedWidget::Color => (FieldKind::ColorField, None),
             CheckedWidget::Unit => (FieldKind::ComboBox, None),
         };
-        let attr_type = self.model.attribute(attr).attr_type();
+        let attribute = self.model.attribute(attr);
+        let attr_type = attribute.attr_type();
         // One pattern to show and to read a date: one types what one sees. A pattern that could
         // not be read back (`MMMM yyyy`, `dd/MM/yy`) gives way to that of the language.
         let with_time = kind == FieldKind::DateTimeField;
@@ -523,7 +524,7 @@ impl Builder<'_, '_> {
                 Some(typing::Typed::Names(list.names)),
                 list.groups,
             ),
-            None => (self.lookup.literals(attr_type), None, Vec::new()),
+            None => (self.lookup.literals(attribute), None, Vec::new()),
         };
         let unit = self.unit(field);
         let (conversion, coordinate) = (unit.conversion, unit.coordinate);
@@ -535,7 +536,7 @@ impl Builder<'_, '_> {
             attr_type,
             kind,
             label_cell,
-            align: default_align(attr_type),
+            align: align_of(attribute),
             format: ValueFormat {
                 conventions: self.conventions,
                 pattern,
@@ -546,7 +547,8 @@ impl Builder<'_, '_> {
                 coordinate,
                 decimals: number_look(field).and_then(|look| look.decimals),
             },
-            editable: feature.is_none_or(|f| f.editable),
+            // A list is shown by its text, which does not read back.
+            editable: !attribute.is_many() && feature.is_none_or(|f| f.editable),
             chooser: feature.and_then(|f| self.chooser(f.chooser)),
             creator: feature.and_then(|f| f.creator),
             typed,

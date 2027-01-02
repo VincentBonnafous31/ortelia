@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// A page of notes, each about a theme: a list without order, one with an order, one of three at
 /// most, and one of several classes.
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [
         { "name": "page", "type": "Page" },
         { "name": "themes", "type": "Theme", "upperBound": -1 } ] },

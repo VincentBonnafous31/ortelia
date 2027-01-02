@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.13",
+  "formatVersion": "0.14",
   "packages": [
     {
       "name": "ortelia",
@@ -7,7 +7,7 @@
         {
           "name": "Model",
           "attributes": [
-            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.13" }
+            { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.14" }
           ],
           "references": [
             { "name": "imports", "type": "Import", "upperBound": -1 },
@@ -115,7 +115,8 @@
           "attributes": [
             { "name": "defaultValue", "type": "String" },
             { "name": "unit", "type": "String" },
-            { "name": "identifier", "type": "Boolean", "defaultValue": "false" }
+            { "name": "identifier", "type": "Boolean", "defaultValue": "false" },
+            { "name": "unique", "type": "Boolean", "defaultValue": "false" }
           ],
           "references": [
             { "name": "type", "type": "Type", "lowerBound": 1, "containment": false },
@@ -135,6 +136,24 @@
                     "conditions": [
                       { "_type_": "IsSet", "path": "lowerBound" },
                       { "_type_": "Compare", "path": "lowerBound", "op": "EQ", "value": "1" }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "valeursDistinctesSansListe",
+              "severity": "WARNING",
+              "message": "contrainte-valeurs-distinctes-sans-liste",
+              "condition": {
+                "_type_": "Or",
+                "conditions": [
+                  { "_type_": "Not", "condition": { "_type_": "Compare", "path": "unique", "op": "EQ", "value": "true" } },
+                  {
+                    "_type_": "And",
+                    "conditions": [
+                      { "_type_": "IsSet", "path": "upperBound" },
+                      { "_type_": "Compare", "path": "upperBound", "op": "NE", "value": "1" }
                     ]
                   }
                 ]

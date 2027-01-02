@@ -7,11 +7,12 @@
 //! when the user switches to English. The presentation layer then only concatenates texts and
 //! formatted values.
 
-use ortelia_model::metamodel::{AttrType, ClassId, Model};
+use ortelia_model::metamodel::{ClassId, Model};
 
 use crate::error::ConfigError;
 use crate::labels::Labels;
 use crate::location::Errors;
+use crate::object_list::is_check_box;
 use crate::shown::{Shown, resolve_shown};
 
 /// The template of a label, checked in each language.
@@ -87,9 +88,7 @@ pub(crate) fn check_template(
                                     path,
                                 },
                             ),
-                            Some(Shown::Attribute(attr))
-                                if model.attribute(attr).attr_type() == AttrType::Boolean =>
-                            {
+                            Some(Shown::Attribute(attr)) if is_check_box(model, attr) => {
                                 errors.push(
                                     "text",
                                     ConfigError::BooleanTemplateAttribute {

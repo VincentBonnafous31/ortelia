@@ -40,8 +40,8 @@ La boîte SHALL montrer le nom du fichier et ce qu'il est, fichier de données o
 - **THEN** elle annonce 21 classes et 5 énumérés, ne montre pas de contenu écarté, et dit que la classe racine et la source `reseau-exemple.json` seront déclarées
 
 #### Scenario: Contenu écarté
-- **WHEN** le fichier a une liste de textes `tags` dans ses stations
-- **THEN** la boîte cite `stations.tags` avec sa raison, et dit que la source ne sera pas déclarée
+- **WHEN** les stations du fichier ont la clé `wind-speed`
+- **THEN** la boîte cite `stations.wind-speed` avec sa raison, et dit que la source ne sera pas déclarée
 
 #### Scenario: Schéma
 - **WHEN** la boîte est ouverte sur un schéma dont une propriété `pas` a un `multipleOf`
@@ -108,7 +108,7 @@ Pour un fichier de données, si la configuration déclare un modèle sans classe
 - **THEN** la source a pour cible `/personnes`, et l'application a dix personnes
 
 #### Scenario: Contenu écarté
-- **WHEN** le fichier a une liste de textes, et que l'on répond « Créer »
+- **WHEN** les stations du fichier ont la clé `wind-speed`, et que l'on répond « Créer »
 - **THEN** le package est créé, et la configuration n'a ni classe racine ni source
 
 #### Scenario: Fichier de l'application
@@ -122,6 +122,10 @@ Pour un fichier de données, si la configuration déclare un modèle sans classe
 #### Scenario: De bout en bout
 - **WHEN** le modèle du réseau est créé, que l'on ajoute une vue table des données `/stations`, que l'on enregistre, puis que l'on rouvre le dossier
 - **THEN** le dossier contient `app.json`, le modèle et `reseau-exemple.json`, et la table montre les deux stations, sans erreur ni avertissement
+
+#### Scenario: Listes de valeurs
+- **WHEN** les stations du fichier ont des listes `tags`, `seuils` et `niveaux`, de textes, de nombres et de codes, et que l'on crée le modèle dans un dossier vide
+- **THEN** le fichier devient la source, l'application le charge sans erreur, et enregistrer la source après avoir renommé une station garde toutes ces listes
 
 ### Requirement: Affichage de la boîte de création d'un modèle
 L'interface SHALL dessiner la boîte avec ses deux champs, le premier ayant le focus, ses listes dans une zone qui défile, puis ses boutons, et traduire la saisie et les clics en intentions. Tant qu'elle est ouverte, le reste de la fenêtre SHALL NOT recevoir d'intention.

@@ -39,6 +39,17 @@ impl StrRef {
         )
     }
 
+    /// The 8 bytes of the reference, for a table that holds other values too;
+    /// [`StrRef::from_code`] reads them back.
+    pub(crate) fn code(self) -> u64 {
+        self.0
+    }
+
+    /// The reference whose 8 bytes are `code` (see [`StrRef::code`]).
+    pub(crate) fn from_code(code: u64) -> StrRef {
+        StrRef(code)
+    }
+
     fn block(self) -> usize {
         (self.0 >> (START_BITS + LEN_BITS)) as usize
     }

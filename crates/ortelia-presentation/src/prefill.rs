@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use ortelia_config::{CheckedWidget, Shown, default_widget_of};
 use ortelia_model::draft::{Cutting, Draft};
 use ortelia_model::metamodel::{AttrType, BuiltinModel, Class, ClassId, Model, RefId};
 use ortelia_model::store::{ObjectId, Store};
@@ -205,9 +206,9 @@ fn paths(model: &Model, class: &Class, section: &str) -> Paths {
     let attributes = || (class.attributes().iter()).map(|a| (a.name().to_owned(), None));
     let fields = || {
         class.attributes().iter().map(|a| {
-            let widget = match a.attr_type() {
-                AttrType::Date => Some("DateField"),
-                AttrType::DateTime => Some("DateTimeField"),
+            let widget = match default_widget_of(model, Shown::Attribute(a.id())) {
+                CheckedWidget::Date(_) => Some("DateField"),
+                CheckedWidget::DateTime(_) => Some("DateTimeField"),
                 _ => None,
             };
             (a.name().to_owned(), widget)
@@ -228,7 +229,7 @@ fn paths(model: &Model, class: &Class, section: &str) -> Paths {
         "label" => {
             let text = || {
                 (class.attributes().iter())
-                    .find(|a| a.attr_type() == AttrType::String)
+                    .find(|a| a.single_type() == Some(AttrType::String))
                     .map(|a| a.id())
             };
             let named = class.identifier().or_else(text);

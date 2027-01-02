@@ -168,7 +168,7 @@ impl Classes<'_> {
                         read.notes.drop(path, DropReason::MixedKinds);
                     }
                 }
-                if let Type::Class { class, .. } = &mut self.all[class].properties[place].ty {
+                if let Type::Class(class) = &mut self.all[class].properties[place].ty {
                     *class = held;
                 }
             }
@@ -367,6 +367,9 @@ impl Classes<'_> {
     ) -> Option<(usize, Property)> {
         let place = self.place_of(above, &other.key).expect("declared above");
         let known = self.all[above].properties[place].clone();
+        if known.is_list() != other.is_list() {
+            return None;
+        }
         let is_value = known.ty.class().is_none() && other.ty.class().is_none();
         let ty = if join.is_bound && is_value {
             known.ty.clone()
@@ -379,6 +382,7 @@ impl Classes<'_> {
         };
         let settled = &mut self.all[above].properties[place];
         settled.upper = wider(known.upper, other.upper);
+        settled.is_unique = known.is_unique && (join.is_bound || other.is_unique);
         settled.default = known.default.clone().filter(|text| ty.accepts(text));
         settled.ty = ty;
         Some((place, known))
@@ -602,7 +606,7 @@ impl Classes<'_> {
             }
             for &class in &used {
                 for property in &mut self.all[class].properties {
-                    if let Type::Class { class, .. } = &mut property.ty {
+                    if let Type::Class(class) = &mut property.ty {
                         *class = into.get(class).copied().unwrap_or(*class);
                     }
                 }

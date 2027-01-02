@@ -182,7 +182,7 @@ fn file_of_the_model() {
 
 // --- Another application ---
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [ { "name": "site", "type": "Site" } ] },
     { "name": "Site",
       "attributes": [ { "name": "plan", "type": "String" } ],

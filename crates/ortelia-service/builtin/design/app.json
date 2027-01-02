@@ -134,6 +134,9 @@
       { "_type_": "ElementLabel", "element": "Attribute.identifier", "texts": [
           { "lang": "fr", "text": "Identifiant" },
           { "lang": "en", "text": "Identifier" } ] },
+      { "_type_": "ElementLabel", "element": "Attribute.unique", "texts": [
+          { "lang": "fr", "text": "Valeurs distinctes" },
+          { "lang": "en", "text": "Distinct values" } ] },
       { "_type_": "ElementLabel", "element": "Reference.containment", "texts": [
           { "lang": "fr", "text": "Contenance" },
           { "lang": "en", "text": "Containment" } ] },
@@ -350,6 +353,9 @@
       { "_type_": "TextLabel", "key": "contrainte-identifiant-obligatoire", "texts": [
           { "lang": "fr", "text": "Un attribut identifiant devrait être obligatoire (borne inférieure 1)." },
           { "lang": "en", "text": "An identifier attribute should be required (lower bound 1)." } ] },
+      { "_type_": "TextLabel", "key": "contrainte-valeurs-distinctes-sans-liste", "texts": [
+          { "lang": "fr", "text": "« Valeurs distinctes » ne s'applique qu'à un attribut à plusieurs valeurs (borne supérieure * ou au moins 2)." },
+          { "lang": "en", "text": "“Distinct values” applies only to an attribute that has several values (upper bound * or at least 2)." } ] },
       { "_type_": "TextLabel", "key": "contrainte-facette-motif", "texts": [
           { "lang": "fr", "text": "Un motif ne s'applique qu'au type de base String." },
           { "lang": "en", "text": "A pattern applies to the String base type only." } ] },
@@ -2472,6 +2478,15 @@
           { "_type_": "Field", "path": "name" },
           { "_type_": "Field", "path": "lowerBound" },
           { "_type_": "Field", "path": "upperBound" },
+          {
+            "_type_": "Field",
+            "path": "unique",
+            "visible": { "_type_": "Or", "conditions": [
+              { "_type_": "Compare", "path": "upperBound", "op": "EQ", "value": "-1" },
+              { "_type_": "Compare", "path": "upperBound", "op": "GE", "value": "2" },
+              { "_type_": "Compare", "path": "unique", "op": "EQ", "value": "true" }
+            ] }
+          },
           { "_type_": "Field", "path": "defaultValue" },
           { "_type_": "Field", "path": "unit" },
           { "_type_": "Field", "path": "identifier" },

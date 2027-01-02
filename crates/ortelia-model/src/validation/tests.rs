@@ -8,14 +8,15 @@ use crate::document::{Document, Edit, Target};
 use crate::fragment::Shape;
 use crate::metamodel::{Model, ModelFile};
 use crate::store::Position;
-use crate::test_support::{Meta, Names, directory_model};
+use crate::test_support::{Meta, Names, directory_model, station_document, texts};
+use crate::value::Values;
 
 /// A model with facets, identifiers and references: a `Root` contains `types` (abstract `Type`,
 /// of identifier `name`, with the subclasses `DataType` and `BaseType`), `items` (identifier
 /// `code`, a required `type`, a list of types it `uses`, a `note` and a `code`… of data types
 /// with facets) and `enums` (whose literals have a `name` that no reference designates).
 fn test_model() -> Arc<Model> {
-    let text = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p",
         "dataTypes": [
             { "name": "Note", "baseType": "Int", "min": 0, "max": 20 },
             { "name": "Mesure", "baseType": "Float", "min": -1.5 },
@@ -682,7 +683,7 @@ fn bounds_of_the_metamodel() {
 /// property of the object (an `InstanceOf` without a path).
 #[test]
 fn constraint_without_feature() {
-    let text = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
         { "name": "Personne",
@@ -837,6 +838,28 @@ fn optional_identifier() {
     );
 }
 
+/// Scenarios "Valeurs distinctes sans liste" and "Attribut à une valeur" (`metamodel`).
+#[test]
+fn distinct_values_without_list() {
+    let mut meta = Meta::new();
+    let class = meta.class("Personne");
+    let bounds = [None, Some(1), Some(2), Some(-1)];
+    let attributes = bounds.map(|upper| meta.attribute(class, None, upper, None));
+    assert!(constraints_of(&meta.validate()).is_empty());
+    let unique = meta.n.attr("Attribute", "unique");
+    let mut edit = meta.document.edit();
+    for obj in attributes {
+        edit.set(obj, unique, Value::Bool(true)).expect("unique");
+    }
+    drop(edit);
+    let problems = meta.validate();
+    let found: Vec<_> = (constraints_of(&problems).iter())
+        .map(|problem| (problem.0, problem.1, problem.3))
+        .collect();
+    let expected = |obj| (obj, "valeursDistinctesSansListe", Severity::Warning);
+    assert_eq!(found, [expected(attributes[0]), expected(attributes[1])]);
+}
+
 /// Scenarios "Borne saisie sans appliquer", "Nom en double saisi sans appliquer" and
 /// "Super-classe choisie sans appliquer": the working copy is validated for the constraints
 /// that read the object alone.
@@ -946,7 +969,7 @@ fn constraint_without_value() {
     );
     for (condition, expected) in [(after, vec![1]), (&required[..], vec![1, 2])] {
         let text = format!(
-            r#"{{ "formatVersion": "0.13", "packages": [ {{ "name": "p", "classes": [
+            r#"{{ "formatVersion": "0.14", "packages": [ {{ "name": "p", "classes": [
             {{ "name": "Racine", "references": [
                 {{ "name": "zones", "type": "Zone", "upperBound": -1 }} ] }},
             {{ "name": "Zone",
@@ -986,4 +1009,73 @@ fn constraint_without_value() {
             assert_eq!(problems.len(), usize::from(expected.contains(&zone)));
         }
     }
+}
+
+/// The problems on `attr` of an object of class `class` of [`lists_model`] whose values of `attr`
+/// are `list`.
+fn problems_of_list(class: &str, attr: &str, list: &[OwnedValue]) -> Vec<ProblemKind> {
+    let (mut document, n, obj) = station_document(class);
+    let attr = n.attr(class, attr);
+    (document.edit())
+        .set(obj, attr, Value::List(Values::owned(list)))
+        .expect("list");
+    let problems: Vec<Problem> = validate(document.store())
+        .into_iter()
+        .filter(|problem| problem.is_about(Feature::Attribute(attr)))
+        .collect();
+    assert!(
+        problems
+            .iter()
+            .all(|p| p.object == obj && p.severity == Severity::Error)
+    );
+    assert_eq!(
+        (validate_object(document.store(), obj, &Edits::default()).into_iter())
+            .filter(|problem| problem.is_about(Feature::Attribute(attr)))
+            .collect::<Vec<_>>(),
+        problems
+    );
+    problems.into_iter().map(|problem| problem.kind).collect()
+}
+
+/// Scenarios "Liste trop longue", "Valeur en double", "Doublon permis", "Liste trop courte" and
+/// "Facette de chaque valeur".
+#[test]
+fn list_of_values() {
+    assert_eq!(
+        problems_of_list("Station", "mots", &texts(&["cote", "vent", "port"])),
+        [ProblemKind::TooManyValues { upper_bound: 2 }]
+    );
+    assert_eq!(
+        problems_of_list("Station", "mots", &texts(&["cote", "cote"])),
+        [ProblemKind::RepeatedValue]
+    );
+    assert_eq!(
+        problems_of_list("Station", "mots", &texts(&["cote", "vent"])),
+        []
+    );
+    let float = OwnedValue::Float;
+    assert_eq!(
+        problems_of_list("Station", "seuils", &[float(1.2), float(1.2)]),
+        []
+    );
+    for (count, expected) in [
+        (0, vec![ProblemKind::Required { lower_bound: 3 }]),
+        (2, vec![ProblemKind::Required { lower_bound: 3 }]),
+        (3, vec![]),
+    ] {
+        let list = vec![float(0.0); count];
+        assert_eq!(
+            problems_of_list("Zone", "sommets", &list),
+            expected,
+            "{count}"
+        );
+    }
+    // Each facet once, in the order of the values that break them.
+    assert_eq!(
+        problems_of_list("Station", "notes", &[12, 21, 25, -1].map(OwnedValue::Int)),
+        [
+            ProblemKind::Max { max: 20.0 },
+            ProblemKind::Min { min: 0.0 }
+        ]
+    );
 }

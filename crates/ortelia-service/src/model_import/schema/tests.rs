@@ -169,18 +169,14 @@ fn schema_of_the_configuration() {
     let _lock = lock();
     let imported = import_json(&test_file("../schemas/app.schema.json")).expect("a model");
     compile(&imported);
-    let dropped = dropped(&imported);
-    assert!(
-        dropped
-            .iter()
-            .all(|(_, reason)| *reason == DropReason::SimpleValues),
-        "{dropped:#?}"
-    );
-    assert!(
-        dropped.iter().any(|(path, _)| path.ends_with(".receive")),
-        "{dropped:#?}"
-    );
+    assert_eq!(imported.dropped, []);
     assert_eq!(imported.unsure, []);
+    let attributes = (imported.draft().classes.iter()).flat_map(|class| &class.attributes);
+    let receive: Vec<_> = attributes.filter(|def| def.name == "receive").collect();
+    assert!(!receive.is_empty());
+    for def in receive {
+        assert_eq!((&*def.type_name, def.upper_bound), ("String", -1));
+    }
 }
 
 /// Scenarios "Définition partagée", "Nom d'une définition" and "Définition inutilisée".
@@ -331,7 +327,7 @@ fn inherited_property_refined() {
     let employee = r##""Employe": { "allOf": [{ "$ref": "#/definitions/Personne" }, { "type": "object", "properties": {
           "nom": { "maxLength": 10 },
           "adresse": { "allOf": [{ "$ref": "#/definitions/Adresse" }], "required": ["cp"],
-            "properties": { "etage": { "type": "integer" }, "codes": { "type": "array", "items": { "type": "string" } } } },
+            "properties": { "etage": { "type": "integer" }, "codes": { "type": "array", "items": { "type": "array" } } } },
           "enfants": { "type": "array", "items": { "type": "object", "properties": { "age": { "type": "integer" } } } } } }] }"##;
     let client = r##""Client": { "allOf": [{ "$ref": "#/definitions/Personne" }], "properties": { "n": { "type": "integer" } } }"##;
     let imported = import(&schema(
@@ -350,7 +346,7 @@ fn inherited_property_refined() {
     // What only the subclass has, and that no model holds, is still listed.
     assert_eq!(
         dropped(&imported),
-        [("e.adresse.codes", DropReason::SimpleValues)]
+        [("e.adresse.codes", DropReason::NestedLists)]
     );
     let lost = rules(&imported);
     assert!(lost.contains(&("e.nom", "allOf")), "{lost:?}");
@@ -886,11 +882,130 @@ fn presence_and_number() {
     assert_eq!(imported.dropped, []);
 }
 
-/// Scenarios "Liste de textes", "Clés libres" and "Référence externe", and the other reasons.
+/// Scenarios "Liste de textes" and "Règles des éléments", and the other types of values.
+#[test]
+fn lists_of_values() {
+    let properties_of_station = r#"
+        "tags": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 5,
+                  "uniqueItems": true },
+        "seuils": { "type": "array", "items": { "type": "number", "minimum": 0 }, "maxItems": 8 },
+        "niveaux": { "type": "array", "items": { "enum": ["JAUNE", "ORANGE"] }, "default": [] },
+        "revisions": { "type": "array", "items": { "type": "string", "format": "date" },
+                       "uniqueItems": true }"#;
+    let text = format!(
+        r#"{{ "$schema": "http://json-schema.org/draft-07/schema#", "type": "object",
+              "required": ["tags"], "properties": {{ {properties_of_station} }} }}"#
+    );
+    let imported = import(&text);
+    assert_eq!((&*imported.dropped, &*imported.rules), (&[][..], &[][..]));
+    let list = |name: &str| {
+        let def = attribute(&imported, "", name);
+        let bounds = (def.lower_bound, def.upper_bound);
+        (def.type_name.as_str(), bounds, def.unique)
+    };
+    assert_eq!(list("tags"), ("String", (1, 5), true));
+    assert_eq!(list("seuils"), ("Seuil", (0, 8), false));
+    assert_eq!(list("niveaux"), ("Niveaux", (0, -1), false));
+    assert_eq!(list("revisions"), ("Date", (0, -1), true));
+    let threshold = data_type(&imported, "Seuil");
+    assert_eq!((&*threshold.base_type, threshold.min), ("Float", Some(0.0)));
+    reads(
+        &imported,
+        r#"{ "tags": ["cote", "vent"], "seuils": [0, 1.5], "niveaux": ["JAUNE", "JAUNE"],
+             "revisions": ["2026-01-12"] }"#,
+    );
+}
+
+/// The rules of a list of values that no model expresses: two texts can give the same instant.
+#[test]
+fn rules_of_a_list_of_values() {
+    let imported = import_properties(
+        r#""photos": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+           "instants": { "type": "array", "items": { "type": "string", "format": "date-time" },
+                         "uniqueItems": true },
+           "pas": { "type": "array", "items": { "type": "number", "multipleOf": 0.5 }, "maxItems": 1 },
+           "modes": { "type": "array", "items": { "type": "string" }, "default": ["auto"] }"#,
+    );
+    assert_eq!(imported.dropped, []);
+    assert_eq!(
+        rules(&imported),
+        [
+            ("photos", "minItems"),
+            ("instants", "uniqueItems"),
+            ("pas", "multipleOf"),
+            ("pas", "maxItems"),
+            ("modes", "default"),
+        ]
+    );
+    assert!(!attribute(&imported, "", "instants").unique);
+    assert_eq!(attribute(&imported, "", "modes").default_value, None);
+    reads(
+        &imported,
+        r#"{ "instants": ["2026-01-12T10:00:00Z", "2026-01-12T11:00:00+01:00"], "pas": [0.3, 1] }"#,
+    );
+}
+
+/// Scenario "Élément nul permis": the rules of a list left out are not cited.
+#[test]
+fn rules_of_a_list_left_out() {
+    let imported = import_properties(
+        r#""seuils": { "type": "array", "items": { "type": ["number", "null"], "multipleOf": 0.5 } }"#,
+    );
+    assert_eq!(dropped(&imported), [("seuils", DropReason::NullElement)]);
+    assert_eq!(rules(&imported), []);
+}
+
+/// A class that extends another one, and refines a list of values or makes a single value of it.
+#[test]
+fn inherited_list_of_values() {
+    let station = r##""Station": { "type": "object", "properties": {
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "codes": { "type": "array", "items": { "type": "integer" } } } }"##;
+    let buoy = r##""Bouee": { "allOf": [{ "$ref": "#/definitions/Station" }, { "type": "object", "properties": {
+        "tags": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+        "codes": { "type": "integer" } } }] }"##;
+    let imported = import(&schema(
+        r##""s": { "$ref": "#/definitions/Station" }, "b": { "$ref": "#/definitions/Bouee" }"##,
+        &format!("{station}, {buoy}"),
+    ));
+    assert_eq!(
+        properties(&imported, "Station"),
+        ["tags: String*", "codes: Int*"]
+    );
+    assert!(!attribute(&imported, "Station", "tags").unique);
+    assert_eq!(properties(&imported, "Bouee"), [""; 0]);
+    assert_eq!(dropped(&imported), [("b.codes", DropReason::MixedKinds)]);
+    assert_eq!(rules(&imported), [("b.tags", "allOf")]);
+}
+
+/// Alternatives that give lists, or a list and a single value.
+#[test]
+fn lists_of_alternatives() {
+    let list = |items: &str| format!(r#"{{ "type": "array", "items": {{ "type": "{items}" }} }}"#);
+    let object = |tags: &str, codes: &str| {
+        format!(r#"{{ "properties": {{ "tags": {tags}, "codes": {codes} }} }}"#)
+    };
+    let (first, second) = (
+        object(&list("integer"), &list("string")),
+        object(&list("number"), r#"{ "type": "string" }"#),
+    );
+    let imported = import_properties(&format!(
+        r#""s": {{ "type": "object", "oneOf": [{first}, {second}] }}"#
+    ));
+    assert_eq!(properties(&imported, "S"), ["tags: Float*"]);
+    assert_eq!(dropped(&imported), [("s.codes", DropReason::MixedKinds)]);
+}
+
+/// Scenarios "Liste de textes", "Liste de listes", "Élément nul permis", "Clés libres" and
+/// "Référence externe", and the other reasons.
 #[test]
 fn content_left_out() {
     let imported = import_properties(
         r##""tags": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+           "contour": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
+           "seuils": { "type": "array", "items": { "type": ["number", "null"] } },
+           "melange": { "type": "array", "items": { "type": ["number", "string"] } },
+           "ailleurs": { "type": "array", "items": { "$ref": "https://exemple.org/v2.json" } },
            "grille": { "type": "array", "items": { "type": "array", "items": { "type": "object" } } },
            "mesures": { "type": "object", "additionalProperties": { "type": "number" } },
            "options": { "type": "object" },
@@ -910,23 +1025,29 @@ fn content_left_out() {
     assert_eq!(
         found,
         [
+            ("ailleurs", DropReason::Reference),
+            ("contour", DropReason::NestedLists),
             ("couple", DropReason::PlaceTypes),
             ("elements", DropReason::Untyped),
             ("genre._type_", DropReason::TypeName),
-            ("grille", DropReason::SimpleValues),
+            ("grille", DropReason::NestedLists),
             ("libre", DropReason::Untyped),
+            ("melange", DropReason::MixedKinds),
             ("mesures", DropReason::FreeKeys),
             ("mode-auto", DropReason::KeyName),
             ("options", DropReason::FreeKeys),
             ("perdu", DropReason::Reference),
             ("position", DropReason::Reference),
             ("score", DropReason::Reference),
-            ("tags", DropReason::SimpleValues),
+            ("seuils", DropReason::NullElement),
             ("tout", DropReason::Untyped),
             ("valeur", DropReason::MixedKinds),
         ]
     );
-    assert_eq!(properties(&imported, ""), ["nom: String", "genre: Genre"]);
+    assert_eq!(
+        properties(&imported, ""),
+        ["tags: String*", "nom: String", "genre: Genre"]
+    );
     // A key left out is listed once.
     assert_eq!(imported.rules, []);
 }

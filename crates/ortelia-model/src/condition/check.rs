@@ -52,7 +52,7 @@ pub fn check_condition_in(
         ConditionDef::Compare(compare) => {
             let (via, attr) = checker.attribute(&compare.path)?;
             let attr_type = model.attribute(attr).attr_type();
-            checker.operator(compare.op, attr_type, &compare.path)?;
+            checker.operator(compare.op, attr, &compare.path)?;
             // A value that no stored value can equal is refused, as for the values of the
             // descriptions of attributes.
             let Some(value) = parse_storable(model, attr_type, &compare.value) else {
@@ -74,8 +74,8 @@ pub fn check_condition_in(
         ConditionDef::IsSet(is_set) => checker.is_set(&is_set.path).map(CheckedCondition::IsSet),
         ConditionDef::CompareAttributes(compare) => {
             // Both paths are checked, so that every error is reported.
-            let path = checker.attribute(&compare.path);
-            let other = checker.attribute(&compare.other);
+            let path = checker.single_attribute(&compare.path, "CompareAttributes");
+            let other = checker.single_attribute(&compare.other, "CompareAttributes");
             let ((via, attr), (other_via, other_attr)) = (path?, other?);
             let attr_type = model.attribute(attr).attr_type();
             if attr_type != model.attribute(other_attr).attr_type() {
@@ -84,7 +84,7 @@ pub fn check_condition_in(
                     other: compare.other.clone(),
                 });
             }
-            checker.operator(compare.op, attr_type, &compare.path)?;
+            checker.operator(compare.op, attr, &compare.path)?;
             Some(CheckedCondition::CompareAttributes {
                 path: Target {
                     via,
@@ -330,13 +330,26 @@ impl Checker<'_> {
         None
     }
 
+    /// The path `path` up to an attribute that has a single value: the condition `kind` reads no
+    /// list.
+    fn single_attribute(&mut self, path: &str, kind: &str) -> Option<(Vec<RefId>, AttrId)> {
+        let (via, attr) = self.attribute(path)?;
+        if self.model.attribute(attr).is_many() {
+            return self.fail(ConditionErrorKind::ListNotAllowed {
+                path: path.to_owned(),
+                kind: kind.to_owned(),
+            });
+        }
+        Some((via, attr))
+    }
+
     /// An attribute of the class itself, without a path (`Unique`).
     fn own_attribute(&mut self, name: &str) -> Option<AttrId> {
         if name.contains('.') {
             self.unknown(name, name, self.class);
             return None;
         }
-        self.attribute(name).map(|(_, attr)| attr)
+        self.single_attribute(name, "Unique").map(|(_, attr)| attr)
     }
 
     /// The path of an `IsSet`: up to an attribute or a non-containment reference.
@@ -385,15 +398,18 @@ impl Checker<'_> {
         }
     }
 
-    /// Checks that `op` may compare values of type `attr_type`.
-    fn operator(&mut self, op: CompareOp, attr_type: AttrType, path: &str) -> Option<()> {
-        if !op.allowed_for(attr_type) {
-            return self.fail(ConditionErrorKind::OperatorNotAllowed {
-                path: path.to_owned(),
-                op: op.name().to_owned(),
-            });
+    /// Checks that `op` may compare the values of `attr`, which `path` designates.
+    fn operator(&mut self, op: CompareOp, attr: AttrId, path: &str) -> Option<()> {
+        let attribute = self.model.attribute(attr);
+        if op.allowed_for(attribute) {
+            return Some(());
         }
-        Some(())
+        let (path, op) = (path.to_owned(), op.name().to_owned());
+        self.fail(if attribute.is_many() {
+            ConditionErrorKind::OperatorOnList { path, op }
+        } else {
+            ConditionErrorKind::OperatorNotAllowed { path, op }
+        })
     }
 
     /// Checks an `In`: its path up to an attribute of a type it may test, at least one value,

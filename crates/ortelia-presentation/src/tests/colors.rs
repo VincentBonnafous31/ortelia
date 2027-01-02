@@ -16,7 +16,7 @@ const TABLE: &str = "table";
 const TINT: &str = "Teinte";
 const GREEN: Color = Color([0x2f, 0x9a, 0x57]);
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [ { "name": "layers", "type": "Layer", "upperBound": -1 } ] },
     { "name": "Layer", "attributes": [
         { "name": "name", "type": "String" }, { "name": "tint", "type": "String" } ] } ] } ] }"#;

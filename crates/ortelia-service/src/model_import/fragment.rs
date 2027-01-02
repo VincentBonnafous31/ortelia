@@ -43,6 +43,10 @@ pub fn package_fragment(package: &PackageDef, model: Arc<Model>) -> Result<Fragm
             w.text("name", &def.name);
             w.link("type", &def.type_name);
             w.bound("lowerBound", def.lower_bound, 0);
+            w.bound("upperBound", def.upper_bound, 1);
+            if def.unique {
+                w.flag("unique");
+            }
             w.optional_text("defaultValue", def.default_value.as_deref());
         });
         writer.list("references", "Reference", &class.references, |w, def| {

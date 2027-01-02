@@ -9,9 +9,11 @@ use super::*;
 use crate::document::Document;
 use crate::metamodel::{AttrId, Model};
 use crate::store::{ObjectId, Position};
-use crate::test_support::{Meta, Names, directory_model};
+use crate::test_support::{
+    Meta, Names, compiled, directory_model, lists_model, station_document, texts,
+};
 use crate::validation::Edits;
-use crate::value::Value;
+use crate::value::{OwnedValue, Value, Values};
 
 // ---------------------------------------------------------------------------------------------
 // Reading and check
@@ -20,8 +22,8 @@ use crate::value::Value;
 fn model() -> Model {
     // The directory, made to import the metamodel.
     let annuaire = include_str!("../../../../test-data/annuaire/annuaire.model.json").replacen(
-        r#""formatVersion": "0.13","#,
-        r#""formatVersion": "0.13", "imports": [ { "model": "ortelia:metamodel" } ],"#,
+        r#""formatVersion": "0.14","#,
+        r#""formatVersion": "0.14", "imports": [ { "model": "ortelia:metamodel" } ],"#,
         1,
     );
     Model::load_texts("annuaire.model.json", &[("annuaire.model.json", &annuaire)]).expect("model")
@@ -601,7 +603,7 @@ fn instance_of_checked() {
 /// ambiguous.
 #[test]
 fn instance_of_a_qualified_class() {
-    let text = r#"{ "formatVersion": "0.13", "packages": [
+    let text = r#"{ "formatVersion": "0.14", "packages": [
         { "name": "a", "classes": [ { "name": "Racine" }, { "name": "Personne" } ] },
         { "name": "b", "classes": [ { "name": "Personne" } ] } ] }"#;
     let model = Model::load_texts("m.model.json", &[("m.model.json", text)]).expect("model");
@@ -1262,7 +1264,7 @@ fn attribute_in_a_path() {
 /// A `Link` designates its `next` `Node`, which may be a `Leaf`, without `next`.
 #[test]
 fn cycle_through_a_super_class() {
-    let text = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+    let text = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "nodes", "type": "Node", "upperBound": -1 } ] },
         { "name": "Node", "abstract": true, "attributes": [
             { "name": "name", "type": "String", "identifier": true } ] },
@@ -1304,7 +1306,7 @@ fn cycle_through_a_super_class() {
 /// `Unique` compares only attributes of the same type: two enums store their literals by index.
 #[test]
 fn unique_among_attributes_of_other_types() {
-    let text = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
+    let text = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p",
         "enums": [
             { "name": "E1", "literals": [ { "name": "A" } ] },
             { "name": "E2", "literals": [ { "name": "B" } ] } ],
@@ -1506,28 +1508,33 @@ fn order_of_two_booleans() {
 /// The table of the operators allowed by type, in the order of the enum.
 #[test]
 fn operators_allowed() {
-    use crate::metamodel::AttrType;
-    let names = |attr_type| {
-        CompareOp::allowed(attr_type)
+    let model = compiled(
+        r#""enums": [ { "name": "Niveau", "literals": [ { "name": "JAUNE" } ] } ],
+           "classes": [ { "name": "Station", "attributes": [
+            { "name": "nom", "type": "String" }, { "name": "rang", "type": "Int" },
+            { "name": "altitude", "type": "Float" }, { "name": "ouverture", "type": "Date" },
+            { "name": "releve", "type": "DateTime" }, { "name": "active", "type": "Boolean" },
+            { "name": "niveau", "type": "Niveau" },
+            { "name": "tags", "type": "String", "upperBound": -1 },
+            { "name": "seuils", "type": "Float", "upperBound": -1 },
+            { "name": "options", "type": "Boolean", "upperBound": 2 } ] } ]"#,
+    );
+    let names = |attribute| {
+        let attribute = model.attribute(attribute_of(&model, "Station", attribute));
+        CompareOp::allowed(attribute)
             .map(CompareOp::name)
             .collect::<Vec<_>>()
     };
-    assert_eq!(
-        names(AttrType::String),
-        ["EQ", "NE", "CONTAINS", "STARTS_WITH"]
-    );
-    for ordered in [
-        AttrType::Int,
-        AttrType::Float,
-        AttrType::Date,
-        AttrType::DateTime,
-    ] {
+    assert_eq!(names("nom"), ["EQ", "NE", "CONTAINS", "STARTS_WITH"]);
+    for ordered in ["rang", "altitude", "ouverture", "releve"] {
         assert_eq!(names(ordered), ["EQ", "NE", "LT", "LE", "GT", "GE"]);
     }
-    assert_eq!(names(AttrType::Boolean), ["EQ"]);
-    let model = model();
-    let situation = model.attribute(attribute_of(&model, "Personne", "situation"));
-    assert_eq!(names(situation.attr_type()), ["EQ", "NE"]);
+    assert_eq!(names("active"), ["EQ"]);
+    assert_eq!(names("niveau"), ["EQ", "NE"]);
+    // Whatever the type, a list is only asked whether it has a value.
+    for list in ["tags", "seuils", "options"] {
+        assert_eq!(names(list), ["CONTAINS"]);
+    }
     for op in CompareOp::ALL {
         assert_eq!(CompareOp::by_name(op.name()), Some(op));
     }
@@ -1792,4 +1799,116 @@ fn constraint_without_answer() {
             );
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lists of values
+
+/// Whether the condition `json` holds for a station whose attribute `attr` has the values `list`,
+/// read in the store, then in a working copy.
+fn holds_for(json: &str, attr: &str, list: &[OwnedValue]) -> bool {
+    let condition = check(&lists_model(), "Station", json).expect("condition");
+    let (mut document, n, station) = station_document("Station");
+    let attr = n.attr("Station", attr);
+    (document.edit())
+        .set(station, attr, Value::List(Values::owned(list)))
+        .expect("list");
+    let value = match list {
+        [] => OwnedValue::Unset,
+        _ => OwnedValue::List(list.into()),
+    };
+    let edits = Edits {
+        values: &[(attr, value)],
+        ..Edits::default()
+    };
+    let answer = holds(&condition, document.store(), station, &Edits::default());
+    // The station has no value any more, but in its copy.
+    (document.edit())
+        .set(station, attr, Value::Unset)
+        .expect("no value");
+    assert_eq!(holds(&condition, document.store(), station, &edits), answer);
+    answer
+}
+
+/// Scenarios "Contient une valeur", "Contient un nombre", "Une valeur parmi" and "Liste
+/// renseignée".
+#[test]
+fn conditions_on_a_list() {
+    let contains = r#"{ "_type_": "Compare", "path": "tags", "op": "CONTAINS", "value": "vent" }"#;
+    assert!(holds_for(contains, "tags", &texts(&["cote", "vent"])));
+    assert!(!holds_for(contains, "tags", &texts(&["ventilateur"])));
+    assert!(!holds_for(contains, "tags", &[]));
+
+    let number = r#"{ "_type_": "Compare", "path": "seuils", "op": "CONTAINS", "value": "2" }"#;
+    let seuils = [OwnedValue::Float(1.5), OwnedValue::Float(2.0)];
+    assert!(holds_for(number, "seuils", &seuils));
+    assert!(!holds_for(number, "seuils", &seuils[..1]));
+
+    let among = r#"{ "_type_": "In", "path": "niveaux", "values": [
+        { "value": "ORANGE" }, { "value": "ROUGE" } ] }"#;
+    let niveaux = [OwnedValue::Enum(0), OwnedValue::Enum(1)];
+    assert!(holds_for(among, "niveaux", &niveaux));
+    assert!(!holds_for(among, "niveaux", &niveaux[..1]));
+
+    let is_set = r#"{ "_type_": "IsSet", "path": "tags" }"#;
+    assert!(holds_for(is_set, "tags", &texts(&[""])));
+    assert!(!holds_for(is_set, "tags", &[]));
+}
+
+/// Scenarios "Égalité refusée" and "Comparaison de deux attributs"; a `Unique`, an `In` of a type
+/// that it refuses, and a value that is not of the type of the list.
+#[test]
+fn conditions_refused_on_a_list() {
+    let model = lists_model();
+    let list = |op: &str| {
+        kinds(
+            &model,
+            "Station",
+            &format!(r#"{{ "_type_": "Compare", "path": "tags", "op": "{op}", "value": "vent" }}"#),
+        )
+    };
+    for op in ["EQ", "NE", "STARTS_WITH"] {
+        let (path, op) = (s("tags"), s(op));
+        assert_eq!(
+            list(&op),
+            [ConditionErrorKind::OperatorOnList {
+                path,
+                op: op.clone()
+            }]
+        );
+    }
+    let not_allowed = |path: &str, kind: &str| {
+        let (path, kind) = (s(path), s(kind));
+        [ConditionErrorKind::ListNotAllowed { path, kind }]
+    };
+    for (path, other) in [("seuils", "altitude"), ("altitude", "seuils")] {
+        let json = format!(
+            r#"{{ "_type_": "CompareAttributes", "path": "{path}", "op": "LT", "other": "{other}" }}"#
+        );
+        assert_eq!(
+            kinds(&model, "Station", &json),
+            not_allowed("seuils", "CompareAttributes")
+        );
+    }
+    assert_eq!(
+        kinds(
+            &model,
+            "Station",
+            r#"{ "_type_": "Unique", "path": "tags" }"#
+        ),
+        not_allowed("tags", "Unique")
+    );
+    let json = r#"{ "_type_": "In", "path": "seuils", "values": [ { "value": "2" } ] }"#;
+    assert_eq!(
+        kinds(&model, "Station", json),
+        [ConditionErrorKind::InNotAllowed { path: s("seuils") }]
+    );
+    let json = r#"{ "_type_": "Compare", "path": "codes", "op": "CONTAINS", "value": "vent" }"#;
+    assert_eq!(
+        kinds(&model, "Station", json),
+        [ConditionErrorKind::InvalidValue {
+            path: s("codes"),
+            value: s("vent")
+        }]
+    );
 }

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use common::{check_with, compile, single_error};
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Racine", "references": [ { "name": "personnes", "type": "Personne", "upperBound": -1 } ] },
     { "name": "Personne", "attributes": [ { "name": "nom", "type": "String", "identifier": true } ] }
   ] } ] }"#;

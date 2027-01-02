@@ -28,7 +28,7 @@ fn model_file(imports: &[&str], package: &str, classes: &[(&str, Option<&str>)])
         })
         .collect();
     format!(
-        r#"{{ "formatVersion": "0.13", "imports": [ {} ],
+        r#"{{ "formatVersion": "0.14", "imports": [ {} ],
             "packages": [ {{ "name": "{package}", "classes": [ {} ] }} ] }}"#,
         imports.join(", "),
         classes.join(", ")

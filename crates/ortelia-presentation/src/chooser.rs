@@ -564,10 +564,13 @@ pub(crate) struct PathFilter {
 }
 
 impl PathFilter {
-    /// `true` if the dotted path `path` designates an attribute of the type of the filter.
+    /// `true` if the dotted path `path` designates an attribute of the type of the filter, with a
+    /// single value.
     fn accepts(&self, path: &str) -> bool {
-        resolve_attribute(&self.analysis, self.class, path)
-            .is_ok_and(|resolved| resolved.attr_type == self.attr_type)
+        resolve_attribute(&self.analysis, self.class, path).is_ok_and(|resolved| {
+            let attribute = self.analysis.attribute(resolved.attribute);
+            attribute.single_type() == Some(self.attr_type)
+        })
     }
 }
 

@@ -213,7 +213,7 @@ impl ObjectLabels {
                 attr,
                 // A label may hold the unit in full: it keeps that of the model.
                 format: ValueFormat {
-                    literals: lookup.literals(model.attribute(attr).attr_type()),
+                    literals: lookup.literals(model.attribute(attr)),
                     texts: lookup.value_texts(app.feature_of(
                         model,
                         self.set,

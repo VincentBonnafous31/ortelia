@@ -66,7 +66,7 @@ where
 /// What a row holds in a column, for another program.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Exported<'a> {
-    /// The value of an attribute, set.
+    /// The value of an attribute, set; its list of values if it has several.
     Value(AttrType, Value<'a>),
     /// A text, or the name of the target of a single reference.
     Text(String),
@@ -137,7 +137,9 @@ impl Records<'_> {
                     |text: &str| writeln!(writer, "    <{name}>{}</{name}>", xml_text(text));
                 match value {
                     Exported::Value(attr_type, value) => {
-                        element(&raw_text(self.model, *attr_type, *value)?)?;
+                        for value in value.each() {
+                            element(&raw_text(self.model, *attr_type, value)?)?;
+                        }
                     }
                     Exported::Text(text) => element(text)?,
                     Exported::Names(names) => {
@@ -185,7 +187,7 @@ impl Serialize for JsonObject<'_> {
     }
 }
 
-/// The text of a value in a file of data, without the quotes of JSON.
+/// The text of a single value in a file of data, without the quotes of JSON.
 fn raw_text<'a>(
     model: &'a Model,
     attr_type: AttrType,

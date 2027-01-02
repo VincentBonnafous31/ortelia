@@ -14,7 +14,7 @@ use crate::tests::Recorder;
 
 const INVITE: &str = "Sélectionnez une ligne pour voir ses propriétés";
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 },
         { "name": "main", "type": "Item" }, { "name": "shape", "type": "Shape" } ] },
     { "name": "Shape", "abstract": true },

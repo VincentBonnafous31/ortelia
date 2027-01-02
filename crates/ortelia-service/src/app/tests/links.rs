@@ -10,7 +10,7 @@ use super::*;
 /// A `Root` holds the `types` (identified by `name`, with the subclass `Special`) and the
 /// `items` (identified by `code`), and a single `config`; an item designates its `type` and the
 /// types it `uses`.
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p",
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p",
     "classes": [
         { "name": "Root", "references": [
             { "name": "types", "type": "Type", "upperBound": -1 },
@@ -183,7 +183,7 @@ fn links_written_by_the_current_identifiers() {
 /// A `Root` holds `groups` (identified by `name`, with a `note`), which hold `members`
 /// (identified by `name`), and `items` that designate a `member`: the members have qualified
 /// names, `p.x`.
-const GROUPS_MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "g",
+const GROUPS_MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "g",
     "classes": [
         { "name": "Root", "references": [
             { "name": "groups", "type": "Group", "upperBound": -1 },

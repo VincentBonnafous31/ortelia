@@ -409,7 +409,8 @@ fn push_points(store: &Store, net: &Network, points: &[ObjectId], buffer: &mut V
 /// Formats a value as a table cell would.
 fn format_value(model: &Model, attr: AttrId, value: Value<'_>, text: &mut String) {
     let _ = match value {
-        Value::Unset => Ok(()),
+        // The network has no list of values.
+        Value::Unset | Value::List(_) => Ok(()),
         Value::Str(s) => {
             text.push_str(s);
             Ok(())

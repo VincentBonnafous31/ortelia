@@ -170,6 +170,12 @@ pub enum ConditionErrorKind {
     /// [`CompareOp::allowed_for`]): an order on a text, `NE` on a boolean, `CONTAINS` on an
     /// integer…
     OperatorNotAllowed { path: String, op: String },
+    /// The operator `op` may not compare the attribute of `path`, which has several values: only
+    /// `CONTAINS` may.
+    OperatorOnList { path: String, op: String },
+    /// The attribute of `path` has several values, and the condition `kind` (`CompareAttributes`,
+    /// `Unique`) reads only one.
+    ListNotAllowed { path: String, kind: String },
     /// The attribute of `path` of an `In` is of a type that [`in_allowed`] refuses.
     InNotAllowed { path: String },
     /// The two attributes of a `CompareAttributes` are not of the same type.
@@ -238,6 +244,13 @@ impl fmt::Display for ConditionErrorKind {
                 f,
                 "`{op}` cannot compare `{path}`: its type does not allow it"
             ),
+            ConditionErrorKind::OperatorOnList { path, op } => write!(
+                f,
+                "`{op}` cannot compare `{path}`, which has several values: only `CONTAINS` can"
+            ),
+            ConditionErrorKind::ListNotAllowed { path, kind } => {
+                write!(f, "`{kind}` cannot read `{path}`, which has several values")
+            }
             ConditionErrorKind::InNotAllowed { path } => write!(
                 f,
                 "`In` cannot test `{path}`: only a text, an integer, a date or an enum can be"
@@ -312,6 +325,12 @@ impl ToUserMessage for ConditionErrorKind {
                     .text("path", path)
                     .text("op", op)
             }
+            ConditionErrorKind::OperatorOnList { path, op } => m("condition-operator-on-list")
+                .text("path", path)
+                .text("op", op),
+            ConditionErrorKind::ListNotAllowed { path, kind } => m("condition-list-not-allowed")
+                .text("path", path)
+                .text("kind", kind),
             ConditionErrorKind::InNotAllowed { path } => {
                 m("condition-in-not-allowed").text("path", path)
             }
@@ -372,6 +391,14 @@ pub(crate) fn samples() -> Vec<ConditionErrorKind> {
         ConditionErrorKind::OperatorNotAllowed {
             path: s("nom"),
             op: s("LT"),
+        },
+        ConditionErrorKind::OperatorOnList {
+            path: s("tags"),
+            op: s("EQ"),
+        },
+        ConditionErrorKind::ListNotAllowed {
+            path: s("seuils"),
+            kind: s("CompareAttributes"),
         },
         ConditionErrorKind::InNotAllowed { path: s("taille") },
         ConditionErrorKind::DifferentTypes {

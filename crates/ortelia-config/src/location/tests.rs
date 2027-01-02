@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::AppFile;
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [
     { "name": "p", "classes": [
         { "name": "Racine", "references": [
             { "name": "annuaire", "type": "Annuaire" },
@@ -40,7 +40,9 @@ const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [
             { "name": "nom", "type": "String", "identifier": true },
             { "name": "age", "type": "Int" },
             { "name": "actif", "type": "Boolean" },
-            { "name": "naissance", "type": "Date" } ],
+            { "name": "naissance", "type": "Date" },
+            { "name": "surnoms", "type": "String", "upperBound": -1 },
+            { "name": "notes", "type": "Float", "upperBound": -1 } ],
           "references": [
             { "name": "parent", "type": "Personne", "containment": false },
             { "name": "adresse", "type": "Point" } ] },
@@ -310,6 +312,9 @@ fn cases() -> Vec<Case> {
             { "class": "Personne", "x": "age", "y": "actif" } ])))],
          &["window.content.children[1].widget.series[0].x config-chart-time",
            "window.content.children[1].widget.series[0].y config-chart-number"]),
+        (vec![("/window/content/children/1/widget", chart("series", json!([
+            { "class": "Personne", "x": "naissance", "y": "notes" } ])))],
+         &["window.content.children[1].widget.series[0].y config-chart-list"]),
         (vec![("/window/content/children/1/widget", chart("gaps", json!([
             { "class": "Personne", "start": "naissance", "end": "x" } ])))],
          &["window.content.children[1].widget.gaps[0].end config-unknown-chart-attribute"]),
@@ -445,6 +450,8 @@ fn cases() -> Vec<Case> {
          &["presentations.items[1].icon.decorations[0].icon config-unknown-icon"]),
         (vec![("/presentations/items/1/icon/image", json!("age"))],
          &["presentations.items[1].icon.image config-icon-image"]),
+        (vec![("/presentations/items/1/icon/image", json!("surnoms"))],
+         &["presentations.items[1].icon.image config-several-values"]),
         (vec![("/presentations/items/0/icon", json!({}))], &["presentations.items[0].icon config-empty-icon-section"]),
         // The units.
         (vec![("/units", json!({
@@ -600,6 +607,9 @@ fn cases() -> Vec<Case> {
          &["presentations.items[1].features[1].path config-feature-reference"]),
         (vec![("/presentations/items/1/features/-", json!({ "path": "nom", "removable": false }))],
          &["presentations.items[1].features[1].removable config-feature-removable"]),
+        (vec![("/presentations/items/1/features/-", json!({ "path": "surnoms", "chooser": "x", "editable": false }))],
+         &["presentations.items[1].features[1].editable config-feature-list",
+           "presentations.items[1].features[1].chooser config-feature-list"]),
         (vec![("/presentations/items/1/features/-", json!({ "path": "nom", "chooser": "x" }))],
          &["presentations.items[1].features[1].chooser config-unknown-feature-chooser"]),
         (vec![("/presentations/items/1/features/-", json!({ "path": "nom", "chooser": "ch" }))],

@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use crate::document::Document;
 use crate::elements::ElementMap;
-use crate::metamodel::{AttrId, AttrType, ClassId, Model, RefId};
+use crate::metamodel::{AttrId, AttrType, Attribute, ClassId, Model, RefId};
 use crate::store::{LinkRef, ObjectId, Position, Store};
-use crate::value::{OwnedValue, Value, canonical_text, is_storable, parse_written};
+use crate::value::{OwnedValue, Value, Values, canonical_text, is_storable, parse_written};
 
 /// A document converted by [`convert`].
 #[derive(Debug)]
@@ -182,9 +182,9 @@ impl Conversion<'_> {
     /// The number of values and links of an object of the old document.
     fn values_of(&self, obj: ObjectId) -> usize {
         let class = self.from.model().class(self.from.class_of(obj));
-        let values = (class.attributes().iter())
-            .filter(|attribute| self.from.get(obj, attribute.id()) != Value::Unset)
-            .count();
+        let values: usize = (class.attributes().iter())
+            .map(|attribute| self.from.get(obj, attribute.id()).count())
+            .sum();
         let links: usize = (class.references().iter())
             .filter(|reference| !reference.is_containment())
             .map(|reference| self.from.links(obj, reference.id()).len())
@@ -200,48 +200,75 @@ impl Conversion<'_> {
             if value == Value::Unset {
                 continue;
             }
-            let copied = (self.map.attribute(class, attribute.id()))
-                .is_some_and(|to| self.copy_value(value, attribute.attr_type(), new, to));
-            if !copied {
-                self.lost += 1;
-            }
+            let kept = (self.map.attribute(class, attribute.id()))
+                .map_or(0, |to| self.copy_value(value, attribute, new, to));
+            self.lost += value.count() - kept;
         }
     }
 
-    /// Gives the attribute `to` of `new` the value `value` of an attribute of type `from_type`;
-    /// `false` if its type does not accept it.
+    /// Gives the attribute `to` of `new` the value `value` of `attribute`, each of its values read
+    /// again if the type has changed. A value becomes the only one of a list, and only the first
+    /// one of a list is kept by an attribute with a single value. Returns how many values `new`
+    /// keeps.
     fn copy_value(
         &mut self,
         value: Value<'_>,
-        from_type: AttrType,
+        attribute: &Attribute,
         new: ObjectId,
         to: AttrId,
-    ) -> bool {
-        let to_type = self.model.attribute(to).attr_type();
+    ) -> usize {
+        let from_type = attribute.attr_type();
+        let to_attribute = self.model.attribute(to);
+        let (to_type, to_many) = (to_attribute.attr_type(), to_attribute.is_many());
+        // The literals of an enum may have been renumbered.
+        let as_is = from_type == to_type && !matches!(from_type, AttrType::Enum(_));
+        if as_is && attribute.is_many() == to_many {
+            return self.set(new, to, value);
+        }
+        let values: Vec<OwnedValue> = (value.each())
+            .filter_map(|value| match as_is {
+                true => Some(OwnedValue::from(value)),
+                false => self.converted(value, from_type, to_type),
+            })
+            .collect();
+        let value = match to_many {
+            true => Value::List(Values::owned(&values)),
+            false => values.first().map_or(Value::Unset, OwnedValue::as_value),
+        };
+        self.set(new, to, value)
+    }
+
+    /// The single value `value`, of type `from_type`, as a value of type `to_type`; `None` if this
+    /// type does not accept it.
+    fn converted(
+        &self,
+        value: Value<'_>,
+        from_type: AttrType,
+        to_type: AttrType,
+    ) -> Option<OwnedValue> {
         let text = match (from_type, value) {
             (AttrType::Enum(from), Value::Enum(literal)) => {
                 // The literals of a same enum are kept by their identity: one renamed stays.
                 if matches!(to_type, AttrType::Enum(id) if self.map.enum_type(from) == Some(id)) {
-                    return (self.map.literal(from, literal))
-                        .is_some_and(|literal| self.set(new, to, Value::Enum(literal)));
+                    return self.map.literal(from, literal).map(OwnedValue::Enum);
                 }
                 // As the file of the old model holds it, and as the new one would read it.
                 let enum_type = self.from.model().enum_type(from);
                 enum_type.text(literal).map(str::to_owned)
             }
-            _ if from_type == to_type => return self.set(new, to, value),
             _ => canonical_text(&value),
-        };
-        // Owned: the value read may borrow the text, and the store copies it.
-        text.and_then(|text| {
-            let value = parse_written(self.model, to_type, &text).filter(is_storable);
-            value.map(OwnedValue::from)
-        })
-        .is_some_and(|value| self.set(new, to, value.as_value()))
+        }?;
+        // Owned: the value read may borrow the text.
+        let value = parse_written(self.model, to_type, &text).filter(is_storable);
+        value.map(OwnedValue::from)
     }
 
-    fn set(&mut self, obj: ObjectId, attr: AttrId, value: Value<'_>) -> bool {
-        self.to.set(obj, attr, value).is_ok()
+    /// Returns how many values the attribute received: none if the store refuses them.
+    fn set(&mut self, obj: ObjectId, attr: AttrId, value: Value<'_>) -> usize {
+        match self.to.set(obj, attr, value) {
+            Ok(()) => value.count(),
+            Err(_) => 0,
+        }
     }
 
     /// Copies the links of the objects copied from the tree of `root`.

@@ -17,13 +17,14 @@ use ortelia_config::{
     round_like,
 };
 use ortelia_model::document::{OwnedValue, same_value};
-use ortelia_model::metamodel::{AttrType, Coordinate};
+use ortelia_model::metamodel::{AttrType, Attribute, Coordinate};
 use ortelia_model::value::Value;
 
 use crate::units::{DataUnit, ShownUnit};
 use dms::Precision;
 
 mod dms;
+mod list;
 
 /// The conventions of a language for numbers and dates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,6 +210,12 @@ impl Cell {
     }
 }
 
+/// The default alignment of the values of `attribute`: that of its type, but for a list, which
+/// reads as a text.
+pub(crate) fn align_of(attribute: &Attribute) -> Align {
+    default_align(attribute.single_type().unwrap_or(AttrType::String))
+}
+
 /// The default alignment of a type: numbers to the right, booleans and dates centred, texts and
 /// enums to the left.
 pub fn default_align(attr_type: AttrType) -> Align {
@@ -243,7 +250,8 @@ pub struct ValueFormat {
     pub conventions: Conventions,
     /// The pattern of a date or date-time column; `None`: the default of the language.
     pub pattern: Option<DatePattern>,
-    /// The labels of the literals of an enum column, in the order of the literals.
+    /// The labels of the literals of an enum column, in the order of the literals; those of
+    /// `false` and of `true` for booleans, which a list shows as texts.
     pub literals: Vec<String>,
     /// The values shown by a text (the description of the attribute), with their texts in the
     /// language of the format: shown and read before any other formatting. A few entries: a
@@ -299,6 +307,12 @@ impl ValueFormat {
         conversion: Option<Conversion>,
         texts: &CsvTexts<'_>,
     ) -> String {
+        if let Value::List(list) = value {
+            let conversion = conversion.or(self.conversion);
+            return self.whole_list_text(list, conversion, |value| {
+                self.csv_text(value, conversion, texts)
+            });
+        }
         if let Some(text) = self.described_text(value) {
             return text.to_owned();
         }
@@ -431,6 +445,10 @@ impl ValueFormat {
     /// The cell of a value whose unit `unit` is read in the data: converted, and followed by the
     /// symbol of the unit shown.
     pub(crate) fn cell_with(&self, value: Value<'_>, unit: DataUnit<'_>) -> Cell {
+        if let Value::List(_) = value {
+            let format = self.converted_by(unit.conversion());
+            return Cell::Text(format.text_in_unit(value, unit.symbol()));
+        }
         if self.described_text(value).is_some() {
             return self.cell(value);
         }
@@ -447,14 +465,14 @@ impl ValueFormat {
     /// The text of a value whose unit is that of the model, followed by `symbol`, that of the unit
     /// shown.
     pub(crate) fn text_in_unit(&self, value: Value<'_>, symbol: Option<&str>) -> String {
-        let symbol = symbol.filter(|_| self.described_text(value).is_none());
+        let symbol = symbol.filter(|_| !self.is_described(value));
         with_unit(self.text(value, false), symbol)
     }
 
     /// [`ValueFormat::cell`], a date being written in `pattern`, if there is one.
     pub(crate) fn cell_in(&self, pattern: Option<&DatePattern>, value: Value<'_>) -> Cell {
         match (pattern, value) {
-            (Some(pattern), Value::Date(_) | Value::DateTime(_)) => {
+            (Some(pattern), Value::Date(_) | Value::DateTime(_) | Value::List(_)) => {
                 Cell::Text(self.text_in(pattern, value, false))
             }
             _ => self.cell(value),
@@ -465,6 +483,9 @@ impl ValueFormat {
     /// tab becomes a space), as in a cell of a table. Empty for an absent value and for a
     /// boolean, which a check box shows.
     pub fn text(&self, value: Value<'_>, keep_lines: bool) -> String {
+        if let Value::List(list) = value {
+            return self.list_text(list, |value| self.text(value, keep_lines));
+        }
         let with_time = matches!(value, Value::DateTime(_));
         let default = || self.conventions.default_pattern(with_time);
         let pattern = self.pattern.as_ref().unwrap_or_else(default);
@@ -480,6 +501,9 @@ impl ValueFormat {
     /// The text of `value` as it is typed: read back by [`ValueFormat::read`], whatever the pattern
     /// of the format, a number with all its decimals.
     pub fn typed_text(&self, value: Value<'_>) -> String {
+        if let Value::List(list) = value {
+            return self.list_text(list, |value| self.typed_text(value));
+        }
         let with_time = matches!(value, Value::DateTime(_));
         self.text_in(self.reading_pattern(with_time), value, false)
     }
@@ -512,6 +536,9 @@ impl ValueFormat {
                 // In UTC, whatever the time zone of the computer.
                 let civil = Offset::UTC.to_datetime(instant);
                 render(pattern, self.conventions, civil.date(), Some(civil))
+            }
+            Value::List(list) => {
+                self.list_text(list, |value| self.text_in(pattern, value, keep_lines))
             }
         }
     }

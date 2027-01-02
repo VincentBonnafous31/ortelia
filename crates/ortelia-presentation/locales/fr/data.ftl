@@ -21,6 +21,7 @@ data-expected-object = un objet était attendu
 data-expected-class-name = un nom de classe était attendu
 data-expected-text = un texte était attendu
 data-expected-array-of-texts = une liste de textes était attendue
+data-expected-array-of-values = une liste de valeurs était attendue
 
 # Problems of validation: the rules deduced from the model. The object and the feature are given
 # by the line around the message; the faulty value is never cited.
@@ -39,6 +40,8 @@ validation-max-length = { $max ->
         [one] la valeur doit avoir au plus { $max } caractère
        *[other] la valeur doit avoir au plus { $max } caractères
     }
+validation-too-many-values = au plus { $upper_bound } valeurs attendues
+validation-repeated-value = une valeur est répétée, alors que les valeurs doivent être distinctes
 validation-duplicate-identifier = identifiant porté par un autre objet
 validation-identifier-separator = un identifiant qu'une référence peut désigner ne doit pas contenir `.`, qui sépare les parties d'un nom qualifié
 validation-unresolved = `{ $identifier }` ne désigne aucun objet unique de la classe `{ $target }`

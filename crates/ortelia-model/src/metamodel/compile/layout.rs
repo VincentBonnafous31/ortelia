@@ -131,24 +131,11 @@ impl Context<'_, '_> {
                 );
                 continue;
             }
-            // An attribute holds at most one value, so its lower bound is 0 or 1; an upper bound
-            // other than 1 is valid but not supported yet. Invalid bounds give way to the
-            // default ones.
-            let mut required = attr.lower_bound == 1;
-            let mut keep = true;
-            if !matches!(attr.lower_bound, 0 | 1) || !valid_bounds(0, attr.upper_bound) {
-                let key = bound_key(attr.lower_bound, 1);
-                let error = invalid_bounds(def, &attr.name, attr.lower_bound, attr.upper_bound);
-                report(errors, &site, key, error);
-                required = false;
-            } else if attr.upper_bound != 1 {
-                let error = ModelError::MultiValuedAttribute {
-                    class: def.name.clone(),
-                    attribute: attr.name.clone(),
-                };
-                report(errors, &site, "upperBound", error);
-                keep = false;
-            }
+            let bounds = (attr.lower_bound, attr.upper_bound);
+            // With a single value, the lower bound is in cause when it is more than 1.
+            let max_lower = if bounds.1 == 1 { 1 } else { i32::MAX };
+            let (lower_bound, upper_bound) =
+                checked_bounds(def, &attr.name, bounds, max_lower, &site, errors);
             let resolved = match self.resolve_type(path.file, &attr.type_name) {
                 Resolution::Type(resolved) => Some(resolved),
                 Resolution::Faulty => None,
@@ -178,7 +165,7 @@ impl Context<'_, '_> {
                     None
                 }
             };
-            let Some(resolved) = resolved.filter(|_| keep) else {
+            let Some(resolved) = resolved else {
                 continue;
             };
             let Ok(position_in_layout) = u16::try_from(attributes.len()) else {
@@ -194,6 +181,14 @@ impl Context<'_, '_> {
                     class: def.name.clone(),
                     first: first.name.clone(),
                     second: attr.name.clone(),
+                };
+                report(errors, &site, "identifier", error);
+                identifier = false;
+            }
+            if identifier && upper_bound != Some(1) {
+                let error = ModelError::IdentifierList {
+                    class: def.name.clone(),
+                    attribute: attr.name.clone(),
                 };
                 report(errors, &site, "identifier", error);
                 identifier = false;
@@ -216,7 +211,9 @@ impl Context<'_, '_> {
                 name: attr.name.clone(),
                 id: attr_id,
                 attr_type: resolved.attr_type,
-                required,
+                lower_bound,
+                upper_bound,
+                unique: attr.unique,
                 unit,
                 // Resolved once every class is laid out.
                 unit_from: None,
@@ -239,17 +236,9 @@ impl Context<'_, '_> {
                 );
                 continue;
             }
-            let (mut lower, mut upper) = (reference.lower_bound, reference.upper_bound);
-            if !valid_bounds(lower, upper) {
-                let key = bound_key(lower, i32::MAX);
-                report(
-                    errors,
-                    &site,
-                    key,
-                    invalid_bounds(def, &reference.name, lower, upper),
-                );
-                (lower, upper) = (0, 1);
-            }
+            let bounds = (reference.lower_bound, reference.upper_bound);
+            let (lower_bound, upper_bound) =
+                checked_bounds(def, &reference.name, bounds, i32::MAX, &site, errors);
             let unknown = || ModelError::UnknownType {
                 type_name: reference.type_name.clone(),
                 class: def.name.clone(),
@@ -276,11 +265,9 @@ impl Context<'_, '_> {
                 name: reference.name.clone(),
                 id: ref_id,
                 target,
-                many: upper != 1,
-                // -1 (unbounded) does not convert; the bounds were checked above.
-                upper_bound: usize::try_from(upper).ok(),
-                // Not negative: the bounds were checked above.
-                lower_bound: usize::try_from(lower).unwrap_or(0),
+                many: upper_bound != Some(1),
+                upper_bound,
+                lower_bound,
                 containment: reference.containment,
                 ordered: reference.ordered,
             });
@@ -343,6 +330,29 @@ pub(super) fn duplicate(name: &str, class: &ClassDef, declared_in: String) -> Mo
     }
 }
 
+/// The bounds `(lower, upper)` that the property `name` of `class` declares, `None` being an
+/// unbounded one. Inconsistent, they are reported, and give way to the default ones. `max_lower`:
+/// see [`bound_key`].
+fn checked_bounds(
+    class: &ClassDef,
+    name: &str,
+    (lower, upper): (i32, i32),
+    max_lower: i32,
+    site: &Site,
+    errors: &mut Vec<CompileError>,
+) -> (usize, Option<usize>) {
+    if !valid_bounds(lower, upper) {
+        let error = invalid_bounds(class, name, lower, upper);
+        report(errors, site, bound_key(lower, max_lower), error);
+        return (0, Some(1));
+    }
+    // The lower bound is not negative; -1 (unbounded) does not convert.
+    (
+        usize::try_from(lower).unwrap_or(0),
+        usize::try_from(upper).ok(),
+    )
+}
+
 /// `true` if a lower and an upper bound are consistent: the lower bound is positive or zero, the
 /// upper bound is -1 (unbounded) or at least 1, and a limited upper bound is not below the lower
 /// bound.
@@ -351,7 +361,7 @@ fn valid_bounds(lower: i32, upper: i32) -> bool {
 }
 
 /// The key in cause of inconsistent bounds: the lower bound if it is negative or above
-/// `max_lower` (1 for an attribute), else the upper bound.
+/// `max_lower` (1 for an attribute with a single value), else the upper bound.
 fn bound_key(lower: i32, max_lower: i32) -> &'static str {
     if lower < 0 || lower > max_lower {
         "lowerBound"

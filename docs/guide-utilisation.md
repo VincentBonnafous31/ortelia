@@ -57,6 +57,7 @@ Si la barre d'état dit **Aperçu non à jour**, le modèle ou la configuration 
 Un clic droit sur un nœud propose ce qu'il peut contenir. Dans une classe :
 
 - **Borne inférieure** `1` rend une propriété obligatoire ; **Borne supérieure** `*` en fait une liste.
+- Un **attribut** dont la borne supérieure est `*`, ou au moins 2, a une [liste de valeurs](#listes-de-valeurs), comme `"tags": ["cote", "vent"]`. **Valeurs distinctes** signale celles qui s'y répètent.
 - **Identifiant** marque l'attribut qui nomme un objet, celui que les références écrivent.
 - Un **type de donnée** ajoute des règles à un type de base : motif, longueurs, bornes.
 - Une **contrainte** est une condition que chaque objet doit remplir, avec sa sévérité et son message. Le bouton `…` d'un chemin le choisit dans un arbre.
@@ -69,15 +70,29 @@ Avec un **fichier de données**, si l'application n'a encore ni classe racine ni
 - aucune propriété n'est obligatoire, et aucun attribut n'est un identifiant ;
 - un attribut est un énuméré quand toutes ses valeurs sont en majuscules ; un littéral absent du fichier manque ;
 - une clé `_type_` donne une sous-classe ;
-- une liste de valeurs simples, ou une clé qui n'est pas un nom (`wind-speed`), n'est pas reprise : la boîte la cite, et le fichier ne devient pas une source, car le modèle ne saurait pas le relire.
+- une liste de textes, de nombres ou de codes devient un attribut à plusieurs valeurs ;
+- une clé qui n'est pas un nom (`wind-speed`), une liste de listes ou une liste qui contient `null` n'est pas reprise : la boîte la cite, et le fichier ne devient pas une source, car le modèle ne saurait pas le relire.
 
 Avec un **JSON Schema**, le modèle est plus complet : propriétés obligatoires, bornes, valeurs par défaut, types de donnée, héritage, et titres repris comme libellés. Un schéma ne contient pas de données : ajouter ensuite leur source sous **Application**, et choisir son fichier par le bouton `…`. La boîte peut citer :
 
-- le **contenu non repris**, comme une liste de textes : un fichier qui en contient ne se lira pas ;
+- le **contenu non repris**, comme une liste de listes : un fichier qui en contient ne se lira pas ;
 - les **règles du schéma non reprises**, comme `multipleOf` : les fichiers se lisent, mais Ortelia ne vérifie pas ces règles. `required` y figure pour une clé qu'Ortelia peut ne pas écrire : une liste vide, une valeur absente, un `_type_` que la place de l'objet donne déjà ;
 - ce qui est **à vérifier**, comme des formes possibles réunies dans une seule classe.
 
 Le schéma n'est lu qu'une fois, et aucun autre fichier ni aucune adresse qu'il cite n'est ouvert.
+
+#### Listes de valeurs
+
+Un attribut à plusieurs valeurs s'écrit entre crochets dans un fichier : `"seuils": [1.5, 2.25]`. Son type, ses règles et son unité sont ceux de chaque valeur.
+
+- **Affichage** : les valeurs sont sur une ligne, séparées par des virgules, ou par des points-virgules pour des décimaux (`1,5; 2,25`). Au-delà de cent valeurs, la cellule finit par `…`. Le tri, les filtres et les exports les lisent toutes.
+- **Table** : elle se trie par la première valeur, puis par la deuxième. Le filtre d'une colonne propose chaque valeur une fois : en garder une montre tous les objets qui l'ont, même avec d'autres. Un objet dont une valeur est entre les deux bornes reste aussi.
+- **Conditions** : **contient** cherche une valeur égale, et **parmi…** au moins une valeur de la liste donnée. **Est renseigné** est faux pour une liste vide.
+- **Formulaire** : la liste s'y lit, mais ne s'y modifie pas encore. Une liste obligatoire d'un objet neuf garde donc son erreur ; l'objet s'enregistre quand même.
+
+Un identifiant, une courbe et un sélecteur demandent un attribut à une seule valeur.
+
+Changer la borne supérieure convertit les données : une valeur devient la seule de la liste ; d'une liste, seule la première est gardée, et la barre d'état compte les autres jusqu'à ce que la borne revienne.
 
 **Valeurs d'un énuméré.** Le nom d'un littéral n'a que des lettres, des chiffres et `_`. Si le fichier écrit autre chose, comme `en-cours`, le champ **Texte dans les fichiers** du littéral le dit.
 

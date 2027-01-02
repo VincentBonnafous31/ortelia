@@ -1,6 +1,13 @@
 //! The value of an attribute, as read from or written to a store, and the encoding of dates in
 //! the 8 bytes of a store slot.
 
+mod key;
+mod list;
+
+pub(crate) use key::ValueKey;
+pub use list::Values;
+pub(crate) use list::{Codes, encode};
+
 use std::cmp::Ordering;
 
 use jiff::Timestamp;
@@ -26,6 +33,48 @@ pub enum Value<'a> {
     Date(Date),
     /// Always a whole number of microseconds.
     DateTime(Timestamp),
+    /// The values of an attribute that has several, each a single value. A list read is never
+    /// empty: an attribute without any value is [`Value::Unset`].
+    List(Values<'a>),
+}
+
+impl<'a> Value<'a> {
+    /// The values of the attribute, in their order: those of a list, the single value, or none for
+    /// an attribute without a value.
+    pub fn each(self) -> impl Iterator<Item = Value<'a>> {
+        (0..self.count()).map(move |index| match self {
+            Value::List(values) => values.at(index),
+            single => single,
+        })
+    }
+
+    /// `true` if `wanted` is, for one of the values (see [`Value::each`]); `false` without value.
+    /// Faster than the iterator, for what reads a value per row.
+    #[inline]
+    pub fn any(self, mut wanted: impl FnMut(Value<'a>) -> bool) -> bool {
+        match self {
+            Value::Unset => false,
+            Value::List(values) => values.iter().any(wanted),
+            single => wanted(single),
+        }
+    }
+
+    /// The number of values: see [`Value::each`].
+    pub fn count(self) -> usize {
+        match self {
+            Value::Unset => 0,
+            Value::List(values) => values.len(),
+            _ => 1,
+        }
+    }
+
+    /// The value, an empty list being the absence of value.
+    pub(crate) fn or_unset(self) -> Value<'a> {
+        match self {
+            Value::List(values) if values.is_empty() => Value::Unset,
+            value => value,
+        }
+    }
 }
 
 /// The owned version of a [`Value`]: a text is a `String` rather than a `&str` borrowed from the
@@ -40,6 +89,8 @@ pub enum OwnedValue {
     Enum(u32),
     Date(Date),
     DateTime(Timestamp),
+    /// Boxed, as a list does not grow: a `Vec` would make every value of the journal larger.
+    List(Box<[OwnedValue]>),
 }
 
 impl OwnedValue {
@@ -54,6 +105,7 @@ impl OwnedValue {
             OwnedValue::Enum(v) => Value::Enum(*v),
             OwnedValue::Date(date) => Value::Date(*date),
             OwnedValue::DateTime(instant) => Value::DateTime(*instant),
+            OwnedValue::List(values) => Value::List(Values::owned(values)),
         }
     }
 }
@@ -69,8 +121,15 @@ impl From<Value<'_>> for OwnedValue {
             Value::Enum(v) => OwnedValue::Enum(v),
             Value::Date(date) => OwnedValue::Date(date),
             Value::DateTime(instant) => OwnedValue::DateTime(instant),
+            Value::List(values) => OwnedValue::List(owned_list(values)),
         }
     }
+}
+
+// Apart, so that the conversion of a single value is not recursive and can be inlined.
+#[inline(never)]
+fn owned_list(values: Values<'_>) -> Box<[OwnedValue]> {
+    values.iter().map(OwnedValue::from).collect()
 }
 
 /// The order of two numbers or two dates of the same type; `None` for any other pair.
@@ -86,10 +145,29 @@ pub fn order(first: &Value<'_>, second: &Value<'_>) -> Option<Ordering> {
     }
 }
 
+/// `true` if `value`, a single one, can be held by a store for an attribute of type `attr_type`: of
+/// this type, a literal of its enum, an instant not finer than the microsecond.
+/// A list is not one: see [`Values`].
+pub(crate) fn fits_type(model: &Model, attr_type: AttrType, value: &Value<'_>) -> bool {
+    match (attr_type, value) {
+        (AttrType::String, Value::Str(_))
+        | (AttrType::Int, Value::Int(_))
+        | (AttrType::Float, Value::Float(_))
+        | (AttrType::Boolean, Value::Bool(_))
+        | (AttrType::Date, Value::Date(_)) => true,
+        (AttrType::DateTime, Value::DateTime(instant)) => is_whole_microsecond(*instant),
+        (AttrType::Enum(id), Value::Enum(literal)) => {
+            (*literal as usize) < model.enum_type(id).literals().len()
+        }
+        _ => false,
+    }
+}
+
 /// Reads a value written in its canonical form, that of the data files but for a literal
-/// ([`parse_written`]), according to the type of its attribute: the text itself for `String`, a number written with a point for `Int`
-/// and `Float` (`-1`, `1.5`), `true` or `false` for `Boolean`, an ISO 8601 date for `Date`
-/// (`1985-03-12`), an RFC 3339 instant with an offset for `DateTime`, a literal name for an enum.
+/// ([`parse_written`]), according to the type of its attribute: the text itself for `String`, a
+/// number written with a point for `Int` and `Float` (`-1`, `1.5`), `true` or `false` for
+/// `Boolean`, an ISO 8601 date for `Date` (`1985-03-12`), an RFC 3339 instant with an offset for
+/// `DateTime`, a literal name for an enum.
 ///
 /// `None` if the text cannot be read as a value of this type. A `DateTime` finer than the
 /// microsecond is read: the store refuses it, rather than truncating it.
@@ -150,15 +228,17 @@ pub(crate) fn is_storable(value: &Value<'_>) -> bool {
     match value {
         Value::Float(f) => f.is_finite(),
         Value::DateTime(instant) => is_whole_microsecond(*instant),
+        Value::List(values) => values.iter().all(|value| is_storable(&value)),
         _ => true,
     }
 }
 
 /// The text of a value of a base type in the form of the data files, as [`parse_canonical`]
-/// reads it back; `None` for an absent value, or a literal, whose name its enum gives.
+/// reads it back; `None` for an absent value, a literal, whose name its enum gives, or a list,
+/// whose values are written one by one.
 pub fn canonical_text(value: &Value<'_>) -> Option<String> {
     Some(match value {
-        Value::Unset | Value::Enum(_) => return None,
+        Value::Unset | Value::Enum(_) | Value::List(_) => return None,
         Value::Int(number) => number.to_string(),
         // `Display` writes the shortest text that reads back as the same `f64`, with a point.
         Value::Float(number) => number.to_string(),

@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
 use super::{LINE_DARK, LINE_LIGHT};
 use crate::tests::{Recorder, dispatcher_of, double_click, recorder_of, take_intents};
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "r", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "r", "classes": [
     { "name": "Capteur", "references": [
         { "name": "mesures", "type": "Mesure", "upperBound": -1 } ] },
     { "name": "Mesure", "abstract": true, "attributes": [

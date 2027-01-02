@@ -158,3 +158,30 @@ fn nanoseconds_are_not_whole_microseconds() {
         "1969-12-31T23:59:59.999999999Z"
     )));
 }
+
+/// A list gives its values, in their order, whoever holds them; a single value is the only one.
+#[test]
+fn values_of_a_list() {
+    let owned = vec![OwnedValue::Int(2), OwnedValue::Int(1), OwnedValue::Int(2)];
+    let list = Value::List(Values::owned(&owned));
+    let values: Vec<Value<'_>> = list.each().collect();
+    assert_eq!(values, [Value::Int(2), Value::Int(1), Value::Int(2)]);
+    assert_eq!(
+        OwnedValue::from(list),
+        OwnedValue::List(owned.clone().into())
+    );
+    assert_eq!(format!("{list:?}"), "List([Int(2), Int(1), Int(2)])");
+    assert_eq!(
+        Value::Str("a").each().collect::<Vec<_>>(),
+        [Value::Str("a")]
+    );
+    assert_eq!(Value::Unset.each().count(), 0);
+    assert_eq!(Value::List(Values::owned(&[])).or_unset(), Value::Unset);
+}
+
+/// A list makes neither the values read nor those of the journal larger than a text does.
+#[test]
+fn size_of_the_values() {
+    assert_eq!(size_of::<Value<'_>>(), 24);
+    assert_eq!(size_of::<OwnedValue>(), 24);
+}

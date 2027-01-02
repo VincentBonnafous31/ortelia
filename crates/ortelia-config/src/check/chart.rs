@@ -272,7 +272,8 @@ impl ChartScope<'_> {
         )
     }
 
-    /// The attribute `name` of `class`, if `suits` accepts its type; else `refusal`.
+    /// The attribute `name` of `class`, if it has a single value, of a type that `suits` accepts; else
+    /// `refusal`.
     fn attribute(
         &self,
         class: ClassId,
@@ -293,11 +294,16 @@ impl ChartScope<'_> {
             );
             return None;
         };
-        if !suits(self.model.attribute(attr).attr_type()) {
-            errors.push(key, refusal);
-            return None;
-        }
-        Some(attr)
+        let refusal = match self.model.attribute(attr).single_type() {
+            Some(attr_type) if suits(attr_type) => return Some(attr),
+            Some(_) => refusal,
+            None => ConfigError::ChartList {
+                view: self.view.to_owned(),
+                attribute: name.to_owned(),
+            },
+        };
+        errors.push(key, refusal);
+        None
     }
 }
 

@@ -1,4 +1,4 @@
-//! The model file format (`*.model.json`, format 0.13), as read by serde.
+//! The model file format (`*.model.json`, format 0.14), as read by serde.
 //!
 //! These structs mirror the file one to one; `compile.rs` turns them into a [`Model`].
 //! `deny_unknown_fields` rejects a misspelt key (serde_json's error then names the key, with its
@@ -82,7 +82,7 @@ pub struct ClassDef {
     pub constraints: Vec<ConstraintDef>,
 }
 
-/// An attribute: a value of a base type, an enum or a data type.
+/// An attribute: a value of a base type, an enum or a data type, or a list of such values.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -90,15 +90,23 @@ pub struct AttributeDef {
     pub name: String,
     #[serde(rename = "type")]
     pub type_name: String,
+    /// 1 or more for an attribute that must have a value; for a list, its smallest number of
+    /// values.
     #[serde(default)]
     pub lower_bound: i32,
+    /// 1 for a single value, -1 (unbounded) or more than 1 for a list of values, written as an
+    /// array in a data file. The type, its facets and the unit are those of each value.
     #[serde(default = "one")]
     pub upper_bound: i32,
+    /// `true` if the values of a list must be distinct within an object: the validation reports
+    /// those repeated. Without effect on an attribute with a single value.
+    #[serde(default)]
+    pub unique: bool,
     /// The value given to the attribute when the user creates an object, written as in a data
     /// file: the text itself, a number with a point, `true` or `false`, an ISO 8601 date, an
     /// RFC 3339 instant with its offset, or the name of a literal. It must be a value of the type
     /// of the attribute and respect its facets. A file read keeps its absent attributes without
-    /// value.
+    /// value. Not for a list of values.
     #[serde(default)]
     pub default_value: Option<String>,
     /// The unit of the values (`m`, `degC`…), shown after the label. One that Ortelia or the

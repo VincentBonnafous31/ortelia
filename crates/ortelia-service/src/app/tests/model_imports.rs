@@ -10,7 +10,7 @@ use super::*;
 /// A workspace that holds an edited model and the models it imports; it imports the metamodel
 /// built into Ortelia.
 const WORKSPACE: &str = r#"{
-  "formatVersion": "0.13",
+  "formatVersion": "0.14",
   "imports": [ { "model": "ortelia:metamodel" } ],
   "packages": [ { "name": "ws", "classes": [
     { "name": "Workspace", "references": [
@@ -46,7 +46,7 @@ fn model_with(imports: &[&str], package: &str, class: &str, features: &str) -> S
         .map(|import| format!(r#"{{ "model": "{import}" }}"#))
         .collect();
     format!(
-        r#"{{ "formatVersion": "0.13", "imports": [ {} ],
+        r#"{{ "formatVersion": "0.14", "imports": [ {} ],
             "packages": [ {{ "name": "{package}",
                 "classes": [ {{ "name": "{class}" {features} }} ] }} ] }}"#,
         imports.join(", ")

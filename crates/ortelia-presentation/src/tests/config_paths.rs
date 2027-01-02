@@ -814,7 +814,7 @@ fn name_already_taken() {
 /// An application whose items hold rules, each with the path of an item, chosen by a chooser of
 /// answer `result` that the set `set` describes (the default set if empty).
 fn items(set: &str, result: &str, data: &str) -> (TempDir, AppState) {
-    let model = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+    let model = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
         { "name": "Box", "references": [ { "name": "items", "type": "Item", "upperBound": -1 } ] },
         { "name": "Item",
           "attributes": [ { "name": "name", "type": "String", "identifier": true } ],

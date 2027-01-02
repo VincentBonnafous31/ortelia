@@ -77,7 +77,7 @@ fn model_without_root_that_does_not_compile() {
         ("app.json", &app(r#""model": { "file": "m.model.json" },"#)),
         (
             "m.model.json",
-            r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+            r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
                 { "name": "Personne", "attributes": [ { "name": "nom", "type": "Texte" } ] } ] } ] }"#,
         ),
     ]);

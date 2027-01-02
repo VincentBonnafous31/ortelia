@@ -11,7 +11,7 @@ use ortelia_model::metamodel::{Model, ModelFile};
 use serde_json::{Value, json};
 
 /// A page holds notes, and one of them apart.
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
     { "name": "Page", "references": [
         { "name": "notes", "type": "Note", "upperBound": -1 },
         { "name": "derniere", "type": "Note" } ] },

@@ -12,14 +12,11 @@ use std::cmp::Ordering;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
-use jiff::Timestamp;
-use jiff::civil::Date;
-
 use crate::document::same_value;
 use crate::metamodel::{AttrType, RefId};
 use crate::store::{LinkRef, ObjectId, Store};
 use crate::validation::{Edits, Feature};
-use crate::value::{Value, order};
+use crate::value::{Value, ValueKey, order};
 
 use super::file::CompareOp;
 use super::{CheckedCondition, Target};
@@ -48,35 +45,6 @@ pub fn is_violated(
     edits: &Edits<'_>,
 ) -> bool {
     Evaluator::once(store).is_violated(condition, obj, edits)
-}
-
-/// The value of an attribute as the key of a table: equal keys for the values that
-/// `same_value` finds equal (a float by its bits, as `f64` has no `Hash`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum ValueKey<'s> {
-    Int(i64),
-    Float(u64),
-    Bool(bool),
-    Str(&'s str),
-    Enum(u32),
-    Date(Date),
-    DateTime(Timestamp),
-}
-
-impl<'s> ValueKey<'s> {
-    /// `None` for a value absent, which never counts.
-    fn of(value: Value<'s>) -> Option<ValueKey<'s>> {
-        Some(match value {
-            Value::Unset => return None,
-            Value::Int(number) => ValueKey::Int(number),
-            Value::Float(number) => ValueKey::Float(number.to_bits()),
-            Value::Bool(flag) => ValueKey::Bool(flag),
-            Value::Str(text) => ValueKey::Str(text),
-            Value::Enum(index) => ValueKey::Enum(index),
-            Value::Date(date) => ValueKey::Date(date),
-            Value::DateTime(instant) => ValueKey::DateTime(instant),
-        })
-    }
 }
 
 /// The answers to the `Unique` terms asked of the objects of one store. They can be kept after the
@@ -282,9 +250,10 @@ impl<'s> Evaluator<'s> {
                 }
             }
             CheckedCondition::In { target, values } => match self.read(obj, target, edits) {
-                Some(stored) => Some(
-                    (values.iter()).any(|value| compare(&stored, CompareOp::Eq, &value.as_value())),
-                ),
+                // One value of a list is enough.
+                Some(stored) => Some(stored.any(|stored| {
+                    (values.iter()).any(|value| same_value(&stored, &value.as_value()))
+                })),
                 None => absent,
             },
             CheckedCondition::IsSet(target) => Some(self.is_set(obj, target, edits)),
@@ -548,7 +517,7 @@ fn step<'s>(
 /// `true` if the comparison of the value `stored` to `expected` by `op` holds. A value absent on
 /// either side makes every comparison false, `NE` included. Equality is that of the document
 /// (`same_value`); an order compares numbers and dates only, the others being refused by the
-/// check.
+/// check, as is any operator but `CONTAINS` for a list.
 fn compare(stored: &Value<'_>, op: CompareOp, expected: &Value<'_>) -> bool {
     let ordering = || order(stored, expected);
     match op {
@@ -558,8 +527,9 @@ fn compare(stored: &Value<'_>, op: CompareOp, expected: &Value<'_>) -> bool {
         CompareOp::Le => matches!(ordering(), Some(Ordering::Less | Ordering::Equal)),
         CompareOp::Gt => ordering() == Some(Ordering::Greater),
         CompareOp::Ge => matches!(ordering(), Some(Ordering::Greater | Ordering::Equal)),
-        // Case-sensitive, as the equality of texts.
+        // Case-sensitive, as the equality of texts. In a list, a whole value, and not a part of it.
         CompareOp::Contains => match (stored, expected) {
+            (Value::List(values), _) => values.iter().any(|value| same_value(&value, expected)),
             (Value::Str(text), Value::Str(part)) => text.contains(part),
             _ => false,
         },

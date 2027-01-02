@@ -5,7 +5,7 @@
 
 use serde::Deserialize;
 
-use crate::metamodel::AttrType;
+use crate::metamodel::{AttrType, Attribute};
 use crate::value::is_ordered;
 
 /// A condition on an object, chosen by `_type_`.
@@ -17,9 +17,11 @@ use crate::value::is_ordered;
 #[serde(tag = "_type_", deny_unknown_fields)]
 pub enum ConditionDef {
     /// True if the attribute has a value, and its comparison to `value` holds. An attribute
-    /// without a value makes every comparison false, `NE` included.
+    /// without a value makes every comparison false, `NE` included. For an attribute that has
+    /// several values, `CONTAINS` is true if one of them is equal to `value`.
     Compare(CompareDef),
-    /// True if the attribute has a value equal to one of `values`.
+    /// True if the attribute has a value equal to one of `values`; for an attribute that has
+    /// several values, if one of them is.
     In(InDef),
     /// True if the attribute has a value, or if the non-containment reference designates at
     /// least one object or keeps an identifier.
@@ -53,7 +55,8 @@ pub struct CompareDef {
     pub path: String,
     /// The comparison, allowed by the type of the attribute: `EQ` for any type; `NE` for any
     /// type but a boolean; `LT`, `LE`, `GT` and `GE` for an integer, a decimal, a date or a
-    /// date-time; `CONTAINS` and `STARTS_WITH` for a text.
+    /// date-time; `CONTAINS` and `STARTS_WITH` for a text. For an attribute that has several
+    /// values, of any type, `CONTAINS` only.
     pub op: CompareOp,
     /// The value, in the form of the data files: a number written with a point (`-1`, `1.5`),
     /// `true` or `false`, a date `yyyy-MM-dd`, a date-time RFC 3339 with its offset, the name of
@@ -74,7 +77,8 @@ pub struct InDef {
 }
 
 /// A value of an `In`.
-// An object rather than a bare text, as `among`: the metamodel has no multivalued attributes.
+// An object rather than a bare text, as `among`: in design mode, the values are the objects of a
+// containment reference, added and removed one by one.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -135,8 +139,7 @@ pub struct UniqueDef {
 }
 
 /// A containment reference whose objects are neighbours for a `Unique`.
-// An object rather than a bare name: the metamodel describes the model files, and it has no
-// multivalued attributes.
+// An object rather than a bare name: as the values of an `In`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -229,10 +232,13 @@ impl CompareOp {
         CompareOp::ALL.into_iter().find(|op| op.name() == name)
     }
 
-    /// `true` if the operator may compare values of type `attr_type` (a data type is already
-    /// reduced to its base type). The one table of the operators allowed by type: the check of
-    /// a condition and the editor of models both read it.
-    pub fn allowed_for(self, attr_type: AttrType) -> bool {
+    /// `true` if the operator may compare `attribute`. The one table of the operators allowed: the
+    /// check of a condition and the editor of models both read it.
+    pub fn allowed_for(self, attribute: &Attribute) -> bool {
+        let Some(attr_type) = attribute.single_type() else {
+            // Whether one of the values is equal to that of the condition.
+            return self == CompareOp::Contains;
+        };
         match self {
             CompareOp::Eq => true,
             CompareOp::Ne => attr_type != AttrType::Boolean,
@@ -241,17 +247,16 @@ impl CompareOp {
         }
     }
 
-    /// The operators allowed for `attr_type`, in the order of the enum.
-    pub fn allowed(attr_type: AttrType) -> impl Iterator<Item = CompareOp> {
-        CompareOp::ALL
-            .into_iter()
-            .filter(move |op| op.allowed_for(attr_type))
+    /// The operators allowed for an attribute (see [`CompareOp::allowed_for`]), in the order of
+    /// the enum.
+    pub fn allowed(attribute: &Attribute) -> impl Iterator<Item = CompareOp> {
+        (CompareOp::ALL.into_iter()).filter(move |op| op.allowed_for(attribute))
     }
 }
 
 /// `true` if an `In` may test an attribute of type `attr_type`: a text, an integer, a date or an
 /// enum. Not a decimal (an equality of decimals is fragile), a date-time nor a boolean (a
-/// `Compare` says it).
+/// `Compare` says it). The same types for an attribute that has several values.
 pub fn in_allowed(attr_type: AttrType) -> bool {
     matches!(
         attr_type,

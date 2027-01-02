@@ -254,7 +254,7 @@ fn file_typed() {
 /// `condition` holds, else `x`; first as read, then once the name `typed` is given to the first
 /// one, without applying.
 fn icons_when(condition: Json, typed: &str) -> [Vec<String>; 2] {
-    const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "p", "classes": [
+    const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "p", "classes": [
         { "name": "Root", "references": [ { "name": "items", "type": "Item", "upperBound": -1 } ] },
         { "name": "Item",
           "attributes": [ { "name": "name", "type": "String", "identifier": true } ],

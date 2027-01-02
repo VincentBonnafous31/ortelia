@@ -507,7 +507,7 @@ impl Draft {
     /// Replaces `obj`, of class A, by a new object of class B (`class`) at the same place, and
     /// returns it:
     /// 1. the new object gets the default values of B, then the value of each attribute of
-    ///    `obj` of the same name and the same type;
+    ///    `obj` of the same name and the same type, a list for a list;
     /// 2. for each reference of the same name and the same kind, a containment moves the
     ///    children that suit the reference of B (up to its upper bound), a non-containment
     ///    reference keeps the identifiers of its targets if the type of the reference of B is
@@ -542,7 +542,10 @@ impl Draft {
             let Some(old_attr) = old.attribute(attribute.name()) else {
                 continue;
             };
-            if model.attribute(old_attr).attr_type() != attribute.attr_type() {
+            let old_attribute = model.attribute(old_attr);
+            if old_attribute.attr_type() != attribute.attr_type()
+                || old_attribute.is_many() != attribute.is_many()
+            {
                 continue;
             }
             // Copied first: the value borrows the store, which `set` modifies.

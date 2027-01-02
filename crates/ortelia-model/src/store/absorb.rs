@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use super::{Link, ObjectId, Slot, Store, StoreError, check_class};
-use crate::metamodel::{ClassId, Model, RefId};
+use crate::metamodel::{AttrType, ClassId, Model, RefId};
 
 impl Store {
     /// The model, shared: lets the document check that a fragment was built with its model.
@@ -37,11 +37,12 @@ impl Store {
     ///
     /// # Panics
     /// If the objects would not fit in 32-bit identifiers.
-    pub(crate) fn absorb(&mut self, other: Store, heads: Vec<ObjectId>) -> Vec<ObjectId> {
+    pub(crate) fn absorb(&mut self, mut other: Store, heads: Vec<ObjectId>) -> Vec<ObjectId> {
         self.names_changed();
         let objects = self.objects.len();
         let lists = u32::try_from(self.lists.len()).expect("too many lists");
         let link_lists = u32::try_from(self.link_lists.len()).expect("too many lists");
+        let value_lists = u32::try_from(self.value_lists.len()).expect("too many lists");
         assert!(
             u32::try_from(objects + other.objects.len()).is_ok(),
             "too many objects"
@@ -57,7 +58,7 @@ impl Store {
                 entry.container = entry
                     .container
                     .map(|(parent, reference)| (shift(parent), reference));
-                for slot in entry.slots.iter_mut() {
+                for (index, slot) in entry.slots.iter_mut().enumerate() {
                     match slot {
                         Slot::One(Some(child)) => *child = shift(*child),
                         Slot::Many(Some(list)) => *list += lists,
@@ -65,6 +66,13 @@ impl Store {
                         Slot::Link(target) => *target = shift(*target),
                         Slot::Unresolved(text) => *text = text.shifted(blocks),
                         Slot::Links(Some(list)) => *list += link_lists,
+                        Slot::Values(list) => {
+                            let class = self.model.class(entry.class);
+                            if class.attributes()[index].attr_type() == AttrType::String {
+                                other.value_lists[*list as usize].shift_texts(blocks);
+                            }
+                            *list += value_lists;
+                        }
                         _ => {}
                     }
                 }
@@ -88,6 +96,7 @@ impl Store {
             }
             self.link_lists.push(list);
         }
+        self.value_lists.append(&mut other.value_lists);
         heads.into_iter().map(shift).collect()
     }
 

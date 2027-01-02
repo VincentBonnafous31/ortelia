@@ -23,7 +23,7 @@ use crate::message::{ToUserMessage, UserMessage, internal_message};
 use crate::metamodel::{AttrId, ClassId, Model, RefId};
 use crate::store::{LinkRef, ObjectId, Position, Store, StoreError};
 pub use crate::value::OwnedValue;
-use crate::value::Value;
+use crate::value::{Value, Values};
 
 /// The owned content of a single non-containment reference, for the journal: a link to an
 /// object, or the identifier kept by an unresolved reference. `None` (an `Option<OwnedLink>`)
@@ -337,8 +337,15 @@ impl Document {
 pub fn same_value(a: &Value<'_>, b: &Value<'_>) -> bool {
     match (a, b) {
         (Value::Float(x), Value::Float(y)) => x.to_bits() == y.to_bits(),
+        (Value::List(x), Value::List(y)) => same_list(*x, *y),
         _ => a == b,
     }
+}
+
+// Apart, so that the comparison of two single values is not recursive and can be inlined.
+#[inline(never)]
+fn same_list(a: Values<'_>, b: Values<'_>) -> bool {
+    a.len() == b.len() && a.iter().zip(b.iter()).all(|(a, b)| same_value(&a, &b))
 }
 
 /// A transaction in progress: a guard that modifies the document and records its changes.
@@ -411,8 +418,10 @@ impl Edit<'_> {
 
     /// Gives a value to an attribute, or removes it with [`Value::Unset`], and records
     /// [`Change::Set`] with the old and the new value. Giving the value the attribute already
-    /// has records nothing.
+    /// has records nothing. The values of an attribute that has several are given together, as a
+    /// list that replaces them all: one change.
     pub fn set(&mut self, obj: ObjectId, attr: AttrId, value: Value<'_>) -> Result<(), StoreError> {
+        let value = value.or_unset();
         let store = &mut self.document.store;
         let current = store.get(obj, attr);
         if same_value(&current, &value) {

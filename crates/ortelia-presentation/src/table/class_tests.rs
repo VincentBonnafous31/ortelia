@@ -10,7 +10,7 @@ use crate::test_support::{folder, open_dir, open_with_session, send_to_table, ta
 use crate::tests::label_editor::edit_json;
 use crate::{AppState, TableIntent};
 
-const MODEL: &str = r#"{ "formatVersion": "0.13", "packages": [ { "name": "r", "enums": [
+const MODEL: &str = r#"{ "formatVersion": "0.14", "packages": [ { "name": "r", "enums": [
     { "name": "Qualite", "literals": [ { "name": "BON" }, { "name": "DOUTEUX" } ] },
     { "name": "Cause", "literals": [ { "name": "PANNE" }, { "name": "GEL" } ] } ], "classes": [
     { "name": "Capteur", "references": [
