@@ -118,6 +118,13 @@
           "$ref": "#/definitions/WindowDef"
         }
       ]
+    },
+    "windows": {
+      "description": "The other windows of the application, which an action `OpenWindow` opens. They share the\ndata, the channels and the shortcuts of the main window, and close with it.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SecondaryWindowDef"
+      }
     }
   },
   "additionalProperties": false,
@@ -1273,6 +1280,46 @@
           "required": [
             "_type_",
             "id"
+          ]
+        },
+        {
+          "description": "Opens a window of `windows`, or brings it to the front if it is open.",
+          "type": "object",
+          "properties": {
+            "_type_": {
+              "type": "string",
+              "const": "OpenWindow"
+            },
+            "id": {
+              "description": "The identifier of the action, unique among the actions, cited by the menus.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The key of the label of the action (in `labels`). By default, the title of the window.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "shortcut": {
+              "description": "The keyboard shortcut, as for the other actions. It acts wherever the focus is, and no\nother action may have it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "window": {
+              "description": "The identifier of the window of `windows` that it opens.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "_type_",
+            "id",
+            "window"
           ]
         }
       ]
@@ -4303,6 +4350,64 @@
           "type": "string",
           "const": "vertical"
         }
+      ]
+    },
+    "SecondaryWindowDef": {
+      "description": "Another window of the application: a content of its own, without menu bar.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The identifier of the window, unique among the windows, cited by the actions.",
+          "type": "string"
+        },
+        "title": {
+          "description": "The key of the label of the title of the window (in `labels`), looked up in the current\nlanguage. By default, the title is the identifier of the window, as it is.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "width": {
+          "description": "The initial width, in points (200 to 10000). By default, 1000.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "default": null
+        },
+        "height": {
+          "description": "The initial height, in points (200 to 10000). By default, 700.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "default": null
+        },
+        "openAtStart": {
+          "description": "`true`: the window is open when the application starts for the first time; then it is open\nor closed as the user left it.",
+          "type": "boolean",
+          "default": false
+        },
+        "content": {
+          "description": "What the window shows; without it, the window is empty.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Content"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
       ]
     }
   }

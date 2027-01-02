@@ -26,7 +26,7 @@ Ortelia SHALL inclure dans l'exécutable un modèle du format de `app.json`, de 
 - **THEN** aucun n'est commun aux deux
 
 ### Requirement: Noms de la configuration en références
-Une clé de `app.json` qui cite par son nom un autre objet de la configuration SHALL être, dans le modèle, une référence non contenante vers la classe de cet objet : un texte (`TextLabel`), une icône, un canal, une action, une source, un jeu de présentations, un sélecteur, un créateur ou une langue.
+Une clé de `app.json` qui cite par son nom un autre objet de la configuration SHALL être, dans le modèle, une référence non contenante vers la classe de cet objet : un texte (`TextLabel`), une icône, un canal, une action, une source, un jeu de présentations, un sélecteur, un créateur, une fenêtre secondaire ou une langue.
 
 #### Scenario: Références de l'annuaire
 - **WHEN** `test-data/annuaire/app.json` est lu comme des données
@@ -43,6 +43,10 @@ Une clé de `app.json` qui cite par son nom un autre objet de la configuration S
 #### Scenario: Canal inconnu
 - **WHEN** une table envoie sur le canal `client`, que la configuration ne déclare pas
 - **THEN** la référence est non résolue, garde le nom `client`, et la validation la signale
+
+#### Scenario: Fenêtre d'une action
+- **WHEN** une action `OpenWindow` déclare `"window": "fiches"`
+- **THEN** sa référence `window` désigne l'objet de `windows` d'identifiant `fiches`
 
 ### Requirement: Éléments du modèle en références
 Une clé de `app.json` qui cite une classe du modèle de l'application SHALL être, dans le modèle, une référence non contenante vers la classe `Class` du métamodèle : racine, classe d'une présentation, d'un formulaire, d'une action (`owner`, `class`), d'une classe choisissable ou d'un libellé. La clé `element` d'un libellé SHALL être une référence vers `ModelElement`.

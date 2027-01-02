@@ -57,13 +57,15 @@ pub(crate) struct LayoutTiles {
 }
 
 impl LayoutTiles {
-    /// The tiles of the layout of `state`, drawn in the scope `scope`; `None` without
+    /// The tiles of the main window of `state`, drawn in the scope `scope`; `None` without
     /// application.
     pub(crate) fn of(state: &AppState, scope: Scope) -> Option<LayoutTiles> {
-        let MainContent::Layout(layout) = state.content() else {
-            return None;
-        };
         let id = egui::Id::unique((scope, "ortelia-layout"));
+        main_layout(state).map(|layout| LayoutTiles::new(layout, id))
+    }
+
+    /// The tiles of `layout`, the content of a window, drawn under the identifier `id`.
+    pub(crate) fn new(layout: &LayoutNode, id: egui::Id) -> LayoutTiles {
         let mut layout_tiles = LayoutTiles {
             tree: Tree::empty(id),
             containers: Vec::new(),
@@ -71,7 +73,7 @@ impl LayoutTiles {
         };
         let root = layout_tiles.insert(layout);
         layout_tiles.tree.root = Some(root);
-        Some(layout_tiles)
+        layout_tiles
     }
 
     /// Inserts the tiles of `node` and of its children; gives the tile of `node`.
@@ -108,18 +110,25 @@ impl LayoutTiles {
         }
     }
 
-    /// Draws the layout in `ui`, the views from `state`. Gives the intents of the views, then the
-    /// tabs chosen, the shares of each split whose separator moved, then its release: egui_tiles
-    /// signals the moves of a separator, never the end of the gesture.
-    pub(crate) fn draw(&mut self, ui: &mut egui::Ui, state: &AppState) -> Vec<Intent> {
-        let titles = self.show_tabs(state);
+    /// Draws `layout`, the content that these tiles were built from, in `ui`, the views from
+    /// `state`, which says if the user can move them elsewhere. Gives the intents of the views, then
+    /// the tabs chosen, the shares of each split whose separator moved, then its release:
+    /// egui_tiles signals the moves of a separator, never the end of the gesture.
+    pub(crate) fn draw(
+        &mut self,
+        ui: &mut egui::Ui,
+        state: &AppState,
+        layout: &LayoutNode,
+    ) -> Vec<Intent> {
+        let movable = state.moves_contents(layout.id());
+        let titles = self.show_tabs(state, layout);
         let window = ui.available_rect_before_wrap();
         let shares = limits::height_shares(&self.tree.tiles, &self.containers);
         let mut behavior = LayoutBehavior {
             state,
             titles,
             containers: &self.containers,
-            movable: state.moves_contents(),
+            movable,
             title_rects: Vec::new(),
             rows_heights: RowsHeights::new(),
             intents: Vec::new(),
@@ -131,7 +140,6 @@ impl LayoutTiles {
             mut intents,
             resized,
             outlined,
-            movable,
             title_rects,
             rows_heights,
             ..
@@ -144,14 +152,14 @@ impl LayoutTiles {
             let stroke = egui::Stroke::new(2.0, ui.visuals().selection.bg_fill);
             (ui.painter()).rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
         }
-        self.add_chosen_tabs(state, &mut intents);
+        self.add_chosen_tabs(layout, &mut intents);
         // Only after a move by the user: a change of the parts by the presentation is never
         // sent back to it.
         if resized {
             // A double-click shares the place of two neighbours: it pushes no other view.
             let pushes = !ui.input(|i| i.pointer.button_double_clicked(PointerButton::Primary));
             limits::keep_rows(&mut self.tree.tiles, &shares, &rows_heights, pushes);
-            self.add_moves(state, &mut intents);
+            self.add_moves(layout, &mut intents);
         }
         // A double-click on a separator moves it with the button already released: both intents
         // are then of the same frame.
@@ -164,11 +172,8 @@ impl LayoutTiles {
 
     /// Makes current the tab that the presentation gives in each stack, and gives the title of
     /// each tab.
-    fn show_tabs(&mut self, state: &AppState) -> HashMap<TileId, String> {
+    fn show_tabs(&mut self, state: &AppState, layout: &LayoutNode) -> HashMap<TileId, String> {
         let mut titles = HashMap::new();
-        let MainContent::Layout(layout) = state.content() else {
-            return titles;
-        };
         for (id, tile) in &self.containers {
             if let Some(Tile::Container(Container::Tabs(tabs))) = self.tree.tiles.get_mut(*tile)
                 && let Some(stack) = layout.tab_stack(id)
@@ -181,10 +186,7 @@ impl LayoutTiles {
     }
 
     /// Adds to `intents` the tabs clicked: egui_tiles made them active.
-    fn add_chosen_tabs(&self, state: &AppState, intents: &mut Vec<Intent>) {
-        let MainContent::Layout(layout) = state.content() else {
-            return;
-        };
+    fn add_chosen_tabs(&self, layout: &LayoutNode, intents: &mut Vec<Intent>) {
         for (id, tile) in &self.containers {
             if let Some(Tile::Container(Container::Tabs(tabs))) = self.tree.tiles.get(*tile)
                 && let Some(stack) = layout.tab_stack(id)
@@ -276,10 +278,7 @@ impl LayoutTiles {
     }
 
     /// Adds to `intents` the shares of each split whose separator moved.
-    fn add_moves(&mut self, state: &AppState, intents: &mut Vec<Intent>) {
-        let MainContent::Layout(layout) = state.content() else {
-            return;
-        };
+    fn add_moves(&mut self, layout: &LayoutNode, intents: &mut Vec<Intent>) {
         for (id, tile) in &self.containers {
             if let Some(Tile::Container(Container::Linear(linear))) = self.tree.tiles.get(*tile)
                 && let Some(split) = layout.split(id)
@@ -302,6 +301,14 @@ impl LayoutTiles {
                 }
             }
         }
+    }
+}
+
+/// The content of the main window of `state`; `None` without application.
+pub(crate) fn main_layout(state: &AppState) -> Option<&LayoutNode> {
+    match state.content() {
+        MainContent::Layout(layout) => Some(layout),
+        MainContent::Nothing => None,
     }
 }
 

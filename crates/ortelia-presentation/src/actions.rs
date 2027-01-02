@@ -33,7 +33,7 @@ use crate::sources::SourceFlags;
 use crate::state::{DialogKind, OpenedApp};
 use crate::sync::Companions;
 use crate::texts::{Catalog, Message, TextLanguage};
-use crate::{AppState, Intent, LinkFate, broker, sources};
+use crate::{AppState, Intent, LinkFate, broker, sources, windows};
 
 /// The references to the deleted objects listed in the dialog of a deletion, at most; a last
 /// line gives the number of the others.
@@ -78,8 +78,8 @@ impl Action {
     }
 
     /// The labels of the actions cited by an entry (of `bar`, of a toolbar or of a context menu)
-    /// that declare one, in the language of `lookup`: at the opening and at a change of
-    /// language.
+    /// that declare one, in the language of `lookup`, and the titles of the windows that the others
+    /// open: at the opening and at a change of language.
     pub(crate) fn relabel(
         actions: &mut [Action],
         app: &CheckedApp,
@@ -89,10 +89,12 @@ impl Action {
         let cited = menu::cited_actions(app, bar);
         for (index, action) in actions.iter_mut().enumerate() {
             action.cited = cited.contains(&index);
-            if let Some(key) = &action.def.label
-                && action.cited
-            {
-                action.label = lookup.key(key);
+            match (&action.def.label, action.def.kind) {
+                (Some(key), _) if action.cited => action.label = lookup.key(key),
+                (None, CheckedActionKind::OpenWindow { window }) => {
+                    action.label = windows::title_of(&app.windows[window], lookup);
+                }
+                _ => {}
             }
         }
     }
@@ -107,7 +109,8 @@ impl Action {
                 .shortcut
                 .map(|shortcut| shortcut_text(shortcut, catalog, language));
             if action.def.label.is_none() {
-                // A creation or a deletion always declares its label.
+                // A creation or a deletion always declares its label; an opening has the title of
+                // its window.
                 if let Some(message) = default_text(action.def.kind) {
                     action.label = catalog.text(language, &message);
                 }
@@ -116,7 +119,8 @@ impl Action {
     }
 }
 
-/// The text that Ortelia gives to an action without label; `None` for a creation or a deletion.
+/// The text that Ortelia gives to an action without label; `None` for a creation, a deletion or the
+/// opening of a window.
 pub(crate) fn default_text(kind: CheckedActionKind) -> Option<Message<'static>> {
     Some(match kind {
         CheckedActionKind::SaveAll => Message::Save,
@@ -135,7 +139,9 @@ pub(crate) fn default_text(kind: CheckedActionKind) -> Option<Message<'static>> 
             SourceOp::Save => Message::Save,
             SourceOp::SaveAs => Message::SaveSourceAsAction,
         },
-        CheckedActionKind::Create { .. } | CheckedActionKind::Delete { .. } => return None,
+        CheckedActionKind::Create { .. }
+        | CheckedActionKind::Delete { .. }
+        | CheckedActionKind::OpenWindow { .. } => return None,
     })
 }
 
@@ -300,7 +306,8 @@ pub(crate) fn target(
         | CheckedActionKind::Quit
         | CheckedActionKind::ToggleDesign
         | CheckedActionKind::SyncLabels
-        | CheckedActionKind::SyncPresentations => None,
+        | CheckedActionKind::SyncPresentations
+        | CheckedActionKind::OpenWindow { .. } => None,
         // The source named, or that of the selection.
         CheckedActionKind::Source { op, source } => {
             let source = source.or_else(|| sources::source_of(selected, context))?;
@@ -332,7 +339,8 @@ pub(crate) fn applies(
         | CheckedActionKind::Quit
         | CheckedActionKind::ToggleDesign
         | CheckedActionKind::SyncLabels
-        | CheckedActionKind::SyncPresentations => false,
+        | CheckedActionKind::SyncPresentations
+        | CheckedActionKind::OpenWindow { .. } => false,
     }
 }
 
@@ -490,6 +498,32 @@ impl ViewActions<'_> {
 }
 
 impl AppState {
+    /// Runs the action of the window `action` ([`Intent::WindowAction`]): an action on the source
+    /// it names, or the opening of a window. Nothing over a dialog, or if it does not apply.
+    pub(crate) fn run_window_action(&mut self, action: &str) {
+        if self.dialog_shown() {
+            return;
+        }
+        let Some(app) = &self.app else {
+            return;
+        };
+        let Some(action) = app.actions.iter().find(|a| a.def.id == action) else {
+            return;
+        };
+        let kind = action.def.kind;
+        if !menu::window_action_applies(kind, app) {
+            return;
+        }
+        match kind {
+            CheckedActionKind::Source {
+                op,
+                source: Some(source),
+            } => self.run_source_action(op, source),
+            CheckedActionKind::OpenWindow { window } => self.open_window(window),
+            _ => {}
+        }
+    }
+
     /// The entries of the toolbar of the table of the view `view`, in their order (see
     /// `menus`): a button greyed out when its action does not apply. Empty for a view without
     /// toolbar.
@@ -857,6 +891,13 @@ impl AppState {
 }
 
 impl Intent {
+    /// The action of the window `action`: an entry of the menu bar, a shortcut.
+    pub fn window_action(action: &str) -> Intent {
+        Intent::WindowAction {
+            action: action.to_owned(),
+        }
+    }
+
     /// The action `action` of the view `view`: a button of the toolbar, an entry of the context
     /// menu, a shortcut.
     pub fn action(view: &str, action: &str) -> Intent {

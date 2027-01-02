@@ -57,9 +57,15 @@ impl AppState {
         );
     }
 
-    /// Applies an intent of the user interface, then computes again whether the application is
-    /// modified: only an intent changes the document.
+    /// Applies an intent of the main window, then computes again whether the application is
+    /// modified: only an intent changes the document. [`AppState::dispatch_from`] for those of the
+    /// other windows.
     pub fn dispatch(&mut self, intent: Intent) {
+        self.dispatch_from(None, intent);
+    }
+
+    /// Applies an intent, and does what follows it.
+    pub(crate) fn apply(&mut self, intent: Intent) {
         self.dispatch_one(intent);
         self.after_intent();
     }
@@ -335,11 +341,11 @@ impl AppState {
                     self.reported_size = Some((width, height));
                 }
             }
-            Intent::DesignWindowChanged {
-                width,
-                height,
-                position,
-            } => self.design_window_changed(width, height, position),
+            Intent::DesignWindowChanged(geometry) => self.design_window_changed(geometry),
+            Intent::CloseWindow { window } => self.close_window(&window),
+            Intent::SecondaryWindowChanged { window, geometry } => {
+                self.window_changed(&window, geometry);
+            }
         }
     }
 

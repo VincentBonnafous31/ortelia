@@ -9,7 +9,9 @@ use tempfile::TempDir;
 
 use crate::chooser::tests::{rows, store};
 use crate::form::{FormCell, FormIntent, RowLine};
-use crate::test_support::{cell_labelled, form, icon_name, select_named_row, shown_labels};
+use crate::test_support::{
+    add_cards, cell_labelled, form, icon_name, select_named_row, shown_labels,
+};
 use crate::tests::config_paths::{
     At, add, apply, button, content, design, directory_with, link, new_application, no_problem,
     open, text,
@@ -30,7 +32,7 @@ const ADD: &str = "ajouter-personne";
 const DELETE: &str = "supprimer-personne";
 
 /// The kinds of action, in the order of the button that adds.
-const KINDS: [&str; 16] = [
+const KINDS: [&str; 17] = [
     "Create",
     "Delete",
     "NewSource",
@@ -47,6 +49,7 @@ const KINDS: [&str; 16] = [
     "ExportCsv",
     "ExportJson",
     "ExportXml",
+    "OpenWindow",
 ];
 
 /// The directory in design mode, its `app.json` changed by `edit` before, the node of the actions
@@ -257,6 +260,25 @@ fn deletion_added() {
         app["actions"]["items"][2],
         json!({ "_type_": "Delete", "id": "effacer", "label": "action-supprimer-personne",
             "shortcut": "Ctrl+E" })
+    );
+}
+
+/// Scenario « Ouverture d'une fenêtre ajoutée ».
+#[test]
+fn opening_of_a_window_added() {
+    let (dir, mut state) = both_windows(add_cards);
+    let editor = design(&mut state);
+    add(editor, "items", 0, "OpenWindow");
+    let line = action_row(editor, "");
+    type_label(editor, line, ID, "ouvrir");
+    assert_eq!(title(editor).as_deref(), Some("Ouvrir une fenêtre"));
+    link(editor, At::Shown, "Fenêtre", "fiches");
+    apply(editor);
+    no_problem(editor);
+    let app = save(&dir, &mut state);
+    assert_eq!(
+        app["actions"]["items"][4],
+        json!({ "_type_": "OpenWindow", "id": "ouvrir", "window": "fiches" })
     );
 }
 

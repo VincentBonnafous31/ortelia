@@ -29,7 +29,7 @@ Une application est un dossier :
 
 **Une présentation** dit comment une classe se montre partout : son libellé, son icône, ses colonnes, son formulaire, ses enfants dans un arbre, l'aspect de ses lignes. Une classe hérite des présentations de ses super-classes, section par section. Sans présentation, Ortelia déduit une table et un formulaire du modèle.
 
-**Une vue** est une place dans la fenêtre : une table, un arbre, une courbe ou un formulaire.
+**Une vue** est une place dans une fenêtre : une table, un arbre, une courbe ou un formulaire.
 
 **La sélection** se partage entre des vues : cliquer dans l'une montre l'objet dans les autres.
 
@@ -107,6 +107,35 @@ Quand la présentation déclare des **filtres préparés**, une liste au-dessus 
 Tous ces filtres s'ajoutent, et celui d'une colonne ne propose que ce que les autres laissent. Ils agissent aussitôt, et se retrouvent à l'ouverture suivante.
 
 Dans la fenêtre de design, la case **Montrer l'onglet de l'objet sélectionné** d'une pile d'onglets fait passer devant l'onglet dont une vue montre l'objet choisi ailleurs, dans un arbre par exemple. L'onglet courant reste s'il le montre déjà.
+
+### Ouvrir plusieurs fenêtres
+
+Une application peut montrer des vues dans d'autres fenêtres que la principale, par exemple sur un second écran. Elles partagent les mêmes données et la même sélection : choisir un capteur dans l'une montre ses mesures dans l'autre. Les raccourcis de l'application, comme Ctrl+S, agissent dans toutes.
+
+Ces fenêtres ne se créent pas encore en mode design. Elles s'écrivent dans `app.json`, à côté de `window` :
+
+```json
+"windows": [
+  {
+    "id": "fenetre-mesures",
+    "title": "titre-mesures",
+    "width": 900,
+    "height": 700,
+    "openAtStart": true,
+    "content": { "_type_": "View", "id": "mesures", "widget": { "_type_": "Table", "data": "/mesures" } }
+  }
+]
+```
+
+- `title` est la clé d'un texte ; sans lui, le titre est l'identifiant ;
+- `content` se dispose comme celui de la fenêtre principale. Les identifiants des vues sont uniques dans toute l'application ;
+- `openAtStart` ouvre la fenêtre au premier lancement. Ensuite, chaque fenêtre se retrouve ouverte ou fermée, à sa taille et à sa place, comme on l'a laissée. Sous Wayland, c'est le système qui la place.
+
+Pour l'ouvrir depuis un menu, nœud **Actions** : ajouter **Ouvrir une fenêtre**, choisir la fenêtre, puis citer l'action dans un menu. Son libellé est le titre de la fenêtre si l'on n'en donne pas. La même entrée fait passer devant une fenêtre déjà ouverte. Une fenêtre qu'aucune entrée n'ouvre donne un avertissement : une fois fermée, on ne pourrait plus la rouvrir.
+
+Fermer une de ces fenêtres ne ferme pas l'application, et garde ses saisies. Fermer la fenêtre principale les ferme toutes. Quand une boîte de dialogue est ouverte dans une fenêtre, les autres attendent la réponse.
+
+En mode design, on dispose seulement les vues de la fenêtre principale ; les autres fenêtres restent utilisables.
 
 ### Écrire les textes
 
@@ -533,3 +562,5 @@ Fermer sans enregistrer pour garder les données de départ.
 ### Écarts attendus avec l'exemple
 
 `examples/reseau-meteo` a été obtenu par ces mêmes gestes. Ses fichiers ont ensuite été mis en forme : l'ordre des clés diffère, et les valeurs par défaut (`"hideValue": false`) n'y sont pas écrites.
+
+La table des mesures et la courbe y sont dans une fenêtre à part, **Affichage > Mesures**, et non dans un onglet : elle a été écrite dans `app.json` ([Ouvrir plusieurs fenêtres](#ouvrir-plusieurs-fenêtres)). Son texte a la clé `titre-mesures`.

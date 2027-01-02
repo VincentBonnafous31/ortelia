@@ -30,6 +30,8 @@ config-source-conflict = les sources `{ $first }` et `{ $second }` remplissent l
 config-no-language = languages : il faut au moins une langue
 config-duplicate-language = languages : `{ $lang }` est déclarée deux fois
 config-window-size = window.{ $key } : { $value } est hors limites ({ $min } à { $max })
+config-secondary-window-size = fenêtre `{ $window }` : `{ $key }` : { $value } est hors limites ({ $min } à { $max })
+config-duplicate-window = deux fenêtres ont l'identifiant `{ $id }`
 config-invalid-data = vue `{ $view }` : données `{ $data }` invalides (`/r1/.../rn` attendu, le dernier une liste)
 config-unknown-data-segment = vue `{ $view }` : `{ $segment }` n'est pas une référence de contenance de `{ $class }`
 config-data-list-traversed = vue `{ $view }` : `{ $class }.{ $segment }` est une liste et ne peut pas être traversée
@@ -201,6 +203,7 @@ config-text-key = labels : `{ $key }` n'est pas la clé d'un texte : une clé n'
 config-duplicate-action = actions : deux actions ont l'identifiant `{ $id }`
 config-unknown-action-class = action `{ $action }` : aucune classe `{ $class }` dans le modèle
 config-unknown-action-source = action `{ $action }` : aucune source `{ $source }`
+config-unknown-action-window = action `{ $action }` : aucune fenêtre `{ $window }` dans `windows`
 config-action-source-not-file = action `{ $action }` : la source `{ $source }` n'est pas lue d'un fichier
 config-model-imports-of = source `{ $source }` : `of` doit désigner une source `File` qui lit un modèle d'Ortelia, ce que `{ $of }` n'est pas
 config-model-imports-target = source `{ $source }` : la cible `{ $target }` doit être une liste de contenance de modèles
@@ -240,6 +243,7 @@ config-channel-without-sender = canal `{ $channel }` reçu, mais aucun widget n'
 config-unused-channel = canal `{ $channel }` ni envoyé ni reçu
 config-unused-icon = icône `{ $icon }` citée par aucune présentation
 config-unused-style = style `{ $style }` cité par aucune présentation
+config-window-never-opened = fenêtre `{ $window }` : aucune entrée située hors d'elle ne l'ouvre, elle ne pourrait plus être rouverte
 config-icon-unreadable = icône `{ $icon }` : { $detail }
 
 ## Errors of a date format

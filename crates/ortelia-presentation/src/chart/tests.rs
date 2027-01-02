@@ -73,7 +73,7 @@ pub(crate) fn open_with(sensors: &[Json], edit: impl FnOnce(&mut Json)) -> (Temp
         json!({ "_type_": "ElementLabel", "element": element,
                 "texts": [ { "lang": "fr", "text": text } ] })
     };
-    let mut app = json!({ "formatVersion": "0.72", "id": "r", "name": "R",
+    let mut app = json!({ "formatVersion": "0.73", "id": "r", "name": "R",
         "styles": {}, "icons": {}, "actions": {}, "channels": [ { "id": "c" } ],
         "labels": { "languages": [ { "code": "fr" } ], "items": [
             label("Releve.valeur", "Valeur"), label("Releve.altitude", "Altitude") ] },

@@ -21,60 +21,12 @@ use tracing::{info, warn};
 
 use crate::language::Initial;
 use crate::session::{self, DesignWindowSession, SessionFile, ViewSession};
-use crate::state::{DialogKind, bounded_window_size, form_session, restore_form};
+use crate::state::{DialogKind, form_session, restore_form};
 use crate::texts::Message;
 use crate::units::UnitChoices;
 use crate::view_config::ViewStates;
+use crate::windows::WindowGeometry;
 use crate::{AppState, Intent, language};
-
-/// The size of the window of design, in points, and its position on the screen when known: kept
-/// in the session state, and given to the window at its opening.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct DesignWindow {
-    pub width: f32,
-    pub height: f32,
-    pub position: Option<(f32, f32)>,
-}
-
-impl DesignWindow {
-    /// The window of the session state: a size that is not finite is ignored, the position kept
-    /// only if finite.
-    pub(crate) fn restored(saved: &DesignWindowSession) -> Option<DesignWindow> {
-        let (width, height) = (saved.width?, saved.height?);
-        if !(width.is_finite() && height.is_finite()) {
-            return None;
-        }
-        let position = saved
-            .x
-            .zip(saved.y)
-            .filter(|(x, y)| x.is_finite() && y.is_finite());
-        Some(DesignWindow {
-            width,
-            height,
-            position,
-        })
-    }
-
-    /// The window to open: its size within the bounds of that of the main window.
-    fn bounded(self) -> DesignWindow {
-        DesignWindow {
-            width: bounded_window_size(self.width),
-            height: bounded_window_size(self.height),
-            ..self
-        }
-    }
-
-    /// Its size and its position, for the session state, without the views.
-    fn session(self) -> DesignWindowSession {
-        DesignWindowSession {
-            width: Some(self.width),
-            height: Some(self.height),
-            x: self.position.map(|(x, _)| x),
-            y: self.position.map(|(_, y)| y),
-            views: Vec::new(),
-        }
-    }
-}
 
 /// Where the closing of the main window is, in design mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,15 +151,15 @@ impl AppState {
     /// The size and the position of the window of design at its opening: those it had when
     /// last closed, within the bounds of a window, else the size of the window of the
     /// application of design. `None` out of the design mode.
-    pub fn design_window(&self) -> Option<DesignWindow> {
-        self.reported_design_window().map(DesignWindow::bounded)
+    pub fn design_window(&self) -> Option<WindowGeometry> {
+        self.reported_design_window().map(WindowGeometry::bounded)
     }
 
     /// The last size and position given by [`Intent::DesignWindowChanged`], as received, or
     /// else those of the opening: the interface signals those that differ from them.
-    pub fn reported_design_window(&self) -> Option<DesignWindow> {
+    pub fn reported_design_window(&self) -> Option<WindowGeometry> {
         let design = self.design()?;
-        Some(self.design_window.unwrap_or(DesignWindow {
+        Some(self.design_window.unwrap_or(WindowGeometry {
             width: design.window.width,
             height: design.window.height,
             position: None,
@@ -216,28 +168,18 @@ impl AppState {
 
     /// The window of design changed size or place: kept for its next opening and for the
     /// session state.
-    pub(crate) fn design_window_changed(
-        &mut self,
-        width: f32,
-        height: f32,
-        position: Option<(f32, f32)>,
-    ) {
+    pub(crate) fn design_window_changed(&mut self, window: WindowGeometry) {
         if self.design.is_none() {
             return;
         }
-        let window = DesignWindow {
-            width,
-            height,
-            position,
-        };
-        self.design_window = DesignWindow::restored(&window.session()).or(self.design_window);
+        self.design_window = window.checked().or(self.design_window);
     }
 
     /// Takes the size, the position and the views of the window of design from the session state
     /// `saved`, if it has them.
     pub(crate) fn restore_design(&mut self, saved: &SessionFile) {
         if let Some(design) = &saved.design {
-            self.design_window = DesignWindow::restored(design);
+            self.design_window = WindowGeometry::restored(&design.geometry);
             self.design_views = Some(design.views.clone());
         }
     }
@@ -249,10 +191,10 @@ impl AppState {
         if self.design_window.is_none() && views.is_empty() {
             return None;
         }
-        let window = self.design_window.map(DesignWindow::session);
+        let geometry = self.design_window.map(WindowGeometry::session);
         Some(DesignWindowSession {
             views,
-            ..window.unwrap_or_default()
+            geometry: geometry.unwrap_or_default(),
         })
     }
 

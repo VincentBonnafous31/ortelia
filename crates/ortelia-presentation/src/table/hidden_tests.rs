@@ -7,7 +7,8 @@ use serde_json::{Value as Json, json};
 
 use crate::intent::LinkFate;
 use crate::test_support::{
-    click, directory_edited, form, name_of, open_dir, selected_names, send_to_table, table_view,
+    click, directory_edited, directory_with_cards, form, name_of, open_dir, selected_names,
+    send_to_table, table_view,
 };
 use crate::tests::links::confirm;
 use crate::{AppState, Intent, TableIntent};
@@ -89,6 +90,24 @@ fn rows_computed_when_shown() {
     show(&mut state, "fiches", TABLE);
     assert_eq!(names(&state), ["Duparc", "Dupont", "Dupuis"]);
     assert_eq!(computations(&state), before + 1);
+}
+
+/// Scenario "Lignes non calculées" of `secondary-windows`: the table of a window closed since the
+/// opening computes its rows when this window opens.
+#[test]
+fn rows_computed_when_the_window_opens() {
+    let mut state = open_dir(&directory_with_cards(|app| {
+        let table = app["window"]["content"]["children"][1].take();
+        app["window"]["content"] = app["windows"][0]["content"].take();
+        app["windows"][0]["content"] = table;
+        app["windows"][0]["openAtStart"] = json!(false);
+    }));
+    rename(&mut state, "Martin", "Dupuis");
+    assert_eq!(computations(&state), 0);
+    state.dispatch(Intent::window_action("ouvrir-fiches"));
+    state.prepare();
+    assert_eq!(computations(&state), 1);
+    assert!(names(&state).contains(&"Dupuis".to_owned()));
 }
 
 /// Scenario "Onglet dans un onglet"; a split in the current tab hides nothing.

@@ -1,5 +1,5 @@
 {
-  "formatVersion": "0.72",
+  "formatVersion": "0.73",
   "id": "model-editor",
   "name": "Éditeur de modèles",
   "labels": {
@@ -587,6 +587,9 @@
       { "_type_": "ElementLabel", "element": "Application.window", "texts": [
           { "lang": "fr", "text": "Fenêtre" },
           { "lang": "en", "text": "Window" } ] },
+      { "_type_": "ElementLabel", "element": "Application.windows", "texts": [
+          { "lang": "fr", "text": "Fenêtres secondaires" },
+          { "lang": "en", "text": "Secondary windows" } ] },
       { "_type_": "ElementLabel", "element": "Labels", "texts": [
           { "lang": "fr", "text": "Libellés" },
           { "lang": "en", "text": "Labels" } ] },
@@ -953,6 +956,15 @@
       { "_type_": "ElementLabel", "element": "ExportXml.label", "texts": [
           { "lang": "fr", "text": "Libellé" },
           { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "OpenWindow", "texts": [
+          { "lang": "fr", "text": "Ouvrir une fenêtre" },
+          { "lang": "en", "text": "Open a window" } ] },
+      { "_type_": "ElementLabel", "element": "OpenWindow.label", "texts": [
+          { "lang": "fr", "text": "Libellé" },
+          { "lang": "en", "text": "Label" } ] },
+      { "_type_": "ElementLabel", "element": "OpenWindow.window", "texts": [
+          { "lang": "fr", "text": "Fenêtre" },
+          { "lang": "en", "text": "Window" } ] },
       { "_type_": "ElementLabel", "element": "CsvSeparator.semicolon", "texts": [
           { "lang": "fr", "text": "Point-virgule" },
           { "lang": "en", "text": "Semicolon" } ] },
@@ -1607,6 +1619,27 @@
       { "_type_": "ElementLabel", "element": "Window.content", "texts": [
           { "lang": "fr", "text": "Contenu" },
           { "lang": "en", "text": "Content" } ] },
+      { "_type_": "ElementLabel", "element": "SecondaryWindow", "texts": [
+          { "lang": "fr", "text": "Fenêtre secondaire" },
+          { "lang": "en", "text": "Secondary window" } ] },
+      { "_type_": "ElementLabel", "element": "SecondaryWindow.id", "texts": [
+          { "lang": "fr", "text": "Identifiant" },
+          { "lang": "en", "text": "Identifier" } ] },
+      { "_type_": "ElementLabel", "element": "SecondaryWindow.width", "texts": [
+          { "lang": "fr", "text": "Largeur" },
+          { "lang": "en", "text": "Width" } ] },
+      { "_type_": "ElementLabel", "element": "SecondaryWindow.height", "texts": [
+          { "lang": "fr", "text": "Hauteur" },
+          { "lang": "en", "text": "Height" } ] },
+      { "_type_": "ElementLabel", "element": "SecondaryWindow.openAtStart", "texts": [
+          { "lang": "fr", "text": "Ouverte au démarrage" },
+          { "lang": "en", "text": "Open at start" } ] },
+      { "_type_": "ElementLabel", "element": "SecondaryWindow.title", "texts": [
+          { "lang": "fr", "text": "Titre" },
+          { "lang": "en", "text": "Title" } ] },
+      { "_type_": "ElementLabel", "element": "SecondaryWindow.content", "texts": [
+          { "lang": "fr", "text": "Contenu" },
+          { "lang": "en", "text": "Content" } ] },
       { "_type_": "ElementLabel", "element": "MenuEntry", "texts": [
           { "lang": "fr", "text": "Entrée de menu" },
           { "lang": "en", "text": "Menu entry" } ] },
@@ -2070,6 +2103,7 @@
       { "id": "action-exporter-csv", "file": "icons/action-exporter-csv.svg" },
       { "id": "action-exporter-json", "file": "icons/action-exporter-json.svg" },
       { "id": "action-exporter-xml", "file": "icons/action-exporter-xml.svg" },
+      { "id": "action-ouvrir-fenetre", "file": "icons/action-ouvrir-fenetre.svg" },
       { "id": "presentation", "file": "icons/presentation.svg" },
       { "id": "jeu", "file": "icons/jeu.svg" },
       { "id": "selecteur", "file": "icons/selecteur.svg" },
@@ -3020,6 +3054,20 @@
       }
     },
     {
+      "class": "OpenWindow",
+      "table": { "columns": [ { "path": "id" }, { "path": "label" }, { "path": "shortcut" } ] },
+      "icon": { "default": "action-ouvrir-fenetre" },
+      "features": [ { "path": "label", "creator": "nouveau-texte" } ],
+      "form": {
+        "elements": [
+          { "_type_": "Field", "path": "id" },
+          { "_type_": "Field", "path": "label" },
+          { "_type_": "Field", "path": "shortcut" },
+          { "_type_": "Field", "path": "window" }
+        ]
+      }
+    },
+    {
       "class": "Form",
       "form": {
         "elements": [
@@ -3699,6 +3747,12 @@
                 "prefill": "ortelia:menu-bar" } } }
         ]
       }
+    },
+    {
+      "class": "SecondaryWindow",
+      "label": { "path": "id" },
+      "features": [ { "path": "title", "creator": "nouveau-texte" } ],
+      "icon": { "default": "fenetre" }
     },
     {
       "class": "Element",

@@ -124,12 +124,13 @@ impl Dialogs {
     }
 
     /// Starts the dialogs of the requests of `state` and of its application of design, those
-    /// not started yet. That of the window of design is not attached to it: eframe only gives
-    /// the handle of the main window, which may be behind.
+    /// not started yet. That of another window than the main one is not attached to it: eframe only
+    /// gives the handle of the main window, which may be behind.
     pub(crate) fn start(&mut self, state: &AppState, frame: &eframe::Frame, ctx: &egui::Context) {
         let design = state.design().and_then(AppState::file_request);
         let last = self.started;
-        let requests = [(state.file_request(), Some(frame)), (design, None)];
+        let parent = state.dialog_window().is_none().then_some(frame);
+        let requests = [(state.file_request(), parent), (design, None)];
         for (request, parent) in requests {
             if let Some(request) = request.filter(|request| request.id > last) {
                 self.chooser.start(request, parent, ctx);
@@ -157,6 +158,8 @@ pub(crate) struct ScriptedChooser(pub(crate) std::rc::Rc<std::cell::RefCell<Scri
 #[derive(Debug, Default)]
 pub(crate) struct Script {
     pub(crate) started: Vec<FileRequest>,
+    /// For each request, `true` if its dialog is attached to the main window.
+    pub(crate) attached: Vec<bool>,
     pub(crate) answers: std::collections::VecDeque<Answer>,
 }
 
@@ -165,10 +168,12 @@ impl FileChooser for ScriptedChooser {
     fn start(
         &mut self,
         request: &FileRequest,
-        _parent: Option<&eframe::Frame>,
+        parent: Option<&eframe::Frame>,
         _ctx: &egui::Context,
     ) {
-        self.0.borrow_mut().started.push(request.clone());
+        let mut script = self.0.borrow_mut();
+        script.started.push(request.clone());
+        script.attached.push(parent.is_some());
     }
 
     fn poll(&mut self) -> Option<Answer> {

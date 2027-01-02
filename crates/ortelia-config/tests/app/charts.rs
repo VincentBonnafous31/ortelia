@@ -15,7 +15,7 @@ fn chart_errors(widget: &str) -> Vec<(String, String)> {
 
 fn chart_app(widget: &str) -> AppFile {
     let text = format!(
-        r#"{{ "formatVersion": "0.72", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}},
+        r#"{{ "formatVersion": "0.73", "id": "test", "name": "Test", "presentations": {{}}, "icons": {{}},
              "styles": {{}}, "actions": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
              "channels": [ {{ "id": "c" }} ], "model": {{ "file": "m.model.json", "root": "Reseau" }},
              "window": {{ "content": {{ "_type_": "View", "id": "courbe", "widget": {widget} }} }} }}"#

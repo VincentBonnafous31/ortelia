@@ -29,7 +29,7 @@ fn plain() -> (TempDir, AppState) {
     };
     let channel = r#""send": "personne", "receive": ["personne"]"#;
     let app = format!(
-        r#"{{ "formatVersion": "0.72", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
+        r#"{{ "formatVersion": "0.73", "id": "plain", "name": "Plain", "presentations": {{}}, "icons": {{}}, "styles": {{}}, "labels": {{ "languages": [{{ "code": "fr" }}] }},
             "model": {{ "file": "{MODEL}", "root": "Racine" }},
             "sources": [ {{ "_type_": "File", "id": "personnes", "format": "json",
                 "file": "{PERSONS}", "target": "/annuaire/personnes" }} ],
@@ -984,6 +984,7 @@ mod tab_stacks;
 mod view_actions;
 mod view_config;
 mod view_moves;
+mod windows;
 
 /// The configuration that cannot be written does not hold the data back: the model they follow
 /// is written.

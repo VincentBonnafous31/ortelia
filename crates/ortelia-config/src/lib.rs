@@ -1,7 +1,7 @@
 //! Layer 1: the format of `app.json`, the definition of an application.
 //!
 //! Depends only on `ortelia-model`. Two steps, as for a model file:
-//! - [`AppFile::parse`] reads the file (format 0.72), and refuses a malformed one;
+//! - [`AppFile::parse`] reads the file (format 0.73), and refuses a malformed one;
 //! - [`AppFile::check`] checks it against its model (the languages, the class of the root, the
 //!   branch of each source, the presentations and their forms, the splits and views of the
 //!   window, the labels) before any data is read, and gives a [`CheckedApp`], resolved to model
@@ -40,19 +40,19 @@ pub use app::{
     ExportCsvActionDef, FeatureDef, FileChooserDef, FileSourceDef, FixedThresholdDef, FormWidget,
     GapDef, ImageChooserDef, ItemDef, LabelDef, LabelItem, LabelText, LanguageDef,
     MAX_COLUMN_WIDTH, MAX_EXPAND_LEVELS, MAX_WINDOW_SIZE, MIN_COLUMN_WIDTH, MIN_WINDOW_SIZE,
-    MenuDef, MenuEntryDef, ModelImportsSourceDef, ModelSection, NoKeys, OriginDef,
-    PreparedFilterDef, PresentationDef, PresentationSetDef, RowHeight, SelectableDef, SeriesDef,
-    SortDef, SortOrder, SourceActionDef, SourceDef, SourceFormat, SplitDef, TabStackDef, TableDef,
-    TableWidget, ThresholdDef, TreeChildDef, TreeChooserDef, TreeDef, TreeWidget, ValueTextDef,
-    ViewDef, Widget, WindowActionDef, WindowDef,
+    MenuDef, MenuEntryDef, ModelImportsSourceDef, ModelSection, NoKeys, OpenWindowActionDef,
+    OriginDef, PreparedFilterDef, PresentationDef, PresentationSetDef, RowHeight,
+    SecondaryWindowDef, SelectableDef, SeriesDef, SortDef, SortOrder, SourceActionDef, SourceDef,
+    SourceFormat, SplitDef, TabStackDef, TableDef, TableWidget, ThresholdDef, TreeChildDef,
+    TreeChooserDef, TreeDef, TreeWidget, ValueTextDef, ViewDef, Widget, WindowActionDef, WindowDef,
 };
 pub use check::{
     CheckedAction, CheckedActionKind, CheckedApp, CheckedChannel, CheckedChartView, CheckedColumn,
     CheckedContent, CheckedGap, CheckedLabel, CheckedMenuEntry, CheckedModelImports,
-    CheckedPreparedFilter, CheckedPresentation, CheckedSeries, CheckedSource, CheckedSplit,
-    CheckedTabStack, CheckedTable, CheckedTableView, CheckedThreshold, CheckedTitle,
-    CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow, ExportFormat, SourceOp,
-    TableDocument, TableOptions, TargetPath, ThresholdLevel, default_weight,
+    CheckedPreparedFilter, CheckedPresentation, CheckedSecondaryWindow, CheckedSeries,
+    CheckedSource, CheckedSplit, CheckedTabStack, CheckedTable, CheckedTableView, CheckedThreshold,
+    CheckedTitle, CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow, ExportFormat,
+    SourceOp, TableDocument, TableOptions, TargetPath, ThresholdLevel, default_weight,
 };
 pub use chooser::{CheckedChooser, ChooserId, ChooserSource, CitedChooser, Origin};
 pub use color::Color;

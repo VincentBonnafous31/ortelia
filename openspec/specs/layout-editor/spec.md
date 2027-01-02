@@ -78,11 +78,15 @@ Chaque geste SHALL changer la configuration éditée en une transaction, tout de
 - **THEN** l'onglet est un split de `personnes` et de la vue ajoutée, sous le même titre
 
 ### Requirement: Identifiants donnés
-Une vue, un split et une pile d'onglets ajoutés SHALL recevoir un identifiant : `vue-`, `split-` ou `onglets-` en français, `view-`, `split-` ou `tabs-` en anglais, suivi du plus petit nombre à partir de 1 qu'aucun autre contenu de la fenêtre n'a déjà.
+Une vue, un split et une pile d'onglets ajoutés SHALL recevoir un identifiant : `vue-`, `split-` ou `onglets-` en français, `view-`, `split-` ou `tabs-` en anglais, suivi du plus petit nombre à partir de 1 qu'aucun contenu d'aucune fenêtre de l'application n'a déjà.
 
 #### Scenario: Premier nombre libre
 - **WHEN** la configuration a déjà les vues `vue-1` et `vue-3`, et qu'on ajoute une vue en français
 - **THEN** elle a pour identifiant `vue-2`
+
+#### Scenario: Nombre pris dans une autre fenêtre
+- **WHEN** la fenêtre principale a la vue `vue-1`, qu'une fenêtre secondaire a la vue `vue-2`, et qu'on ajoute une vue en français dans la fenêtre principale
+- **THEN** elle a pour identifiant `vue-3`
 
 ### Requirement: Supprimer une vue
 « Supprimer », sur une vue, SHALL demander confirmation dans une boîte de la fenêtre principale qui la nomme. À la confirmation, la vue est supprimée et ses voisines gardent leurs proportions. Un split ou une pile à qui il ne resterait qu'un enfant SHALL disparaître : cet enfant prend sa place, son poids et son titre d'onglet. Dans une pile qui reste, l'onglet suivant, ou à défaut le dernier, SHALL devenir courant. Les sources, les canaux, les actions et les données MUST NOT changer.

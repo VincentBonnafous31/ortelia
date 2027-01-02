@@ -16,6 +16,7 @@ use crate::sync::{SyncIntent, SyncSubject};
 use crate::table::TableIntent;
 use crate::tree::TreeIntent;
 use crate::view_config::ViewConfigIntent;
+use crate::windows::WindowGeometry;
 
 /// What the user interface asks of the application.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,13 +61,16 @@ pub enum Intent {
     /// The window has a new size, in points, while neither maximized, nor in full screen,
     /// nor minimized.
     WindowResized { width: f32, height: f32 },
-    /// The window of design has a new size, in points, and a new position, when the system
-    /// gives it (never under Wayland).
-    DesignWindowChanged {
-        width: f32,
-        height: f32,
-        position: Option<(f32, f32)>,
+    /// The window of design has a new size, and a new position when the system gives it (never
+    /// under Wayland).
+    DesignWindowChanged(WindowGeometry),
+    /// The same for the window `window` of `windows`.
+    SecondaryWindowChanged {
+        window: String,
+        geometry: WindowGeometry,
     },
+    /// The close button of the window `window` of `windows`: nothing while a dialog is shown.
+    CloseWindow { window: String },
     /// The user moved a separator of the split `split`: the shares of its children, in order,
     /// as the interface has them (they need not add up to 1).
     SplitResized { split: String, shares: Vec<f32> },
@@ -88,8 +92,9 @@ pub enum Intent {
     /// designate the deleted objects, Supprimer et vider les références or Supprimer et garder les
     /// identifiants. Annuler is [`Intent::CloseDialog`].
     ConfirmDelete(LinkFate),
-    /// Runs the action of the window `action` (its identifier): an action on the source it
-    /// names, from an entry or a shortcut. Nothing over a dialog, nor if it does not apply.
+    /// Runs the action of the window `action` (its identifier): an action on the source it names,
+    /// or the opening of a window, from an entry or a shortcut. Nothing over a dialog, nor if it
+    /// does not apply.
     WindowAction { action: String },
     /// The answer Enregistrer of the dialog « Enregistrer les modifications ? »: the source is
     /// saved, then the operation that waited is done. Annuler is [`Intent::CloseDialog`].

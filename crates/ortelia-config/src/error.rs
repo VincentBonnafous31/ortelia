@@ -170,7 +170,15 @@ pub enum ConfigError {
     TabStackChildren { stack: String, count: usize },
     /// The weight of the view or of the split `id` is not a finite number strictly positive.
     Weight { id: String },
-    /// Two views or splits of the window have the same identifier.
+    /// The width or the height of the secondary window `window` is out of range.
+    SecondaryWindowSize {
+        window: String,
+        key: &'static str,
+        value: u32,
+    },
+    /// Two secondary windows have the same identifier.
+    DuplicateWindow { id: String },
+    /// Two views, splits or tab stacks have the same identifier, in one window or in two.
     DuplicateContentId { id: String },
     /// A presentation names no class of the model.
     UnknownPresentationClass { class: String },
@@ -683,6 +691,8 @@ pub enum ConfigError {
     UnknownActionClass { action: String, class: String },
     /// An action on a source names no source of `sources`.
     UnknownActionSource { action: String, source: String },
+    /// An action `OpenWindow` names no window of `windows`.
+    UnknownActionWindow { action: String, window: String },
     /// An action on a source names a source that is not read from a file.
     ActionSourceNotFile { action: String, source: String },
     /// The source `of` of a source of the imported models is not a source of kind `File` that
@@ -772,6 +782,8 @@ pub enum ConfigWarning {
     UnusedIcon { icon: String },
     /// A style is cited by no presentation.
     UnusedStyle { style: String },
+    /// No entry outside the secondary window `window` opens it: closed, it stays so.
+    WindowNeverOpened { window: String },
 }
 
 impl std::error::Error for ConfigError {}

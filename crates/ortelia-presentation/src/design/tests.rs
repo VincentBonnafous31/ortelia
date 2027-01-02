@@ -10,7 +10,7 @@ use crate::state::DialogKind;
 use crate::test_support::{directory_copy, folder, open_dir, outline};
 use crate::tests::model_editor::{attr, create_in, rename, type_and_leave};
 use crate::tests::saving::apply_first_name;
-use crate::{AppState, FormIntent, Intent};
+use crate::{AppState, FormIntent, Intent, WindowGeometry};
 
 /// A copy of the directory, opened.
 fn directory() -> (TempDir, AppState) {
@@ -87,7 +87,7 @@ fn exit_by_the_toggle() {
 fn reserved_root_model() {
     let dir = folder(&[(
         "app.json",
-        r#"{ "formatVersion": "0.72", "id": "meta", "name": "Meta", "presentations": {}, "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
+        r#"{ "formatVersion": "0.73", "id": "meta", "name": "Meta", "presentations": {}, "icons": {}, "styles": {}, "actions": {}, "labels": { "languages": [{ "code": "fr" }] },
             "model": { "file": "ortelia:metamodel", "root": "Model" },
             "window": { "content": { "_type_": "View", "id": "v", "widget": { "_type_": "Empty" } } } }"#,
     )]);
@@ -309,11 +309,11 @@ fn model_file_missing() {
 #[test]
 fn small_window_of_design() {
     let (_dir, mut state) = in_design();
-    state.dispatch(Intent::DesignWindowChanged {
+    state.dispatch(Intent::DesignWindowChanged(WindowGeometry {
         width: 400.0,
         height: 150.0,
         position: None,
-    });
+    }));
     let reported = state.reported_design_window().expect("design window");
     assert_eq!((reported.width, reported.height), (400.0, 150.0));
     let opening = state.design_window().expect("design window");
@@ -366,15 +366,15 @@ fn title_and_language_of_the_window_of_design() {
 #[test]
 fn size_of_the_window_of_design_kept() {
     let (dir, mut state) = in_design();
-    state.dispatch(Intent::DesignWindowChanged {
+    state.dispatch(Intent::DesignWindowChanged(WindowGeometry {
         width: 700.0,
         height: 500.0,
         position: None,
-    });
+    }));
     state.dispatch(Intent::CloseDesign);
     // Closed, then the application: the size is kept, not the design mode.
     let session = state.session().expect("session");
-    let design = session.design.as_ref().expect("design window");
+    let design = &session.design.as_ref().expect("design window").geometry;
     assert_eq!((design.width, design.height), (Some(700.0), Some(500.0)));
     assert_eq!((design.x, design.y), (None, None));
     let text = serde_json::to_string(&session).expect("JSON");
@@ -396,20 +396,21 @@ fn size_of_the_window_of_design_kept() {
 fn position_of_the_window_of_design_kept() {
     let (_dir, mut state) = in_design();
     let initial = state.design_window().expect("design window");
-    state.dispatch(Intent::DesignWindowChanged {
+    state.dispatch(Intent::DesignWindowChanged(WindowGeometry {
         width: f32::NAN,
         height: 500.0,
         position: Some((10.0, 20.0)),
-    });
+    }));
     assert_eq!(state.design_window(), Some(initial));
-    state.dispatch(Intent::DesignWindowChanged {
+    state.dispatch(Intent::DesignWindowChanged(WindowGeometry {
         width: 640.0,
         height: 480.0,
         position: Some((10.0, 20.0)),
-    });
+    }));
     let window = state.design_window().expect("design window");
     assert_eq!(window.position, Some((10.0, 20.0)));
     let design = state.session().expect("session").design.expect("design");
+    let design = design.geometry;
     assert_eq!((design.x, design.y), (Some(10.0), Some(20.0)));
 }
 

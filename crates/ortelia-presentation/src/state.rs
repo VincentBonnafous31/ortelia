@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ortelia_config::TableDocument;
+use ortelia_config::{CheckedView, TableDocument};
 use ortelia_model::condition::reach;
 use ortelia_model::metamodel::Model;
 use ortelia_model::store::ObjectId;
@@ -32,6 +32,7 @@ use crate::texts::{Catalog, TextLanguage};
 use crate::tree::TreeRef;
 use crate::units::{UnitChoices, UnitMenu, UnitsInForce};
 use crate::validation::ValidationState;
+use crate::windows::WindowGeometry;
 use crate::{
     UiTexts, actions, broker, chooser, creator, design, form, image_chooser, menu, model_import,
     preview, problems, sources, sync, units,
@@ -41,8 +42,8 @@ use opening::{check_constraint_messages, check_source_labels};
 pub(crate) use dialogs::DialogKind;
 pub use dialogs::{DialogButton, DialogViewModel};
 pub(crate) use opening::{
-    bounded_window_size, chosen_locations, declared_state, form_session, restore_form,
-    source_sessions,
+    bounded_window_size, chosen_locations, declared_size, declared_state, form_session,
+    restore_form, source_sessions,
 };
 
 /// The object at `data`, single containment references from the root, each step taking the
@@ -157,9 +158,11 @@ pub struct AppState {
     /// The preferred languages of the system, given at the opening: those of the application
     /// of design when it does not offer the current language.
     pub(crate) system_languages: Vec<String>,
+    /// The window of the last gesture, where a dialog opens; `None` for the main one.
+    pub(crate) acting_window: Option<String>,
     /// The size and position of the window of design given last, or restored from the session
     /// state; `None` before.
-    pub(crate) design_window: Option<design::DesignWindow>,
+    pub(crate) design_window: Option<WindowGeometry>,
     /// The state of the views of the window of design, as it was when last closed or restored from
     /// the session state: the sizes of the lists of its forms; `None` before.
     pub(crate) design_views: Option<Vec<ViewSession>>,
@@ -202,7 +205,7 @@ pub struct WindowResize {
 #[derive(Debug)]
 pub(crate) struct OpenedApp {
     pub(crate) context: AppContext,
-    /// The splits and views of the window, with the tables.
+    /// The splits and views of the windows, with the tables.
     pub(crate) layout: WindowLayout,
     /// What the views were just after their construction, before any setting of the user: what
     /// `app.json` declares, to know what a new configuration changes.
@@ -316,11 +319,9 @@ impl OpenedApp {
         let mut validation = ValidationState::default();
         validation.refresh(&context, &images);
         // Built only if a view shows it.
-        let shows_problems = app
-            .window
-            .table_views()
-            .iter()
-            .any(|view| view.document == TableDocument::Problems);
+        let shows_problems = app.views().into_iter().any(|view| {
+            matches!(view, CheckedView::Table(table) if table.document == TableDocument::Problems)
+        });
         let problems = shows_problems.then(|| {
             problems::ProblemsDocument::new().rebuild(&problems::Sources {
                 app,
@@ -499,7 +500,7 @@ impl AppState {
             .map(|view| view.id())
     }
 
-    /// What the window shows.
+    /// What the main window shows.
     pub fn content(&self) -> MainContent<'_> {
         match self.app.as_ref().and_then(|app| app.layout.root.as_ref()) {
             Some(layout) => MainContent::Layout(layout),
@@ -510,14 +511,14 @@ impl AppState {
     /// The titles of the tabs of the tab stack `stack`, in order; empty if there is none.
     pub fn tab_titles(&self, stack: &str) -> Vec<String> {
         let titles = |app: &OpenedApp| {
-            let stack = app.layout.root.as_ref()?.tab_stack(stack)?;
+            let stack = app.layout.tab_stack(stack)?;
             Some(stack.titles(app.context.document().store()))
         };
         self.app.as_ref().and_then(titles).unwrap_or_default()
     }
 
-    /// The widget of the view `id`; `None` without application, or if the window has no such
-    /// view.
+    /// The widget of the view `id`, in any window; `None` without application, or if no window has
+    /// such a view.
     pub fn view(&self, id: &str) -> Option<ViewRef<'_>> {
         let app = self.app.as_ref()?;
         let view = app.layout.view(id)?;

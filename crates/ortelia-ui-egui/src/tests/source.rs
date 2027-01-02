@@ -75,6 +75,7 @@ fn ctrl_o_in_the_editor() {
 /// Scenarios "Demande ouverte une fois" and "Annulation traduite en intention".
 #[test]
 fn request_started_once_then_cancelled() {
+    let _lock = lock_app_tests();
     let chooser = ScriptedChooser::default();
     let (_dir, editor) = test_editor();
     let mut harness = harness(editor, &chooser);
@@ -132,6 +133,7 @@ fn file_of_a_field() {
 /// Scenario "Réponse traduite en intention": the file chosen is opened.
 #[test]
 fn answer_turned_into_an_intent() {
+    let _lock = lock_app_tests();
     let chooser = ScriptedChooser::default();
     let (_dir, editor) = test_editor();
     let mut harness = harness(editor, &chooser);
@@ -156,6 +158,7 @@ fn answer_turned_into_an_intent() {
 /// enregistrer empties the model; the entry « Nouveau modèle » of the menu bar asks it.
 #[test]
 fn dialog_save_source_first() {
+    let _lock = lock_app_tests();
     let chooser = ScriptedChooser::default();
     let (_dir, state) = modified_editor();
     let mut harness = harness(state, &chooser);
@@ -193,6 +196,7 @@ fn dialog_save_source_first() {
 /// The dialog « Ouverture du fichier impossible », and its button Fermer.
 #[test]
 fn dialog_source_open_failed() {
+    let _lock = lock_app_tests();
     let chooser = ScriptedChooser::default();
     let (_dir, editor) = test_editor();
     let mut harness = harness(editor, &chooser);

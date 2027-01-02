@@ -84,7 +84,7 @@ impl TargetPath {
 pub struct CheckedAction {
     pub id: String,
     /// The key of its label; `None` for an action of the window without one, shown by a text
-    /// of Ortelia.
+    /// of Ortelia, or by the title of the window that it opens.
     pub label: Option<String>,
     pub kind: CheckedActionKind,
     pub shortcut: Option<Shortcut>,
@@ -119,6 +119,8 @@ pub enum CheckedActionKind {
     ImportModel,
     /// Writes what the table that proposes it shows to a file chosen in a dialog.
     Export(ExportFormat),
+    /// Opens a secondary window, or brings it to the front: its index in `CheckedApp::windows`.
+    OpenWindow { window: usize },
 }
 
 /// The format of the file of an export.
@@ -179,10 +181,10 @@ pub enum SourceOp {
 }
 
 impl CheckedActionKind {
-    /// `true` for an action that acts on the selection of the widget that proposes it (a
-    /// creation, a deletion, a package from a file, an action on the source of the selection), or on
-    /// its rows (an export): it cannot be in the menu bar. The actions of the window need no widget: saving all, quitting, and an action
-    /// on a source that it names.
+    /// `true` for an action that acts on the selection of the widget that proposes it (a creation,
+    /// a deletion, a package from a file, an action on the source of the selection), or on its
+    /// rows (an export): it cannot be in the menu bar. The actions of the window need no widget:
+    /// saving all, quitting, opening another window, and an action on a source that it names.
     pub fn needs_widget(&self) -> bool {
         match self {
             CheckedActionKind::Create { .. }
@@ -194,7 +196,8 @@ impl CheckedActionKind {
             | CheckedActionKind::Quit
             | CheckedActionKind::ToggleDesign
             | CheckedActionKind::SyncLabels
-            | CheckedActionKind::SyncPresentations => false,
+            | CheckedActionKind::SyncPresentations
+            | CheckedActionKind::OpenWindow { .. } => false,
         }
     }
 }
@@ -461,7 +464,21 @@ pub struct CheckedWindow {
     pub content: Option<CheckedContent>,
 }
 
-/// The content of the window, checked: a tree of splits and tab stacks whose leaves are views.
+/// Another window of the application, checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedSecondaryWindow {
+    pub id: String,
+    /// The key of the label of the title; `None`: the title is the identifier.
+    pub title: Option<String>,
+    /// In points.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub open_at_start: bool,
+    /// `None`: an empty window.
+    pub content: Option<CheckedContent>,
+}
+
+/// The content of a window, checked: a tree of splits and tab stacks whose leaves are views.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CheckedContent {
     Split(CheckedSplit),
@@ -664,11 +681,7 @@ impl CheckedTableView {
 impl CheckedWindow {
     /// The views of the window, depth first, in the order of `app.json`.
     pub fn views(&self) -> Vec<&CheckedView> {
-        let mut views = Vec::new();
-        if let Some(content) = &self.content {
-            content.collect_views(&mut views);
-        }
-        views
+        (self.content.as_ref()).map_or_else(Vec::new, CheckedContent::views)
     }
 
     /// The table views of the window, depth first, in the order of `app.json`.
@@ -694,7 +707,29 @@ impl CheckedWindow {
     }
 }
 
+impl CheckedSecondaryWindow {
+    /// The views of the window, depth first, in the order of `app.json`.
+    pub fn views(&self) -> Vec<&CheckedView> {
+        (self.content.as_ref()).map_or_else(Vec::new, CheckedContent::views)
+    }
+}
+
+/// The views of the main window `main`, then those of `others`, each depth first.
+pub(super) fn views_of<'a>(
+    main: &'a CheckedWindow,
+    others: impl Iterator<Item = &'a CheckedSecondaryWindow>,
+) -> Vec<&'a CheckedView> {
+    let others = others.flat_map(CheckedSecondaryWindow::views);
+    main.views().into_iter().chain(others).collect()
+}
+
 impl CheckedContent {
+    fn views(&self) -> Vec<&CheckedView> {
+        let mut views = Vec::new();
+        self.collect_views(&mut views);
+        views
+    }
+
     fn collect_views<'a>(&'a self, views: &mut Vec<&'a CheckedView>) {
         let children = match self {
             CheckedContent::View(view) => return views.push(view),
@@ -708,6 +743,15 @@ impl CheckedContent {
 }
 
 impl CheckedView {
+    /// The lists of entries of its widget: its toolbar and its context menu, if it has some.
+    pub fn menus(&self) -> Vec<&[CheckedMenuEntry]> {
+        match self {
+            CheckedView::Table(table) => vec![&table.toolbar, &table.context_menu],
+            CheckedView::Tree(tree) => vec![&tree.context_menu],
+            CheckedView::Empty { .. } | CheckedView::Form { .. } | CheckedView::Chart(_) => vec![],
+        }
+    }
+
     pub fn id(&self) -> &str {
         match self {
             CheckedView::Table(table) => &table.id,

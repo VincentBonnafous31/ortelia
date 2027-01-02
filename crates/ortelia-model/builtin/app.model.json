@@ -11,7 +11,7 @@
             {
               "name": "Application",
               "attributes": [
-                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.72" },
+                { "name": "formatVersion", "type": "String", "lowerBound": 1, "defaultValue": "0.73" },
                 { "name": "id", "type": "String", "lowerBound": 1 },
                 { "name": "name", "type": "String", "lowerBound": 1 }
               ],
@@ -28,7 +28,8 @@
                 { "name": "presentationSets", "type": "PresentationSet", "upperBound": -1 },
                 { "name": "choosers", "type": "Chooser", "upperBound": -1 },
                 { "name": "creators", "type": "Creator", "upperBound": -1 },
-                { "name": "window", "type": "Window", "lowerBound": 1 }
+                { "name": "window", "type": "Window", "lowerBound": 1 },
+                { "name": "windows", "type": "SecondaryWindow", "upperBound": -1 }
               ]
             },
             {
@@ -323,6 +324,14 @@
               "superClass": "Action",
               "references": [
                 { "name": "label", "type": "TextLabel", "containment": false }
+              ]
+            },
+            {
+              "name": "OpenWindow",
+              "superClass": "Action",
+              "references": [
+                { "name": "label", "type": "TextLabel", "containment": false },
+                { "name": "window", "type": "SecondaryWindow", "lowerBound": 1, "containment": false }
               ]
             },
             {
@@ -803,6 +812,19 @@
               "references": [
                 { "name": "title", "type": "TextLabel", "containment": false },
                 { "name": "menu", "type": "MenuEntry", "upperBound": -1 },
+                { "name": "content", "type": "Content" }
+              ]
+            },
+            {
+              "name": "SecondaryWindow",
+              "attributes": [
+                { "name": "id", "type": "String", "lowerBound": 1, "identifier": true },
+                { "name": "width", "type": "Int", "defaultValue": "1000" },
+                { "name": "height", "type": "Int", "defaultValue": "700" },
+                { "name": "openAtStart", "type": "Boolean", "defaultValue": "false" }
+              ],
+              "references": [
+                { "name": "title", "type": "TextLabel", "containment": false },
                 { "name": "content", "type": "Content" }
               ]
             },

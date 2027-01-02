@@ -8,6 +8,7 @@ mod actions;
 mod calendar;
 mod cell_style;
 mod chart;
+mod child_window;
 mod chooser;
 mod color_field;
 mod column_filter;
@@ -31,14 +32,17 @@ mod table;
 mod tabs;
 mod tree;
 mod view_config;
+mod windows;
 
-use ortelia_presentation::{AppState, Intent, MainContent, ViewRef};
+use ortelia_presentation::{AppState, Intent, LayoutNode, ViewRef};
 
+use child_window::ChildWindow;
 use file_dialog::{Dialogs, FileChooser};
 use file_opener::{FileOpener, Openings};
 use layout::LayoutTiles;
 use menu::TitleTracker;
 use scope::Scope;
+use windows::Windows;
 
 /// Opens the main window and runs the event loop until the window is closed.
 ///
@@ -85,8 +89,10 @@ struct OrteliaApp {
     dialogs: Dialogs,
     /// The images that the presentation asks to open in another program.
     openings: Openings,
+    /// The windows open beside the main one.
+    windows: Windows,
     /// The window of design, while the design mode is on.
-    design: Option<design::DesignWindow>,
+    design: Option<ChildWindow>,
 }
 
 /// The file chooser of the program: the dialog of the system.
@@ -138,6 +144,7 @@ impl OrteliaApp {
             first_frame_logged: false,
             close_sent: false,
             window: WindowTracker::default(),
+            windows: Windows::default(),
             design: None,
         }
     }
@@ -172,9 +179,12 @@ impl eframe::App for OrteliaApp {
         if self.generation != self.state.generation() {
             self.generation = self.state.generation();
             self.layout = LayoutTiles::of(&self.state, Scope::Main);
+            self.windows.build_again(&self.state);
         }
         // Two fields borrowed apart: the state read, the tiles changed.
         let intents = draw_main_window(ui, &self.state, self.layout.as_mut());
+        // The other windows after it, each in its own viewport, from the same state.
+        let from_windows = self.windows.draw(ui.ctx(), frame, &self.state);
         if !intents.is_empty() {
             // The state changes after the drawing: the next frame shows it.
             ui.ctx().request_repaint();
@@ -182,7 +192,10 @@ impl eframe::App for OrteliaApp {
         for intent in intents {
             self.state.dispatch(intent);
         }
-        // The window of design, after the main window: its own frame, in its own viewport.
+        for (window, intent) in from_windows {
+            self.state.dispatch_from(Some(&window), intent);
+        }
+        // The window of design, which shows another state.
         design::show(ui.ctx(), frame, &mut self.state, &mut self.design);
         // The dialog of a new file request, and the opening of an image, once each.
         self.dialogs.start(&self.state, frame, ui.ctx());
@@ -221,6 +234,11 @@ impl eframe::App for OrteliaApp {
 
 /// The largest difference, in points, between two sizes taken for the same.
 const SIZE_TOLERANCE: f32 = 0.5;
+
+/// `true` if `a` and `b`, two positions or two sizes, are taken for the same.
+fn same_place(a: egui::Pos2, b: egui::Pos2) -> bool {
+    (a.x - b.x).abs() < SIZE_TOLERANCE && (a.y - b.y).abs() < SIZE_TOLERANCE
+}
 
 /// Follows the size of the window, for the session state.
 #[derive(Debug, Default)]
@@ -288,8 +306,8 @@ fn has_own_size(size: egui::Vec2, viewport: &egui::ViewportInfo) -> bool {
 }
 
 /// The intent of the size `size` of the window, in points, if it is to be signalled: not when
-/// the window has no size of its own ([`has_own_size`]), nor when it differs by less than [`SIZE_TOLERANCE`] from the last
-/// size signalled, `reported`.
+/// the window has no size of its own ([`has_own_size`]), nor when it differs by less than
+/// [`SIZE_TOLERANCE`] from the last size signalled, `reported`.
 fn window_intent(
     size: egui::Vec2,
     viewport: &egui::ViewportInfo,
@@ -298,8 +316,7 @@ fn window_intent(
     if !has_own_size(size, viewport) {
         return None;
     }
-    let (width, height) = reported;
-    if (size.x - width).abs() < SIZE_TOLERANCE && (size.y - height).abs() < SIZE_TOLERANCE {
+    if same_place(size.to_pos2(), reported.into()) {
         return None;
     }
     Some(Intent::WindowResized {
@@ -318,66 +335,90 @@ fn draw_main_window(
     // The look and the icons, registered at the first frame of the application.
     look::install(ui);
     icon::register(ui.ctx(), state.icons(), state.icons_generation());
+    if state.waits(None) {
+        ui.disable();
+    }
+    let content = layout::main_layout(state);
+    let mut intents = window_intents(ui.ctx(), state, content);
+    // The top and bottom panels are added before the central panel, which takes the remaining
+    // space. No menu bar without application.
+    if let Some(menus) = state.menu_bar() {
+        intents.extend(menu::draw_menu_bar(ui, &menus));
+    }
+    intents.extend(dialogs::draw_status_bar(ui, state));
+    match (layout, content) {
+        // Without margin: the tiles reach the edges of the window, each view has its own.
+        (Some(layout), Some(content)) => {
+            let frame = egui::Frame::central_panel(ui.style()).inner_margin(0);
+            egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+                intents.extend(layout.draw(ui, state, content));
+            });
+        }
+        _ => {
+            egui::CentralPanel::default().show(ui, |ui| draw_no_content(ui, state, &mut intents));
+        }
+    }
+    if state.dialog_window().is_none() {
+        intents.extend(draw_dialogs(ui.ctx(), state));
+    }
+    intents
+}
+
+/// What is read in a window of `state` before drawing it: its return to the front, and the
+/// shortcuts typed in it, `content` being its views.
+fn window_intents(
+    ctx: &egui::Context,
+    state: &AppState,
+    content: Option<&LayoutNode>,
+) -> Vec<Intent> {
     let mut intents = Vec::new();
     // Back in the window: another program may have changed the images meanwhile.
     let focused = |event: &egui::Event| matches!(event, egui::Event::WindowFocused(true));
-    if ui.ctx().input(|i| i.events.iter().any(focused)) {
+    if ctx.input(|i| i.events.iter().any(focused)) {
         intents.push(Intent::RefreshImages);
     }
-    // The top and bottom panels are added before the central panel, which takes the remaining
-    // space. No menu bar without application.
     // The shortcuts of the window first, which act wherever the focus is, then those of the
     // focused view: a key is consumed once. The window reads its shortcuts exactly, so a
     // Ctrl+Shift+N of the window is not taken by a Ctrl+N of the view, which ignores the Shift in
     // excess, and a Ctrl+Shift+S of the view is left to it by a Ctrl+S of the window. Nothing to
     // look for in most frames: no key pressed.
-    let key_pressed = ui.ctx().input(|i| {
+    let key_pressed = ctx.input(|i| {
         i.events
             .iter()
             .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
     });
     // The presentation gives none while a dialog is shown.
     if key_pressed {
-        intents.extend(menu::window_shortcut_intents(ui.ctx(), state));
-        intents.extend(action_shortcuts(ui.ctx(), state));
+        intents.extend(menu::window_shortcut_intents(ctx, state));
+        intents.extend(action_shortcuts(ctx, state, content));
     }
-    if let Some(menus) = state.menu_bar() {
-        intents.extend(menu::draw_menu_bar(ui, &menus));
-    }
-    intents.extend(dialogs::draw_status_bar(ui, state));
-    match layout {
-        // Without margin: the tiles reach the edges of the window, each view has its own.
-        Some(layout) => {
-            let frame = egui::Frame::central_panel(ui.style()).inner_margin(0);
-            egui::CentralPanel::default()
-                .frame(frame)
-                .show(ui, |ui| intents.extend(layout.draw(ui, state)));
-        }
-        None => {
-            egui::CentralPanel::default().show(ui, |ui| draw_no_content(ui, state, &mut intents));
-        }
-    }
+    intents
+}
+
+/// Draws the dialog shown over the window of `ctx`, if there is one.
+fn draw_dialogs(ctx: &egui::Context, state: &AppState) -> Vec<Intent> {
+    let mut intents = Vec::new();
     if let Some(dialog) = state.dialog() {
-        intents.extend(dialogs::draw_dialog(ui.ctx(), &dialog));
+        intents.extend(dialogs::draw_dialog(ctx, &dialog));
     }
     if let Some(chooser) = state.chooser() {
-        intents.extend(chooser::draw_chooser(ui.ctx(), chooser, state.texts()));
+        intents.extend(chooser::draw_chooser(ctx, chooser, state.texts()));
     }
     if let Some(images) = state.image_chooser() {
         intents.extend(image_chooser::draw_image_chooser(
-            ui.ctx(),
+            ctx,
             images,
             state.texts(),
         ));
     }
     if let Some(creator) = state.creator() {
-        intents.extend(creator::draw_creator(ui.ctx(), creator, state.texts()));
+        intents.extend(creator::draw_creator(ctx, creator, state.texts()));
     }
     if let Some(sync) = state.sync() {
-        intents.extend(sync::draw_sync(ui.ctx(), sync));
+        intents.extend(sync::draw_sync(ctx, sync));
     }
     if let Some(import) = state.model_import() {
-        intents.extend(model_import::draw_model_import(ui.ctx(), import));
+        intents.extend(model_import::draw_model_import(ctx, import));
     }
     intents
 }
@@ -399,13 +440,15 @@ fn draw_no_content(ui: &mut egui::Ui, state: &AppState, intents: &mut Vec<Intent
     actions::container_menu(&container, || state.window_menu(), intents);
 }
 
-/// The actions whose shortcut was pressed, for the table or the tree that has the focus. None
-/// over a dialog: the presentation gives no shortcut then.
-fn action_shortcuts(ctx: &egui::Context, state: &AppState) -> Vec<Intent> {
-    let MainContent::Layout(layout) = state.content() else {
-        return Vec::new();
-    };
-    let focused = layout.views().into_iter().find(|view| {
+/// The actions whose shortcut was pressed, for the table or the tree of `content` that has the
+/// focus. None over a dialog: the presentation gives no shortcut then.
+fn action_shortcuts(
+    ctx: &egui::Context,
+    state: &AppState,
+    content: Option<&LayoutNode>,
+) -> Vec<Intent> {
+    let views = content.map(LayoutNode::views).unwrap_or_default();
+    let focused = views.into_iter().find(|view| {
         let focus_id = match state.view(view.id()) {
             Some(ViewRef::Table(_)) => table::focus_id(ctx, view.id()),
             Some(ViewRef::Tree(_)) => tree::focus_id(ctx, view.id()),

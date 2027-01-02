@@ -828,6 +828,7 @@ impl AppState {
             let store = app.context.document().store();
             carry_views(&mut app.layout, &former.layout, store, image);
             app.layout.follow_renamed_stacks(&former.layout);
+            app.layout.carry_windows(&former.layout);
             broker::deliver_starts(&mut app.layout, &app.broker, store);
             for view in app.layout.views_mut() {
                 if let ViewContent::Table(table) = &mut view.content {

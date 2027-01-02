@@ -58,6 +58,10 @@ impl fmt::Display for ConfigWarning {
             ConfigWarning::UnusedStyle { style } => {
                 write!(f, "style `{style}` is cited by no presentation")
             }
+            ConfigWarning::WindowNeverOpened { window } => write!(
+                f,
+                "window `{window}`: no menu entry outside it opens it, so that it stays closed once closed"
+            ),
         }
     }
 }
@@ -243,6 +247,13 @@ impl fmt::Display for ConfigError {
                 f,
                 "window: `{id}`: `weight` is not a number strictly positive"
             ),
+            ConfigError::SecondaryWindowSize { window, key, value } => write!(
+                f,
+                "window `{window}`: `{key}`: {value} is out of range ({MIN_WINDOW_SIZE} to {MAX_WINDOW_SIZE})"
+            ),
+            ConfigError::DuplicateWindow { id } => {
+                write!(f, "windows: two windows have the identifier `{id}`")
+            }
             ConfigError::DuplicateContentId { id } => write!(
                 f,
                 "window: `{id}` names two contents: views, splits and tab stacks share one set of identifiers"
@@ -1024,6 +1035,9 @@ impl fmt::Display for ConfigError {
             }
             ConfigError::UnknownActionSource { action, source } => {
                 write!(f, "action `{action}`: no source `{source}`")
+            }
+            ConfigError::UnknownActionWindow { action, window } => {
+                write!(f, "action `{action}`: no window `{window}` in `windows`")
             }
             ConfigError::ActionSourceNotFile { action, source } => {
                 write!(

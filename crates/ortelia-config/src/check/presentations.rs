@@ -10,7 +10,7 @@ use ortelia_model::metamodel::{AttrType, Attribute, ClassId, Model, RefId};
 use super::actions::{ActionScope, MenuPlace, check_entries};
 use super::checked::{
     CheckedColumn, CheckedLabel, CheckedMenuEntry, CheckedPreparedFilter, CheckedPresentation,
-    CheckedTable, CheckedTreeChild, CheckedView, CheckedWindow, TableOptions,
+    CheckedTable, CheckedTreeChild, CheckedView, TableOptions,
 };
 use super::paths::{can_contain, find_class};
 use super::{nearest_section, tree_children};
@@ -154,18 +154,18 @@ fn form_users(sets: &[CheckedSet], model: &Model, declaring: usize, class: Class
         .collect()
 }
 
-/// Checks the trees of a content in the sets of presentations that the form views
-/// of the window read: under each object that such a tree can show, only single containment
+/// Checks the trees of a content in the sets of presentations that the form views of the windows,
+/// among `views`, read: under each object that such a tree can show, only single containment
 /// references, as in a tree of the window; and the class of the objects that it can lack is one
 /// that it can show. Each error is reported once per field.
 pub(super) fn check_content_trees(
-    window: &CheckedWindow,
+    views: &[&CheckedView],
     set_defs: &[&[PresentationDef]],
     sets: &[CheckedSet],
     model: &Model,
     errors: &mut Errors<'_>,
 ) {
-    let mut read: Vec<SetId> = (window.views().into_iter())
+    let mut read: Vec<SetId> = (views.iter())
         .filter_map(|view| match view {
             CheckedView::Form { set, .. } => Some(*set),
             _ => None,
@@ -543,18 +543,18 @@ fn check_tree_children(
     (errors.len() == error_count).then_some(checked)
 }
 
-/// Checks the children of the trees of the window: in the presentations a tree view of the window
-/// reads, each child is a single containment reference, without `class` nor `when`. The other
-/// children are for the tree of a choice dialog, whose objects are not those of the window: a
-/// tree of the window shares its selection, creates and deletes.
+/// Checks the children of the trees of the windows: in the presentations that a tree view, among
+/// `views`, reads, each child is a single containment reference, without `class` nor `when`. The
+/// other children are for the tree of a choice dialog, whose objects are not those of the window:
+/// a tree of the window shares its selection, creates and deletes.
 pub(super) fn check_window_trees(
-    window: &CheckedWindow,
+    views: &[&CheckedView],
     set_defs: &[&[PresentationDef]],
     sets: &[CheckedSet],
     model: &Model,
     errors: &mut Errors<'_>,
 ) {
-    for view in window.views() {
+    for &view in views {
         let CheckedView::Tree(tree) = view else {
             continue;
         };

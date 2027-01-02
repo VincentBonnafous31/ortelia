@@ -9,7 +9,7 @@ use super::checked::{
 };
 use super::paths::find_class;
 use super::window::{ShownData, widget_accepts};
-use crate::app::{ActionDef, MenuEntryDef, SourceActionDef, SourceDef, ViewDef};
+use crate::app::{ActionDef, AppFile, MenuEntryDef, SourceActionDef, SourceDef, ViewDef};
 use crate::error::ConfigError;
 use crate::form::ToolbarFault;
 use crate::location::Errors;
@@ -33,15 +33,16 @@ pub(super) struct ActionScope<'a> {
     pub(super) root: Option<ClassId>,
 }
 
-/// Checks the actions against the model: each identifier once, the classes and the reference of
-/// a creation, the class of a deletion, the shortcut. Gives the actions checked without error,
-/// and, for each identifier, the index of its action among them (`None`: it has an error).
+/// Checks the actions of `app` against the model: each identifier once, the classes and the
+/// reference of a creation, the class of a deletion, the source, the window, the shortcut. Gives
+/// the actions checked without error, and, for each identifier, the index of its action among them
+/// (`None`: it has an error).
 pub(super) fn check_actions<'a>(
-    defs: &'a [ActionDef],
-    sources: &[SourceDef],
+    app: &'a AppFile,
     model: &Model,
     errors: &mut Errors<'_>,
 ) -> (Vec<CheckedAction>, HashMap<&'a str, Option<usize>>) {
+    let defs = &app.actions.items;
     let mut actions = Vec::new();
     let mut by_id: HashMap<&str, Option<usize>> = HashMap::new();
     for (index, def) in defs.iter().enumerate() {
@@ -60,7 +61,7 @@ pub(super) fn check_actions<'a>(
             continue;
         }
         let error_count = errors.len();
-        let kind = check_action_kind(def, sources, model, errors);
+        let kind = check_action_kind(def, app, model, errors);
         let shortcut = def.shortcut().and_then(|text| {
             let shortcut = Shortcut::parse(text);
             if shortcut.is_none() {
@@ -94,11 +95,12 @@ pub(super) fn check_actions<'a>(
 /// Checks what an action does against the model. `None` if an error was found.
 fn check_action_kind(
     def: &ActionDef,
-    sources: &[SourceDef],
+    app: &AppFile,
     model: &Model,
     errors: &mut Errors<'_>,
 ) -> Option<CheckedActionKind> {
     let action = def.id();
+    let sources = &app.sources;
     let class_id = |name: &str, key: &str, errors: &mut Errors<'_>| {
         let unknown = || ConfigError::UnknownActionClass {
             action: action.to_owned(),
@@ -153,6 +155,19 @@ fn check_action_kind(
         })),
         ActionDef::ExportJson(_) => Some(CheckedActionKind::Export(ExportFormat::Json)),
         ActionDef::ExportXml(_) => Some(CheckedActionKind::Export(ExportFormat::Xml)),
+        ActionDef::OpenWindow(open) => {
+            let window = app.windows.iter().position(|w| w.id == open.window);
+            if window.is_none() {
+                errors.push(
+                    "window",
+                    ConfigError::UnknownActionWindow {
+                        action: action.to_owned(),
+                        window: open.window.clone(),
+                    },
+                );
+            }
+            window.map(|window| CheckedActionKind::OpenWindow { window })
+        }
         ActionDef::Delete(delete) => match &delete.class {
             None => Some(CheckedActionKind::Delete { class: None }),
             Some(name) => class_id(name, "class", errors)

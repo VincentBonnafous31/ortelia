@@ -36,7 +36,7 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
+7. **Plusieurs fenêtres** en mode design : les créer, y disposer des vues, et déplacer une vue de l'une à l'autre. Aujourd'hui, elles s'écrivent dans `app.json`.
 8. **Globe 3D** ([principes et conditions](#carte-et-globe)) : l'essai d'intégration a réussi, et la vue attend deux corrections de Mercatia ; cette étape peut passer avant d'autres.
 
 ## Ensuite : application de logs
@@ -93,7 +93,7 @@ Afficher de gros volumes de logs, en lecture seule : une table des lignes (heure
 - **Vues ouvertes à la volée** : un onglet par objet.
 - **Menus des autres widgets et des vues** : bandeau d'un arbre ou d'un formulaire, menu porté par la vue, entrées dynamiques comme les fichiers récents. À confirmer : toujours utile ?
 - **Vue des problèmes** : colonnes configurables, et sélection de l'objet fautif depuis les avertissements de la configuration.
-- **État de session** : position et maximisation de la fenêtre, nœuds dépliés des arbres ; réglages propres à chaque utilisateur, dans son dossier personnel.
+- **État de session** : position et maximisation de la fenêtre principale, nœuds dépliés des arbres ; réglages propres à chaque utilisateur, dans son dossier personnel.
 
 ## Ergonomie
 

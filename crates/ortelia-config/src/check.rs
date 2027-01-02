@@ -1,6 +1,6 @@
 //! The check of `app.json` against its model: the languages, the class of the root, the target
 //! of each source and the conflicts between sources, the presentations, the splits and views of
-//! the window, and the labels. Every error is reported, not only the first one.
+//! the windows, and the labels. Every error is reported, not only the first one.
 
 mod actions;
 mod chart;
@@ -16,7 +16,9 @@ use std::sync::Arc;
 use ortelia_model::metamodel::{ClassId, Model, RefId};
 use ortelia_model::validation::Feature;
 
-use crate::app::{ActionDef, AppFile, MenuEntryDef, Need, PresentationDef, SourceDef, ViewDef};
+use crate::app::{
+    ActionDef, AppFile, Content, MenuEntryDef, Need, PresentationDef, SourceDef, ViewDef,
+};
 use crate::chooser::{CheckedChooser, ChooserId, check_choosers};
 use crate::creator::{CheckedCreator, CreatorId, check_creators};
 use crate::error::{ConfigError, ConfigWarning, DeclarationKind};
@@ -32,21 +34,22 @@ use crate::sets::{CheckedSet, SetId, SetNames};
 use crate::style::{CheckedStyleSection, StyleTable};
 use crate::units::{UnitCatalog, check_units};
 use actions::{ActionScope, check_actions, check_window_shortcuts};
+use checked::views_of;
 use presentations::{
     FormToolbars, Looks, check_content_toolbars, check_content_trees, check_creator_forms,
     check_presentations, check_table_rows, check_window_trees, in_set, presentation_place,
 };
 use sources::{channel_warnings, check_channels, check_languages, check_sources};
-use window::{WindowScope, check_window, collect_views, tab_titles};
+use window::{WindowScope, check_windows, closed_window_warnings, collect_views, tab_titles};
 
 pub(crate) use actions::repeated_shortcuts;
 pub use checked::{
     CheckedAction, CheckedActionKind, CheckedChannel, CheckedChartView, CheckedColumn,
     CheckedContent, CheckedGap, CheckedLabel, CheckedMenuEntry, CheckedModelImports,
-    CheckedPreparedFilter, CheckedPresentation, CheckedSeries, CheckedSource, CheckedSplit,
-    CheckedTabStack, CheckedTable, CheckedTableView, CheckedThreshold, CheckedTitle,
-    CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow, ExportFormat, SourceOp,
-    TableDocument, TableOptions, TargetPath, ThresholdLevel,
+    CheckedPreparedFilter, CheckedPresentation, CheckedSecondaryWindow, CheckedSeries,
+    CheckedSource, CheckedSplit, CheckedTabStack, CheckedTable, CheckedTableView, CheckedThreshold,
+    CheckedTitle, CheckedTreeChild, CheckedTreeView, CheckedView, CheckedWindow, ExportFormat,
+    SourceOp, TableDocument, TableOptions, TargetPath, ThresholdLevel,
 };
 pub(crate) use paths::{
     Crossing, PathError, crosses_list, find_class, follow, follow_segments, path_segments,
@@ -89,7 +92,10 @@ pub struct CheckedApp {
     pub file_choosers: Vec<CheckedFileChooser>,
     /// The creators, in the order of `creators`; a [`CreatorId`] is an index here.
     pub creators: Vec<CheckedCreator>,
+    /// The main window.
     pub window: CheckedWindow,
+    /// The other windows, in the order of `windows`; an action designates one by its index here.
+    pub windows: Vec<CheckedSecondaryWindow>,
     /// The routes of the events: for each channel, the widgets that send on it and those that
     /// receive it. In the order of `channels`.
     pub channels: Vec<CheckedChannel>,
@@ -105,6 +111,11 @@ pub struct CheckedApp {
 /// declare a section does not hide that of a class higher up. Each lookup is made in a set of
 /// presentations: in the set first, then in its parent, up to the default set.
 impl CheckedApp {
+    /// The views of all the windows, those of the main one first, each depth first.
+    pub fn views(&self) -> Vec<&CheckedView> {
+        views_of(&self.window, self.windows.iter())
+    }
+
     /// The presentations of the default set, by class.
     pub fn presentations(&self) -> &HashMap<ClassId, CheckedPresentation> {
         &self.sets[SetId::DEFAULT.index()].presentations
@@ -394,11 +405,20 @@ impl AppFile {
         }
     }
 
-    /// The views of the window with their places, depth first, in the order of `app.json`.
+    /// The contents of the windows with their places, that of the main window first.
+    fn contents(&self) -> impl Iterator<Item = (String, &Content)> {
+        let others = (self.windows.iter().enumerate())
+            .map(|(i, window)| (format!("windows[{i}].content"), &window.content));
+        std::iter::once(("window.content".to_owned(), &self.window.content))
+            .chain(others)
+            .filter_map(|(at, content)| Some((at, content.as_ref()?)))
+    }
+
+    /// The views of all the windows with their places, depth first, in the order of `app.json`.
     fn views(&self) -> Vec<(String, &ViewDef)> {
         let mut views = Vec::new();
-        if let Some(content) = &self.window.content {
-            collect_views("window.content".to_owned(), content, &mut views);
+        for (at, content) in self.contents() {
+            collect_views(at, content, &mut views);
         }
         views
     }
@@ -433,8 +453,8 @@ impl AppFile {
             .collect();
         check_languages(&languages, errors);
         let set_defs = self.set_presentations();
-        // The keys of the texts cited: by the forms of every set, by the titles of the window and
-        // of its tabs, by the actions, the sources, the creators and the menus, by the templates,
+        // The keys of the texts cited: by the forms of every set, by the titles of the windows and
+        // of their tabs, by the actions, the sources, the creators and the menus, by the templates,
         // by the values described, by the prepared filters, by the thresholds of the charts, and
         // by the messages of the constraints of the model.
         let mut cited: HashSet<&str> = set_defs
@@ -442,7 +462,8 @@ impl AppFile {
             .flat_map(|defs| form_label_keys(defs))
             .collect();
         cited.extend(self.window.title.as_deref());
-        if let Some(content) = &self.window.content {
+        cited.extend(self.windows.iter().filter_map(|w| w.title.as_deref()));
+        for (_, content) in self.contents() {
             tab_titles(content, &mut cited);
         }
         cited.extend(self.actions.items.iter().filter_map(ActionDef::label));
@@ -536,7 +557,7 @@ impl AppFile {
             check_creator_forms(&self.creators, &creators.checked, &sets, model, errors);
         }
         let mut channels = check_channels(&self.channels, errors);
-        let (actions, by_id) = check_actions(&self.actions.items, &self.sources, model, errors);
+        let (actions, by_id) = check_actions(self, model, errors);
         let actions_scope = ActionScope {
             defs: &self.actions.items,
             actions: &actions,
@@ -552,10 +573,12 @@ impl AppFile {
             styles: &mut looks.styles,
             units: &units,
         };
-        let window = check_window(&self.window, model, root, scope, errors);
-        if let Some(window) = &window {
-            check_window_trees(window, &set_defs, &sets, model, errors);
-            check_content_trees(window, &set_defs, &sets, model, errors);
+        let windows = check_windows(self, model, root, scope, errors);
+        if let Some((window, others)) = &windows {
+            let views = views_of(window, others.iter());
+            check_window_trees(&views, &set_defs, &sets, model, errors);
+            check_content_trees(&views, &set_defs, &sets, model, errors);
+            closed_window_warnings(window, others, &toolbars, &actions, warnings);
         }
         let default_bar = self.window.menu.is_empty();
         check_window_shortcuts(&self.actions.items, &actions, default_bar, errors);
@@ -564,7 +587,7 @@ impl AppFile {
         channel_warnings(&channels, warnings);
 
         // What has no value because of an error was reported: the errors are not empty then.
-        let Some(window) = window.filter(|_| found.is_empty()) else {
+        let Some((window, windows)) = windows.filter(|_| found.is_empty()) else {
             return Err(found);
         };
         let mut sets = sets;
@@ -590,6 +613,7 @@ impl AppFile {
             file_choosers: choosers.files,
             creators: creators.checked,
             window,
+            windows,
             channels,
             actions,
             warnings: warned,
