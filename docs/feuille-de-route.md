@@ -36,9 +36,8 @@ L'application se construit dans le mode design, vue par vue ; une fonction qui m
 | Problèmes (table) | les erreurs de validation |
 | Globe | les stations et les zones d'alerte |
 
-6. **Courbe** : **plusieurs courbes** de la même grandeur, avec une légende.
 7. **Plusieurs fenêtres** pour une application, la sélection restant commune.
-8. **Globe 3D** ([principes](#carte-et-globe)), dès que son prototype est prêt ; cette étape peut passer avant d'autres.
+8. **Globe 3D** ([principes et conditions](#carte-et-globe)) : l'essai d'intégration a réussi, et la vue attend deux corrections de Mercatia ; cette étape peut passer avant d'autres.
 
 ## Ensuite : application de logs
 
@@ -128,6 +127,7 @@ Le **regroupement des lignes** d'une table se fera en même temps, avec le même
 
 ## Autres widgets
 
+- **Plusieurs courbes** de la même grandeur dans une vue, avec une légende.
 - **Gantt**.
 
 ## Carte et globe
@@ -138,6 +138,11 @@ Le globe est développé à part, dans le projet [Mercatia](https://github.com/V
 - des couches comme dans Ortelia : un cœur sans interface ni GPU, un rendu wgpu, une intégration egui mince ;
 - une réimplémentation des concepts de NASA World Wind (couches, tuiles, niveaux de détail), non un portage ;
 - la même version de wgpu qu'eframe (30 avec egui 0.37), donc des montées de version communes.
+
+L'essai d'intégration (`essai-globe`) a réussi sur la fluidité, la sélection partagée et les erreurs. Avant d'écrire la vraie vue :
+
+- dans Mercatia : le **bord des zones** aussi net de près que de loin, quels que soient le fond de carte et l'inclinaison ; une **taille à l'écran pour les points** ;
+- dans Ortelia : la **configuration** de la vue dans `app.json` et en mode design, à définir ; un **fond de carte** assez fin pour une région ; la **limite de taille** de l'exécutable Linux dans la CI, que le globe dépasse de 0,3 Mo ; une erreur de la carte graphique interceptée, pour qu'elle ne ferme pas l'application.
 
 Charge visée : des milliers de zones et un million de sommets drapés sur le relief, avec survol et sélection, à 60 images par seconde. Le Store y suffit ; le risque est dans le rendu.
 

@@ -91,7 +91,9 @@ Chaque choix de bibliothèque ou de structure risqué a été précédé d'un es
 
 **Fenêtres multiples** (14 décembre). *Retenu : une seconde fenêtre native, `show_viewport_immediate`.* Son dessin emprunte l'état de l'application ; l'autre forme d'egui demanderait de le partager derrière un verrou.
 
-Deux essais prévus n'ont pas eu lieu, faute de besoin : un langage d'expressions (S2), les conditions structurées ayant suffi, et la source REST (S4). Un troisième, le globe 3D (S5), dépend d'un projet à part.
+**Globe 3D** (1er et 2 janvier). Le globe de Mercatia essayé dans une vue de l'application météo, sur une branche non fusionnée. *Retenu : l'intégrer après des corrections de Mercatia.* La scène se construit dans la présentation, sans dépendre du rendu ; une image prend 1,5 ms sur un ordinateur de bureau, et rien n'est dessiné au repos. Deux manques à corriger d'abord : le bord des zones reste flou de près, et les points n'ont pas de taille à l'écran. Compte rendu dans le changement `essai-globe`.
+
+Deux essais prévus n'ont pas eu lieu, faute de besoin : un langage d'expressions (S2), les conditions structurées ayant suffi, et la source REST (S4).
 
 ## Ce que l'on en retient
 
